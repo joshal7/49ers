@@ -20873,8 +20873,66 @@ test('parseEspnSummaryToGamecast parses Box Score, Team Stats, Play-by-Play, Fie
 
   // Inverted lowerBetter Team Stats check (Turnovers: SF 0 vs MIN 2 -> SF leads!)
   const discGroup = parsed.teamStatsGroups.find(g => g.id === 'discipline');
+  assert.equal(discGroup?.title, 'Defense & Discipline', 'Discipline group title must reflect defensive Total Sacks');
   const toRow = discGroup?.rows.find(r => r.key === 'turnovers');
   assert.ok(toRow && toRow.homeLeads === true && toRow.awayLeads === false, '0 turnovers must lead 2 turnovers');
+
+  // Fallback Total Sacks check on mockSummary (no sacksYardsLost in boxscore.teams -> MIN gets 1 from SF passing 1-7; SF gets 0.5 from Fred Warner defensive boxscore)
+  const fallbackSacksRow = discGroup?.rows.find(r => r.key === 'totalSacks');
+  assert.ok(
+    fallbackSacksRow &&
+      fallbackSacksRow.label === 'Total Sacks' &&
+      fallbackSacksRow.lowerBetter === false &&
+      fallbackSacksRow.awayDisplay === '1' &&
+      fallbackSacksRow.homeDisplay === '0.5' &&
+      fallbackSacksRow.awayLeads === true &&
+      fallbackSacksRow.homeLeads === false,
+    `Fallback Total Sacks row mismatch: ${JSON.stringify(fallbackSacksRow)}`
+  );
+
+  // Authoritative ESPN sacksYardsLost Total Sacks mapping across all 32 teams (Away defense = Home sacks taken; Home defense = Away sacks taken)
+  const sacksSummary = structuredClone(mockSummary);
+  sacksSummary.header.competitions[0].competitors[0].team.abbreviation = 'SF';
+  sacksSummary.header.competitions[0].competitors[1].team.abbreviation = 'WSH';
+  sacksSummary.boxscore.teams[0].team.abbreviation = 'SF';
+  sacksSummary.boxscore.teams[1].team.abbreviation = 'WSH';
+  sacksSummary.boxscore.teams[0].statistics.push({ name: 'sacksYardsLost', displayValue: '2-15' }); // SF offense took 2 sacks -> WSH def has 2
+  sacksSummary.boxscore.teams[1].statistics.push({ name: 'sacksYardsLost', displayValue: '4-39' }); // WSH offense took 4 sacks -> SF def has 4
+  const parsedSacks = parseEspnSummaryToGamecast(sacksSummary);
+  const sacksRow = parsedSacks.teamStatsGroups.find(g => g.id === 'discipline')?.rows.find(r => r.key === 'totalSacks');
+  assert.ok(
+    sacksRow &&
+      sacksRow.awayDisplay === '2' &&
+      sacksRow.homeDisplay === '4' &&
+      sacksRow.awayLeads === false &&
+      sacksRow.homeLeads === true &&
+      sacksRow.awayPct === 33 &&
+      sacksRow.homePct === 67 &&
+      sacksRow.sub === '15 yds  •  39 yds',
+    `Authoritative Total Sacks (WSH @ SF) mismatch: ${JSON.stringify(sacksRow)}`
+  );
+
+  // Non-SF team parity + 0-0 zero-sack tie check (KC @ BUF)
+  const zeroSacksSummary = structuredClone(sacksSummary);
+  zeroSacksSummary.header.competitions[0].competitors[0].team.abbreviation = 'BUF';
+  zeroSacksSummary.header.competitions[0].competitors[1].team.abbreviation = 'KC';
+  zeroSacksSummary.boxscore.teams[0].team.abbreviation = 'BUF';
+  zeroSacksSummary.boxscore.teams[1].team.abbreviation = 'KC';
+  zeroSacksSummary.boxscore.teams[0].statistics.find(s => s.name === 'sacksYardsLost').displayValue = '0-0';
+  zeroSacksSummary.boxscore.teams[1].statistics.find(s => s.name === 'sacksYardsLost').displayValue = '0-0';
+  const parsedZeroSacks = parseEspnSummaryToGamecast(zeroSacksSummary, { activeTeam: 'bills' });
+  const zeroSacksRow = parsedZeroSacks.teamStatsGroups.find(g => g.id === 'discipline')?.rows.find(r => r.key === 'totalSacks');
+  assert.ok(
+    zeroSacksRow &&
+      zeroSacksRow.awayDisplay === '0' &&
+      zeroSacksRow.homeDisplay === '0' &&
+      zeroSacksRow.awayLeads === false &&
+      zeroSacksRow.homeLeads === false &&
+      zeroSacksRow.awayPct === 50 &&
+      zeroSacksRow.homePct === 50 &&
+      zeroSacksRow.sub === '',
+    `0-0 Total Sacks tie (KC @ BUF) mismatch: ${JSON.stringify(zeroSacksRow)}`
+  );
 
   // Verify Quarter Scoreboard exclusivity: ONLY on Play-by-Play (directly below Field), NOT on Box Score or Team Stats!
   const roster = JSON.parse(fs.readFileSync(path.join(rootDir, 'data', 'teams', '49ers', 'roster.json'), 'utf8'));
@@ -20890,6 +20948,10 @@ test('parseEspnSummaryToGamecast parses Box Score, Team Stats, Play-by-Play, Fie
   const teamHtml = renderGamecastViewHtml({ appData: appDataMock, selectedGameId: '401873077', gamecastTab: 'team', gamecastModel: parsed });
   assert.ok(!teamHtml.includes('data-gamecast-quarter-scoreboard'), 'Team Stats must NOT render quarter linescore');
   assert.ok(teamHtml.includes('Total Yards') && teamHtml.includes('380'), 'Team Stats must render comparison metrics');
+  assert.ok(
+    teamHtml.includes('data-gc-ts-key="totalSacks"') && teamHtml.includes('Total Sacks'),
+    'Team Stats HTML must render Total Sacks row'
+  );
 
   const pbpHtml = renderGamecastViewHtml({ appData: appDataMock, selectedGameId: '401873077', gamecastTab: 'pbp', gamecastModel: parsed });
   const fieldPos = pbpHtml.indexOf('data-gamecast-field');

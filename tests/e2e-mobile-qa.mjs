@@ -7483,12 +7483,14 @@ async function main() {
         );
         const boxOverflow = document.documentElement.scrollWidth > window.innerWidth + 1;
 
-        // 3. Team Stats tab: Quarter Scoreboard & redundant Single-Game Stats legend MUST NOT appear
+        // 3. Team Stats tab: Quarter Scoreboard & redundant Single-Game Stats legend MUST NOT appear; Total Sacks renders when team stats are loaded
         document.querySelector('[data-action="set-gamecast-tab"][data-gamecast-tab="team"]')?.click();
         await sleep(30);
         const teamHasQuarter = Boolean(document.querySelector('[data-gamecast-quarter-scoreboard]'));
         const teamHasRedundantLegend = Boolean(document.querySelector('.gc-ts-legend'));
         const teamHasLiveFoot = Boolean(document.querySelector('.gc-live-foot'));
+        const teamStatsCardCount = document.querySelectorAll('.gc-ts-group-card').length;
+        const teamHasTotalSacks = Boolean(document.querySelector('[data-gc-ts-key="totalSacks"]'));
         const teamTabsTop = document.querySelector('[data-gamecast-tabs]')?.getBoundingClientRect().top ?? 0;
         const teamOverflow = document.documentElement.scrollWidth > window.innerWidth + 1;
 
@@ -7531,6 +7533,8 @@ async function main() {
           teamHasQuarter,
           teamHasRedundantLegend,
           teamHasLiveFoot,
+          teamStatsCardCount,
+          teamHasTotalSacks,
           teamOverflow,
           pbpHasQuarter,
           navTopConsistentAcrossTabs,
@@ -7549,6 +7553,7 @@ async function main() {
       assert(gcRes.hasBackBtn && gcRes.returnedToSchedule, `Schedule <-> Gamecast back navigation failed: ${JSON.stringify(gcRes)}`);
       assert(!gcRes.boxHasQuarter && !gcRes.boxHasUnitPills && gcRes.boxTeamSegFullWidth, `Box Score must omit unit pills and stretch Team A/B full-width: ${JSON.stringify(gcRes)}`);
       assert(!gcRes.teamHasQuarter && !gcRes.teamHasRedundantLegend, `Team Stats must omit Quarter scoreboard and redundant Single-Game Stats legend: ${JSON.stringify(gcRes)}`);
+      assert(gcRes.teamStatsCardCount === 0 || gcRes.teamHasTotalSacks, `Loaded Gamecast Team Stats must include Total Sacks row: ${JSON.stringify(gcRes)}`);
       assert(gcRes.pbpHasQuarter && gcRes.pbpToolbarSingleLine, `Quarter scoreboard and single-line PBP toolbar must render cleanly: ${JSON.stringify(gcRes)}`);
       assert(
         gcRes.pbpModeKeys.length === 0 || JSON.stringify(gcRes.pbpModeKeys) === JSON.stringify(['all', 'key', 'scoring']),

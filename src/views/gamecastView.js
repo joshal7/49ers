@@ -1266,7 +1266,7 @@ function renderTeamStatsTabHtml(model, { isLoading = false, isMetaLive = false }
                   ? 'bar-opp-lead'
                   : 'bar-opp-dim';
               return `
-                <div class="gc-ts-row">
+                <div class="gc-ts-row" data-gc-ts-key="${esc(r.key)}">
                   <div class="gc-ts-vals">
                     <span class="mono gc-ts-val ${awayCls}">${esc(r.awayDisplay)}</span>
                     <span class="gc-ts-label">${labelHtml}</span>
