@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-11-26T19:26:43.636Z",
+  "updatedAt": "2026-11-30T16:30:36.216Z",
   "source": "OverTheCap Live",
   "sourceUrl": "https://overthecap.com/salary-cap/houston-texans",
   "spotracUrl": "https://www.spotrac.com/nfl/houston-texans/cap/",
@@ -8,25 +8,25 @@
     "2026": {
       "year": 2026,
       "capCeiling": 310062068,
-      "baseLeagueCap": null,
+      "baseLeagueCap": 301200000,
       "capCeilingProjected": false,
-      "totalCapLiabilities": 302329650,
+      "totalCapLiabilities": 302366522,
       "top51": 211509272,
-      "teamCapSpace": 7732418,
-      "otcRawTeamCapSpace": 7732418,
-      "effectiveCapSpace": 7732418,
-      "activeCapSpending": 226771966,
+      "teamCapSpace": 7695546,
+      "otcRawTeamCapSpace": 7695546,
+      "effectiveCapSpace": 7695546,
+      "activeCapSpending": 226808838,
       "offenseSpend": 105379012,
-      "defenseSpend": 113591511,
+      "defenseSpend": 113628383,
       "specialSpend": 7801443,
       "deadMoneyTotal": 75557684,
       "injuredReserveTotal": 20222431,
-      "practiceSquadTotal": 4055256,
+      "practiceSquadTotal": 4092128,
       "pupTotal": 3985294,
       "nfiTotal": 0,
       "exemptTotal": 0,
       "suspendedTotal": 0,
-      "reserveAndPsTotal": 28262981,
+      "reserveAndPsTotal": 28299853,
       "topDeadMoneyEntries": [
         {
           "name": "Tytus Howard",
@@ -135,19 +135,19 @@
         }
       ],
       "contractedCount": 53,
-      "totalSignedCount": 53
+      "totalSignedCount": 85
     },
     "2027": {
       "year": 2027,
-      "capCeiling": 325810000,
-      "baseLeagueCap": null,
+      "capCeiling": 333542418,
+      "baseLeagueCap": 327000000,
       "capCeilingProjected": false,
       "totalCapLiabilities": 366282623,
       "top51": 365640372,
-      "teamCapSpace": -40472623,
-      "otcRawTeamCapSpace": -40472623,
-      "effectiveCapSpace": -48842623,
-      "activeCapSpending": 365640372,
+      "teamCapSpace": -32740205,
+      "otcRawTeamCapSpace": -32740205,
+      "effectiveCapSpace": -45688801,
+      "activeCapSpending": 366830372,
       "offenseSpend": 159890341,
       "defenseSpend": 196811697,
       "specialSpend": 8938334,
@@ -176,12 +176,12 @@
         }
       ],
       "contractedCount": 42,
-      "totalSignedCount": 42
+      "totalSignedCount": 43
     },
     "2028": {
       "year": 2028,
       "capCeiling": 352000000,
-      "baseLeagueCap": null,
+      "baseLeagueCap": 352000000,
       "capCeilingProjected": false,
       "totalCapLiabilities": 261521809,
       "top51": 261521809,
@@ -259,11 +259,11 @@
   },
   "blueprint": {
     "sourceUrl": "https://overthecap.com/salary-cap/houston-texans",
-    "summary": "Houston Texans hold $7.73M in 2026 OverTheCap space ($7.73M effective) and -$40.47M projected for 2027.",
-    "executiveSummary": "Nick Caserio and the Texans front office hold $7.73M in gross 2026 cap space ($7.73M effective), while 2027 currently projects at -$40.47M over an estimated $326M cap ceiling. Rolling unused 2026 cap space 1-for-1 under CBA Article 13 ($4M–$6M target) helps manage scheduled cap escalations for Danielle Hunter, Nico Collins, Will Anderson Jr., C.J. Stroud.",
+    "summary": "Houston Texans hold $7.70M in 2026 OverTheCap space ($7.70M effective) and -$32.74M projected for 2027.",
+    "executiveSummary": "Nick Caserio and the Texans front office hold $7.70M in gross 2026 cap space ($7.70M effective), while 2027 currently projects at -$32.74M over an estimated $334M cap ceiling. Rolling unused 2026 cap space 1-for-1 under CBA Article 13 ($4M–$6M target) helps manage scheduled cap escalations for Danielle Hunter, Nico Collins, Will Anderson Jr., C.J. Stroud.",
     "strategicPillars": [
       {
-        "title": "1. CBA Article 13 Rollover Bridge ($4M–$6M Target vs. -$40.47M 2027 Projection)",
+        "title": "1. CBA Article 13 Rollover Bridge ($4M–$6M Target vs. -$32.74M 2027 Projection)",
         "detail": "Unused 2026 cap space carries over dollar-for-dollar into 2027, buffering Houston's projected 2027 ledger without forcing premature void-year restructures."
       },
       {

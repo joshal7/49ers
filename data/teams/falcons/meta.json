@@ -1,15 +1,15 @@
 {
-  "updatedAt": "2026-11-26T19:05:40.099Z",
+  "updatedAt": "2026-11-30T16:28:54.492Z",
   "teamAbbr": "ATL",
   "teamSlug": "falcons",
   "brandName": "Falcons Rise Up",
   "seasonYear": 2026,
-  "currentWeek": 12,
-  "teamRecord": "3-7",
+  "currentWeek": 13,
+  "teamRecord": "3-8",
   "divisionRecord": "1-2",
-  "conferenceRecord": "3-3",
-  "standingSummary": "4th in NFC South • #13 Seed in NFC",
-  "pointDifferential": "-57 (201 PF / 258 PA)",
+  "conferenceRecord": "3-4",
+  "standingSummary": "4th in NFC South • #14 Seed in NFC",
+  "pointDifferential": "-71 (215 PF / 286 PA)",
   "byeWeek": 11,
   "coaches": {
     "hc": "Kevin Stefanski",
@@ -32,9 +32,9 @@
     "prevPostUdfaEnd": "2026-05-17T23:59:59-07:00"
   },
   "teamStatus": {
-    "currentWeek": 12,
+    "currentWeek": 13,
     "inPlayoffHunt": true,
-    "playoffSeed": 13,
+    "playoffSeed": 14,
     "seasonConcluded": false,
     "mathematicallyEliminated": false,
     "eliminatedAt": null
@@ -53,7 +53,7 @@
       "gemini-3-flash-preview"
     ],
     "source": "default-free-tier-cascade (gemini-4-hydrogen XHIGH)",
-    "lastCheckedAt": "2026-11-26T19:05:40.099Z",
+    "lastCheckedAt": "2026-11-30T16:28:54.492Z",
     "quotaOwner": "joshalbox@gmail.com"
   }
 }

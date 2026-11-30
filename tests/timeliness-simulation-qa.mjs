@@ -1810,6 +1810,159 @@ await runSim('Scenario 13 [Zero 49ers Bias for Other Teams]: Vikings feed blocks
   assert.ok(minPromptBlock.includes('MIN [3-7-7-0]'), 'Recap prompt must label quarter scoring with MIN, not SF');
 });
 
+// ---------------------------------------------------------------------------
+// Scenario 14: Post-Game Injury Report 24-Hour Lifecycle & Next-Morning MRI Live Update
+// ---------------------------------------------------------------------------
+await runSim('Scenario 14 [24h Post-Game Injury Report]: Captures live in-game injuries at Final transition, updates next morning on negative ACL MRI, and auto-expires cleanly at 24h', async () => {
+  const { hydrateLiveGameDayRosters, syncPostGameInjuryReport } = await import('../src/services/dataService.js');
+  const koIso = '2026-11-29T21:25:00Z';
+  const koMs = Date.parse(koIso);
+  const q3Ms = koMs + 140 * 60_000;
+  const finalMs = koMs + 195 * 60_000;
+  const nextMorningMs = finalMs + 14 * 3_600_000;
+  const expired25hMs = finalMs + 25 * 3_600_000;
+
+  const simApp = {
+    meta: { teamAbbr: 'SF', teamSlug: '49ers', seasonYear: 2026, currentWeek: 12 },
+    roster: {
+      players: [
+        {
+          id: '3040151',
+          name: 'George Kittle',
+          position: 'TE',
+          jersey: 85,
+          rosterBucket: 'active',
+          isStarter: true,
+          primarySnapPct: 92,
+          recentNews: [],
+          health: { status: 'Active', injuryType: 'Healthy', wed: '-', thu: '-', fri: '-', playProbabilityPct: 99, playTier: 'ACTIVE', playBadgeLabel: '99% • In (Active)', factors: [] }
+        },
+        {
+          id: '3116165',
+          name: 'Fred Warner',
+          position: 'LB',
+          jersey: 54,
+          rosterBucket: 'active',
+          isStarter: true,
+          primarySnapPct: 98,
+          recentNews: [],
+          health: { status: 'Active', injuryType: 'Healthy', wed: '-', thu: '-', fri: '-', playProbabilityPct: 99, playTier: 'ACTIVE', playBadgeLabel: '99% • In (Active)', factors: [] }
+        }
+      ]
+    },
+    depthChart: { units: [] },
+    scheduleMatchup: {
+      schedule: [
+        {
+          id: '401873091',
+          week: 12,
+          weekLabel: 'Wk 12',
+          dateIso: koIso,
+          completed: false,
+          statusState: 'in',
+          isLive: true,
+          statusDetail: 'Q3 6:15',
+          homeAway: 'home',
+          opponent: { abbr: 'SEA', name: 'Seattle Seahawks', shortName: 'Seahawks' }
+        }
+      ],
+      upcomingMatchup: {
+        week: 12,
+        gameId: '401873091',
+        dateIso: koIso,
+        kickoffIso: koIso,
+        liveState: 'in',
+        isGameInProgress: true,
+        completed: false,
+        statusDetail: 'Q3 6:15',
+        oppAbbr: 'SEA',
+        oppName: 'Seattle Seahawks',
+        opponentHealth: { activeRoster: [], keyStartersHealthy: [], injuryReport: [], irReserve: [] }
+      }
+    },
+    health: {
+      week: 12,
+      practiceReport: [],
+      irAndReserveTracker: [],
+      gameDayRoster: { isActive: true, week: 12, officialPosted: true, inactives: [], inactiveKeySet: new Set() }
+    },
+    news: {
+      rawStream: [
+        {
+          id: 'sim_q2_warner_ret',
+          type: 'tweet',
+          fullText: 'Fred Warner briefly went to the blue medical tent with an ankle tweak in Q2, then returned to the game.',
+          publishedAt: new Date(koMs + 75 * 60_000).toISOString(),
+          reporterName: 'Matt Maiocco',
+          url: 'https://x.com/MaioccoNBCS/status/9001'
+        },
+        {
+          id: 'sim_q3_kittle_out',
+          type: 'tweet',
+          fullText: 'George Kittle is ruled out for the rest of the game with a knee injury.',
+          publishedAt: new Date(q3Ms - 2 * 60_000).toISOString(),
+          reporterName: 'Matt Barrows',
+          url: 'https://x.com/mattbarrows/status/9002'
+        }
+      ]
+    }
+  };
+
+  // Step 1: During Q3, Game-Day Roster is active & captures Kittle + Warner live signals
+  const origFetch = globalThis.fetch;
+  globalThis.fetch = async () => new Response('', { status: 404 });
+  try {
+    await hydrateLiveGameDayRosters(simApp, q3Ms, { prefs: {} });
+    assert.equal(simApp.health.gameDayRoster?.isActive, true);
+    assert.ok(simApp.health._liveSustainedInGameRows?.length >= 2, 'Live game-day hydration must capture both in-game injury rows');
+
+    // Step 2: Game hits Final -> Game-Day Roster clears, snapshot captured, Post-Game Injury Report activates immediately!
+    simApp.scheduleMatchup.schedule[0].completed = true;
+    simApp.scheduleMatchup.schedule[0].completedAt = new Date(finalMs).toISOString();
+    simApp.scheduleMatchup.schedule[0].statusState = 'post';
+    simApp.scheduleMatchup.schedule[0].isLive = false;
+    simApp.scheduleMatchup.schedule[0].statusDetail = 'Final';
+    simApp.scheduleMatchup.schedule[0].sfScore = 24;
+    simApp.scheduleMatchup.schedule[0].oppScore = 17;
+    simApp.scheduleMatchup.schedule[0].result = 'W';
+    simApp.scheduleMatchup.upcomingMatchup.completed = true;
+    simApp.scheduleMatchup.upcomingMatchup.completedAt = new Date(finalMs).toISOString();
+    simApp.scheduleMatchup.upcomingMatchup.liveState = 'post';
+    simApp.scheduleMatchup.upcomingMatchup.isGameInProgress = false;
+    simApp.scheduleMatchup.upcomingMatchup.statusDetail = 'Final';
+
+    await hydrateLiveGameDayRosters(simApp, finalMs + 5 * 60_000, { prefs: {} });
+    assert.equal(simApp.health.gameDayRoster, null, 'Game-day roster must clear at Final');
+    const activated = syncPostGameInjuryReport(simApp, finalMs + 5 * 60_000);
+    assert.equal(activated, true, 'Post-game injury report must activate immediately after Final');
+    assert.equal(simApp.health.postGameInjuryReport.entries.length, 2);
+    assert.equal(simApp.health.postGameInjuryReport.entries.find(e => e.name === 'George Kittle')?.returnOutcome, 'did_not_return');
+    assert.equal(simApp.health.postGameInjuryReport.entries.find(e => e.name === 'Fred Warner')?.returnOutcome, 'returned');
+
+    // Step 3: Next morning, Schefter reports MRI negative for ACL tear -> report updates live!
+    simApp.news.rawStream.unshift({
+      id: 'sim_mon_mri_neg',
+      type: 'tweet',
+      fullText: "MRI on George Kittle's knee came back negative for an ACL tear — expected to be day-to-day.",
+      publishedAt: new Date(nextMorningMs - 3 * 60_000).toISOString(),
+      reporterName: 'Adam Schefter',
+      url: 'https://x.com/AdamSchefter/status/9003'
+    });
+    const updatedMon = syncPostGameInjuryReport(simApp, nextMorningMs);
+    assert.equal(updatedMon, true, 'Next-morning negative ACL MRI must trigger live update');
+    const kittleMon = simApp.health.postGameInjuryReport.entries.find(e => e.name === 'George Kittle');
+    assert.equal(kittleMon.diagnosticTone, 'positive');
+    assert.ok(/No ACL Tear/i.test(kittleMon.diagnosticLabel));
+
+    // Step 4: Past 24 hours -> card retires cleanly!
+    const expired = syncPostGameInjuryReport(simApp, expired25hMs);
+    assert.equal(expired, true);
+    assert.equal(simApp.health.postGameInjuryReport, null, 'Post-game injury report must disappear after 24 hours');
+  } finally {
+    globalThis.fetch = origFetch;
+  }
+});
+
 console.log(`\nTimeliness Simulation Summary: ${passed} passed, ${failed} failed.\n`);
 if (failed > 0) {
   process.exit(1);

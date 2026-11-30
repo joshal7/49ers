@@ -761,12 +761,16 @@ export function buildAuthoritativeLiveContextSnapshot(appData = {}, { compactFor
       ? `COACHING STAFF: HC ${coaches.hc} | OC ${coaches.oc} | DC ${coaches.dc} (Wide-9 4-3 / Nickel 4-2-5 disguised split-safety)`
       : `COACHING STAFF: HC ${coaches.hc} | OC ${coaches.oc} | DC ${coaches.dc}${coaches.gm ? ` | GM ${coaches.gm}` : ''}`;
 
+  const matchupVenueStr =
+    typeof matchup.venue === 'string'
+      ? matchup.venue
+      : [matchup.venue?.name, matchup.venue?.city ? `(${matchup.venue.city})` : ''].filter(Boolean).join(' ');
   return [
     `LIVE TIMESTAMP: ${meta.updatedAt || new Date().toISOString()}`,
     coachingStaffLine,
     `SEASON & RECORD: ${meta.seasonYear || 2026} NFL Season • Week ${meta.currentWeek || 9} • ${team.nickname} Record: ${meta.teamRecord || '—'} (${meta.standingSummary || team.division}, Point Diff: ${meta.pointDifferential || ''})`,
     `CALIBRATED 10,000-RUN PLAYOFF SIMULATION (EMPIRICAL-BAYES + EPA + SOS + NFL SEC. 16 TIEBREAKERS): ${team.abbr} Projected Wins: ${teamOdds.projectedWins ?? '—'} | Playoff Berth: ${teamOdds.makePlayoffsPct ?? '—'}% | Win ${team.division}: ${teamOdds.winDivisionPct ?? '—'}% | #1 Seed First-Round Bye: ${teamOdds.seed1ByePct ?? '—'}%${topNfcContenders ? `\n  ${team.conference} Race Context: ${topNfcContenders}` : ''}`,
-    `UPCOMING MATCHUP: Week ${matchup.week || meta.currentWeek || 9} ${matchup.homeAway === 'away' ? '@' : 'vs.'} ${matchup.oppName || ''} (${matchup.oppRecord || ''}) | Kickoff: ${matchup.kickoffDisplay || ''} | Venue: ${matchup.venue || ''} | Spread: ${matchup.betting?.spread || ''} | Total: ${matchup.betting?.overUnder || ''}`,
+    `UPCOMING MATCHUP: Week ${matchup.week || meta.currentWeek || 9} ${matchup.homeAway === 'away' ? '@' : 'vs.'} ${matchup.oppName || ''} (${matchup.oppRecord || ''}) | Kickoff: ${matchup.kickoffDisplay || ''} | Venue: ${matchupVenueStr} | Spread: ${matchup.betting?.spread || ''} | Total: ${matchup.betting?.overUnder || ''}`,
     balancedLeagueBlock,
     `SALARY CAP & MULTI-YEAR HORIZON (OVERTHECAP LIVE): ${seasonYr} Gross Cap Space: $${(cap26.teamCapSpace || 0).toLocaleString()} | ${seasonYr} Effective Space: $${(cap26.effectiveCapSpace || 0).toLocaleString()} | ${seasonYr} Dead Money: $${curDeadMoney.toLocaleString()} | ${nextYr} Projected Cap Space: $${(cap27.teamCapSpace || 0).toLocaleString()} (Article 13 rollover applies to ${seasonYr} → ${nextYr})`,
     pickLines

@@ -4912,6 +4912,305 @@ button.gameday-active-pill:hover {
   color: var(--text-muted);
 }
 
+/* Post-Game Injury Report Card (24-Hour Post-Final Live Tracker) */
+.postgame-injury-card {
+  gap: 8px;
+}
+
+.postgame-subbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.postgame-subbar-left {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.postgame-dot-returned,
+.postgame-dot-postgame {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  display: inline-block;
+  flex-shrink: 0;
+}
+
+.postgame-dot-returned {
+  background: var(--emerald);
+}
+
+.postgame-dot-postgame {
+  background: var(--gold-bright);
+}
+
+.postgame-sync-btn {
+  font-size: 10.5px;
+  padding: 2px 7px;
+  cursor: pointer;
+}
+
+.postgame-injury-list {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.postgame-injury-item {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: var(--bg-card-alt);
+  border: 1px solid var(--border-subtle);
+  border-left: 3px solid var(--gold-bright);
+  min-width: 0;
+}
+
+.postgame-injury-item.is-did-not-return {
+  border-left-color: var(--crimson);
+  background: linear-gradient(90deg, rgba(239, 68, 68, 0.08) 0%, var(--bg-card-alt) 42%);
+}
+
+.postgame-injury-item.is-returned {
+  border-left-color: var(--emerald);
+  background: linear-gradient(90deg, rgba(16, 185, 129, 0.08) 0%, var(--bg-card-alt) 42%);
+}
+
+[data-theme="light"] .postgame-injury-item.is-did-not-return {
+  background: linear-gradient(90deg, rgba(185, 28, 28, 0.06) 0%, var(--bg-card-alt) 45%);
+}
+
+[data-theme="light"] .postgame-injury-item.is-returned {
+  background: linear-gradient(90deg, rgba(5, 150, 105, 0.06) 0%, var(--bg-card-alt) 45%);
+}
+
+.postgame-item-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+}
+
+.postgame-player-trigger {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  flex: 1;
+  background: transparent;
+  border: 0;
+  padding: 0;
+  text-align: left;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.postgame-player-trigger.is-static {
+  cursor: default;
+}
+
+.postgame-player-meta {
+  min-width: 0;
+  flex: 1;
+}
+
+.postgame-player-name-row {
+  display: flex;
+  align-items: baseline;
+  gap: 5px;
+  flex-wrap: wrap;
+  font-size: 12.5px;
+  line-height: 1.22;
+  color: var(--text-primary);
+}
+
+.postgame-inj-part {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--text-secondary);
+  line-height: 1.2;
+}
+
+.postgame-return-badge {
+  flex-shrink: 0;
+  font-size: 10px;
+  padding: 2px 6px;
+}
+
+.postgame-update-body {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.postgame-diag-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.postgame-diag-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 10.5px;
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: 6px;
+  line-height: 1.25;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
+.postgame-diag-pill.is-positive {
+  background: rgba(16, 185, 129, 0.16);
+  color: #34D399;
+  border: 1px solid rgba(16, 185, 129, 0.34);
+}
+[data-theme="light"] .postgame-diag-pill.is-positive {
+  background: rgba(5, 150, 105, 0.11);
+  color: #065F46;
+  border-color: rgba(5, 150, 105, 0.32);
+}
+
+.postgame-diag-pill.is-danger {
+  background: rgba(239, 68, 68, 0.16);
+  color: #FCA5A5;
+  border: 1px solid rgba(239, 68, 68, 0.34);
+}
+[data-theme="light"] .postgame-diag-pill.is-danger {
+  background: rgba(185, 28, 28, 0.10);
+  color: #991B1B;
+  border-color: rgba(185, 28, 28, 0.30);
+}
+
+.postgame-diag-pill.is-warning {
+  background: var(--gold-soft);
+  color: var(--gold-bright);
+  border: 1px solid var(--gold-border);
+}
+[data-theme="light"] .postgame-diag-pill.is-warning {
+  color: #854D0E;
+}
+
+.postgame-diag-pill.is-neutral {
+  background: rgba(148, 163, 184, 0.14);
+  color: var(--text-secondary);
+  border: 1px solid var(--border-subtle);
+}
+
+.postgame-update-summary {
+  font-size: 12px;
+  line-height: 1.38;
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+
+.postgame-source-link,
+.postgame-source-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 10.5px;
+  color: var(--text-muted);
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.postgame-source-link:hover {
+  color: var(--gold-bright);
+  text-decoration: underline;
+}
+
+.postgame-updates-details {
+  margin-top: 2px;
+  padding-top: 4px;
+  border-top: 1px dashed var(--border-subtle);
+}
+
+.postgame-updates-summary {
+  list-style: none;
+  cursor: pointer;
+  font-size: 10.5px;
+  font-weight: 700;
+  color: var(--text-muted);
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  user-select: none;
+}
+
+.postgame-updates-summary::-webkit-details-marker {
+  display: none;
+}
+
+.postgame-updates-summary::before {
+  content: '▸';
+  color: var(--gold-bright);
+  font-size: 10px;
+  transition: transform 0.14s ease;
+}
+
+.postgame-updates-details[open] > .postgame-updates-summary::before {
+  transform: rotate(90deg);
+}
+
+.postgame-timeline-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 6px;
+  padding-left: 8px;
+  border-left: 2px solid var(--border-subtle);
+}
+
+.postgame-timeline-entry {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.postgame-timeline-text {
+  font-size: 11.5px;
+  line-height: 1.35;
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+
+.postgame-timeline-meta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.postgame-clean-note {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 12px;
+  line-height: 1.35;
+  color: var(--text-secondary);
+  padding: 7px 10px;
+  border-radius: 9px;
+  background: var(--bg-card-alt);
+  border: 1px dashed var(--border-subtle);
+}
+
 /* Streamlined Collapsible Toggles & Single-Author Wire Attribution */
 .compact-details {
   border-radius: 9px;

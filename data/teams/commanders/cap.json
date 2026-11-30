@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-11-26T19:04:49.905Z",
+  "updatedAt": "2026-11-30T16:28:27.378Z",
   "source": "OverTheCap Live",
   "sourceUrl": "https://overthecap.com/salary-cap/washington-commanders",
   "spotracUrl": "https://www.spotrac.com/nfl/washington-commanders/cap/",
@@ -8,7 +8,7 @@
     "2026": {
       "year": 2026,
       "capCeiling": 328168366,
-      "baseLeagueCap": null,
+      "baseLeagueCap": 301200000,
       "capCeilingProjected": false,
       "totalCapLiabilities": 305008326,
       "top51": 263742627,
@@ -135,18 +135,18 @@
         }
       ],
       "contractedCount": 53,
-      "totalSignedCount": 53
+      "totalSignedCount": 78
     },
     "2027": {
       "year": 2027,
-      "capCeiling": 327000000,
-      "baseLeagueCap": null,
+      "capCeiling": 350160040,
+      "baseLeagueCap": 327000000,
       "capCeilingProjected": false,
       "totalCapLiabilities": 256817540,
       "top51": 256502906,
-      "teamCapSpace": 70182460,
-      "otcRawTeamCapSpace": 70182460,
-      "effectiveCapSpace": 59022460,
+      "teamCapSpace": 93342500,
+      "otcRawTeamCapSpace": 93342500,
+      "effectiveCapSpace": 75567338,
       "activeCapSpending": 256502906,
       "offenseSpend": 132845441,
       "defenseSpend": 122606632,
@@ -174,7 +174,7 @@
     "2028": {
       "year": 2028,
       "capCeiling": 352000000,
-      "baseLeagueCap": null,
+      "baseLeagueCap": 352000000,
       "capCeilingProjected": false,
       "totalCapLiabilities": 199987619,
       "top51": 199987619,
@@ -252,11 +252,11 @@
   },
   "blueprint": {
     "sourceUrl": "https://overthecap.com/salary-cap/washington-commanders",
-    "summary": "Washington Commanders hold $23.16M in 2026 OverTheCap space ($23.16M effective) and +$70.18M projected for 2027.",
-    "executiveSummary": "Adam Peters and the Commanders front office hold $23.16M in gross 2026 cap space ($23.16M effective), while 2027 currently projects at +$70.18M under an estimated $327M cap ceiling. Rolling unused 2026 cap space 1-for-1 under CBA Article 13 ($16M–$20M target) helps manage scheduled cap escalations for Sam Cosmi, Dorance Armstrong, K'Lavon Chaisson, Frankie Luvu.",
+    "summary": "Washington Commanders hold $23.16M in 2026 OverTheCap space ($23.16M effective) and +$93.34M projected for 2027.",
+    "executiveSummary": "Adam Peters and the Commanders front office hold $23.16M in gross 2026 cap space ($23.16M effective), while 2027 currently projects at +$93.34M under an estimated $350M cap ceiling. Rolling unused 2026 cap space 1-for-1 under CBA Article 13 ($16M–$20M target) helps manage scheduled cap escalations for Sam Cosmi, Dorance Armstrong, K'Lavon Chaisson, Frankie Luvu.",
     "strategicPillars": [
       {
-        "title": "1. CBA Article 13 Rollover Bridge ($16M–$20M Target vs. +$70.18M 2027 Projection)",
+        "title": "1. CBA Article 13 Rollover Bridge ($16M–$20M Target vs. +$93.34M 2027 Projection)",
         "detail": "Unused 2026 cap space carries over dollar-for-dollar into 2027, buffering Washington's projected 2027 ledger without forcing premature void-year restructures."
       },
       {

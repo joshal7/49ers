@@ -64,7 +64,11 @@ import {
 import {
   ESPN_NFL_TEAM_IDS,
   NFL_TEAM_OFFICIAL_RSS_URLS,
+  POST_GAME_INJURY_WINDOW_MS,
   evaluateGameDayWindow,
+  evaluatePostGameInjuryWindow,
+  computePostGameInjuryFingerprint,
+  resolveTeamPostGameInjuryModel,
   isBeforeWeeklyPracticeWindow,
   discoverOfficialClubInactivesRssItem,
   parseOfficialClubInactivesArticle,
@@ -144,6 +148,7 @@ const LEGACY_WEEKLY_PRACTICE_CACHE_KEY = 'joshal_49ers_weekly_practice_v1';
 const LEGACY_WEEKLY_PRACTICE_V2_CACHE_KEY = 'joshal_49ers_weekly_practice_v2';
 const WEEKLY_PRACTICE_CACHE_KEY = 'joshal_49ers_weekly_practice_v3';
 const GAMEDAY_INACTIVES_CACHE_KEY = 'joshal_49ers_gameday_inactives_v1';
+const POST_GAME_INJURIES_CACHE_KEY = 'joshal_49ers_postgame_injuries_v1';
 const GITHUB_RAW_DATA_BASE = 'https://raw.githubusercontent.com/joshal7/49ers/main/data';
 
 export const LIVE_WIRE_SOURCE_LABELS = [
@@ -795,6 +800,11 @@ export function persistLiveBootSnapshot(appData, nowMs = Date.now()) {
   }
 
   const um = appData.scheduleMatchup?.upcomingMatchup || null;
+  const formatBootVenue = v =>
+    typeof v === 'string'
+      ? v
+      : [v?.name, v?.city ? `(${v.city})` : ''].filter(Boolean).join(' ') + (v?.surface ? ` • ${v.surface}` : '');
+  const recapSnap = appData.scheduleMatchup?.lastCompletedGameRecap || null;
   const payload = {
     savedAt: new Date(nowMs).toISOString(),
     teamAbbr: activeTeam.abbr,
@@ -805,16 +815,31 @@ export function persistLiveBootSnapshot(appData, nowMs = Date.now()) {
       currentWeek: appData.meta.currentWeek || null
     },
     completedGamesById,
+    lastCompletedGameRecap:
+      recapSnap && Number(recapSnap.week || 0) > 0 && Number(recapSnap.sfTeamStats?.totalYards || 0) > 0
+        ? recapSnap
+        : null,
+    livePlayedPlayerIds: Array.isArray(appData._livePlayedPlayerIds)
+      ? appData._livePlayedPlayerIds.slice(0, 65)
+      : [],
+    liveDnpPlayerIds: Array.isArray(appData._liveDnpPlayerIds)
+      ? appData._liveDnpPlayerIds.slice(0, 20)
+      : [],
     upcomingMatchupPatch: um
       ? {
           week: um.week || null,
           gameId: um.gameId || '',
+          gameUrl: um.gameUrl || '',
           oppAbbr: um.oppAbbr || '',
           oppName: um.oppName || '',
+          oppLogoUrl: um.oppLogoUrl || '',
+          homeAway: um.homeAway || 'home',
           oppRecord: um.oppRecord || '',
           sfRecord: um.sfRecord || '',
           dateIso: um.dateIso || null,
+          kickoffIso: um.kickoffIso || um.dateIso || null,
           kickoffDisplay: um.kickoffDisplay || '',
+          venue: formatBootVenue(um.venue),
           broadcast: um.broadcast || '',
           completed: Boolean(um.completed),
           isGameInProgress: Boolean(um.isGameInProgress),
@@ -898,9 +923,115 @@ export function hydrateLiveBootSnapshotOnBoot(appData, nowMs = Date.now()) {
         }
       }
     }
+    if (
+      snap.lastCompletedGameRecap &&
+      Number(snap.lastCompletedGameRecap.week || 0) > Number(appData.scheduleMatchup?.lastCompletedGameRecap?.week || 0) &&
+      appData.scheduleMatchup
+    ) {
+      appData.scheduleMatchup.lastCompletedGameRecap = snap.lastCompletedGameRecap;
+      mutated = true;
+    }
+    if (Array.isArray(snap.livePlayedPlayerIds) && snap.livePlayedPlayerIds.length > 0) {
+      appData._livePlayedPlayerIds = snap.livePlayedPlayerIds.map(String);
+    }
+    if (Array.isArray(snap.liveDnpPlayerIds) && snap.liveDnpPlayerIds.length > 0) {
+      appData._liveDnpPlayerIds = snap.liveDnpPlayerIds.map(String);
+    }
+
     const um = appData.scheduleMatchup?.upcomingMatchup;
     const umPatch = snap.upcomingMatchupPatch;
-    if (um && umPatch && umPatch.gameId && String(umPatch.gameId) === String(um.gameId)) {
+    const schedList = Array.isArray(appData.scheduleMatchup?.schedule) ? appData.scheduleMatchup.schedule : [];
+    const umSchedRow = um?.gameId
+      ? schedList.find(g => g && String(g.id) === String(um.gameId))
+      : schedList.find(g => g && Number(g.week) === Number(um?.week));
+    const umNowCompletedOnSched = Boolean(umSchedRow?.completed);
+    const umPatchAdvancedWeek = Boolean(
+      um && umPatch && Number(umPatch.week || 0) > Number(um.week || 0)
+    );
+
+    if (um && (umPatchAdvancedWeek || umNowCompletedOnSched)) {
+      const nextUnfinished = schedList.find(g => g && !g.completed && !g.isByeWeek) || null;
+      const targetWk = Number(umPatch?.week || nextUnfinished?.week || appData.meta.currentWeek || um.week);
+      const nextOppAbbr = normalizeTeamAbbrClient(
+        (umPatchAdvancedWeek ? umPatch.oppAbbr : '') || nextUnfinished?.opponent?.abbr || um.oppAbbr || ''
+      );
+      const nextOppName =
+        (umPatchAdvancedWeek ? umPatch.oppName : '') || nextUnfinished?.opponent?.name || nextOppAbbr || um.oppName;
+      const nextDateIso = (umPatchAdvancedWeek ? umPatch.dateIso : null) || nextUnfinished?.dateIso || um.dateIso;
+      const formatSchedVenue = v =>
+        typeof v === 'string'
+          ? v
+          : [v?.name, v?.city ? `(${v.city})` : ''].filter(Boolean).join(' ') + (v?.surface ? ` • ${v.surface}` : '');
+      const nextVenueStr =
+        (umPatchAdvancedWeek && umPatch.venue ? umPatch.venue : '') ||
+        (nextUnfinished?.venue ? formatSchedVenue(nextUnfinished.venue) : formatSchedVenue(um.venue));
+      const dtNext = nextDateIso ? new Date(nextDateIso) : null;
+      const tz = activeTeam.timezone || 'America/Los_Angeles';
+      const tzShort = tz === 'America/Los_Angeles' ? 'PT' : tz === 'America/New_York' || tz === 'America/Detroit' ? 'ET' : tz === 'America/Chicago' ? 'CT' : tz === 'America/Denver' ? 'MT' : 'ET';
+      const nextKickoffDisp =
+        (umPatchAdvancedWeek && umPatch.kickoffDisplay) ||
+        (dtNext && !Number.isNaN(dtNext.getTime())
+          ? `${dtNext.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', timeZone: tz })} • ${dtNext.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', timeZone: tz })} ${tzShort} (${nextUnfinished?.broadcast || umPatch?.broadcast || 'NFL'})`
+          : nextUnfinished?.statusDetail || um.kickoffDisplay || '');
+
+      um.week = targetWk;
+      if (umPatchAdvancedWeek && umPatch.gameId) um.gameId = umPatch.gameId;
+      else if (nextUnfinished?.id) um.gameId = nextUnfinished.id;
+      if (umPatchAdvancedWeek && umPatch.gameUrl) um.gameUrl = umPatch.gameUrl;
+      else if (nextUnfinished?.gameUrl) um.gameUrl = nextUnfinished.gameUrl;
+      if (nextOppAbbr) um.oppAbbr = nextOppAbbr;
+      if (nextOppName) um.oppName = nextOppName;
+      if (umPatchAdvancedWeek && umPatch.oppLogoUrl) um.oppLogoUrl = umPatch.oppLogoUrl;
+      else if (nextUnfinished?.opponent?.logoUrl) um.oppLogoUrl = nextUnfinished.opponent.logoUrl;
+      um.homeAway = (umPatchAdvancedWeek && umPatch.homeAway) || nextUnfinished?.homeAway || um.homeAway;
+      if (umPatchAdvancedWeek && umPatch.oppRecord) um.oppRecord = umPatch.oppRecord;
+      else if (nextUnfinished?.opponent?.record) um.oppRecord = nextUnfinished.opponent.record;
+      if (umPatch?.sfRecord) um.sfRecord = umPatch.sfRecord;
+      if (nextDateIso) {
+        um.dateIso = nextDateIso;
+        um.kickoffIso = nextDateIso;
+      }
+      if (nextKickoffDisp) um.kickoffDisplay = nextKickoffDisp;
+      if (nextVenueStr) um.venue = nextVenueStr;
+      if (umPatchAdvancedWeek && umPatch.broadcast) um.broadcast = umPatch.broadcast;
+      else if (nextUnfinished?.broadcast) um.broadcast = nextUnfinished.broadcast;
+      um.completed = false;
+      um.isGameInProgress = false;
+      um.liveState = 'pre';
+      um.sfScore = null;
+      um.oppScore = null;
+      um.result = null;
+      um.statusDetail = (umPatchAdvancedWeek && umPatch.statusDetail) || nextUnfinished?.statusDetail || '';
+      if (umPatchAdvancedWeek && umPatch.betting && um.betting) {
+        um.betting = { ...um.betting, ...umPatch.betting };
+      }
+      if (appData.meta.currentWeek && targetWk > Number(appData.meta.currentWeek)) {
+        appData.meta.currentWeek = targetWk;
+      }
+      // Roll stale static pre-game health forward on boot so prior-week DNP/LP rows (e.g. Week 12 Wed report
+      // for players who played vs Seahawks) never appear as "Postgame Health" before live overlay finishes!
+      if (appData.health && Number(appData.health.week || 0) < targetWk) {
+        appData.health.week = targetWk;
+        const playedSet = new Set((appData._livePlayedPlayerIds || []).map(String));
+        const prevRows = Array.isArray(appData.health.practiceReport) ? appData.health.practiceReport : [];
+        const filteredRows = prevRows.filter(r => {
+          if (!r) return false;
+          if (r.sustainedInLastGame || r.isInGameInjury) return true;
+          const pid = String(r.playerId || '');
+          if (pid && playedSet.has(pid)) return false;
+          // Without played-ID confirmation, still drop players who had Vet Rest / cleared status
+          if (/vet\s*rest|not\s+injury\s+related|\bnir\b/i.test(`${r.injuryType || ''} ${r.wed || ''} ${r.thu || ''} ${r.fri || ''}`)) {
+            return false;
+          }
+          return true;
+        });
+        appData.health.practiceReport = rolloverPracticeReportForUpcomingWeek(filteredRows, {
+          clearPracticeDays: true,
+          upcomingWeek: targetWk
+        });
+      }
+      mutated = true;
+    } else if (um && umPatch && umPatch.gameId && String(umPatch.gameId) === String(um.gameId)) {
       if (umPatch.betting && um.betting) {
         um.betting = { ...um.betting, ...umPatch.betting };
         mutated = true;
@@ -1678,6 +1809,122 @@ export function persistGameDayInactivesSnapshot(appData, windowState = null) {
   } catch {}
 }
 
+export function persistPostGameInjurySnapshot(appData, postGameModel = null, nowMs = Date.now()) {
+  const store = getSafeLocalStorage();
+  if (!store || !appData) return;
+  try {
+    const teamStorageKeys = resolveTeamConfig(appData?.meta?.teamAbbr || getActiveTeamConfig()).storageKeys;
+    const pgKey = teamStorageKeys?.postGameInjuries || POST_GAME_INJURIES_CACHE_KEY;
+    if (!postGameModel || !postGameModel.isActive) {
+      window.localStorage.removeItem(pgKey);
+      return;
+    }
+    const seasonYear = Number(appData.meta?.seasonYear || 2026);
+    const payload = {
+      seasonYear,
+      gameId: postGameModel.gameId || null,
+      week: Number(postGameModel.week || 0) || null,
+      completedAtMs: Number(postGameModel.completedAtMs || 0) || null,
+      expiresAtMs: Number(postGameModel.expiresAtMs || 0) || null,
+      savedAtMs: Number.isFinite(nowMs) ? nowMs : Date.now(),
+      pregameInactiveKeys: Array.isArray(postGameModel.pregameInactiveKeys)
+        ? postGameModel.pregameInactiveKeys.slice(0, 32)
+        : [],
+      entries: (postGameModel.entries || []).slice(0, 24).map(e => ({
+        key: e.key,
+        playerId: e.playerId || '',
+        name: e.name,
+        position: e.position || 'ATH',
+        jersey: e.jersey ?? null,
+        unit: e.unit || '',
+        headshotUrl: e.headshotUrl || '',
+        espnUrl: e.espnUrl || '',
+        isStarter: Boolean(e.isStarter),
+        snapPct: e.snapPct ?? null,
+        injuryType: e.injuryType || 'In-Game Injury',
+        returnOutcome: e.returnOutcome || 'postgame_reported',
+        diagnosticLabel: e.diagnosticLabel || '',
+        diagnosticTone: e.diagnosticTone || 'neutral',
+        hasPostGameUpdate: Boolean(e.hasPostGameUpdate),
+        latestSummary: e.latestSummary || '',
+        latestUpdatedAt: e.latestUpdatedAt || null,
+        latestUpdatedMs: Number(e.latestUpdatedMs || 0),
+        latestSourceName: e.latestSourceName || '',
+        latestSourceHandle: e.latestSourceHandle || '',
+        latestSourceUrl: e.latestSourceUrl || '',
+        updates: Array.isArray(e.updates) ? e.updates.slice(0, 5) : []
+      }))
+    };
+    window.localStorage.setItem(pgKey, JSON.stringify(payload));
+  } catch {}
+}
+
+export function hydrateCachedPostGameInjurySnapshot(appData, nowMs = Date.now()) {
+  const store = getSafeLocalStorage();
+  if (!store || !appData?.health) return;
+  try {
+    const teamStorageKeys = resolveTeamConfig(appData?.meta?.teamAbbr || getActiveTeamConfig()).storageKeys;
+    const pgKey = teamStorageKeys?.postGameInjuries || POST_GAME_INJURIES_CACHE_KEY;
+    const rawPg = window.localStorage.getItem(pgKey);
+    if (!rawPg) return;
+    const parsed = JSON.parse(rawPg);
+    const ts = Number.isFinite(nowMs) ? nowMs : Date.now();
+    const seasonYear = Number(appData.meta?.seasonYear || 2026);
+    const winState = evaluatePostGameInjuryWindow(
+      appData.scheduleMatchup?.schedule || [],
+      appData.scheduleMatchup?.upcomingMatchup || null,
+      ts
+    );
+    const isExpired =
+      !parsed ||
+      Number(parsed.seasonYear) !== seasonYear ||
+      (Number.isFinite(Number(parsed.expiresAtMs)) && Number(parsed.expiresAtMs) > 0 && ts > Number(parsed.expiresAtMs)) ||
+      ts - Number(parsed.savedAtMs || 0) > POST_GAME_INJURY_WINDOW_MS + 3_600_000;
+    if (isExpired || !winState.isActive) {
+      if (isExpired) {
+        try {
+          window.localStorage.removeItem(pgKey);
+        } catch {}
+      }
+      return;
+    }
+    const matchesGame =
+      (winState.gameId && parsed.gameId && String(parsed.gameId) === String(winState.gameId)) ||
+      (winState.week && Number(parsed.week) === Number(winState.week));
+    if (!matchesGame) return;
+    appData.health._postGameInjurySnapshot = parsed;
+  } catch {}
+}
+
+export function syncPostGameInjuryReport(appData, nowMs = Date.now()) {
+  if (!appData?.health) return false;
+  const ts = Number.isFinite(nowMs) ? nowMs : Date.now();
+  const prevFp = computePostGameInjuryFingerprint(appData.health.postGameInjuryReport || null);
+  const nextModel = resolveTeamPostGameInjuryModel(appData, { nowMs: ts });
+  if (!nextModel?.isActive) {
+    appData.health.postGameInjuryReport = null;
+    if (appData.health._postGameInjurySnapshot) {
+      delete appData.health._postGameInjurySnapshot;
+    }
+    persistPostGameInjurySnapshot(appData, null, ts);
+    return prevFp !== 'inactive';
+  }
+  appData.health.postGameInjuryReport = nextModel;
+  appData.health._postGameInjurySnapshot = {
+    seasonYear: Number(appData.meta?.seasonYear || 2026),
+    gameId: nextModel.gameId || null,
+    week: nextModel.week || null,
+    completedAtMs: nextModel.completedAtMs || null,
+    expiresAtMs: nextModel.expiresAtMs || null,
+    savedAtMs: ts,
+    pregameInactiveKeys: nextModel.pregameInactiveKeys || [],
+    entries: nextModel.entries || []
+  };
+  persistPostGameInjurySnapshot(appData, nextModel, ts);
+  const nextFp = computePostGameInjuryFingerprint(nextModel);
+  return nextFp !== prevFp;
+}
+
 export function hydrateCachedWeeklyPracticeAndInactives(appData) {
   const store = getSafeLocalStorage();
   if (!store || !appData) return;
@@ -1803,6 +2050,9 @@ export function hydrateCachedWeeklyPracticeAndInactives(appData) {
       }
     }
   } catch {}
+
+  hydrateCachedPostGameInjurySnapshot(appData);
+  syncPostGameInjuryReport(appData);
 }
 
 function sanitizeCachedHealthAndGameDayData(appData) {
@@ -1866,6 +2116,7 @@ function applyCachedGameDayRostersOnBoot(appData) {
       irReserve: appData.health.irAndReserveTracker || [],
       newsItems: appData.news?.rawStream || [],
       liveFeedData: appData.liveGameDay.sf,
+      livePlayedPlayerIds: appData._liveInGamePlayedPlayerIds || [],
       windowState
     });
     appData.health.gameDayRoster = sfModel;
@@ -3445,6 +3696,22 @@ export async function hydrateLiveEspnPlayerBeatWire(
   const curWk = Number(appData.health?.week || appData.scheduleMatchup?.upcomingMatchup?.week || appData.meta?.currentWeek || 1);
   const byeWk = Number(appData.health?.byeWeek || 8);
 
+  // 0. Post-Game Injury Report players (active 24h post-Final window — poll EVERY cycle for next-morning MRI/presser updates!)
+  const postGameReport = appData.health?.postGameInjuryReport;
+  if (postGameReport?.isActive && Array.isArray(postGameReport.entries) && postGameReport.entries.length > 0) {
+    const pgIdSet = new Set(postGameReport.entries.map(e => String(e.playerId || '')).filter(Boolean));
+    const pgKeySet = new Set(postGameReport.entries.map(e => normalizeLookupName(e.name || '')).filter(Boolean));
+    for (const p of validPlayers) {
+      if (priorityCohort.length >= maxPriority) break;
+      const pid = String(p.id || '');
+      if (priorityIds.has(pid)) continue;
+      if (pgIdSet.has(pid) || pgKeySet.has(normalizeLookupName(p.name || ''))) {
+        priorityCohort.push(p);
+        priorityIds.add(pid);
+      }
+    }
+  }
+
   // 1. Injured, Questionable/Doubtful/Out, or 2-3 week IR return window players first (polled EVERY cycle)
   const injuryCandidates = validPlayers.filter(p => {
     if (priorityIds.has(String(p.id))) return false;
@@ -4766,6 +5033,12 @@ export async function hydrateLiveEspnGameHighlightsAndPlays(
           if (Number.isFinite(opSc)) targetGame.oppScore = opSc;
           if (stState) targetGame.statusState = stState;
           if (stDetail) targetGame.statusDetail = stDetail;
+          if (stState === 'post') {
+            targetGame.completed = true;
+            if (Number.isFinite(sfSc) && Number.isFinite(opSc)) {
+              targetGame.result = sfSc > opSc ? 'W' : sfSc < opSc ? 'L' : 'T';
+            }
+          }
         }
         if (um && (!um.gameId || String(um.gameId) === String(eventId))) {
           if (Number.isFinite(sfSc)) um.sfScore = sfSc;
@@ -4775,6 +5048,41 @@ export async function hydrateLiveEspnGameHighlightsAndPlays(
             um.isGameInProgress = stState === 'in';
           }
           if (stDetail) um.statusDetail = stDetail;
+        }
+        // Immediately extract on-field played IDs, worn jersey updates, and Final boxscore recap from `summaryRaw`
+        const liveBoxTeam = (summaryRaw?.boxscore?.players || []).find(
+          b => normalizeTeamAbbrClient(b?.team?.abbreviation || '') === activeTeam.abbr
+        );
+        if (liveBoxTeam) {
+          const liveIds = new Set(stState === 'in' ? (appData._liveInGamePlayedPlayerIds || []).map(String) : []);
+          const boxJerseyById = new Map();
+          for (const sg of liveBoxTeam.statistics || []) {
+            for (const ae of sg?.athletes || []) {
+              const pid = ae?.athlete?.id != null ? String(ae.athlete.id) : '';
+              if (pid && stState === 'in') liveIds.add(pid);
+              const rawJ = ae?.athlete?.jersey;
+              if (pid && rawJ !== undefined && rawJ !== null && /^\d{1,2}$/.test(String(rawJ).trim())) {
+                boxJerseyById.set(pid, Number(String(rawJ).trim()));
+              }
+            }
+          }
+          if (stState === 'in' && liveIds.size > 0) {
+            appData._liveInGamePlayedPlayerIds = [...liveIds];
+          }
+          if (boxJerseyById.size > 0) {
+            for (const p of appData.roster?.players || []) {
+              const liveJ = p?.id ? boxJerseyById.get(String(p.id)) : undefined;
+              if (liveJ !== undefined && liveJ !== p.jersey) {
+                p.jersey = liveJ;
+              }
+            }
+          }
+        }
+        if (stState === 'post' && targetGame && appData.scheduleMatchup) {
+          const parsedRecap = extractCompletedGameRecapSummary(summaryRaw, targetGame);
+          if (parsedRecap && Number(parsedRecap.sfTeamStats?.totalYards || 0) > 0) {
+            appData.scheduleMatchup.lastCompletedGameRecap = parsedRecap;
+          }
         }
       }
     }
@@ -5426,13 +5734,16 @@ export async function hydrateLiveMultiSourceBeatWire(
   persistWeeklyPracticeSnapshot(appData);
 
   // Also refresh Game-Day Inactives & Active Roster if inside [T-90m, Final) window
+  // and sync the 24-hour Post-Game Injury Report immediately after Final
   const gameDayChanged = await hydrateLiveGameDayRosters(appData).catch(() => false);
+  const postGameInjuryChanged = syncPostGameInjuryReport(appData);
 
   return {
-    totalAdded: totalAdded + ((healthAligned || gameDayChanged) && totalAdded === 0 ? 1 : 0),
+    totalAdded: totalAdded + ((healthAligned || gameDayChanged || postGameInjuryChanged) && totalAdded === 0 ? 1 : 0),
     bySource,
     healthAligned,
-    gameDayChanged: Boolean(gameDayChanged)
+    gameDayChanged: Boolean(gameDayChanged || postGameInjuryChanged),
+    postGameInjuryChanged: Boolean(postGameInjuryChanged)
   };
 }
 
@@ -5895,6 +6206,48 @@ export async function hydrateLiveGameDayRosters(appData, nowMs = Date.now(), opt
         sustainedByNorm.set(normalizeLookupName(r.name), r);
       }
       const sustainedSfRows = [...sustainedByNorm.values()];
+      const capturedPregameInactives =
+        appData.health.gameDayRoster?.inactiveKeySet instanceof Set
+          ? [...appData.health.gameDayRoster.inactiveKeySet]
+          : (appData.health.gameDayRoster?.inactives || []).map(x => normalizeLookupName(x?.name || '')).filter(Boolean);
+      if (sustainedSfRows.length > 0 || capturedPregameInactives.length > 0) {
+        const postGameWinAtExit = evaluatePostGameInjuryWindow(
+          appData.scheduleMatchup?.schedule || [],
+          um,
+          nowMs
+        );
+        const snapGameId = postGameWinAtExit?.gameId || appData.health.gameDayRoster?.windowState?.gameId || null;
+        const snapWeek = postGameWinAtExit?.week || activeGdWeek || null;
+        appData.health._postGameInjurySnapshot = {
+          seasonYear: Number(appData.meta?.seasonYear || 2026),
+          gameId: snapGameId,
+          week: snapWeek,
+          completedAtMs: postGameWinAtExit?.completedAtMs || nowMs,
+          expiresAtMs: postGameWinAtExit?.expiresAtMs || nowMs + POST_GAME_INJURY_WINDOW_MS,
+          savedAtMs: nowMs,
+          pregameInactiveKeys: capturedPregameInactives,
+          entries: sustainedSfRows.map(sr => ({
+            key: normalizeLookupName(sr.name || ''),
+            playerId: sr.playerId || sr.id || '',
+            name: sr.name,
+            position: sr.position || 'ATH',
+            jersey: sr.jersey ?? null,
+            unit: sr.unit || '',
+            headshotUrl: sr.headshotUrl || '',
+            espnUrl: sr.espnUrl || '',
+            isStarter: Boolean(sr.isStarter),
+            snapPct: sr.snapPct ?? null,
+            injuryType: sr.injuryType || 'In-Game Injury',
+            returnOutcome: sr.isInGameReturned ? 'returned' : 'did_not_return',
+            latestSummary: sr.beatComment || sr.shortComment || '',
+            latestUpdatedAt: sr.inGameLatestItem?.publishedAt || new Date(nowMs).toISOString(),
+            latestUpdatedMs: sr.inGameLatestItem?.publishedAt ? Date.parse(sr.inGameLatestItem.publishedAt) || nowMs : nowMs,
+            latestSourceName: sr.inGameLatestItem?.reporterName || sr.inGameLatestItem?.author || '',
+            latestSourceHandle: sr.inGameLatestItem?.authorHandle || '',
+            latestSourceUrl: sr.inGameLatestItem?.url || ''
+          }))
+        };
+      }
       appData.health.gameDayRoster = null;
       delete appData.health._liveSustainedInGameRows;
 
@@ -6064,6 +6417,10 @@ export async function hydrateLiveGameDayRosters(appData, nowMs = Date.now(), opt
       persistGameDayInactivesSnapshot(appData, null);
     }
     return cleared;
+  }
+
+  if (appData.health?.postGameInjuryReport) {
+    appData.health.postGameInjuryReport = null;
   }
 
   let effectivePrefs = options?.prefs || null;
@@ -6326,6 +6683,7 @@ export async function hydrateLiveGameDayRosters(appData, nowMs = Date.now(), opt
       irReserve: appData.health.irAndReserveTracker || [],
       newsItems: sfNews,
       liveFeedData: appData.liveGameDay.sf || null,
+      livePlayedPlayerIds: appData._liveInGamePlayedPlayerIds || [],
       windowState
     });
 
@@ -7833,20 +8191,52 @@ export async function hydrateLiveEspnOverlay(appData, { skipPostReconcile = fals
           : Promise.resolve(null)
       ]);
 
+      const liveOnFieldJerseyById = new Map();
+      const liveOnFieldJerseyByNorm = new Map();
+      const recordOnFieldJersey = (pid, name, rawJersey) => {
+        if (rawJersey === null || rawJersey === undefined || rawJersey === '') return;
+        const jStr = String(rawJersey).replace(/^#/, '').trim();
+        if (!/^\d{1,2}$/.test(jStr)) return;
+        const jNum = Number(jStr);
+        if (!Number.isInteger(jNum) || jNum < 0 || jNum > 99) return;
+        if (pid) liveOnFieldJerseyById.set(String(pid), jNum);
+        const nk = normPlayerNameKey(name || '');
+        if (nk) liveOnFieldJerseyByNorm.set(nk, jNum);
+      };
+
+      const sfBoxAnyState = (compSummaryRaw?.boxscore?.players || []).find(
+        b => normalizeTeamAbbrClient(b?.team?.abbreviation || '') === overlayTeam.abbr
+      );
+      const liveInGamePlayedIds = new Set();
+      for (const statGrp of sfBoxAnyState?.statistics || []) {
+        for (const athEntry of statGrp?.athletes || []) {
+          const pid = athEntry?.athlete?.id != null ? String(athEntry.athlete.id) : '';
+          const nm = athEntry?.athlete?.displayName || athEntry?.athlete?.fullName || '';
+          recordOnFieldJersey(pid, nm, athEntry?.athlete?.jersey);
+          if (pid && targetGame.statusState === 'in') {
+            liveInGamePlayedIds.add(pid);
+          }
+        }
+      }
+      if (targetGame.statusState === 'in' && liveInGamePlayedIds.size > 0) {
+        const mergedInGame = new Set([...(appData._liveInGamePlayedPlayerIds || []).map(String), ...liveInGamePlayedIds]);
+        appData._liveInGamePlayedPlayerIds = [...mergedInGame];
+      } else if (targetGame.completed) {
+        appData._liveInGamePlayedPlayerIds = [];
+      }
+
       if (targetGame.completed) {
         for (const entry of compCoreRosterRaw?.entries || []) {
           const pid = entry?.playerId != null ? String(entry.playerId) : '';
           if (!pid) continue;
           if (entry.didNotPlay === false) {
             playedInCompletedGameIds.add(pid);
+            recordOnFieldJersey(pid, entry.displayName || '', entry.jersey);
           } else if (entry.didNotPlay === true) {
             dnpInCompletedGameIds.add(pid);
           }
         }
-        const sfBox = (compSummaryRaw?.boxscore?.players || []).find(
-          b => normalizeTeamAbbrClient(b?.team?.abbreviation || '') === overlayTeam.abbr
-        );
-        for (const statGrp of sfBox?.statistics || []) {
+        for (const statGrp of sfBoxAnyState?.statistics || []) {
           for (const athEntry of statGrp?.athletes || []) {
             const pid = athEntry?.athlete?.id != null ? String(athEntry.athlete.id) : '';
             if (pid) {
@@ -7858,12 +8248,54 @@ export async function hydrateLiveEspnOverlay(appData, { skipPostReconcile = fals
         if (playedInCompletedGameIds.size > 0) {
           appData._livePlayedPlayerIds = [...playedInCompletedGameIds];
         }
+        if (dnpInCompletedGameIds.size > 0) {
+          appData._liveDnpPlayerIds = [...dnpInCompletedGameIds];
+        }
         if (compSummaryRaw && appData.scheduleMatchup) {
           primeGamecastCacheFromSummary(compSummaryRaw, { gameMeta: targetGame, appData });
           const parsedRecap = extractCompletedGameRecapSummary(compSummaryRaw, targetGame);
           if (parsedRecap) {
             appData.scheduleMatchup.lastCompletedGameRecap = parsedRecap;
             mutated = true;
+          }
+        }
+      }
+
+      if (liveOnFieldJerseyById.size > 0 || liveOnFieldJerseyByNorm.size > 0) {
+        for (const p of appData.roster?.players || []) {
+          const liveJ =
+            (p?.id && liveOnFieldJerseyById.get(String(p.id))) ??
+            (p?.name && liveOnFieldJerseyByNorm.get(normPlayerNameKey(p.name))) ??
+            null;
+          if (liveJ !== null && liveJ !== p.jersey) {
+            p.jersey = liveJ;
+            mutated = true;
+          }
+        }
+        for (const row of appData.health?.practiceReport || []) {
+          const liveJ =
+            (row?.playerId && liveOnFieldJerseyById.get(String(row.playerId))) ??
+            (row?.name && liveOnFieldJerseyByNorm.get(normPlayerNameKey(row.name))) ??
+            null;
+          if (liveJ !== null && liveJ !== row.jersey) {
+            row.jersey = liveJ;
+            mutated = true;
+          }
+        }
+        for (const unitList of Object.values(appData.depthChart || {})) {
+          if (!Array.isArray(unitList)) continue;
+          for (const slot of unitList) {
+            for (const cand of [slot?.starter, ...(slot?.backups || [])]) {
+              if (!cand) continue;
+              const liveJ =
+                (cand.id && liveOnFieldJerseyById.get(String(cand.id))) ??
+                (cand.name && liveOnFieldJerseyByNorm.get(normPlayerNameKey(cand.name))) ??
+                null;
+              if (liveJ !== null && liveJ !== cand.jersey) {
+                cand.jersey = liveJ;
+                mutated = true;
+              }
+            }
           }
         }
       }
@@ -9391,9 +9823,10 @@ export async function hydrateLiveEspnOverlay(appData, { skipPostReconcile = fals
     // Persist non-destructive weekly W/T/F practice snapshot before applying game-day In/Out overrides
     persistWeeklyPracticeSnapshot(appData);
 
-    // 7. Game-Day Inactives & Active Roster Window ([T-90m, Final))
+    // 7. Game-Day Inactives & Active Roster Window ([T-90m, Final)) + 24h Post-Game Injury Report
     const gdMutated = await hydrateLiveGameDayRosters(appData).catch(() => false);
-    if (gdMutated) mutated = true;
+    const pgMutated = syncPostGameInjuryReport(appData);
+    if (gdMutated || pgMutated) mutated = true;
   }
 
   // 7b. Live Injury-Triggered Monte Carlo Recalculation (e.g. starting QB ruled Out/IR mid-week or game-day!)

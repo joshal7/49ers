@@ -1,15 +1,15 @@
 {
-  "updatedAt": "2026-11-26T19:07:09.083Z",
+  "updatedAt": "2026-11-30T16:29:54.528Z",
   "teamAbbr": "BAL",
   "teamSlug": "ravens",
   "brandName": "Ravens Flock",
   "seasonYear": 2026,
-  "currentWeek": 12,
-  "teamRecord": "4-7",
+  "currentWeek": 14,
+  "teamRecord": "4-8",
   "divisionRecord": "0-2",
-  "conferenceRecord": "2-5",
-  "standingSummary": "4th in AFC North • #11 Seed in AFC",
-  "pointDifferential": "-52 (242 PF / 294 PA)",
+  "conferenceRecord": "2-6",
+  "standingSummary": "4th in AFC North • #12 Seed in AFC",
+  "pointDifferential": "-55 (265 PF / 320 PA)",
   "byeWeek": 13,
   "coaches": {
     "hc": "Jesse Minter",
@@ -32,9 +32,9 @@
     "prevPostUdfaEnd": "2026-05-17T23:59:59-07:00"
   },
   "teamStatus": {
-    "currentWeek": 12,
+    "currentWeek": 14,
     "inPlayoffHunt": true,
-    "playoffSeed": 11,
+    "playoffSeed": 12,
     "seasonConcluded": false,
     "mathematicallyEliminated": false,
     "eliminatedAt": null
@@ -53,7 +53,7 @@
       "gemini-3-flash-preview"
     ],
     "source": "default-free-tier-cascade (gemini-4-hydrogen XHIGH)",
-    "lastCheckedAt": "2026-11-26T19:07:09.083Z",
+    "lastCheckedAt": "2026-11-30T16:29:54.528Z",
     "quotaOwner": "joshalbox@gmail.com"
   }
 }

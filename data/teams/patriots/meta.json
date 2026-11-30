@@ -1,15 +1,15 @@
 {
-  "updatedAt": "2026-11-26T19:06:18.336Z",
+  "updatedAt": "2026-11-30T16:29:21.953Z",
   "teamAbbr": "NE",
   "teamSlug": "patriots",
   "brandName": "Pats Nation",
   "seasonYear": 2026,
-  "currentWeek": 12,
-  "teamRecord": "5-5",
+  "currentWeek": 13,
+  "teamRecord": "6-5",
   "divisionRecord": "3-0",
-  "conferenceRecord": "5-1",
-  "standingSummary": "2nd in AFC East • #8 Seed in AFC",
-  "pointDifferential": "-21 (221 PF / 242 PA)",
+  "conferenceRecord": "6-1",
+  "standingSummary": "2nd in AFC East • #7 Seed in AFC",
+  "pointDifferential": "+4 (256 PF / 252 PA)",
   "byeWeek": 11,
   "coaches": {
     "hc": "Mike Vrabel",
@@ -32,9 +32,9 @@
     "prevPostUdfaEnd": "2026-05-17T23:59:59-07:00"
   },
   "teamStatus": {
-    "currentWeek": 12,
+    "currentWeek": 13,
     "inPlayoffHunt": true,
-    "playoffSeed": 8,
+    "playoffSeed": 7,
     "seasonConcluded": false,
     "mathematicallyEliminated": false,
     "eliminatedAt": null
@@ -53,7 +53,7 @@
       "gemini-3-flash-preview"
     ],
     "source": "default-free-tier-cascade (gemini-4-hydrogen XHIGH)",
-    "lastCheckedAt": "2026-11-26T19:06:18.336Z",
+    "lastCheckedAt": "2026-11-30T16:29:21.953Z",
     "quotaOwner": "joshalbox@gmail.com"
   }
 }

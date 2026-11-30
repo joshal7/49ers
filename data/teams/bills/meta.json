@@ -1,15 +1,15 @@
 {
-  "updatedAt": "2026-11-26T19:06:07.108Z",
+  "updatedAt": "2026-11-30T16:29:10.492Z",
   "teamAbbr": "BUF",
   "teamSlug": "bills",
   "brandName": "Bills Mafia",
   "seasonYear": 2026,
-  "currentWeek": 12,
-  "teamRecord": "9-1",
+  "currentWeek": 13,
+  "teamRecord": "10-1",
   "divisionRecord": "2-1",
-  "conferenceRecord": "6-1",
+  "conferenceRecord": "7-1",
   "standingSummary": "1st in AFC East • #1 Seed in AFC",
-  "pointDifferential": "+105 (313 PF / 208 PA)",
+  "pointDifferential": "+108 (326 PF / 218 PA)",
   "byeWeek": 7,
   "coaches": {
     "hc": "Joe Brady",
@@ -32,7 +32,7 @@
     "prevPostUdfaEnd": "2026-05-17T23:59:59-07:00"
   },
   "teamStatus": {
-    "currentWeek": 12,
+    "currentWeek": 13,
     "inPlayoffHunt": true,
     "playoffSeed": 1,
     "seasonConcluded": false,
@@ -53,7 +53,7 @@
       "gemini-3-flash-preview"
     ],
     "source": "default-free-tier-cascade (gemini-4-hydrogen XHIGH)",
-    "lastCheckedAt": "2026-11-26T19:06:07.108Z",
+    "lastCheckedAt": "2026-11-30T16:29:10.492Z",
     "quotaOwner": "joshalbox@gmail.com"
   }
 }

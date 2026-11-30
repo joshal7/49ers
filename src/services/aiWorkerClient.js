@@ -3111,6 +3111,96 @@ function extractBalancedJsonObject(rawText = '') {
   return null;
 }
 
+export function formatBriefVenueString(venue) {
+  if (!venue) return '';
+  if (typeof venue === 'string') return venue.trim();
+  if (typeof venue === 'object') {
+    const name = String(venue.name || venue.fullName || '').trim();
+    const city = String(venue.city || '').trim();
+    if (name && city && !name.toLowerCase().includes(city.toLowerCase())) {
+      return `${name} (${city})`;
+    }
+    return name || city || '';
+  }
+  return '';
+}
+
+export function resolveNextUpcomingGameForBrief(appData, completedTargetGame = null) {
+  const m = appData?.meta || {};
+  const um = appData?.scheduleMatchup?.upcomingMatchup || {};
+  const sched = Array.isArray(appData?.scheduleMatchup?.schedule) ? appData.scheduleMatchup.schedule : [];
+  const activeTeam = resolveTeamConfig(m.teamAbbr || m.teamSlug || getActiveTeamConfig());
+  const compWk = completedTargetGame ? Number(completedTargetGame.week || 0) : 0;
+  const compId = completedTargetGame?.id ? String(completedTargetGame.id) : '';
+  const umMatchesCompleted = Boolean(
+    completedTargetGame &&
+      ((compId && um.gameId && String(um.gameId) === compId) ||
+        (compWk > 0 && Number(um.week || 0) <= compWk) ||
+        um.completed === true)
+  );
+  const nextSched =
+    sched.find(
+      g =>
+        g &&
+        !g.completed &&
+        !g.isByeWeek &&
+        (compWk <= 0 || Number(g.week || 0) > compWk) &&
+        (!compId || String(g.id || '') !== compId)
+    ) || null;
+
+  if (umMatchesCompleted && nextSched) {
+    const dt = nextSched.dateIso ? new Date(nextSched.dateIso) : null;
+    const tz = activeTeam.timezone || 'America/Los_Angeles';
+    const tzShort =
+      tz === 'America/Los_Angeles'
+        ? 'PT'
+        : tz === 'America/New_York' || tz === 'America/Detroit'
+          ? 'ET'
+          : tz === 'America/Chicago'
+            ? 'CT'
+            : tz === 'America/Denver'
+              ? 'MT'
+              : 'ET';
+    const kickoffDisplay =
+      dt && !Number.isNaN(dt.getTime())
+        ? `${dt.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', timeZone: tz })} • ${dt.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', timeZone: tz })} ${tzShort}`
+        : nextSched.statusDetail || '';
+    const venueStr = formatBriefVenueString(nextSched.venue);
+    const isMexicoCity = Boolean(
+      nextSched.venue?.isInternational && /mexico/i.test(`${nextSched.venue?.city || ''} ${nextSched.venue?.country || ''} ${venueStr}`)
+    );
+    return {
+      week: Number(nextSched.week) || Number(m.currentWeek) || compWk + 1,
+      oppAbbr: String(nextSched.opponent?.abbr || '').toUpperCase(),
+      oppName: nextSched.opponent?.name || nextSched.opponent?.abbr || 'Opponent',
+      oppRecord: nextSched.opponent?.record || '',
+      homeAway: nextSched.homeAway || 'home',
+      kickoffDisplay,
+      venue: venueStr,
+      isMexicoCity
+    };
+  }
+
+  const venueStr = formatBriefVenueString(um.venue);
+  const matchedSched =
+    sched.find(g => g && ((um.gameId && String(g.id) === String(um.gameId)) || Number(g.week) === Number(um.week))) ||
+    nextSched;
+  const isMexicoCity = Boolean(
+    (matchedSched?.venue?.isInternational || um.venue?.isInternational) &&
+      /mexico/i.test(`${matchedSched?.venue?.city || ''} ${matchedSched?.venue?.country || ''} ${venueStr}`)
+  );
+  return {
+    week: Number(um.week || m.currentWeek || '') || '',
+    oppAbbr: String(um.oppAbbr || '').toUpperCase(),
+    oppName: um.oppName || um.oppAbbr || 'Opponent',
+    oppRecord: um.oppRecord || '',
+    homeAway: um.homeAway || 'home',
+    kickoffDisplay: um.kickoffDisplay || '',
+    venue: venueStr,
+    isMexicoCity
+  };
+}
+
 export function buildDailyMatchupIntelPrompt(appData) {
   const activeTeam = resolveTeamConfig(appData?.meta?.teamAbbr || appData?.meta?.teamSlug || getActiveTeamConfig());
   const coaches = getTeamCoaches(activeTeam, appData?.meta?.coaches);
@@ -3267,7 +3357,7 @@ export function buildDailyMatchupIntelPrompt(appData) {
   return [
     `DAILY_MATCHUP_INTEL_JSON — Synthesize today's impartial, two-sided All-22 film & situational preview for Week ${um.week || ''} ${teamFull} (${um.sfRecord || ''}) vs. ${oppName} (${um.oppRecord || ''}).`,
     `Current Coaching Headline to preserve/refine (keep salient HC/OC/DC names): "${existingHeadline}"`,
-    `Venue & Line: ${um.venue || ''} | Spread ${um.betting?.spread || '—'}, O/U ${um.betting?.overUnder || '—'}, ${um.betting?.restAdvantage || ''}`,
+    `Venue & Line: ${formatBriefVenueString(um.venue)} | Spread ${um.betting?.spread || '—'}, O/U ${um.betting?.overUnder || '—'}, ${um.betting?.restAdvantage || ''}`,
     `SPREAD & IMPARTIALITY CALIBRATION: ${spreadCal.guidanceLine}`,
     balancedComparison ? `LEAGUE-WIDE SYMMETRIC COMPARISON (BOTH SIDES' STRENGTHS & WEAKNESSES):\n${balancedComparison}` : '',
     `${teamNick} Injury Designations: ${sfPr || 'None'}`,
@@ -4073,9 +4163,10 @@ export function buildDailyTopNewsBriefPrompt(
         (tg.id && String(completedRecap.gameId) === String(tg.id)));
     const boxscoreText = recapMatchesTarget ? formatCompletedGameRecapForPrompt(completedRecap) : '';
 
+    const nextGamePromptInfo = resolveNextUpcomingGameForBrief(appData, tg);
     postGameDossierBlock = [
       `COMPLETED GAME PRIMARY LEAD (GAME IS FINAL — DO NOT WRITE ABOUT ${tgOpp.toUpperCase()} IN FUTURE TENSE):`,
-      `Week ${tg.week} Final — ${activeTeam.fullName} ${hasScore ? `${tg.sfScore}, ${tgOpp} ${tg.oppScore}` : `vs. ${tgOpp}`}${resStr ? ` (${resStr})` : ''}, moving ${activeTeam.city} to ${meta.teamRecord || ''}${meta.standingSummary ? ` (${meta.standingSummary})` : ''}. Next game: Week ${um.week || meta.currentWeek || ''} ${um.homeAway === 'away' ? 'at' : 'vs.'} ${um.oppName || um.oppAbbr || 'Opponent'}${um.venue ? ` (${um.venue})` : ''}.`,
+      `Week ${tg.week} Final — ${activeTeam.fullName} ${hasScore ? `${tg.sfScore}, ${tgOpp} ${tg.oppScore}` : `vs. ${tgOpp}`}${resStr ? ` (${resStr})` : ''}, moving ${activeTeam.city} to ${meta.teamRecord || ''}${meta.standingSummary ? ` (${meta.standingSummary})` : ''}. Next game: Week ${nextGamePromptInfo.week || meta.currentWeek || ''} ${nextGamePromptInfo.homeAway === 'away' ? 'at' : 'vs.'} ${nextGamePromptInfo.oppName || nextGamePromptInfo.oppAbbr || 'Opponent'}${nextGamePromptInfo.venue ? ` (${nextGamePromptInfo.venue})` : ''}.`,
       boxscoreText
         ? `AUTHORITATIVE COMPLETED GAME BOX SCORE & RECAP DOSSIER:\n${boxscoreText}`
         : `Verify full-game team & player stats (total yards, QB passing, top scrimmage/TD stars, debuts, defensive yards/takeaways/sacks, penalties, and in-game injuries) via Google Search Grounding so single mid-game tweets never distort the macro game story.`
@@ -4559,8 +4650,12 @@ export function buildDeterministicDailyTopNewsBrief(appData, nowMs = Date.now(),
   const cycleState = resolveNewsBriefCycleState(nowMs, appData, DAILY_NEWS_BRIEF_PEAK_HOUR_PT);
   const m = appData?.meta || {};
   const um = appData?.scheduleMatchup?.upcomingMatchup || {};
-  const oppName = um.oppName || um.oppAbbr || 'Opponent';
-  const wk = m.currentWeek || um.week || '';
+  const tgPre = cycleState.isPostGameCycle ? cycleState.targetGame : null;
+  const isCompletedPostGamePre =
+    Boolean(tgPre) && (Boolean(tgPre.completed) || /\bfinal\b/i.test(String(tgPre.statusDetail || '')));
+  const nextMatchupInfo = resolveNextUpcomingGameForBrief(appData, isCompletedPostGamePre ? tgPre : null);
+  const oppName = nextMatchupInfo.oppName || um.oppName || um.oppAbbr || 'Opponent';
+  const wk = nextMatchupInfo.week || m.currentWeek || um.week || '';
   const rec = m.teamRecord || '—';
   const capYr = String(m.seasonYear || 2026);
   const nextYr = String(Number(capYr) + 1);
@@ -4768,19 +4863,23 @@ export function buildDeterministicDailyTopNewsBrief(appData, nowMs = Date.now(),
       const standingShort = (m.standingSummary || briefTeamDiv).split('•')[0].trim();
       const locWord = (recap.homeAway || tg.homeAway) === 'away' ? 'road ' : 'home ';
 
+      const marginAbs = hasScore ? Math.abs(Number(tg.sfScore) - Number(tg.oppScore)) : 0;
       headline = isWin
-        ? `Offense Erupts for ${sTeam.totalYards} Yards as ${briefTeamNick} Outlast ${tgOppLast} ${scoreStr} to Reach ${rec}`
+        ? sTeam.totalYards >= 420
+          ? `Offense Erupts for ${sTeam.totalYards} Yards as ${briefTeamNick} Outlast ${tgOppLast} ${scoreStr} to Reach ${rec}`
+          : `${briefTeamNick} (${rec}) ${marginAbs <= 7 ? 'Outlast' : 'Top'} ${tgOppLast} ${scoreStr} Heading Into Week ${wk}`
         : `${briefTeamNick} (${rec}) Fall ${scoreStr} to ${tgOppLast} Despite ${sTeam.totalYards}-Yard Offensive Outing`;
 
       // Bullet 1: Macro Game Outcome & Historic/Team Offense
-      const gameCite = pickCite(new RegExp(`584|total yards|records falling|${tgOppLast}`, 'i'), 0);
+      const gameCite = pickCite(new RegExp(`total yards|records falling|${tgOppLast}`, 'i'), 0);
       const histCite = pickCite(/franchise|history|greatest show/i);
       const histNote =
         sTeam.totalYards >= 550
           ? `—one of the most prolific yardage totals in franchise history${histCite || ''}`
           : ` (${sTeam.yardsPerPlay} yards per play)`;
+      const offVerb = sTeam.totalYards >= 420 ? 'erupted for' : 'totaled';
       dynamicBullets.push(
-        `${tgOppLast} ${Number(tg.sfScore) + Number(tg.oppScore) >= 70 ? 'Shootout ' : ''}${isWin ? 'Win' : 'Final'}: ${briefTeamCity} moved to ${rec} (${standingShort}) with a ${scoreStr} ${locWord}${isWin ? 'victory over' : 'finish against'} ${tgCity}${gameCite}. The offense erupted for ${sTeam.totalYards} total yards${histNote}.`
+        `${tgOppLast} ${Number(tg.sfScore) + Number(tg.oppScore) >= 70 ? 'Shootout ' : ''}${isWin ? 'Win' : 'Final'}: ${briefTeamCity} moved to ${rec} (${standingShort}) with a ${scoreStr} ${locWord}${isWin ? 'victory over' : 'finish against'} ${tgCity}${gameCite}. The offense ${offVerb} ${sTeam.totalYards} total yards${histNote}.`
       );
 
       // Bullet 2: Primary Offensive Engines (Top Scrimmage Star + QB)
@@ -4796,7 +4895,7 @@ export function buildDeterministicDailyTopNewsBrief(appData, nowMs = Date.now(),
               : '';
         const sackClause = qb.sacksTaken >= 3 ? ` despite absorbing ${qb.sacksTaken} sacks` : '';
         dynamicBullets.push(
-          `${star1Last} & ${qbLast} Shine: ${star1.name} totaled ${star1.scrimmageYards} scrimmage yards and ${star1.totalTds} touchdown${star1.totalTds === 1 ? '' : 's'}${recHighlight}. ${qb.name} threw for ${qb.yards} yards, ${qb.tds} TD${qb.tds === 1 ? '' : 's'}, and ${qb.ints} interceptions (${qb.rating} rating)${sackClause}${starCite}.`
+          `${star1Last} & ${qbLast} Shine: ${star1.name} totaled ${star1.scrimmageYards} scrimmage yards and ${star1.totalTds} touchdown${star1.totalTds === 1 ? '' : 's'}${recHighlight}. ${qb.name} threw for ${qb.yards} yards, ${qb.tds} TD${qb.tds === 1 ? '' : 's'}, and ${qb.ints} interception${qb.ints === 1 ? '' : 's'} (${qb.rating} rating)${sackClause}${starCite}.`
         );
       }
 
@@ -4861,7 +4960,11 @@ export function buildDeterministicDailyTopNewsBrief(appData, nowMs = Date.now(),
         ...(def.fumbleRecoveries || []).map(f => `${f.name}'s fumble recovery`)
       ];
       const brightSpots = [];
-      if ((oTeam.rushingYards || 0) <= 105) {
+      if ((oTeam.totalYards || 0) > 0 && (oTeam.totalYards || 0) <= 325) {
+        brightSpots.push(
+          `held ${tgCity} to ${oTeam.totalYards} total yards${(def.sacksRecorded || 0) >= 2 ? ` while recording ${def.sacksRecorded} sacks` : ''}`
+        );
+      } else if ((oTeam.rushingYards || 0) <= 105) {
         brightSpots.push(
           `bottled up ${tgCity}'s ground game (${oTeam.rushingYards} yards, ${oTeam.rushingTds ?? 0} TDs)`
         );
@@ -4909,53 +5012,127 @@ export function buildDeterministicDailyTopNewsBrief(appData, nowMs = Date.now(),
 
       // Bullet 5: Post-Game Health & Next-Week Horizon
       const nextCite = pickCite(
-        new RegExp(`sea level|altitude|mexico|${oppName.split(' ').pop()}`, 'i'),
+        new RegExp(`${nextMatchupInfo.isMexicoCity ? 'sea level|altitude|mexico|' : ''}${oppName.split(' ').pop()}`, 'i'),
         4
       );
-      const hasAltitudeStory = candidates.some(c =>
-        /7,350|sea level|altitude|mexico city/i.test(`${c.title} ${c.fullBody}`)
-      );
-      const nextVenueStr = hasAltitudeStory
+      const nextVenueStr = nextMatchupInfo.isMexicoCity
         ? `high-altitude preparations ahead of Sunday's Week ${wk} matchup with the ${oppName} in Mexico City`
         : `Week ${wk} preparations against the ${oppName}`;
       const watchAreas = [];
       if ((qb?.sacksTaken || 0) >= 4) watchAreas.push('interior pass protection');
       if ((def.sacksRecorded ?? 9) <= 1) watchAreas.push('four-man pass rush');
-      if (inGameExitM || dnpPlayers.length > 0) watchAreas.push('secondary health');
+      if (inGameExitM) watchAreas.push('postgame injury recovery');
       const watchLead =
         watchAreas.length > 0
           ? `${joinNamesNatural(watchAreas).replace(/^./, ch => ch.toUpperCase())} headline early-week focus`
           : 'Recovery and game-plan install headline the week';
-      dynamicBullets.push(`Looking Ahead: ${watchLead} as ${briefTeamCity} turns to ${nextVenueStr}${nextCite}.`);
+      const postOdds =
+        appData?.seasonal?.playoffPicture?.baselineSimulation?.teamOdds ||
+        appData?.seasonal?.playoffPicture?.baselineSimulation?.sfOdds ||
+        {};
+      const nextKickStr = nextMatchupInfo.kickoffDisplay ? ` on ${nextMatchupInfo.kickoffDisplay}` : '';
+      const nextVenueLoc = formatBriefVenueString(nextMatchupInfo.venue);
+      const nextVenueBit = nextVenueLoc && !nextMatchupInfo.isMexicoCity ? ` at ${nextVenueLoc}` : '';
+      const oddsBit =
+        postOdds.makePlayoffsPct != null
+          ? ` with ${postOdds.makePlayoffsPct}% postseason odds and ${postOdds.winDivisionPct ?? 0}% ${briefTeamDiv} title equity`
+          : '';
+      dynamicBullets.push(
+        `Looking Ahead: ${watchLead} as ${briefTeamCity} turns to ${nextVenueStr}${nextVenueBit}${nextKickStr}${oddsBit}${nextCite}.`
+      );
     } else {
-      // Fallback Post-Game when ESPN boxscore JSON is unavailable
+      // Fallback Post-Game when ESPN boxscore JSON is unavailable — NEVER fabricate offensive star credits or reuse pre-game injury rows!
       headline = isWin
         ? `${briefTeamNick} (${rec}) Outlast ${tgOpp} ${scoreStr ? `${scoreStr} ` : ''}Heading Into Week ${wk}`
         : isLoss
           ? `${briefTeamNick} (${rec}) Drop Week ${tgWk} Matchup Against ${tgOpp}, Reset for ${oppName}`
           : `${briefTeamNick} (${rec}) Complete Week ${tgWk} vs. ${tgOpp}, Turn to Week ${wk}`;
 
-      const gameLeadCite = pickCite(new RegExp(tgOppLast, 'i'), 0);
-      const offCite = pickCite(/purdy|mccaffrey|yards|touchdown|offense/i, 1);
-      const defCite = pickCite(/pass rush|lenoir|warner|mustapha|defense|fumble|interception/i, 2);
-      const healthPostCite = pickCite(/injury|achilles|back|knee|ankle|return|sea level|vikings/i, 3);
+      const tgKoMs = tg.dateIso ? Date.parse(tg.dateIso) : NaN;
+      const postGameCandidates = Number.isFinite(tgKoMs)
+        ? candidates.filter(c => {
+            const pMs = c?.publishedAt ? Date.parse(c.publishedAt) : NaN;
+            return Number.isFinite(pMs) && pMs >= tgKoMs + 2 * 3_600_000;
+          })
+        : [];
+      const pickPostGameCite = (re, fallback = null) => {
+        const pgMatch = postGameCandidates.find(c => !usedRefSet.has(c.refId) && re.test(`${c.title || ''} ${c.fullBody || ''}`))
+          || postGameCandidates.find(c => re.test(`${c.title || ''} ${c.fullBody || ''}`));
+        if (pgMatch) {
+          usedRefSet.add(pgMatch.refId);
+          if (!citedIds.includes(pgMatch.refId)) citedIds.push(pgMatch.refId);
+          return ` [${pgMatch.refId}]`;
+        }
+        return fallback ? pickCite(fallback) : '';
+      };
+
+      const gameLeadCite = pickPostGameCite(new RegExp(`${tgOppLast}|final|win|victory|defeat|over`, 'i'), new RegExp(tgOppLast, 'i'));
+      const oppShortForCite = String(oppName || '').split(/\s+/).pop() || '';
+      const defCite = pickPostGameCite(/defense|sack|interception|turnover|takeaway|pass rush|coverage|tackle/i);
+      const healthPostCite = pickPostGameCite(/injury|ankle|knee|shoulder|groin|achilles|hamstring|status|exited|postgame/i);
 
       dynamicBullets.push(
         `Week ${tgWk} Result & Standings: ${briefTeamCity} (${rec}) ${isWin ? `closed out a ${scoreStr ? `${scoreStr} ` : ''}win over` : isLoss ? `fell ${scoreStr ? `${scoreStr} ` : ''}to` : 'wrapped up action against'} the ${tgOpp}${gameLeadCite}, ${isWin ? `holding ${m.standingSummary || `its ${briefTeamDiv} pace`}` : 'shifting immediate focus'} entering Week ${wk} against the ${oppName}.`
       );
-      const offLeadersPhrase = briefTeamIsSf
-        ? 'Brock Purdy and Christian McCaffrey'
-        : [briefStarterQb?.name, briefStarterRb?.name].filter(Boolean).join(' and ') || `${briefTeamCity}'s offensive core`;
-      dynamicBullets.push(
-        `Offensive & Defensive Takeaways: Explosive plays from ${offLeadersPhrase} paced the scoring output${offCite}, while the coaching staff evaluates pass-rush pressure and coverage discipline on tape${defCite}.`
-      );
-      const recoveryNames = joinNamesNatural(
-        [...dnpPlayers.slice(0, 2), ...lpPlayers.slice(0, 2)].map(fmtPlayerInj)
-      );
+
+      // Extract grounded post-game takeaway strictly from verified post-game wire items (zero hardcoded star names!)
+      const postGameTakeawayCand = postGameCandidates.find(c => {
+        const txt = String(c.summary || c.title || '').trim();
+        if (txt.length < 40 || /\?/.test(txt)) return false;
+        return new RegExp(`\\b(${tgOppLast}|win|victory|touchdown|td|yards|start|defense|interception|sack|final)\\b`, 'i').test(txt);
+      });
+      if (postGameTakeawayCand) {
+        const rawTakeaway = String(
+          postGameTakeawayCand.summary && postGameTakeawayCand.summary.length >= 45
+            ? postGameTakeawayCand.summary
+            : postGameTakeawayCand.title || ''
+        )
+          .replace(/\s+/g, ' ')
+          .trim();
+        const protectedTxt = rawTakeaway.replace(ABBREV_DOT_PROTECT_RE, '$1__ABBRDOT__');
+        const firstSentence = (protectedTxt.match(/^[^.!?]+[.!?]?/) || [protectedTxt])[0]
+          .replace(/__ABBRDOT__/g, '.')
+          .trim()
+          .replace(/[.!?]+$/, '');
+        usedRefSet.add(postGameTakeawayCand.refId);
+        if (!citedIds.includes(postGameTakeawayCand.refId)) citedIds.push(postGameTakeawayCand.refId);
+        dynamicBullets.push(
+          `Postgame Takeaways: ${firstSentence} [${postGameTakeawayCand.refId}], while ${briefCoaches.hc} and ${briefCoaches.dc} evaluate pass-rush pressure and coverage discipline on tape${defCite}.`
+        );
+      } else {
+        dynamicBullets.push(
+          `Postgame Film Review: ${briefCoaches.hc} and DC ${briefCoaches.dc} turn immediately to All-22 evaluation of offensive execution, pass-rush pressure, and coverage discipline from Week ${tgWk} against ${tgCity} before opening Week ${wk} install${defCite}.`
+        );
+      }
+
+      // Post-game health: ONLY cite players who sustained in-game Week `tgWk` injuries OR actually missed Week `tgWk`
+      // with a verified medical injury (NEVER dump stale pre-game Week 11/12 practice lists of players who played!).
+      const playedIdsPost = new Set((appData?._livePlayedPlayerIds || []).map(String));
+      const dnpIdsPost = new Set((appData?._liveDnpPlayerIds || []).map(String));
+      const healthAlreadyRolledToNextWk = Number(appData?.health?.week || 0) > Number(tgWk || 0);
+      const isNonMedicalOrRest = p =>
+        !p?.injuryType ||
+        /vet\s*rest|not\s+injury\s+related|\bnir\b|coach'?s?\s*decision|healthy\s*scratch|personal|undisclosed/i.test(
+          `${p.injuryType || ''} ${p.gameStatus || ''}`
+        );
+      const verifiedPostGameHealth = prList.filter(p => {
+        if (!p || isNonMedicalOrRest(p)) return false;
+        const pid = String(p.playerId || '');
+        if (p.sustainedInLastGame || p.isInGameInjury) return true;
+        if (pid && playedIdsPost.has(pid)) return false;
+        if (pid && dnpIdsPost.has(pid)) return true;
+        if (healthAlreadyRolledToNextWk && !latestDayInfo.key) {
+          // Rolled-over Week N+1 rows with blank W/T/F (already filtered against played IDs)
+          return true;
+        }
+        // If static pre-game Week tgWk report hasn't rolled yet, only include explicit medical Outs (never Questionables who played!)
+        return /^out$/i.test(String(p.gameStatus || '').trim());
+      });
+      const recoveryNames = joinNamesNatural(verifiedPostGameHealth.slice(0, 3).map(fmtPlayerInj));
       dynamicBullets.push(
         recoveryNames
           ? `Postgame Health & Week ${wk} Horizon: Medical staff evaluate ${recoveryNames} coming out of Week ${tgWk} ahead of Wednesday's initial Week ${wk} practice report for the ${oppName}${healthPostCite}.`
-          : `Postgame Health & Week ${wk} Horizon: ${briefTeamCity} monitors postgame recovery across the active 53-man roster before opening Week ${wk} install for the ${oppName}${healthPostCite}.`
+          : `Postgame Health & Week ${wk} Horizon: ${briefTeamCity} monitors postgame recovery across the active 53-man roster ahead of Wednesday's initial Week ${wk} practice report for the ${oppName}${healthPostCite}.`
       );
     }
   } else {
@@ -5189,7 +5366,7 @@ export function buildDeterministicDailyTopNewsBrief(appData, nowMs = Date.now(),
       ? `${oppName} (${um.oppRecord || 'NFL'}${spreadNote}, ${coachHeadline})`
       : `${oppName} (${um.oppRecord || 'NFL'}${spreadNote})`;
     const oppRe = new RegExp(
-      `${oppShortToken.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}|altitude|mexico city|flores|o'connell|power rankings`,
+      `${oppShortToken.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}${nextMatchupInfo.isMexicoCity ? '|altitude|mexico city' : ''}|power rankings`,
       'i'
     );
     const tvGuideNoiseRe = /\b(how to watch|watch,\s*stream|tv channel|live stream|plus odds)\b/i;
@@ -5201,9 +5378,8 @@ export function buildDeterministicDailyTopNewsBrief(appData, nowMs = Date.now(),
       2
     );
     const playoffCite = pickCite(/playoff|seed|nfc|afc|standings|division|power rankings/i);
-    const hasAltitudeNews = candidates.some(c => /altitude|mexico city|7,350/i.test(`${c.title} ${c.fullBody}`));
-    const venueClause = hasAltitudeNews ? ' at high altitude in Mexico City' : '';
-    const oppAbbrClean = String(um.oppAbbr || '').toUpperCase();
+    const venueClause = nextMatchupInfo.isMexicoCity ? ' at high altitude in Mexico City' : '';
+    const oppAbbrClean = String(nextMatchupInfo.oppAbbr || um.oppAbbr || '').toUpperCase();
     let oppStrengthClause = '';
     if (oppAbbrClean && oppAbbrClean !== 'TBD' && oppAbbrClean !== 'BYE') {
       const oppTopMetric = (appData?.scheduleMatchup?.teamStats?.units || [])
@@ -5247,12 +5423,17 @@ export function buildDeterministicDailyTopNewsBrief(appData, nowMs = Date.now(),
     // Bullet E: Fresh Beat Wire Storyline ONLY when we have <4 bullets, with abbreviation-safe complete sentence & dangling-tail guard
     if (dynamicBullets.length < 4) {
       const DANGLING_TAIL_RE = /\b(vs|versus|for|with|in|at|to|of|from|after|against|over|and|or|the|a|an)$/i;
+      const oppAbbrForLead = String(nextMatchupInfo.oppAbbr || um.oppAbbr || '').toUpperCase();
       const unusedLead = candidates.find(c => {
         if (usedRefSet.has(c.refId)) return false;
         const txt = `${c.title || ''} ${c.summary || ''} ${c.fullBody || ''}`;
         if (/\?|latest on|click here|morning report/i.test(txt)) return false;
         const candidateText = c.summary?.length >= 45 ? c.summary : c.title?.length >= 42 ? c.title : c.fullBody || '';
-        return candidateText.length >= 42;
+        if (candidateText.length < 42) return false;
+        if (!briefTeamIsSf && oppAbbrForLead !== 'SF' && hasCrossTeam49ersLeak(candidateText, activeTeamBrief, oppAbbrForLead)) {
+          return false;
+        }
+        return true;
       });
       if (unusedLead) {
         const rawLeadTxt =
@@ -5287,10 +5468,11 @@ export function buildDeterministicDailyTopNewsBrief(appData, nowMs = Date.now(),
     arr
       .join(' ')
       .replace(/\[S\d+\]/gi, ' ')
+      .replace(/^[A-Za-z0-9 &/'-]+:\s*/gm, '')
       .trim()
       .split(/\s+/)
       .filter(Boolean).length;
-  if (countPlainWords([headline, ...dynamicBullets]) < 172 && dynamicBullets.length < 5) {
+  if (countPlainWords([headline, ...dynamicBullets]) < 168 && dynamicBullets.length < 5) {
     const unitRanks = Array.isArray(appData?.scheduleMatchup?.teamStatRankings)
       ? appData.scheduleMatchup.teamStatRankings
       : [];
@@ -5298,19 +5480,21 @@ export function buildDeterministicDailyTopNewsBrief(appData, nowMs = Date.now(),
       .filter(r => r && r.label && Number.isFinite(Number(r.rank)) && Number(r.rank) > 0)
       .slice(0, 4);
     const rankCite = pickCite(/offense|defense|yards|epa|points|rankings|matchup/i);
+    const nextKickoffStr = nextMatchupInfo.kickoffDisplay || '';
+    const nextVenueClean = formatBriefVenueString(nextMatchupInfo.venue);
     if (topRanked.length >= 2) {
       const rankList = topRanked
         .slice(0, 3)
         .map(r => `#${r.rank} in ${r.label}${r.displayValue ? ` (${r.displayValue})` : ''}`)
         .join(', ');
-      const kickoffBit = um?.kickoffDisplay ? ` ahead of ${um.kickoffDisplay}` : '';
-      const venueBit = um?.venue ? ` at ${um.venue}` : '';
+      const kickoffBit = nextKickoffStr ? ` ahead of ${nextKickoffStr}` : '';
+      const venueBit = nextVenueClean ? ` at ${nextVenueClean}` : '';
       dynamicBullets.push(
         `Statistical Profile & Matchup Edge: Through Week ${Math.max(1, Number(wk) - 1 || 1)}, ${briefTeamCity} ranks ${rankList}, giving ${briefCoaches.hc} and ${briefCoaches.dc} a clear benchmark${kickoffBit}${venueBit} against the ${oppName}${rankCite}.`
       );
     } else {
-      const kickoffBit = um?.kickoffDisplay ? ` (${um.kickoffDisplay})` : '';
-      const venueBit = um?.venue ? ` at ${um.venue}` : '';
+      const kickoffBit = nextKickoffStr ? ` (${nextKickoffStr})` : '';
+      const venueBit = nextVenueClean ? ` at ${nextVenueClean}` : '';
       dynamicBullets.push(
         `Matchup Preparation & Unit Focus: ${briefCoaches.hc} and DC ${briefCoaches.dc} finalize offensive and defensive game-plan installs${venueBit}${kickoffBit} as ${briefTeamCity} (${rec}) aligns its active 53-man rotation against the ${oppName}${rankCite}.`
       );

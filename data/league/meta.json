@@ -1,11 +1,11 @@
 {
-  "updatedAt": "2026-11-26T19:29:13.144Z",
+  "updatedAt": "2026-11-30T16:32:07.851Z",
   "seasonYear": 2026,
   "standingsCount": 32,
-  "completedLeagueGames": 164,
-  "remainingLeagueGames": 108,
+  "completedLeagueGames": 178,
+  "remainingLeagueGames": 94,
   "leagueTradesCount": 22,
-  "sellerTradeCandidates": 77,
+  "sellerTradeCandidates": 158,
   "playoffModelVersion": "2026.3-hb-srs-var",
   "syncedTeamsCount": 32
 }

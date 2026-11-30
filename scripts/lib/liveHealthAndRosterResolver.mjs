@@ -65,18 +65,32 @@ export function parseOfficial49ersRosterHtml(html = '') {
     }
 
     if (!bucket) continue;
+    let jerseyColIdx = 1;
+    const thead = tableHtml.match(/<thead[\s\S]*?<\/thead>/i)?.[0] || '';
+    if (thead) {
+      const thCells = [...thead.matchAll(/<th[^>]*>([\s\S]*?)<\/th>/gi)].map(h =>
+        stripTags(h[1]).toLowerCase()
+      );
+      const detectedIdx = thCells.findIndex(
+        lbl => lbl === '#' || lbl === 'no' || lbl === 'no.' || lbl === 'jersey' || lbl === 'num'
+      );
+      if (detectedIdx >= 0) jerseyColIdx = detectedIdx;
+    }
     const tbody = tableHtml.match(/<tbody[\s\S]*?<\/tbody>/i)?.[0] || '';
     for (const rowMatch of tbody.matchAll(/<tr[^>]*>([\s\S]*?)<\/tr>/gi)) {
-      const cells = [...rowMatch[1].matchAll(/<td[^>]*>([\s\S]*?)<\/td>/gi)].map(c =>
+      const cells = [...rowMatch[1].matchAll(/<t[dh][^>]*>([\s\S]*?)<\/t[dh]>/gi)].map(c =>
         stripTags(String(c[1] || '').replace(/<picture\b[\s\S]*?<\/picture>/gi, ' '))
       );
       const playerName = (cells[0] || '').replace(/^[^A-Za-z0-9]+/, '').trim();
       const key = canonicalPlayerKey(playerName);
       if (!key || !playerName) continue;
+      const rawJerseyCell = String(cells[jerseyColIdx] || '').replace(/^#/, '').trim();
+      const parsedJersey = /^\d{1,2}$/.test(rawJerseyCell) ? Number(rawJerseyCell) : null;
       byKey.set(key, {
         name: playerName,
         bucket,
-        statusOverride
+        statusOverride,
+        jersey: parsedJersey
       });
       if (statusOverride === 'Reserve / PUP') counts.pup += 1;
       else counts[bucket] = (counts[bucket] || 0) + 1;
@@ -88,6 +102,27 @@ export function parseOfficial49ersRosterHtml(html = '') {
     byKey,
     counts
   };
+}
+
+/**
+ * Resolves a player's authoritative NFL jersey number (`0..99`) across multi-source feeds:
+ *  1. Official Club Roster HTML (`<club>.com/team/players-roster/`) — highest authority on mid-season number swaps
+ *  2. Sleeper NFL Players API (NFL GSIS-backed feed, matched on current team) — catches stale/null ESPN team rosters
+ *  3. ESPN Team Roster API — fallback
+ */
+export function resolveAuthoritativeJerseyNumber({ clubJersey = null, sleeperJersey = null, espnJersey = null } = {}) {
+  const parseValidJersey = raw => {
+    if (raw === null || raw === undefined || raw === '') return null;
+    const str = String(raw).replace(/^#/, '').trim();
+    if (!/^\d{1,2}$/.test(str)) return null;
+    const num = Number(str);
+    return Number.isInteger(num) && num >= 0 && num <= 99 ? num : null;
+  };
+  const fromClub = parseValidJersey(clubJersey);
+  if (fromClub !== null) return fromClub;
+  const fromSleeper = parseValidJersey(sleeperJersey);
+  if (fromSleeper !== null) return fromSleeper;
+  return parseValidJersey(espnJersey);
 }
 
 /**

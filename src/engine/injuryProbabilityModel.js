@@ -1609,7 +1609,10 @@ export function assemblePlayerNewsItemText(item = {}, playerName = '', playerId 
   const ensureSentenceTerminal = seg => {
     const cleaned = String(seg || '')
       .replace(/\s*\.\.(?!\.)\s*/g, '. ')
-      .replace(/\s+/g, ' ')
+      .replace(/\r\n?/g, '\n')
+      .replace(/[ \t]+/g, ' ')
+      .replace(/[ \t]*\n[ \t]*/g, '\n')
+      .replace(/\n{3,}/g, '\n\n')
       .trim();
     if (!cleaned) return '';
     return /[.!?:"”’)]$/.test(cleaned) ? cleaned : `${cleaned}.`;
@@ -1618,7 +1621,6 @@ export function assemblePlayerNewsItemText(item = {}, playerName = '', playerId 
   const fullBody = [ensureSentenceTerminal(primaryLead), secondaryText]
     .filter(Boolean)
     .join(' ')
-    .replace(/\s+/g, ' ')
     .trim();
   return { primaryLead, secondaryText, fullBody };
 }

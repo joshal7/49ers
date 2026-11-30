@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-11-26T19:02:58.466Z",
+  "updatedAt": "2026-11-30T16:27:29.906Z",
   "week": 13,
   "byeWeek": 11,
   "sourceUrl": "https://www.packers.com/team/injury-report/",
@@ -32,7 +32,7 @@
       "factors": [
         "Officially ruled Out on weekly game status report"
       ],
-      "beatComment": "Coming out of the Packers' Week 11 bye, head coach Matt LaFleur told Matt Schneidman of The Athletic on Saturday that he didn't expect Jacobs to play in Week 12, but he also gave the running back a \"chance to prove\" he can. Jacobs then was listed as limited on practice reports Sunday through Tuesday and tagged as questionable ahead of Wednesday's game. Such activity wasn't enough for Jacobs to get the all clear to suit up, meaning Green Bay's backfield will be manned by Kaleb Johnson, MarShawn Lloyd and Chris Brooks for a second consecutive contest."
+      "beatComment": "Jacobs suffered a broken right ring finger during a Week 9 win at New England that required surgery. While he's missed the last two games as a result, he practiced in a limited fashion this past week before being inactive Wednesday against the Rams. The Packers resume practicing this Wednesday, at which point Jacobs' activity level is worth monitoring to see if he's trending in the right direction to return in Week 13."
     },
     {
       "playerId": "3124005",
@@ -60,81 +60,6 @@
       "beatComment": "Franklin drew the questionable tag for Wednesday's game following three consecutive limited practices. However, the veteran linebacker will end up missing a fifth consecutive game due to a hairline fracture in his shin that he suffered during a practice session in late October, so Ty'Ron Hopper will continue to operate in an elevated role on defense. Franklin's next opportunity to play is Week 13 against the Saints on Sunday, Dec. 6."
     },
     {
-      "playerId": "4569661",
-      "name": "Jager Burton",
-      "position": "C",
-      "jersey": 52,
-      "headshotUrl": "https://a.espncdn.com/i/headshots/nfl/players/full/4569661.png",
-      "rosterBucket": "active",
-      "isIrReturnWindow": false,
-      "sustainedInLastGame": false,
-      "wed": "-",
-      "thu": "-",
-      "fri": "-",
-      "injuryType": "Coach's Decision",
-      "gameStatus": "Out",
-      "playProbabilityPct": 0,
-      "priorDayPlayProbabilityPct": null,
-      "hasPreReportPracticeReturnDelta": false,
-      "isMidWeekAdditionDelta": false,
-      "playBadgeLabel": "0% • Out",
-      "archetypeNote": "Trench/box position (C) — historically higher active rate through braced upper-body & ankle soreness (81% baseline).",
-      "factors": [
-        "Officially ruled Out on weekly game status report"
-      ],
-      "beatComment": "inactive"
-    },
-    {
-      "playerId": "4360887",
-      "name": "Donovan Jennings",
-      "position": "G",
-      "jersey": 67,
-      "headshotUrl": "https://a.espncdn.com/i/headshots/nfl/players/full/4360887.png",
-      "rosterBucket": "active",
-      "isIrReturnWindow": false,
-      "sustainedInLastGame": false,
-      "wed": "-",
-      "thu": "-",
-      "fri": "-",
-      "injuryType": "Coach's Decision",
-      "gameStatus": "Out",
-      "playProbabilityPct": 0,
-      "priorDayPlayProbabilityPct": null,
-      "hasPreReportPracticeReturnDelta": false,
-      "isMidWeekAdditionDelta": false,
-      "playBadgeLabel": "0% • Out",
-      "archetypeNote": "Trench/box position (G) — historically higher active rate through braced upper-body & ankle soreness (81% baseline).",
-      "factors": [
-        "Officially ruled Out on weekly game status report"
-      ],
-      "beatComment": "inactive"
-    },
-    {
-      "playerId": "4240090",
-      "name": "Mekhi Becton",
-      "position": "G",
-      "jersey": 74,
-      "headshotUrl": "https://a.espncdn.com/i/headshots/nfl/players/full/4240090.png",
-      "rosterBucket": "active",
-      "isIrReturnWindow": false,
-      "sustainedInLastGame": false,
-      "wed": "-",
-      "thu": "-",
-      "fri": "-",
-      "injuryType": "Coach's Decision",
-      "gameStatus": "Out",
-      "playProbabilityPct": 0,
-      "priorDayPlayProbabilityPct": null,
-      "hasPreReportPracticeReturnDelta": false,
-      "isMidWeekAdditionDelta": false,
-      "playBadgeLabel": "0% • Out",
-      "archetypeNote": "Trench/box position (G) — historically higher active rate through braced upper-body & ankle soreness (81% baseline).",
-      "factors": [
-        "Officially ruled Out on weekly game status report"
-      ],
-      "beatComment": "inactive"
-    },
-    {
       "playerId": "4248528",
       "name": "Christian Watson",
       "position": "WR",
@@ -142,7 +67,7 @@
       "headshotUrl": "https://a.espncdn.com/i/headshots/nfl/players/full/4248528.png",
       "rosterBucket": "active",
       "isIrReturnWindow": false,
-      "sustainedInLastGame": true,
+      "sustainedInLastGame": false,
       "wed": "-",
       "thu": "-",
       "fri": "-",
@@ -155,10 +80,9 @@
       "playBadgeLabel": "18% • Doubtful",
       "archetypeNote": "Every-down starter workload (76% snaps) — 82% active conversion baseline when logging Limited Friday reps.",
       "factors": [
-        "Remains in early stages of NFL 5-Step Concussion Protocol",
-        "Post-game update (beat report): exited prior game with Concussion"
+        "Remains in early stages of NFL 5-Step Concussion Protocol"
       ],
-      "beatComment": "The wideout hasn't cleared concussion checks and will miss the remainder of the Week 12 contest after he was injured at the end of the second quarter when Watson took a hit to the head from Kamren Kinchens. Look for J. Michael Sturdivant and Bo Melton to see increased snaps alongside Matthew Golden and Savion Williams with Watson sidelined."
+      "beatComment": "Watson was on the receiving end of a big hit from Rams safety Kamren Kinchens in the second quarter of Wednesday's loss at Los Angeles and was diagnosed with a concussion in the aftermath of the play. As such, Watson is subject to the protocol for head injuries, but the extra time between contests appears to give him a chance to miss no further game action."
     },
     {
       "playerId": "4683643",
@@ -168,20 +92,20 @@
       "headshotUrl": "https://a.espncdn.com/i/headshots/nfl/players/full/4683643.png",
       "rosterBucket": "active",
       "isIrReturnWindow": false,
-      "sustainedInLastGame": true,
+      "sustainedInLastGame": false,
       "wed": "-",
       "thu": "-",
       "fri": "-",
       "injuryType": "Thumb",
       "gameStatus": "Questionable",
-      "playProbabilityPct": 78,
+      "playProbabilityPct": 82,
       "priorDayPlayProbabilityPct": null,
       "hasPreReportPracticeReturnDelta": false,
       "isMidWeekAdditionDelta": false,
-      "playBadgeLabel": "78% • GTD",
+      "playBadgeLabel": "82% • GTD",
       "archetypeNote": "Standard NFL positional availability baseline (78% Questionable conversion).",
       "factors": [
-        "Active in prior game; day-to-day evaluation ahead of Wednesday practice (base prior 78%)",
+        "Questionable tag adjusted by player career prior (78%)",
         "Manageable pain-tolerance injury profile (Thumb)"
       ],
       "beatComment": "Prior to leaving, the linebacker recorded four tackles (two solo). Dani Dennis-Sutton and Brenton Cox will see an uptick in snaps off the edge for Green Bay."

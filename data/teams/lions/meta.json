@@ -1,15 +1,15 @@
 {
-  "updatedAt": "2026-11-26T19:02:18.429Z",
+  "updatedAt": "2026-11-30T16:27:04.682Z",
   "teamAbbr": "DET",
   "teamSlug": "lions",
   "brandName": "Lions One Pride",
   "seasonYear": 2026,
-  "currentWeek": 12,
-  "teamRecord": "8-2",
-  "divisionRecord": "2-0",
-  "conferenceRecord": "5-1",
-  "standingSummary": "1st in NFC North • #2 Seed in NFC",
-  "pointDifferential": "+68 (288 PF / 220 PA)",
+  "currentWeek": 13,
+  "teamRecord": "8-3",
+  "divisionRecord": "2-1",
+  "conferenceRecord": "5-2",
+  "standingSummary": "2nd in NFC North • #5 Seed in NFC",
+  "pointDifferential": "+64 (323 PF / 259 PA)",
   "byeWeek": 6,
   "coaches": {
     "hc": "Dan Campbell",
@@ -32,9 +32,9 @@
     "prevPostUdfaEnd": "2026-05-17T23:59:59-07:00"
   },
   "teamStatus": {
-    "currentWeek": 12,
+    "currentWeek": 13,
     "inPlayoffHunt": true,
-    "playoffSeed": 2,
+    "playoffSeed": 5,
     "seasonConcluded": false,
     "mathematicallyEliminated": false,
     "eliminatedAt": null
@@ -53,7 +53,7 @@
       "gemini-3-flash-preview"
     ],
     "source": "default-free-tier-cascade (gemini-4-hydrogen XHIGH)",
-    "lastCheckedAt": "2026-11-26T19:02:18.429Z",
+    "lastCheckedAt": "2026-11-30T16:27:04.682Z",
     "quotaOwner": "joshalbox@gmail.com"
   }
 }

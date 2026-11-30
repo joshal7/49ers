@@ -1,15 +1,15 @@
 {
-  "updatedAt": "2026-11-26T19:07:25.464Z",
+  "updatedAt": "2026-11-30T16:30:05.416Z",
   "teamAbbr": "CIN",
   "teamSlug": "bengals",
   "brandName": "Bengals Who Dey",
   "seasonYear": 2026,
-  "currentWeek": 12,
-  "teamRecord": "7-3",
+  "currentWeek": 13,
+  "teamRecord": "8-3",
   "divisionRecord": "2-1",
   "conferenceRecord": "5-2",
-  "standingSummary": "1st in AFC North • #4 Seed in AFC",
-  "pointDifferential": "+83 (298 PF / 215 PA)",
+  "standingSummary": "1st in AFC North • #3 Seed in AFC",
+  "pointDifferential": "+93 (317 PF / 224 PA)",
   "byeWeek": 6,
   "coaches": {
     "hc": "Zac Taylor",
@@ -32,9 +32,9 @@
     "prevPostUdfaEnd": "2026-05-17T23:59:59-07:00"
   },
   "teamStatus": {
-    "currentWeek": 12,
+    "currentWeek": 13,
     "inPlayoffHunt": true,
-    "playoffSeed": 4,
+    "playoffSeed": 3,
     "seasonConcluded": false,
     "mathematicallyEliminated": false,
     "eliminatedAt": null
@@ -53,7 +53,7 @@
       "gemini-3-flash-preview"
     ],
     "source": "default-free-tier-cascade (gemini-4-hydrogen XHIGH)",
-    "lastCheckedAt": "2026-11-26T19:07:25.464Z",
+    "lastCheckedAt": "2026-11-30T16:30:05.416Z",
     "quotaOwner": "joshalbox@gmail.com"
   }
 }

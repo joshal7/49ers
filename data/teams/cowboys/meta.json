@@ -1,15 +1,15 @@
 {
-  "updatedAt": "2026-11-26T19:04:17.809Z",
+  "updatedAt": "2026-11-30T16:27:59.901Z",
   "teamAbbr": "DAL",
   "teamSlug": "cowboys",
   "brandName": "Cowboys Nation",
   "seasonYear": 2026,
-  "currentWeek": 12,
-  "teamRecord": "5-6",
-  "divisionRecord": "2-1",
-  "conferenceRecord": "2-5",
-  "standingSummary": "2nd in NFC East • #10 Seed in NFC",
-  "pointDifferential": "+25 (337 PF / 312 PA)",
+  "currentWeek": 13,
+  "teamRecord": "5-7",
+  "divisionRecord": "2-2",
+  "conferenceRecord": "2-6",
+  "standingSummary": "3rd in NFC East • #11 Seed in NFC",
+  "pointDifferential": "+24 (375 PF / 351 PA)",
   "byeWeek": 14,
   "coaches": {
     "hc": "Brian Schottenheimer",
@@ -32,9 +32,9 @@
     "prevPostUdfaEnd": "2026-05-17T23:59:59-07:00"
   },
   "teamStatus": {
-    "currentWeek": 12,
+    "currentWeek": 13,
     "inPlayoffHunt": true,
-    "playoffSeed": 10,
+    "playoffSeed": 11,
     "seasonConcluded": false,
     "mathematicallyEliminated": false,
     "eliminatedAt": null
@@ -53,7 +53,7 @@
       "gemini-3-flash-preview"
     ],
     "source": "default-free-tier-cascade (gemini-4-hydrogen XHIGH)",
-    "lastCheckedAt": "2026-11-26T19:04:17.809Z",
+    "lastCheckedAt": "2026-11-30T16:27:59.901Z",
     "quotaOwner": "joshalbox@gmail.com"
   }
 }

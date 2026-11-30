@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-11-26T18:59:57.935Z",
+  "updatedAt": "2026-11-30T16:26:11.844Z",
   "source": "OverTheCap Live",
   "sourceUrl": "https://overthecap.com/salary-cap/san-francisco-49ers",
   "spotracUrl": "https://www.spotrac.com/nfl/san-francisco-49ers/cap/",
@@ -8,7 +8,7 @@
     "2026": {
       "year": 2026,
       "capCeiling": 340563099,
-      "baseLeagueCap": null,
+      "baseLeagueCap": 301200000,
       "capCeilingProjected": false,
       "totalCapLiabilities": 300660330,
       "top51": 222231773,
@@ -135,18 +135,18 @@
         }
       ],
       "contractedCount": 53,
-      "totalSignedCount": 53
+      "totalSignedCount": 84
     },
     "2027": {
       "year": 2027,
-      "capCeiling": 327000000,
-      "baseLeagueCap": null,
+      "capCeiling": 366902769,
+      "baseLeagueCap": 327000000,
       "capCeilingProjected": false,
       "totalCapLiabilities": 342563856,
       "top51": 323180273,
-      "teamCapSpace": -15563856,
-      "otcRawTeamCapSpace": -15563856,
-      "effectiveCapSpace": -17423856,
+      "teamCapSpace": 24338913,
+      "otcRawTeamCapSpace": 24338913,
+      "effectiveCapSpace": 18652334,
       "activeCapSpending": 323180273,
       "offenseSpend": 150695765,
       "defenseSpend": 169759508,
@@ -168,13 +168,13 @@
           "otcUrl": "https://overthecap.com/player/brandon-aiyuk/8765/"
         }
       ],
-      "contractedCount": 49,
+      "contractedCount": 48,
       "totalSignedCount": 49
     },
     "2028": {
       "year": 2028,
       "capCeiling": 352000000,
-      "baseLeagueCap": null,
+      "baseLeagueCap": 352000000,
       "capCeilingProjected": false,
       "totalCapLiabilities": 323037517,
       "top51": 323037517,
@@ -252,11 +252,11 @@
   },
   "blueprint": {
     "sourceUrl": "https://overthecap.com/salary-cap/san-francisco-49ers",
-    "summary": "San Francisco 49ers hold $39.90M in 2026 OverTheCap space ($39.90M effective) and -$15.56M projected for 2027.",
-    "executiveSummary": "John Lynch and the 49ers front office hold $39.90M in gross 2026 cap space ($39.90M effective), while 2027 currently projects at -$15.56M over an estimated $327M cap ceiling. Rolling unused 2026 cap space 1-for-1 under CBA Article 13 ($33M–$37M target) helps manage scheduled cap escalations for Brock Purdy, Nick Bosa, Trent Williams, Fred Warner.",
+    "summary": "San Francisco 49ers hold $39.90M in 2026 OverTheCap space ($39.90M effective) and +$24.34M projected for 2027.",
+    "executiveSummary": "John Lynch and the 49ers front office hold $39.90M in gross 2026 cap space ($39.90M effective), while 2027 currently projects at +$24.34M under an estimated $367M cap ceiling. Rolling unused 2026 cap space 1-for-1 under CBA Article 13 ($33M–$37M target) helps manage scheduled cap escalations for Brock Purdy, Nick Bosa, Trent Williams, Fred Warner.",
     "strategicPillars": [
       {
-        "title": "1. CBA Article 13 Rollover Bridge ($33M–$37M Target vs. -$15.56M 2027 Projection)",
+        "title": "1. CBA Article 13 Rollover Bridge ($33M–$37M Target vs. +$24.34M 2027 Projection)",
         "detail": "Unused 2026 cap space carries over dollar-for-dollar into 2027, buffering San Francisco's projected 2027 ledger without forcing premature void-year restructures."
       },
       {
@@ -6819,106 +6819,6 @@
       }
     },
     {
-      "id": "4426698",
-      "otcId": "11859",
-      "otcSlug": "tatum-bethune",
-      "otcUrl": "https://overthecap.com/player/tatum-bethune/11859/",
-      "espnUrl": "https://www.espn.com/nfl/player/_/id/4426698/tatum-bethune",
-      "pfrUrl": "https://www.pro-football-reference.com/players/B/BethTa00.htm",
-      "name": "Tatum Bethune",
-      "position": "LB",
-      "jersey": 48,
-      "headshotUrl": "https://a.espncdn.com/i/headshots/nfl/players/full/4426698.png",
-      "unit": "Defense",
-      "rosterBucket": "active",
-      "contractsByYear": {
-        "2026": {
-          "year": 2026,
-          "rosterBucket": "active",
-          "isVoidYear": false,
-          "baseSalary": 1075000,
-          "proratedSigning": 20452,
-          "proratedOption": 0,
-          "proratedBonus": 20452,
-          "rosterBonusRegular": 0,
-          "rosterBonusPerGame": 0,
-          "workoutBonus": 0,
-          "otherBonus": 0,
-          "currentYearBonuses": 0,
-          "guaranteedSalary": 0,
-          "capNumber": 1095452,
-          "transactions": {
-            "cut": {
-              "deadMoney": 40904,
-              "capSavings": 1054548
-            },
-            "june_1_cut": {
-              "deadMoney": 20452,
-              "capSavings": 1075000
-            },
-            "trade": {
-              "deadMoney": 40904,
-              "capSavings": 1054548
-            },
-            "june_1_trade": {
-              "deadMoney": 20452,
-              "capSavings": 1075000
-            },
-            "restructure": {
-              "deadMoney": 0,
-              "capSavings": 0
-            },
-            "extension": {
-              "deadMoney": 0,
-              "capSavings": 0
-            }
-          }
-        },
-        "2027": {
-          "year": 2027,
-          "rosterBucket": "active",
-          "isVoidYear": false,
-          "baseSalary": 1190000,
-          "proratedSigning": 20452,
-          "proratedOption": 0,
-          "proratedBonus": 20452,
-          "rosterBonusRegular": 0,
-          "rosterBonusPerGame": 0,
-          "workoutBonus": 0,
-          "otherBonus": 0,
-          "currentYearBonuses": 0,
-          "guaranteedSalary": 0,
-          "capNumber": 1210452,
-          "transactions": {
-            "cut": {
-              "deadMoney": 20452,
-              "capSavings": 1190000
-            },
-            "june_1_cut": {
-              "deadMoney": 20452,
-              "capSavings": 1190000
-            },
-            "trade": {
-              "deadMoney": 20452,
-              "capSavings": 1190000
-            },
-            "june_1_trade": {
-              "deadMoney": 20452,
-              "capSavings": 1190000
-            },
-            "restructure": {
-              "deadMoney": 0,
-              "capSavings": 0
-            },
-            "extension": {
-              "deadMoney": 0,
-              "capSavings": 56000
-            }
-          }
-        }
-      }
-    },
-    {
       "id": "4685523",
       "otcId": "13283",
       "otcSlug": "ephesians-prysock",
@@ -7157,6 +7057,33 @@
               "capSavings": 0
             }
           }
+        }
+      }
+    },
+    {
+      "id": "3920814",
+      "otcId": "9052",
+      "otcSlug": "austen-pleasants",
+      "otcUrl": "https://overthecap.com/player/austen-pleasants/9052/",
+      "espnUrl": "https://www.espn.com/nfl/player/_/id/3920814/austen-pleasants",
+      "pfrUrl": "https://www.pro-football-reference.com/players/P/PleaAu00.htm",
+      "name": "Austen Pleasants",
+      "position": "OT",
+      "jersey": 62,
+      "headshotUrl": "https://a.espncdn.com/i/headshots/nfl/players/full/3920814.png",
+      "unit": "Offense",
+      "rosterBucket": "active",
+      "contractsByYear": {
+        "2026": {
+          "baseSalary": 1075000,
+          "proratedBonus": 0,
+          "rosterBonus": 0,
+          "capNumber": 1075000,
+          "deadMoneyPreJune1": 0,
+          "capSavingsPreJune1": 1075000,
+          "deadMoneyPostJune1": 0,
+          "capSavingsPostJune1": 1075000,
+          "guaranteedSalary": 0
         }
       }
     },
@@ -7401,7 +7328,7 @@
       "pfrUrl": "https://www.pro-football-reference.com/players/W/WestCJ00.htm",
       "name": "C.J. West",
       "position": "DT",
-      "jersey": 99,
+      "jersey": 90,
       "headshotUrl": "https://a.espncdn.com/i/headshots/nfl/players/full/4686308.png",
       "unit": "Defense",
       "rosterBucket": "active",

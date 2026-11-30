@@ -1,15 +1,15 @@
 {
-  "updatedAt": "2026-11-26T19:24:46.200Z",
+  "updatedAt": "2026-11-30T16:31:45.083Z",
   "teamAbbr": "LAC",
   "teamSlug": "chargers",
   "brandName": "Chargers Bolt Up",
   "seasonYear": 2026,
-  "currentWeek": 12,
-  "teamRecord": "1-9",
+  "currentWeek": 13,
+  "teamRecord": "1-10",
   "divisionRecord": "0-3",
-  "conferenceRecord": "1-6",
-  "standingSummary": "4th in AFC West • #14 Seed in AFC",
-  "pointDifferential": "-98 (168 PF / 266 PA)",
+  "conferenceRecord": "1-7",
+  "standingSummary": "4th in AFC West • #15 Seed in AFC",
+  "pointDifferential": "-123 (178 PF / 301 PA)",
   "byeWeek": 7,
   "coaches": {
     "hc": "Jim Harbaugh",
@@ -32,9 +32,9 @@
     "prevPostUdfaEnd": "2026-05-17T23:59:59-07:00"
   },
   "teamStatus": {
-    "currentWeek": 12,
+    "currentWeek": 13,
     "inPlayoffHunt": false,
-    "playoffSeed": 14,
+    "playoffSeed": 15,
     "seasonConcluded": false,
     "mathematicallyEliminated": true,
     "eliminatedAt": null
@@ -53,7 +53,7 @@
       "gemini-3-flash-preview"
     ],
     "source": "default-free-tier-cascade (gemini-4-hydrogen XHIGH)",
-    "lastCheckedAt": "2026-11-26T19:24:46.200Z",
+    "lastCheckedAt": "2026-11-30T16:31:45.083Z",
     "quotaOwner": "joshalbox@gmail.com"
   }
 }

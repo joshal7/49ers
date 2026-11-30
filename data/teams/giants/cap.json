@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-11-26T19:04:33.119Z",
+  "updatedAt": "2026-11-30T16:28:14.751Z",
   "source": "OverTheCap Live",
   "sourceUrl": "https://overthecap.com/salary-cap/new-york-giants",
   "spotracUrl": "https://www.spotrac.com/nfl/new-york-giants/cap/",
@@ -8,7 +8,7 @@
     "2026": {
       "year": 2026,
       "capCeiling": 300195334,
-      "baseLeagueCap": null,
+      "baseLeagueCap": 301200000,
       "capCeilingProjected": false,
       "totalCapLiabilities": 294211519,
       "top51": 232132108,
@@ -135,18 +135,18 @@
         }
       ],
       "contractedCount": 52,
-      "totalSignedCount": 53
+      "totalSignedCount": 83
     },
     "2027": {
       "year": 2027,
-      "capCeiling": 327000000,
-      "baseLeagueCap": null,
+      "capCeiling": 332983815,
+      "baseLeagueCap": 327000000,
       "capCeilingProjected": false,
       "totalCapLiabilities": 308030955,
       "top51": 304913726,
-      "teamCapSpace": 18969045,
-      "otcRawTeamCapSpace": 18969045,
-      "effectiveCapSpace": 6879045,
+      "teamCapSpace": 24952860,
+      "otcRawTeamCapSpace": 24952860,
+      "effectiveCapSpace": 8018559,
       "activeCapSpending": 304913726,
       "offenseSpend": 124431736,
       "defenseSpend": 173825324,
@@ -174,7 +174,7 @@
     "2028": {
       "year": 2028,
       "capCeiling": 352000000,
-      "baseLeagueCap": null,
+      "baseLeagueCap": 352000000,
       "capCeilingProjected": false,
       "totalCapLiabilities": 223030415,
       "top51": 223030415,
@@ -226,11 +226,11 @@
   },
   "blueprint": {
     "sourceUrl": "https://overthecap.com/salary-cap/new-york-giants",
-    "summary": "New York Giants hold $5.98M in 2026 OverTheCap space ($5.98M effective) and +$18.97M projected for 2027.",
-    "executiveSummary": "Joe Schoen and the Giants front office hold $5.98M in gross 2026 cap space ($5.98M effective), while 2027 currently projects at +$18.97M under an estimated $327M cap ceiling. Rolling unused 2026 cap space 1-for-1 under CBA Article 13 ($4M–$6M target) helps manage scheduled cap escalations for Paulson Adebo, Kayvon Thibodeaux, Andrew Thomas, Jevon Holland.",
+    "summary": "New York Giants hold $5.98M in 2026 OverTheCap space ($5.98M effective) and +$24.95M projected for 2027.",
+    "executiveSummary": "Joe Schoen and the Giants front office hold $5.98M in gross 2026 cap space ($5.98M effective), while 2027 currently projects at +$24.95M under an estimated $333M cap ceiling. Rolling unused 2026 cap space 1-for-1 under CBA Article 13 ($4M–$6M target) helps manage scheduled cap escalations for Paulson Adebo, Kayvon Thibodeaux, Andrew Thomas, Jevon Holland.",
     "strategicPillars": [
       {
-        "title": "1. CBA Article 13 Rollover Bridge ($4M–$6M Target vs. +$18.97M 2027 Projection)",
+        "title": "1. CBA Article 13 Rollover Bridge ($4M–$6M Target vs. +$24.95M 2027 Projection)",
         "detail": "Unused 2026 cap space carries over dollar-for-dollar into 2027, buffering New York's projected 2027 ledger without forcing premature void-year restructures."
       },
       {

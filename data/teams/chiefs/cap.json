@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-11-26T19:24:19.069Z",
+  "updatedAt": "2026-11-30T16:31:26.024Z",
   "source": "OverTheCap Live",
   "sourceUrl": "https://overthecap.com/salary-cap/kansas-city-chiefs",
   "spotracUrl": "https://www.spotrac.com/nfl/kansas-city-chiefs/cap/",
@@ -8,7 +8,7 @@
     "2026": {
       "year": 2026,
       "capCeiling": 301570083,
-      "baseLeagueCap": null,
+      "baseLeagueCap": 301200000,
       "capCeilingProjected": false,
       "totalCapLiabilities": 299204541,
       "top51": 269639084,
@@ -135,18 +135,18 @@
         }
       ],
       "contractedCount": 53,
-      "totalSignedCount": 53
+      "totalSignedCount": 79
     },
     "2027": {
       "year": 2027,
-      "capCeiling": 327000000,
-      "baseLeagueCap": null,
+      "capCeiling": 329365542,
+      "baseLeagueCap": 327000000,
       "capCeilingProjected": false,
       "totalCapLiabilities": 345338673,
       "top51": 345245334,
-      "teamCapSpace": -18338673,
-      "otcRawTeamCapSpace": -18338673,
-      "effectiveCapSpace": -23918673,
+      "teamCapSpace": -15973131,
+      "otcRawTeamCapSpace": -15973131,
+      "effectiveCapSpace": -26529206,
       "activeCapSpending": 345245334,
       "offenseSpend": 210534491,
       "defenseSpend": 127463343,
@@ -166,7 +166,7 @@
     "2028": {
       "year": 2028,
       "capCeiling": 352000000,
-      "baseLeagueCap": null,
+      "baseLeagueCap": 352000000,
       "capCeilingProjected": false,
       "totalCapLiabilities": 307819257,
       "top51": 307819257,
@@ -244,11 +244,11 @@
   },
   "blueprint": {
     "sourceUrl": "https://overthecap.com/salary-cap/kansas-city-chiefs",
-    "summary": "Kansas City Chiefs hold $2.37M in 2026 OverTheCap space ($2.37M effective) and -$18.34M projected for 2027.",
-    "executiveSummary": "Brett Veach and the Chiefs front office hold $2.37M in gross 2026 cap space ($2.37M effective), while 2027 currently projects at -$18.34M over an estimated $327M cap ceiling. Rolling unused 2026 cap space 1-for-1 under CBA Article 13 ($4M–$6M target) helps manage scheduled cap escalations for Chris Jones, Patrick Mahomes, Jaylon Moore, Creed Humphrey.",
+    "summary": "Kansas City Chiefs hold $2.37M in 2026 OverTheCap space ($2.37M effective) and -$15.97M projected for 2027.",
+    "executiveSummary": "Brett Veach and the Chiefs front office hold $2.37M in gross 2026 cap space ($2.37M effective), while 2027 currently projects at -$15.97M over an estimated $329M cap ceiling. Rolling unused 2026 cap space 1-for-1 under CBA Article 13 ($4M–$6M target) helps manage scheduled cap escalations for Chris Jones, Patrick Mahomes, Jaylon Moore, Creed Humphrey.",
     "strategicPillars": [
       {
-        "title": "1. CBA Article 13 Rollover Bridge ($4M–$6M Target vs. -$18.34M 2027 Projection)",
+        "title": "1. CBA Article 13 Rollover Bridge ($4M–$6M Target vs. -$15.97M 2027 Projection)",
         "detail": "Unused 2026 cap space carries over dollar-for-dollar into 2027, buffering Kansas City's projected 2027 ledger without forcing premature void-year restructures."
       },
       {
@@ -2638,7 +2638,7 @@
       "otcSlug": "peter-woods",
       "otcUrl": "https://overthecap.com/player/peter-woods/13173/",
       "espnUrl": "https://www.espn.com/nfl/player/_/id/4871063/peter-woods",
-      "pfrUrl": "https://www.pro-football-reference.com/search/search.fcgi?search=Peter%20Woods",
+      "pfrUrl": "https://www.pro-football-reference.com/players/W/WoodPe00.htm",
       "name": "Peter Woods",
       "position": "DT",
       "jersey": 99,
@@ -6971,7 +6971,7 @@
       "pfrUrl": "https://www.pro-football-reference.com/players/W/WileJa00.htm",
       "name": "Jared Wiley",
       "position": "TE",
-      "jersey": 12,
+      "jersey": 89,
       "headshotUrl": "https://a.espncdn.com/i/headshots/nfl/players/full/4430723.png",
       "unit": "Offense",
       "rosterBucket": "ir",

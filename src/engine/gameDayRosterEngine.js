@@ -711,20 +711,21 @@ export function parseOfficialClubInactivesArticle(
   const matchers = buildCandidateMatchers(candidatePlayers);
   const inactiveMap = new Map();
   const activeKeys = new Set();
+  const activeNameByKey = new Map();
   const emergencyQbKeys = new Set();
   const targetCanon = teamAbbr ? normalizeCanonicalTeamAbbr(teamAbbr) : null;
   const targetHints = getTeamHeaderHints(targetCanon, teamName);
 
-  // Locate explicit "Here are the ... inactive players" / "... Inactives:" OR colon-less "Vikings Inactives\n" headings
+  // Locate explicit "Here are / Below is / Below are ... inactive players" / "... Inactives:" OR colon-less "Vikings Inactives\n" headings
   const listHeaderGlobalRe =
-    /(?:^|\n)[ \t]*(?:(?:here are|below are|check out|full list of)[^.\n]{0,95}?\binactives?(?:\s+players?|\s+list)?[^:\n]{0,65}:?|(?:today'?s|game[\s-]?day|week\s*\d+|official|[a-z0-9 .'-]{2,34})\s+inactives?(?:\s+players?|\s+list|\s+for\s+[^\n:]{2,45})?\s*:?|inactives?\s*:?|\bdeclared the following players?\s+inactive\b[^:\n]*:?|\bfollowing players?\s+(?:are|will be)\s+inactive\b[^:\n]*:?)[ \t]*(?=\n|:|$)/gim;
+    /(?:^|\n)[ \t]*(?:(?:here\s+(?:are|is)|below\s+(?:are|is)|check\s+out|full\s+list\s+of)[^.\n]{0,95}?\binactives?(?:\s+players?|\s+list)?[^:\n]{0,65}:?|(?:today'?s|game[\s-]?day|week\s*\d+|official|[a-z0-9 .'-]{2,34})\s+inactives?(?:\s+players?|\s+list|\s+for\s+[^\n:]{2,45})?\s*:?|inactives?\s*:?|\bdeclared\s+the\s+following\s+players?\s+inactive\b[^:\n]*:?|\b(?:the\s+)?following\s+(?:[a-z0-9 .'-]{0,28}\s+)?players?\s+(?:are|will\s+be|won['’]?t\s+suit\s+up|are\s+inactive)\b[^:\n]*:?)[ \t]*(?=\n|:|$)/gim;
 
   const headerMatches = [];
   let hm;
   while ((hm = listHeaderGlobalRe.exec(cleaned)) !== null) {
     const rawHeader = hm[0].trim();
-    // Skip headline-like long sentences (>95 chars) that don't end with ":" and aren't "Here are ... inactives"
-    if (rawHeader.length > 95 && !rawHeader.endsWith(':') && !/\b(?:here are|below are|declared the following|following players)\b/i.test(rawHeader)) {
+    // Skip headline-like long sentences (>95 chars) that don't end with ":" and aren't "Here are / Below is ... inactives"
+    if (rawHeader.length > 95 && !rawHeader.endsWith(':') && !/\b(?:here\s+(?:are|is)|below\s+(?:are|is)|declared\s+the\s+following|following\s+(?:[a-z0-9 .'-]{0,28}\s+)?players?)\b/i.test(rawHeader)) {
       continue;
     }
     // Skip top page title if followed immediately by date/prose rather than list, ONLY when another dedicated header exists later
@@ -759,10 +760,10 @@ export function parseOfficialClubInactivesArticle(
     }
   }
 
-  // Fallback to inline mid-paragraph "Here are the ... inactives:" matcher if line-anchored didn't hit
+  // Fallback to inline mid-paragraph "Here are / Below is ... inactives:" matcher if line-anchored didn't hit
   if (!chosenHeader) {
     const inlineListHeaderRe =
-      /(?:here are|below are|check out|full list of)[^.\n]{0,95}?\binactives?(?:\s+players?|\s+list)?[^:\n]{0,65}?:|\b(?:today'?s|game[\s-]?day|week\s*\d+|official|[a-z0-9 .'-]{2,28})\s+inactives?(?:\s+list|\s+for\s+[^\n:]{2,45})?\s*:|\bdeclared the following players?\s+inactive\b[^:\n]*:?|\bfollowing players?\s+(?:are|will be)\s+inactive\b[^:\n]*:?/i;
+      /(?:here\s+(?:are|is)|below\s+(?:are|is)|check\s+out|full\s+list\s+of)[^.\n]{0,95}?\binactives?(?:\s+players?|\s+list)?[^:\n]{0,65}?:|\b(?:today'?s|game[\s-]?day|week\s*\d+|official|[a-z0-9 .'-]{2,28})\s+inactives?(?:\s+list|\s+for\s+[^\n:]{2,45})?\s*:|\bdeclared\s+the\s+following\s+players?\s+inactive\b[^:\n]*:?|\b(?:the\s+)?following\s+(?:[a-z0-9 .'-]{0,28}\s+)?players?\s+(?:are|will\s+be)\s+inactive\b[^:\n]*:?/i;
     const inlineMatch = inlineListHeaderRe.exec(cleaned);
     if (inlineMatch) {
       chosenHeader = {
@@ -934,9 +935,9 @@ export function parseOfficialClubInactivesArticle(
     }
 
     const isActiveConfirm =
-      /\b(are active|is active|also active|active vs\.?|active against|will be active|officially active|welcome back|set to make his [a-z0-9 ]*debut|returns?\s*,?\s+[a-z .'-]+active)\b/i.test(
+      /\b(are active|is active|also active|active vs\.?|active against|will be active|officially active|is available|are available|also have\s+[a-z0-9 .'-]{2,36}\s+available|welcome back|set to make his [a-z0-9 ]*debut|returns?\s*,?\s+[a-z .'-]+active|will return\b)\b/i.test(
         clause
-      ) && !/\binactive\b/i.test(clause.replace(/\binactives\s+week\b/gi, ''));
+      ) && !/\b(?:inactive|not available|unavailable|ruled out)\b/i.test(clause.replace(/\binactives\s+week\b/gi, ''));
 
     const isExplicitOut =
       /\b(ruled out|is inactive|are inactive|officially inactive|downgraded[^.;]*to out|will not play)\b/i.test(clause) &&
@@ -952,6 +953,7 @@ export function parseOfficialClubInactivesArticle(
       if (inactiveMap.has(pm.key)) continue;
       if (isActiveConfirm || nextConfirmsAllActive) {
         activeKeys.add(pm.key);
+        activeNameByKey.set(pm.key, pm.name);
       } else if (isExplicitOut && !activeKeys.has(pm.key)) {
         inactiveMap.set(pm.key, {
           name: pm.name,
@@ -961,17 +963,36 @@ export function parseOfficialClubInactivesArticle(
         });
       }
     }
+
+    // Also extract `POS First Last` active names directly (works in Worker mode when `candidatePlayers` is empty!)
+    if (isActiveConfirm || nextConfirmsAllActive) {
+      const posNameGlobalRe = new RegExp(
+        `\\b(${POS_TOKEN})\\s+([A-Z][A-Za-z'.-]+(?:\\s+[A-Z][A-Za-z'.-]+){1,2}(?:\\s+(?:Jr\\.?|Sr\\.?|II|III|IV|V))?)\\b`,
+        'g'
+      );
+      let am;
+      while ((am = posNameGlobalRe.exec(clause)) !== null) {
+        const rawActName = String(am[2] || '').trim();
+        if (!rawActName || NON_PLAYER_PROSE_WORDS_RE.test(rawActName)) continue;
+        const ak = normalizeLookupName(rawActName);
+        if (!ak || inactiveMap.has(ak)) continue;
+        activeKeys.add(ak);
+        if (!activeNameByKey.has(ak)) activeNameByKey.set(ak, rawActName);
+      }
+    }
   }
 
   // Ensure list-confirmed inactives always take precedence over ambiguous headline/prose mentions
   for (const k of inactiveMap.keys()) {
     activeKeys.delete(k);
+    activeNameByKey.delete(k);
   }
 
   const inactives = [...inactiveMap.values()];
   return {
     inactives,
     activeKeys,
+    activeNames: [...activeNameByKey.values()],
     emergencyQbKeys,
     officialPosted: inactives.length >= 3
   };
@@ -1041,10 +1062,25 @@ export function parseEspnCoreEventRosterInactives(rosterJson = null, candidatePl
   if (entries.length < 40) return empty;
 
   const candByKey = new Map();
+  const candById = new Map();
   for (const p of candidatePlayers || []) {
     const k = normalizeLookupName(p?.name || p?.fullName || p?.displayName || '');
     if (k) candByKey.set(k, p);
+    const pid = p?.id ?? p?.playerId;
+    if (pid != null && pid !== '') candById.set(String(pid), p);
   }
+
+  let activeTrueCount = 0;
+  let dnpFalseCount = 0;
+  let dnpTrueCount = 0;
+  for (const entry of entries) {
+    if (entry?.active === true) activeTrueCount += 1;
+    if (entry?.didNotPlay === false) dnpFalseCount += 1;
+    if (entry?.didNotPlay === true) dnpTrueCount += 1;
+  }
+  // During/after a game ESPN Core Event Roster sets `active: false` on ALL 56 entries while
+  // accurately tracking `didNotPlay: true` (inactive/DNP) vs `didNotPlay: false` (played).
+  const useDidNotPlayMode = activeTrueCount < 35 && dnpFalseCount >= 35;
 
   const inactives = [];
   const activeKeys = new Set();
@@ -1052,27 +1088,32 @@ export function parseEspnCoreEventRosterInactives(rosterJson = null, candidatePl
 
   for (const entry of entries) {
     const athlete = entry?.athlete && typeof entry.athlete === 'object' ? entry.athlete : entry;
-    const name = String(entry?.displayName || entry?.fullName || athlete?.displayName || athlete?.fullName || '').trim();
-    const k = normalizeLookupName(name);
+    const pid = entry?.playerId != null ? String(entry.playerId) : athlete?.id != null ? String(athlete.id) : '';
+    const rawName = String(entry?.displayName || entry?.fullName || athlete?.displayName || athlete?.fullName || '').trim();
+    const matchCand = (pid && candById.get(pid)) || candByKey.get(normalizeLookupName(rawName)) || null;
+    const resolvedName = matchCand?.name || rawName;
+    const k = normalizeLookupName(resolvedName);
     if (!k) continue;
     const statusText = String(
       entry?.status?.name || entry?.status?.type || athlete?.status?.name || athlete?.status?.type || ''
     ).toLowerCase();
     if (/injured[\s_-]?reserve|reserve|pup|nfi|suspended|practice|waived|free[\s_-]?agent/i.test(statusText)) continue;
 
-    if (entry.active === false) {
-      const matchCand = candByKey.get(k);
+    const isEntryInactive = useDidNotPlayMode ? entry.didNotPlay === true : entry.active === false;
+    const isEntryActive = useDidNotPlayMode ? entry.didNotPlay === false : entry.active === true;
+
+    if (isEntryInactive) {
       inactives.push({
-        name: matchCand?.name || name,
+        playerId: pid || matchCand?.id || null,
+        name: resolvedName,
         position: matchCand?.position || entry?.position?.abbreviation || athlete?.position?.abbreviation || 'ATH',
-        jersey: matchCand?.jersey ?? (entry?.jersey != null ? Number(entry.jersey) : null),
+        jersey: entry?.jersey != null && entry.jersey !== '' ? Number(entry.jersey) : (matchCand?.jersey ?? null),
         reason: ''
       });
-    } else if (entry.active === true) {
+    } else if (isEntryActive) {
       if (!activeKeys.has(k)) {
         activeKeys.add(k);
-        const matchCand = candByKey.get(k);
-        activeNames.push(matchCand?.name || name);
+        activeNames.push(resolvedName);
       }
     }
   }
@@ -1083,7 +1124,8 @@ export function parseEspnCoreEventRosterInactives(rosterJson = null, candidatePl
     inactives: officialPosted ? inactives : [],
     activeKeys: officialPosted ? activeKeys : new Set(),
     activeNames: officialPosted ? activeNames : [],
-    officialPosted
+    officialPosted,
+    usedDidNotPlayMode: useDidNotPlayMode
   };
 }
 
@@ -1523,6 +1565,7 @@ export function extractWireGameDaySignals(newsItems = [], candidatePlayers = [],
       /(?:^|\n)([^\n]{0,85}?\binactives?(?:\s+(?:players?|list))?(?:\s+(?:vs\.?|against|at|for)\s+[^\n:]{2,35})?\s*[:\-])[ \t]*\n([\s\S]+)/i.exec(
         multilineSource
       );
+    let clauseScanText = text;
     if (mlMatch) {
       const headerLine = mlMatch[1] || '';
       const beforeVs = headerLine.split(/\b(?:vs\.?|against|at)\b/i)[0] || headerLine;
@@ -1530,26 +1573,66 @@ export function extractWireGameDaySignals(newsItems = [], candidatePlayers = [],
       const teamMatches = !targetCanon || !headerTeam || headerTeam === targetCanon;
       if (teamMatches) {
         hasOfficialListSignal = true;
-        const bodyLines = (mlMatch[2] || '').split(/\n+/).map(l => l.trim()).filter(Boolean);
+        // Preserve blank lines so a trailing prose paragraph (e.g. "\n\nNate Hobbs is active...") NEVER gets misread as inactive!
+        const rawBodyLines = (mlMatch[2] || '').split(/\r?\n/);
         let matchedInBlock = 0;
-        for (const ln of bodyLines) {
-          if (/^(?:active\b|questionable\s+players|key\s+actives|note:|also\s+active)/i.test(ln)) break;
+        let stopLineIdx = rawBodyLines.length;
+        for (let lineIdx = 0; lineIdx < rawBodyLines.length; lineIdx += 1) {
+          const ln = rawBodyLines[lineIdx].trim();
+          if (!ln) {
+            if (matchedInBlock >= 2) {
+              stopLineIdx = lineIdx;
+              break;
+            }
+            continue;
+          }
+          if (
+            /^(?:active\b|questionable\s+players|key\s+actives|note:|also\s+active|ruled\s+active|available\b|will\s+play\b)/i.test(
+              ln
+            )
+          ) {
+            stopLineIdx = lineIdx;
+            break;
+          }
+          // Stop if prose resumes after the inactive list (active confirmation, debut, starter note, or long sentence)
+          if (
+            matchedInBlock >= 2 &&
+            (/\b(?:is\s+active|are\s+active|also\s+active|will\s+play|is\s+available|are\s+available|activated\s+from|makes?\s+his\s+.*debut|is\s+qb[12]\b|will\s+start|serves?\s+as\s+(?:his\s+)?backup)\b/i.test(
+              ln
+            ) ||
+              ln.length > 90)
+          ) {
+            stopLineIdx = lineIdx;
+            break;
+          }
           const lineHeaderTeam = /\binactives?\b/i.test(ln) ? detectTeamAbbrInHeading(ln.split(/\b(?:vs\.?|against|at)\b/i)[0]) : null;
-          if (lineHeaderTeam && targetCanon && lineHeaderTeam !== targetCanon) break;
+          if (lineHeaderTeam && targetCanon && lineHeaderTeam !== targetCanon) {
+            stopLineIdx = lineIdx;
+            break;
+          }
           const isEmergLine =
             /\bemergency\s+(?:third|3rd)?\s*(?:quarterback|qb)\b|\(\s*(?:emergency\s+)?(?:3rd|third)\s+qb\s*\)/i.test(ln);
+          let lineMatchedPlayer = false;
           for (const pm of playerMatchers) {
             if (pm.regex.test(ln)) {
+              lineMatchedPlayer = true;
               matchedInBlock += 1;
               latestStatusByKey.set(pm.key, { status: 'inactive', pubMs });
               if (isEmergLine) emergencyQbKeys.add(pm.key);
             }
           }
+          if (!lineMatchedPlayer && matchedInBlock >= 2 && /[.!?]$/.test(ln)) {
+            stopLineIdx = lineIdx;
+            break;
+          }
         }
         if (matchedInBlock >= 2) {
-          // Still check prose lines BEFORE the list header (e.g. "Kittle is active. 49ers inactives:\n...")
+          // Keep BOTH pre-list prose AND post-list prose (e.g. "Nate Hobbs is active") for clause evaluation,
+          // excluding only the already-parsed multiline inactive list block itself!
           const preList = multilineSource.slice(0, mlMatch.index).trim();
-          if (!preList) continue;
+          const postList = rawBodyLines.slice(stopLineIdx).join('\n').trim();
+          clauseScanText = [preList, postList].filter(Boolean).join('\n');
+          if (!clauseScanText) continue;
         }
       }
     }
@@ -1562,12 +1645,18 @@ export function extractWireGameDaySignals(newsItems = [], candidatePlayers = [],
       }
     }
 
-    const clauses = splitTextIntoGameDayClauses(text);
+    const clauses = splitTextIntoGameDayClauses(clauseScanText);
 
     for (const clause of clauses) {
       if (/\b(?:to return|remainder of|rest of the game)\b/i.test(clause)) continue;
 
+      const isNegatedInactive =
+        /\b(?:not|isn['’]?t|aren['’]?t|wasn['’]?t|won['’]?t\s+be|no\s+longer)\s+(?:be\s+)?(?:among\s+(?:today['’]?s\s+|the\s+)?|on\s+(?:the\s+)?|declared\s+|officially\s+)?inactives?\b|\boff\s+the\s+inactive\s+list\b/i.test(
+          clause
+        );
+
       const isInactiveListClause =
+        !isNegatedInactive &&
         /\b(?:today'?s |game[\s-]?day |49ers |official |week \d+ |[a-z]+ )?inactives?(?:\s+players?|\s+list)?(?:\s+(?:vs\.?|against|at|for)\s+[^:\n]{2,35})?\s*:/i.test(
           clause
         );
@@ -1583,13 +1672,14 @@ export function extractWireGameDaySignals(newsItems = [], candidatePlayers = [],
         /\b(?:warmups?|pre-?game\s+warmups?|pregame\s+injury|downgraded[^.;]{0,45}to\s+out|late\s+scratch)\b/i.test(clause);
 
       const isInactiveProse =
-        isInactiveListClause ||
-        /\b(is inactive|are inactive|officially inactive|among .*inactives|ruled out(?:\s+for\s+(?:today|tonight|sunday|monday|thursday|saturday|week\s*\d+|the\s+game))?|downgraded[^.;]{0,45}to\s+out|will not play(?:\s+(?:today|tonight|sunday|monday|thursday|saturday|in\s+sunday|in\s+monday|in\s+thursday|in\s+saturday))?|won'?t play(?:\s+(?:today|tonight|sunday|monday|thursday|saturday|in\s+(?:sunday|monday|thursday|saturday)'?s\s+game))?|healthy scratch|scratched\s+(?:for|from|in\s+warmups)|inactive\s+(?:today|tonight|for|vs\.?|against))\b/i.test(
-          clause
-        ) ||
-        /:\s*(?:inactive|ruled out|out\s+(?:for|vs\.?|against|today|tonight|sunday|monday|thursday|saturday)|won'?t play|will not play|not active)\b/i.test(
-          clause
-        );
+        !isNegatedInactive &&
+        (isInactiveListClause ||
+          /\b(is inactive|are inactive|officially inactive|among .*inactives|ruled out(?:\s+for\s+(?:today|tonight|sunday|monday|thursday|saturday|week\s*\d+|the\s+game))?|downgraded[^.;]{0,45}to\s+out|will not play(?:\s+(?:today|tonight|sunday|monday|thursday|saturday|in\s+sunday|in\s+monday|in\s+thursday|in\s+saturday))?|won'?t play(?:\s+(?:today|tonight|sunday|monday|thursday|saturday|in\s+(?:sunday|monday|thursday|saturday)'?s\s+game))?|healthy scratch|scratched\s+(?:for|from|in\s+warmups)|inactive\s+(?:today|tonight|for|vs\.?|against))\b/i.test(
+            clause
+          ) ||
+          /:\s*(?:inactive|ruled out|out\s+(?:for|vs\.?|against|today|tonight|sunday|monday|thursday|saturday)|won'?t play|will not play|not active)\b/i.test(
+            clause
+          ));
       const isEmergencyGtdProse =
         !isInactiveProse &&
         /\b(available only in an emergency|active as (?:an? )?emergency|active.*game-time decision on snaps|snap[\s-]count limit)\b/i.test(
@@ -1797,6 +1887,7 @@ export function buildTeamGameDayRosterModel({
   newsItems = null,
   rawNewsItems = null,
   liveFeedData = null,
+  livePlayedPlayerIds = null,
   windowState = null,
   windowInfo = null
 } = {}) {
@@ -1804,6 +1895,7 @@ export function buildTeamGameDayRosterModel({
   if (!effectiveWindow?.isActive) {
     return { isActive: false };
   }
+  const livePlayedIdSet = new Set((Array.isArray(livePlayedPlayerIds) ? livePlayedPlayerIds : []).map(String));
 
   const effectiveRoster = activeRosterPlayers || rosterPlayers || [];
   const effectiveInjuryReport = injuryReport || injuryReportRows || [];
@@ -1959,6 +2051,10 @@ export function buildTeamGameDayRosterModel({
 
   // Only assert `isOfficialListPosted = true` when we actually have a verified official scratch list
   // (never fabricate a 52-player active game-day dress list just because the kickoff clock started while offline!).
+  const hasAuthoritativeOfficialList = Boolean(
+    (liveFeedData?.officialPosted && Number(liveFeedData?.sourceRank || 0) >= 3) ||
+      compExplicitInactiveCount >= 3
+  );
   const isOfficialListPosted =
     Boolean(liveFeedData?.officialPosted) ||
     compExplicitInactiveCount >= 3 ||
@@ -1992,10 +2088,14 @@ export function buildTeamGameDayRosterModel({
     const isWireInactive = wireSignals.inactiveKeys.has(k);
     const isLateWarmupScratch = Boolean(wireSignals.lateOverrideInactiveKeys?.has(k));
     const isCompInactive = Boolean(compRow?.isExplicitlyInactive);
+    const isLivePlayedOnField = Boolean(
+      player.id && livePlayedIdSet.has(String(player.id))
+    );
     const isWireActive =
-      !isLateWarmupScratch &&
-      (wireSignals.activeKeys.has(k) || feedActiveKeySet.has(k)) &&
-      !isCompInactive;
+      isLivePlayedOnField ||
+      (!isLateWarmupScratch &&
+        (wireSignals.activeKeys.has(k) || feedActiveKeySet.has(k)) &&
+        !isCompInactive);
 
     const isEmergencyQb =
       wireSignals.emergencyQbKeys.has(k) ||
@@ -2010,7 +2110,18 @@ export function buildTeamGameDayRosterModel({
         combinedNote
       );
 
-    if ((isCompInactive || isWireInactive || isPreDeclaredOut) && !isWireActive) {
+    // When an authoritative official inactive list (Club Official / RotoWire / ESPN Official) is already posted,
+    // NEVER allow ambiguous non-warmup wire prose or stale non-medical pre-declared status to tack extra "Healthy Scratches"
+    // onto the official list (e.g. Nate Hobbs after IR activation!). Only explicit late warmup scratches or verified
+    // pre-declared medical Outs may supplement an official list — and anyone actively playing on-field is ALWAYS Active.
+    const effectiveWireInactive = hasAuthoritativeOfficialList
+      ? isLateWarmupScratch
+      : isWireInactive;
+    const effectivePreDeclaredOut = hasAuthoritativeOfficialList
+      ? isPreDeclaredOut && Boolean(medicalInjuryType)
+      : isPreDeclaredOut;
+
+    if (!isLivePlayedOnField && (isCompInactive || effectiveWireInactive || effectivePreDeclaredOut) && !isWireActive) {
       const explicitHealthyScratchProse =
         /\b(?:healthy\s+scratch|coach'?s?\s+decision|not\s+injury\s+related|nir\b|emergency\s+(?:3rd|third)\s*(?:quarterback|qb)|\(3rd\s+qb\))\b/i.test(
           `${compRow?.reason || ''} ${injRow?.injuryType || ''} ${player.injuryType || ''} ${combinedNote}`
@@ -3285,12 +3396,24 @@ export function extractCompletedGameRecapSummary(summaryJson, gameMeta = {}) {
     (gameId ? `https://www.espn.com/nfl/recap/_/gameId/${encodeURIComponent(gameId)}` : gameMeta?.gameUrl || '');
 
   const activeRecapNickEsc = String(activeRecapTeam?.nickname || '49ers').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const oppShortEsc = String(oppName || '')
+    .trim()
+    .split(/\s+/)
+    .pop()
+    ?.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   let inGameInjuryNotes = '';
   const injIdx = rawStoryClean.search(new RegExp(`\\bInjuries\\s+${activeRecapNickEsc}\\s*:`, 'i'));
   if (injIdx >= 0) {
-    const tail = rawStoryClean.slice(injIdx, injIdx + 520);
+    const tail = rawStoryClean.slice(injIdx, injIdx + 900);
     const upNextIdx = tail.search(/\bUp next\b/i);
-    inGameInjuryNotes = (upNextIdx > 0 ? tail.slice(0, upNextIdx) : tail).trim();
+    const oppInjIdx =
+      oppShortEsc && oppShortEsc.toLowerCase() !== String(activeRecapTeam?.nickname || '').toLowerCase()
+        ? tail.search(new RegExp(`(?:\\bInjuries\\s+)?\\b${oppShortEsc}\\s*:`, 'i'))
+        : -1;
+    let cutIdx = tail.length;
+    if (upNextIdx > 0) cutIdx = Math.min(cutIdx, upNextIdx);
+    if (oppInjIdx > 12) cutIdx = Math.min(cutIdx, oppInjIdx);
+    inGameInjuryNotes = tail.slice(0, cutIdx).trim();
   }
 
   let upNextNotes = '';
@@ -3459,4 +3582,1225 @@ export function formatCompletedGameRecapForPrompt(recap, teamInput = null) {
     lines.push(`AP/ESPN GAME RECAP CONTEXT: ${recap.recapLeadExcerpt}`);
   }
   return lines.join('\n');
+}
+
+/* ============================================================================
+ * POST-GAME INJURY REPORT ENGINE (24-HOUR POST-FINAL LIVE TRACKER)
+ * Activates immediately after Final whistle for 24 hours across all 32 teams:
+ *  - Tracks every in-game injury, including whether the player returned or did not return
+ *  - Continuously enriches players with key post-game & next-morning medical/diagnostic
+ *    updates (e.g. "MRI Negative • No ACL Tear", "Awaiting MRI", "Concussion Protocol")
+ *  - Auto-retires cleanly at 24h post-Final so players revert to normal Health tracking
+ * ============================================================================ */
+
+export const POST_GAME_INJURY_WINDOW_MS = 24 * 3_600_000; // 24 hours after game ends
+const STANDARD_GAME_DURATION_FALLBACK_MS = 3.25 * 3_600_000;
+
+function formatPostGameRemainingLabel(remainingMs = 0) {
+  const safe = Math.max(0, Number(remainingMs) || 0);
+  if (safe >= 3_600_000) {
+    const hrs = Math.max(1, Math.ceil(safe / 3_600_000));
+    return `${hrs}h left`;
+  }
+  const mins = Math.max(1, Math.ceil(safe / 60_000));
+  return `${mins}m left`;
+}
+
+/**
+ * Evaluates whether the team is currently inside the 24-hour Post-Game Injury Report window
+ * (`[Final, Final + 24h]`), strictly mutually exclusive with `[T-90m, Final)` game-day window.
+ */
+export function evaluatePostGameInjuryWindow(scheduleOrGame = [], upcomingMatchupOrNow = null, maybeNowMs = Date.now()) {
+  let schedule = [];
+  let upcomingMatchup = upcomingMatchupOrNow;
+  let nowMs = maybeNowMs;
+
+  if (Array.isArray(scheduleOrGame)) {
+    schedule = scheduleOrGame;
+    if (typeof upcomingMatchupOrNow === 'number') {
+      nowMs = upcomingMatchupOrNow;
+      upcomingMatchup = null;
+    }
+  } else if (scheduleOrGame && typeof scheduleOrGame === 'object') {
+    schedule = [scheduleOrGame];
+    if (typeof upcomingMatchupOrNow === 'number') {
+      nowMs = upcomingMatchupOrNow;
+      upcomingMatchup = scheduleOrGame;
+    }
+  }
+
+  const ts = Number.isFinite(nowMs) ? nowMs : Date.now();
+  const inactiveResult = {
+    isActive: false,
+    gameId: null,
+    week: null,
+    weekLabel: '',
+    seasonType: 'REG',
+    kickoffIso: null,
+    kickoffMs: null,
+    completedAtIso: null,
+    completedAtMs: null,
+    expiresAtMs: null,
+    elapsedMs: null,
+    remainingMs: null,
+    remainingLabel: '',
+    oppAbbr: null,
+    oppName: null,
+    oppShortName: null,
+    homeAway: 'home',
+    sfScore: null,
+    oppScore: null,
+    result: '',
+    scoreDisplay: '',
+    statusDetail: ''
+  };
+
+  // Mutually exclusive with active [T-90m, Final) Game-Day Inactives window
+  const activeGdWin = evaluateGameDayWindow(schedule, upcomingMatchup, ts);
+  if (activeGdWin?.isActive) {
+    return inactiveResult;
+  }
+
+  const umWeek = Number(upcomingMatchup?.week || 0) || null;
+  const umGameId =
+    upcomingMatchup?.gameId || upcomingMatchup?.id ? String(upcomingMatchup.gameId || upcomingMatchup.id) : null;
+  const umStatusDetail = String(upcomingMatchup?.statusDetail || '').trim();
+  const umLiveState = String(upcomingMatchup?.liveState || '').toLowerCase();
+
+  const mergedCandidates = schedule.map(rawG => {
+    if (!rawG || typeof rawG !== 'object') return rawG;
+    const gWeek = Number(rawG.week || 0) || null;
+    const gId = rawG.id || rawG.gameId ? String(rawG.id || rawG.gameId) : null;
+    const matchesUm =
+      Boolean(upcomingMatchup) &&
+      ((umGameId && gId && umGameId === gId) || (umWeek && gWeek && umWeek === gWeek));
+    if (!matchesUm) return rawG;
+    const gStatusState = String(rawG.statusState || '').toLowerCase();
+    const gStatusDetail = String(rawG.statusDetail || '').trim();
+    const mergedCompleted = Boolean(
+      rawG.completed ||
+        gStatusState === 'post' ||
+        FINAL_STATUS_DETAIL_RE.test(gStatusDetail) ||
+        upcomingMatchup.completed ||
+        umLiveState === 'post' ||
+        FINAL_STATUS_DETAIL_RE.test(umStatusDetail)
+    );
+    return {
+      ...rawG,
+      dateIso: rawG.dateIso || rawG.kickoffIso || upcomingMatchup.dateIso || upcomingMatchup.kickoffIso || '',
+      completed: mergedCompleted,
+      completedAt: rawG.completedAt || upcomingMatchup.completedAt || null,
+      statusState: mergedCompleted ? 'post' : gStatusState || umLiveState || '',
+      statusDetail: gStatusDetail || umStatusDetail,
+      sfScore: rawG.sfScore ?? upcomingMatchup.sfScore ?? null,
+      oppScore: rawG.oppScore ?? upcomingMatchup.oppScore ?? null,
+      result: rawG.result || upcomingMatchup.result || ''
+    };
+  });
+
+  if (
+    upcomingMatchup &&
+    (upcomingMatchup.completed || umLiveState === 'post' || FINAL_STATUS_DETAIL_RE.test(umStatusDetail)) &&
+    !mergedCandidates.some(
+      g => (umGameId && String(g?.id || g?.gameId || '') === umGameId) || (umWeek && Number(g?.week) === umWeek)
+    )
+  ) {
+    mergedCandidates.push({
+      id: umGameId || `wk_${upcomingMatchup.week || ''}`,
+      week: upcomingMatchup.week,
+      weekLabel: upcomingMatchup.weekLabel || (upcomingMatchup.week ? `Wk ${upcomingMatchup.week}` : ''),
+      seasonType: upcomingMatchup.seasonType || 'REG',
+      dateIso: upcomingMatchup.dateIso || upcomingMatchup.kickoffIso || '',
+      completed: true,
+      completedAt: upcomingMatchup.completedAt || null,
+      statusState: 'post',
+      statusDetail: umStatusDetail || 'Final',
+      homeAway: upcomingMatchup.homeAway || 'home',
+      sfScore: upcomingMatchup.sfScore ?? null,
+      oppScore: upcomingMatchup.oppScore ?? null,
+      result: upcomingMatchup.result || '',
+      opponent: {
+        abbr: upcomingMatchup.oppAbbr || upcomingMatchup.opponent?.abbr || '',
+        name: upcomingMatchup.oppName || upcomingMatchup.opponent?.name || ''
+      }
+    });
+  }
+
+  let latestCompleted = null;
+  let latestKoMs = -Infinity;
+  for (const g of mergedCandidates) {
+    if (!g || g.isByeWeek || g.opponent?.isTbd) continue;
+    const stState = String(g.statusState || '').toLowerCase();
+    const stDetail = String(g.statusDetail || '').trim();
+    const isCompleted = Boolean(g.completed || stState === 'post' || FINAL_STATUS_DETAIL_RE.test(stDetail));
+    if (!isCompleted) continue;
+    const koMs = Date.parse(g.dateIso || g.kickoffIso || '');
+    if (!Number.isFinite(koMs)) continue;
+    // Ignore future games erroneously flagged or beyond current time
+    if (koMs > ts + 15 * 60_000) continue;
+    if (koMs > latestKoMs) {
+      latestKoMs = koMs;
+      latestCompleted = g;
+    }
+  }
+
+  if (!latestCompleted || !Number.isFinite(latestKoMs)) {
+    return inactiveResult;
+  }
+
+  const parsedCompletedAt = latestCompleted.completedAt ? Date.parse(latestCompleted.completedAt) : NaN;
+  const hasValidCompletedAt =
+    Number.isFinite(parsedCompletedAt) &&
+    parsedCompletedAt >= latestKoMs + 1.25 * 3_600_000 &&
+    parsedCompletedAt <= latestKoMs + 11 * 3_600_000;
+  const completedAtMs = hasValidCompletedAt ? parsedCompletedAt : latestKoMs + STANDARD_GAME_DURATION_FALLBACK_MS;
+  const expiresAtMs = completedAtMs + POST_GAME_INJURY_WINDOW_MS;
+
+  if (ts > expiresAtMs) {
+    return inactiveResult;
+  }
+
+  const elapsedMs = Math.max(0, ts - completedAtMs);
+  const remainingMs = Math.max(0, expiresAtMs - ts);
+  const oppAbbr = normalizeCanonicalTeamAbbr(latestCompleted.opponent?.abbr || latestCompleted.oppAbbr || '');
+  const oppName = latestCompleted.opponent?.name || latestCompleted.oppName || oppAbbr || 'Opponent';
+  const oppShortName =
+    latestCompleted.opponent?.shortName ||
+    String(oppName).trim().split(/\s+/).pop() ||
+    oppAbbr ||
+    'Opponent';
+  const sfScore = latestCompleted.sfScore != null && Number.isFinite(Number(latestCompleted.sfScore)) ? Number(latestCompleted.sfScore) : null;
+  const oppScore = latestCompleted.oppScore != null && Number.isFinite(Number(latestCompleted.oppScore)) ? Number(latestCompleted.oppScore) : null;
+  const result =
+    latestCompleted.result ||
+    (sfScore != null && oppScore != null ? (sfScore > oppScore ? 'W' : sfScore < oppScore ? 'L' : 'T') : '');
+  const scoreDisplay =
+    sfScore != null && oppScore != null ? `${result ? `${result} ` : ''}${sfScore}–${oppScore}` : result || 'Final';
+
+  return {
+    isActive: true,
+    gameId: latestCompleted.id || latestCompleted.gameId ? String(latestCompleted.id || latestCompleted.gameId) : null,
+    week: Number(latestCompleted.week || 0) || null,
+    weekLabel: latestCompleted.weekLabel || (latestCompleted.week ? `Wk ${latestCompleted.week}` : ''),
+    seasonType: latestCompleted.seasonType || 'REG',
+    kickoffIso: latestCompleted.dateIso || latestCompleted.kickoffIso || null,
+    kickoffMs: latestKoMs,
+    completedAtIso: new Date(completedAtMs).toISOString(),
+    completedAtMs,
+    expiresAtMs,
+    elapsedMs,
+    remainingMs,
+    remainingLabel: formatPostGameRemainingLabel(remainingMs),
+    oppAbbr: oppAbbr || null,
+    oppName,
+    oppShortName,
+    homeAway: latestCompleted.homeAway || 'home',
+    sfScore,
+    oppScore,
+    result,
+    scoreDisplay,
+    statusDetail: latestCompleted.statusDetail || 'Final'
+  };
+}
+
+function formatDiagnosticStructureToken(raw = '') {
+  const s = String(raw || '').trim().toLowerCase();
+  if (!s) return '';
+  if (s === 'acl' || s === 'mcl' || s === 'pcl' || s === 'lcl') return s.toUpperCase();
+  if (s === 'pec' || s === 'pectoral') return 'Pectoral';
+  return s
+    .split(/\s+/)
+    .map(w => w.charAt(0).toUpperCase() + w.slice(1))
+    .join(' ');
+}
+
+/**
+ * Extracts a concise, high-signal medical / diagnostic finding from a post-game or next-morning
+ * beat report (e.g., "MRI Negative • No ACL Tear", "X-Rays Negative • MRI Pending",
+ * "Torn ACL • Season-Ending", "Concussion Protocol", "Day-to-Day").
+ * Always evaluates negations BEFORE positive tear/fracture patterns so "negative for an ACL tear"
+ * never misclassifies as a torn ACL!
+ */
+export function extractPostGameDiagnosticUpdate(text = '', existingInjuryType = '') {
+  const raw = String(text || '').replace(/\s+/g, ' ').trim();
+  if (!raw) return null;
+
+  const hasMriContext = /\bmri\b/i.test(raw);
+  const hasXrayContext = /\bx-?rays?\b/i.test(raw);
+  const hasMriPending =
+    /\b(?:undergo(?:ing)?|scheduled\s+for|set\s+for|getting|will\s+(?:have|get|undergo)|awaiting|needs?|pending|slated\s+for)\s+(?:an?\s+)?mri\b|\bmri\s+(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday|tomorrow|today|scheduled|pending)\b|\bfurther\s+(?:testing|evaluation|imaging|tests?)\b/i.test(
+      raw
+    ) &&
+    !/\bmri\s+(?:was|came\s+back|results?\s+(?:were|are|showed)|showed|revealed|confirmed)\b/i.test(raw);
+
+  // 1. NEGATED / RULED-OUT STRUCTURAL DAMAGE (CHECKED FIRST!)
+  const negStructureMatch =
+    raw.match(
+      /\b(?:negative\s+for|no\s+sign\s+of|no|ruled\s+out|avoided|dodged|escaped|did\s+not\s+(?:suffer|tear)|didn['’]?t\s+(?:suffer|tear)|not\s+(?:a|an))\s+(?:an?\s+)?(?:torn\s+)?(acl|mcl|pcl|lcl|achilles|meniscus|labrum|pec|pectoral|patellar|ligament)\s*(?:tear|rupture|damage|injury)?\b/i
+    ) ||
+    raw.match(
+      /\b(acl|mcl|pcl|lcl|achilles|meniscus|ligament)\s+(?:is|was|appears?|came\s+back|looked|remains?)\s+(?:intact|clean|negative|fine|structurally\s+sound)\b/i
+    ) ||
+    raw.match(
+      /\b(?:did\s+not|didn['’]?t|does\s+not|doesn['’]?t)\s+(?:tear|rupture)\s+(?:his|her|the)?\s*(acl|mcl|pcl|lcl|achilles|meniscus|labrum|pec|pectoral)\b/i
+    );
+
+  if (negStructureMatch) {
+    const struct = formatDiagnosticStructureToken(negStructureMatch[1]);
+    const isBoneBruise = /\bbone\s+bruise\b/i.test(raw);
+    const isDayToDay = /\bday[\s-]to[\s-]day\b/i.test(raw);
+    const isMildSprain = /\b(?:mild|minor|low[\s-]grade|grade\s*1)\s+(?:sprain|strain)\b/i.test(raw);
+    const prefix = hasMriContext ? 'MRI Negative' : 'Negative';
+    const tail = isBoneBruise
+      ? `No ${struct} Tear • Bone Bruise`
+      : isMildSprain
+        ? `No ${struct} Tear • Mild Sprain`
+        : isDayToDay
+          ? `No ${struct} Tear • Day-to-Day`
+          : `No ${struct} Tear`;
+    return {
+      label: `${prefix} • ${tail}`,
+      tone: 'positive',
+      severityRank: 18,
+      isDiagnostic: true,
+      isNegativeResult: true
+    };
+  }
+
+  const negFractureMatch =
+    /\b(?:x-?rays?\s+(?:were|are|came\s+back)\s+(?:negative|clean|normal)|negative\s+for\s+(?:a\s+|an\s+)?(?:fracture|break|broken\s+bone)|no\s+(?:fracture|broken\s+bone|break)|not\s+(?:broken|fractured))\b/i.test(
+      raw
+    );
+  if (negFractureMatch) {
+    if (hasMriPending) {
+      return {
+        label: 'X-Rays Negative • MRI Pending',
+        tone: 'warning',
+        severityRank: 44,
+        isDiagnostic: true,
+        isNegativeResult: true
+      };
+    }
+    return {
+      label: hasXrayContext ? 'X-Rays Negative (No Fracture)' : 'Negative for Fracture',
+      tone: 'positive',
+      severityRank: 20,
+      isDiagnostic: true,
+      isNegativeResult: true
+    };
+  }
+
+  const negStructuralGeneric =
+    /\b(?:mri\s+(?:was|came\s+back|results?\s+(?:were|are))\s+(?:negative|clean|normal|good\s+news|encouraging)|negative\s+for\s+structural\s+damage|no\s+structural\s+damage|structurally\s+sound|no\s+(?:significant|major|serious)\s+(?:damage|tear|injury))\b/i.test(
+      raw
+    );
+  if (negStructuralGeneric) {
+    const extra = /\bday[\s-]to[\s-]day\b/i.test(raw) ? ' • Day-to-Day' : '';
+    return {
+      label: `${hasMriContext ? 'MRI Negative' : 'No Structural Damage'}${hasMriContext ? ' • No Structural Damage' : ''}${extra}`,
+      tone: 'positive',
+      severityRank: 19,
+      isDiagnostic: true,
+      isNegativeResult: true
+    };
+  }
+
+  const clearedConcussion =
+    /\b(?:cleared\s+(?:the\s+)?(?:(?:nfl|league)(?:['’]?s)?\s+)?concussion\s+protocol|not\s+in\s+(?:the\s+)?(?:(?:nfl|league)(?:['’]?s)?\s+)?concussion\s+protocol|negative\s+for\s+(?:a\s+)?concussion|passed\s+(?:the\s+)?concussion\s+(?:test|protocol|evaluation))\b/i.test(
+      raw
+    );
+  if (clearedConcussion) {
+    return {
+      label: 'Cleared Concussion Protocol',
+      tone: 'positive',
+      severityRank: 15,
+      isDiagnostic: true,
+      isNegativeResult: true
+    };
+  }
+
+  const avoidedMajor =
+    /\b(?:avoided\s+(?:a\s+|an\s+)?(?:major|serious|significant|severe|season-ending|long-term)\s+injury|avoided\s+(?:a\s+)?tear|avoided\s+(?:injured\s+reserve|\bir\b)|avoided\s+surgery|does(?:n['’]?t|\s+not)\s+(?:need|require)\s+surgery|dodged\s+a\s+bullet)\b/i.test(
+      raw
+    );
+  if (avoidedMajor) {
+    const tail = /\bday[\s-]to[\s-]day\b/i.test(raw)
+      ? ' • Day-to-Day'
+      : /\bweek[\s-]to[\s-]week\b/i.test(raw)
+        ? ' • Week-to-Week'
+        : '';
+    return {
+      label: `Avoided Major Injury${tail}`,
+      tone: 'positive',
+      severityRank: 22,
+      isDiagnostic: true,
+      isNegativeResult: true
+    };
+  }
+
+  // 2. FEARED / SUSPECTED MAJOR TEAR (before confirmed tear so "feared torn ACL" stays accurate)
+  const fearedTearMatch = raw.match(
+    /\b(?:fear(?:s|ed|ing)?|believed|suspected|initial\s+(?:fear|concern|diagnosis)\s+is)\s+(?:to\s+(?:have\s+)?|of\s+)?(?:a\s+|an\s+)?(?:torn|ruptured)?\s*(acl|achilles|mcl|pcl|meniscus|labrum|pec|pectoral|patellar)(?:\s+(?:tear|rupture|injury))?\b/i
+  );
+  if (fearedTearMatch) {
+    const struct = formatDiagnosticStructureToken(fearedTearMatch[1]);
+    return {
+      label: `Feared Torn ${struct}${hasMriPending ? ' • MRI Pending' : ''}`,
+      tone: 'danger',
+      severityRank: 86,
+      isDiagnostic: true
+    };
+  }
+
+  // 3. CONFIRMED SEVERE / SEASON-ENDING / SURGERY / IR / FRACTURE
+  const confirmedTearMatch =
+    raw.match(
+      /\b(?:torn|ruptured)\s+(acl|achilles|mcl|pcl|lcl|meniscus|labrum|pec|pectoral|biceps|triceps|patellar\s+tendon|quad\s+tendon)\b/i
+    ) ||
+    raw.match(/\b(acl|achilles|mcl|pcl|meniscus|labrum|pec|pectoral)\s+(?:tear|rupture)\b/i);
+  const seasonEndingMatch =
+    /\b(?:season[\s-]ending|out\s+for\s+the\s+(?:rest\s+of\s+the\s+)?(?:season|year)|miss\s+the\s+(?:rest|remainder)\s+of\s+the\s+(?:season|year)|done\s+for\s+the\s+(?:season|year))\b/i.test(
+      raw
+    );
+  if (confirmedTearMatch) {
+    const struct = formatDiagnosticStructureToken(confirmedTearMatch[1]);
+    return {
+      label: seasonEndingMatch || /^(?:ACL|Achilles)$/i.test(struct) ? `Torn ${struct} • Season-Ending` : `Torn ${struct}`,
+      tone: 'danger',
+      severityRank: 96,
+      isDiagnostic: true
+    };
+  }
+  if (seasonEndingMatch) {
+    return {
+      label: 'Season-Ending Injury',
+      tone: 'danger',
+      severityRank: 95,
+      isDiagnostic: true
+    };
+  }
+
+  const placedOnIr =
+    /\b(?:placed\s+on|heading\s+to|headed\s+to|expected\s+to\s+(?:go\s+on|land\s+on)|candidate\s+for)\s+(?:injured\s+reserve|\bir\b)\b/i.test(
+      raw
+    );
+  const requiresSurgery =
+    /\b(?:requires?|needs?|undergo(?:ing)?|scheduled\s+for|will\s+(?:have|need|undergo))\s+surgery\b/i.test(raw);
+  if (placedOnIr || requiresSurgery) {
+    return {
+      label: placedOnIr && requiresSurgery ? 'Surgery • Headed to IR' : placedOnIr ? 'Headed to IR' : 'Surgery Required',
+      tone: 'danger',
+      severityRank: 90,
+      isDiagnostic: true
+    };
+  }
+
+  const confirmedFracture =
+    /\b(?:fractured?|broken\s+(?:leg|ankle|foot|fibula|tibia|collarbone|clavicle|wrist|hand|thumb|finger|rib|ribs|jaw|arm)|dislocated\s+(?:shoulder|elbow|ankle|hip|finger|thumb|wrist)|suffered\s+(?:a\s+|an\s+)?(?:fracture|break|dislocation))\b/i.test(
+      raw
+    );
+  if (confirmedFracture) {
+    const isDisloc = /\bdislocat/i.test(raw);
+    return {
+      label: isDisloc ? 'Dislocation Confirmed' : 'Fracture Confirmed',
+      tone: 'danger',
+      severityRank: 88,
+      isDiagnostic: true
+    };
+  }
+
+  const multiWeekMatch = raw.match(
+    /\b(?:out|miss|sidelined)(?:\s+for)?\s+(?:at\s+least\s+)?(multiple|several|[2-9]|two|three|four|five|six)(?:[\s-]to[\s-](?:[3-9]|three|four|five|six|eight))?\s+weeks\b/i
+  );
+  if (multiWeekMatch) {
+    return {
+      label: 'Out Multiple Weeks',
+      tone: 'danger',
+      severityRank: 80,
+      isDiagnostic: true
+    };
+  }
+
+  // 4. MODERATE DIAGNOSES & PENDING IMAGING
+  if (/\bhigh[\s-]ankle\s+sprain\b/i.test(raw)) {
+    return {
+      label: 'High-Ankle Sprain',
+      tone: 'warning',
+      severityRank: 68,
+      isDiagnostic: true
+    };
+  }
+
+  if (
+    /\b(?:in|entered|placed\s+in|remains\s+in)\s+(?:the\s+)?(?:(?:nfl|league)(?:['’]?s)?\s+)?concussion\s+protocol\b|\bdiagnosed\s+with\s+(?:a\s+)?concussion\b|\bsuffered\s+(?:a\s+)?concussion\b/i.test(
+      raw
+    )
+  ) {
+    return {
+      label: 'Concussion Protocol',
+      tone: 'warning',
+      severityRank: 66,
+      isDiagnostic: true
+    };
+  }
+
+  if (hasMriPending) {
+    return {
+      label: 'Awaiting MRI',
+      tone: 'warning',
+      severityRank: 52,
+      isDiagnostic: true
+    };
+  }
+
+  const sprainStrainMatch = raw.match(
+    /\b(mild|minor|low[\s-]grade|grade\s*1|grade\s*2|moderate)?\s*(mcl|ankle|knee|hamstring|calf|groin|quad|oblique|shoulder|foot|turf\s+toe|back|hip|wrist|thumb|rib)?\s*(sprain|strain|bone\s+bruise|contusion|stinger)\b/i
+  );
+  if (sprainStrainMatch) {
+    const sev = String(sprainStrainMatch[1] || '').trim().toLowerCase();
+    const part = formatDiagnosticStructureToken(sprainStrainMatch[2] || '');
+    const kind = formatDiagnosticStructureToken(sprainStrainMatch[3] || '');
+    const isMild = /^(?:mild|minor|low[\s-]grade|grade\s*1)$/.test(sev) || /^(?:Bone Bruise|Contusion|Stinger)$/i.test(kind);
+    const isDayToDay = /\bday[\s-]to[\s-]day\b/i.test(raw);
+    const baseLbl = [
+      isMild && !/^(?:Bone Bruise|Contusion|Stinger)$/i.test(kind) ? 'Mild' : '',
+      part && part.toLowerCase() !== String(existingInjuryType || '').toLowerCase() ? part : '',
+      kind
+    ]
+      .filter(Boolean)
+      .join(' ');
+    return {
+      label: isDayToDay && !/day-to-day/i.test(baseLbl) ? `${baseLbl} • Day-to-Day` : baseLbl,
+      tone: isMild || isDayToDay ? 'positive' : 'warning',
+      severityRank: isMild ? 28 : 56,
+      isDiagnostic: true
+    };
+  }
+
+  if (/\bweek[\s-]to[\s-]week\b/i.test(raw)) {
+    return {
+      label: 'Week-to-Week',
+      tone: 'warning',
+      severityRank: 60,
+      isDiagnostic: true
+    };
+  }
+
+  if (
+    /\b(?:day[\s-]to[\s-]day|expected\s+to\s+be\s+fine|should\s+be\s+fine|optimistic\s+(?:he['’]?ll|he\s+will|about)|expected\s+to\s+play\s+(?:next\s+week|week\s*\d+)|good\s+chance\s+to\s+play\s+(?:next\s+week|week\s*\d+))\b/i.test(
+      raw
+    )
+  ) {
+    return {
+      label: /\bday[\s-]to[\s-]day\b/i.test(raw) ? 'Day-to-Day' : 'Optimistic Outlook',
+      tone: 'positive',
+      severityRank: 26,
+      isDiagnostic: true
+    };
+  }
+
+  return null;
+}
+
+function cleanPostGameSummaryText(raw = '', maxLen = 175) {
+  let clean = String(raw || '')
+    .replace(/https?:\/\/\S+/gi, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (!clean) return '';
+  if (clean.length <= maxLen) return clean;
+  const cut = clean.slice(0, maxLen - 1);
+  const lastSpace = cut.lastIndexOf(' ');
+  return `${(lastSpace > 80 ? cut.slice(0, lastSpace) : cut).trim()}…`;
+}
+
+function extractPostGameSourceMeta(item = {}, fallbackLabel = 'Beat Wire') {
+  const sourceName =
+    String(item?.reporterName || item?.author || item?.outletName || fallbackLabel || 'Beat Wire').trim();
+  const sourceHandle = String(item?.authorHandle || '').trim();
+  const sourceUrl = String(item?.url || item?.sourceUrl || '').trim();
+  return { sourceName, sourceHandle, sourceUrl };
+}
+
+const POSTGAME_ORIGIN_RE =
+  /\b(?:suffered|sustained|injured\s+(?:his|her|in|during)|tweaked\s+(?:his|her)|aggravated|re-?aggravated|exited\s+(?:sunday|monday|thursday|saturday|tonight|yesterday|the)|left\s+(?:sunday|monday|thursday|saturday|tonight|yesterday|the)['’]?s?\s*(?:game|win|loss|contest|matchup)|left\s+in\s+the\s+(?:1st|2nd|3rd|4th|first|second|third|fourth)|questionable\s+to\s+return|doubtful\s+to\s+return|did(?:n['’]?t|\s+not)\s+return|will\s+not\s+return|won['’]?t\s+return|ruled\s+out\s+for\s+the\s+(?:rest|remainder)|carted\s+off|concussion\s+protocol|evaluated\s+for\s+(?:a|an)\s+(?:concussion|head)|underwent\s+(?:an?\s+)?(?:mri|x-?ray)|scheduled\s+for\s+(?:an?\s+)?(?:mri|x-?ray)|mri\s+(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday|tomorrow|today|results?|was|came\s+back|showed)|x-?rays?\s+(?:were|came\s+back|showed)|post-?game\s+injury|after\s+the\s+(?:game|win|loss)|during\s+(?:sunday|monday|thursday|saturday|yesterday|tonight|the)['’]?s?\s*(?:game|win|loss|contest|matchup)|in\s+(?:sunday|monday|thursday|saturday|yesterday|tonight)['’]?s?\s*(?:game|win|loss|contest|matchup)|returned\s+to\s+(?:the\s+|sunday['’]?s\s+|monday['’]?s\s+|thursday['’]?s\s+|saturday['’]?s\s+|tonight['’]?s\s+)?(?:game|action))\b/i;
+
+const POSTGAME_RETURNED_RE =
+  /\b(?:returned\s+to\s+(?:the|sunday['’]?s|monday['’]?s|thursday['’]?s|saturday['’]?s|tonight['’]?s|yesterday['’]?s)?\s*(?:game|action|contest|matchup|field)|came\s+back\s+in(?:to)?\s+the\s+game|re-?entered\s+the\s+game|was\s+able\s+to\s+return|able\s+to\s+return|returned\s+in\s+the\s+(?:1st|2nd|3rd|4th|first|second|third|fourth)|but\s+returned\b|and\s+returned\b|finished\s+the\s+game|played\s+through\s+(?:the|it|an?)\b|stayed\s+in\s+the\s+game)\b/i;
+
+const POSTGAME_DID_NOT_RETURN_RE =
+  /\b(?:did(?:n['’]?t|\s+not)\s+return|never\s+returned|unable\s+to\s+return|could(?:n['’]?t|\s+not)\s+return|will\s+not\s+return|won['’]?t\s+return|ruled\s+out\s+for\s+the\s+(?:rest|remainder|game)|out\s+for\s+the\s+(?:rest|remainder)\s+of\s+the\s+game|done\s+for\s+the\s+(?:day|night|game|season|year)|carted\s+off|out\s+for\s+the\s+(?:season|year)|season[\s-]ending|exited\s+early|forced\s+out\s+of\s+(?:sunday|monday|thursday|saturday|yesterday|tonight|the))\b/i;
+
+/**
+ * Builds the 24-hour Post-Game Injury Report model for ANY of the 32 NFL clubs.
+ * Combines:
+ *   1. Persisted live in-game injury snapshot captured during Q1–Q4 (survives tweet aging)
+ *   2. Chronological live & post-game wire items (`[kickoff - 2m, min(nowMs, Final + 24h)]`)
+ *   3. Official ESPN/AP completed-game recap `inGameInjuryNotes`
+ *   4. Practice-report rows explicitly flagged `sustainedInLastGame`
+ * Continuously applies newest post-game / next-morning diagnostic & prognosis findings.
+ */
+export function buildPostGameInjuryReportModel({
+  windowState = null,
+  teamAbbr = 'SF',
+  teamName = 'San Francisco 49ers',
+  rosterPlayers = [],
+  newsItems = [],
+  recap = null,
+  practiceReport = [],
+  persistedSnapshot = null,
+  pregameInactiveKeys = null,
+  dnpPlayerIds = null,
+  playedPlayerIds = null,
+  nowMs = Date.now()
+} = {}) {
+  if (!windowState?.isActive) {
+    return {
+      isActive: false,
+      entries: [],
+      totalCount: 0,
+      didNotReturnCount: 0,
+      returnedCount: 0,
+      postGameReportedCount: 0,
+      updatedPostGameCount: 0,
+      lastUpdatedAt: null
+    };
+  }
+
+  const ts = Number.isFinite(nowMs) ? nowMs : Date.now();
+  const kickoffMs = Number(windowState.kickoffMs);
+  const completedAtMs = Number(windowState.completedAtMs);
+  const expiresAtMs = Number(windowState.expiresAtMs);
+
+  const rosterByKey = new Map();
+  const rosterById = new Map();
+  const preExistingIrKeys = new Set();
+  for (const p of rosterPlayers || []) {
+    const cleanName = sanitizePlayerDisplayName(p?.name || p?.fullName || p?.displayName || '');
+    const k = normalizeLookupName(cleanName);
+    if (!k || !cleanName) continue;
+    const pid = p.id || p.playerId ? String(p.id || p.playerId) : '';
+    const entry = {
+      key: k,
+      playerId: pid,
+      name: cleanName,
+      position: p.position || 'ATH',
+      jersey: p.jersey ?? null,
+      unit: classifyRosterUnit(p.position, p.unit),
+      headshotUrl: p.headshotUrl || '',
+      espnUrl: p.espnUrl || '',
+      isStarter: Boolean(p.isStarter || (p.primarySnapPct ?? p.snapPct ?? 0) >= 55),
+      snapPct: p.primarySnapPct ?? p.snapPct ?? null,
+      rosterBucket: p.rosterBucket || 'active'
+    };
+    if (!rosterByKey.has(k)) rosterByKey.set(k, entry);
+    if (pid && !rosterById.has(pid)) rosterById.set(pid, entry);
+    if (p.rosterBucket === 'ir' || p.rosterBucket === 'pup' || p.rosterBucket === 'nfi') {
+      preExistingIrKeys.add(k);
+    }
+  }
+
+  const playedIdSet = new Set(Array.isArray(playedPlayerIds) ? playedPlayerIds.map(String) : []);
+  const dnpIdSet = new Set(Array.isArray(dnpPlayerIds) ? dnpPlayerIds.map(String) : []);
+  const inactiveKeySet = new Set(
+    pregameInactiveKeys instanceof Set
+      ? [...pregameInactiveKeys]
+      : Array.isArray(pregameInactiveKeys)
+        ? pregameInactiveKeys.map(k => normalizeLookupName(k))
+        : []
+  );
+  if (
+    persistedSnapshot &&
+    Array.isArray(persistedSnapshot.pregameInactiveKeys) &&
+    ((windowState.gameId && String(persistedSnapshot.gameId || '') === String(windowState.gameId)) ||
+      (windowState.week && Number(persistedSnapshot.week) === Number(windowState.week)))
+  ) {
+    for (const k of persistedSnapshot.pregameInactiveKeys) {
+      if (k) inactiveKeySet.add(String(k));
+    }
+  }
+  for (const dnpId of dnpIdSet) {
+    const rp = rosterById.get(dnpId);
+    if (rp && !playedIdSet.has(dnpId)) {
+      inactiveKeySet.add(rp.key);
+    }
+  }
+
+  const isExcludedPregameNonParticipant = k => {
+    const rp = rosterByKey.get(k);
+    if (rp?.playerId && playedIdSet.has(rp.playerId)) return false;
+    if (inactiveKeySet.has(k)) return true;
+    return false;
+  };
+
+  const entriesByKey = new Map();
+  const ensureEntry = (k, fallbackMeta = {}) => {
+    let rec = entriesByKey.get(k);
+    if (rec) return rec;
+    const rp = rosterByKey.get(k) || {};
+    rec = {
+      key: k,
+      playerId: rp.playerId || fallbackMeta.playerId || '',
+      name: rp.name || sanitizePlayerDisplayName(fallbackMeta.name || ''),
+      position: rp.position || fallbackMeta.position || 'ATH',
+      jersey: rp.jersey ?? fallbackMeta.jersey ?? null,
+      unit: rp.unit || classifyRosterUnit(rp.position || fallbackMeta.position || '', ''),
+      headshotUrl: rp.headshotUrl || fallbackMeta.headshotUrl || '',
+      espnUrl: rp.espnUrl || fallbackMeta.espnUrl || '',
+      isStarter: Boolean(rp.isStarter || fallbackMeta.isStarter),
+      snapPct: rp.snapPct ?? fallbackMeta.snapPct ?? null,
+      injuryType: fallbackMeta.injuryType && !isNonMedicalScratchReason(fallbackMeta.injuryType) ? fallbackMeta.injuryType : '',
+      returnOutcome: fallbackMeta.returnOutcome || 'postgame_reported',
+      _returnOutcomeConfidence: fallbackMeta._returnOutcomeConfidence || 0,
+      diagnosticLabel: fallbackMeta.diagnosticLabel || '',
+      diagnosticTone: fallbackMeta.diagnosticTone || 'neutral',
+      _diagnosticPubMs: fallbackMeta._diagnosticPubMs || 0,
+      _diagnosticRank: fallbackMeta._diagnosticRank || 0,
+      hasPostGameUpdate: Boolean(fallbackMeta.hasPostGameUpdate),
+      latestSummary: fallbackMeta.latestSummary || '',
+      latestUpdatedAt: fallbackMeta.latestUpdatedAt || null,
+      latestUpdatedMs: Number(fallbackMeta.latestUpdatedMs || 0),
+      latestSourceName: fallbackMeta.latestSourceName || '',
+      latestSourceHandle: fallbackMeta.latestSourceHandle || '',
+      latestSourceUrl: fallbackMeta.latestSourceUrl || '',
+      updates: Array.isArray(fallbackMeta.updates) ? [...fallbackMeta.updates] : []
+    };
+    entriesByKey.set(k, rec);
+    return rec;
+  };
+
+  const applyReturnOutcome = (rec, nextOutcome, confidence = 1) => {
+    if (!rec || !nextOutcome) return;
+    // Allow higher confidence or explicit post-game clarification; confirmed 'returned' vs 'did_not_return'
+    if (confidence >= (rec._returnOutcomeConfidence || 0)) {
+      rec.returnOutcome = nextOutcome;
+      rec._returnOutcomeConfidence = confidence;
+    }
+  };
+
+  const appendPlayerUpdate = (rec, updateObj) => {
+    if (!rec || !updateObj?.text) return;
+    const cleanTxt = cleanPostGameSummaryText(updateObj.text, 200);
+    if (!cleanTxt) return;
+    const pubMs = Number(updateObj.pubMs || 0);
+    const normLead = cleanTxt.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim().slice(0, 72);
+    const dupIdx = rec.updates.findIndex(u => {
+      if (updateObj.sourceUrl && u.sourceUrl && u.sourceUrl === updateObj.sourceUrl) return true;
+      const uNorm = String(u.text || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim().slice(0, 72);
+      if (uNorm === normLead) return true;
+      if (
+        updateObj.diagnosticLabel &&
+        u.diagnosticLabel === updateObj.diagnosticLabel &&
+        Math.abs((u.pubMs || 0) - pubMs) <= 10 * 60_000 &&
+        u.sourceName === updateObj.sourceName
+      ) {
+        return true;
+      }
+      return false;
+    });
+    const entry = {
+      text: cleanTxt,
+      diagnosticLabel: updateObj.diagnosticLabel || '',
+      diagnosticTone: updateObj.diagnosticTone || 'neutral',
+      publishedAt: pubMs > 0 ? new Date(pubMs).toISOString() : updateObj.publishedAt || null,
+      pubMs,
+      sourceName: updateObj.sourceName || '',
+      sourceHandle: updateObj.sourceHandle || '',
+      sourceUrl: updateObj.sourceUrl || '',
+      isPostGame: Boolean(updateObj.isPostGame || (pubMs > 0 && pubMs >= completedAtMs - 10 * 60_000))
+    };
+    if (dupIdx >= 0) {
+      // Keep the richer version (with diagnostic label or direct URL)
+      const prev = rec.updates[dupIdx];
+      if (
+        (!prev.diagnosticLabel && entry.diagnosticLabel) ||
+        (!prev.sourceUrl && entry.sourceUrl) ||
+        entry.pubMs > prev.pubMs
+      ) {
+        rec.updates[dupIdx] = { ...prev, ...entry };
+      }
+    } else {
+      rec.updates.push(entry);
+    }
+
+    if (entry.isPostGame && (entry.diagnosticLabel || pubMs >= completedAtMs)) {
+      rec.hasPostGameUpdate = true;
+    }
+
+    if (entry.diagnosticLabel) {
+      // Prefer chronologically newest diagnostic update (e.g. next-morning "MRI Negative • No ACL Tear"
+      // MUST supersede Sunday night "Awaiting MRI" or "Feared Torn ACL"!)
+      const newerDiagnostic =
+        !rec.diagnosticLabel ||
+        pubMs >= (rec._diagnosticPubMs || 0) - 60_000 ||
+        (Math.abs(pubMs - (rec._diagnosticPubMs || 0)) <= 5 * 60_000 &&
+          (updateObj.severityRank || 0) > (rec._diagnosticRank || 0));
+      if (newerDiagnostic) {
+        rec.diagnosticLabel = entry.diagnosticLabel;
+        rec.diagnosticTone = entry.diagnosticTone;
+        rec._diagnosticPubMs = Math.max(pubMs, rec._diagnosticPubMs || 0);
+        rec._diagnosticRank = updateObj.severityRank || 0;
+      }
+    }
+
+    if (pubMs >= (rec.latestUpdatedMs || 0) || !rec.latestSummary) {
+      rec.latestUpdatedMs = Math.max(pubMs, rec.latestUpdatedMs || 0);
+      rec.latestUpdatedAt = entry.publishedAt || rec.latestUpdatedAt;
+      rec.latestSummary = cleanTxt;
+      if (entry.sourceName) rec.latestSourceName = entry.sourceName;
+      if (entry.sourceHandle) rec.latestSourceHandle = entry.sourceHandle;
+      if (entry.sourceUrl) rec.latestSourceUrl = entry.sourceUrl;
+    }
+  };
+
+  // 1. Seed from persisted same-game snapshot (captured during live game or earlier post-game syncs)
+  const snapshotMatchesGame =
+    persistedSnapshot &&
+    Array.isArray(persistedSnapshot.entries) &&
+    ((windowState.gameId && String(persistedSnapshot.gameId || '') === String(windowState.gameId)) ||
+      (windowState.week && Number(persistedSnapshot.week) === Number(windowState.week)));
+  if (snapshotMatchesGame) {
+    for (const se of persistedSnapshot.entries) {
+      const k = normalizeLookupName(se?.name || se?.key || '');
+      if (!k || isExcludedPregameNonParticipant(k)) continue;
+      const rec = ensureEntry(k, {
+        ...se,
+        _returnOutcomeConfidence: se.returnOutcome === 'returned' || se.returnOutcome === 'did_not_return' ? 2 : 1
+      });
+      if (se.injuryType && !isNonMedicalScratchReason(se.injuryType)) {
+        rec.injuryType = se.injuryType;
+      }
+      if (se.latestSummary) {
+        const diag = extractPostGameDiagnosticUpdate(se.latestSummary, rec.injuryType);
+        appendPlayerUpdate(rec, {
+          text: se.latestSummary,
+          diagnosticLabel: se.diagnosticLabel || diag?.label || '',
+          diagnosticTone: se.diagnosticTone || diag?.tone || 'neutral',
+          severityRank: diag?.severityRank || 0,
+          pubMs: Number(se.latestUpdatedMs || (se.latestUpdatedAt ? Date.parse(se.latestUpdatedAt) : 0)) || completedAtMs,
+          sourceName: se.latestSourceName || '',
+          sourceHandle: se.latestSourceHandle || '',
+          sourceUrl: se.latestSourceUrl || '',
+          isPostGame: Boolean(se.hasPostGameUpdate)
+        });
+      }
+    }
+  }
+
+  // 2. Run chronological in-game signal extractor across [kickoff - 2m, Final + 90m]
+  const activePool = [...rosterByKey.values()];
+  const matchers = buildCandidateMatchers(activePool);
+  const inGameSignals = extractLiveInGameInjurySignals(
+    newsItems,
+    activePool,
+    {
+      isActive: true,
+      hasKickoffStarted: true,
+      kickoffMs,
+      safetyEndMs: Math.min(ts, completedAtMs + 90 * 60_000),
+      isExplicitLive: true
+    },
+    inactiveKeySet
+  );
+
+  for (const sig of inGameSignals.list || []) {
+    if (!sig?.key || isExcludedPregameNonParticipant(sig.key)) continue;
+    const outcome = sig.state === 'returned' ? 'returned' : 'did_not_return';
+    const rec = ensureEntry(sig.key, {
+      name: sig.name,
+      position: sig.position,
+      jersey: sig.jersey,
+      injuryType: sig.injuryType
+    });
+    if (sig.injuryType && sig.injuryType !== 'In-Game Injury') {
+      rec.injuryType = sig.injuryType;
+    } else if (!rec.injuryType) {
+      rec.injuryType = sig.injuryType || 'In-Game Injury';
+    }
+    applyReturnOutcome(rec, outcome, sig.state === 'out' || sig.state === 'returned' ? 3 : 2);
+    const src = extractPostGameSourceMeta(sig.latestItem || {}, `${teamName} Beat`);
+    const diag = extractPostGameDiagnosticUpdate(sig.latestSummary || '', rec.injuryType);
+    appendPlayerUpdate(rec, {
+      text: sig.latestSummary || `${rec.name} (${rec.injuryType}) — ${sig.status}`,
+      diagnosticLabel: diag?.label || '',
+      diagnosticTone: diag?.tone || 'neutral',
+      severityRank: diag?.severityRank || 0,
+      pubMs: sig.pubMs || completedAtMs,
+      sourceName: src.sourceName,
+      sourceHandle: src.sourceHandle,
+      sourceUrl: src.sourceUrl,
+      isPostGame: (sig.pubMs || 0) >= completedAtMs - 5 * 60_000
+    });
+  }
+
+  // 3. Parse Official ESPN/AP Completed-Game Recap `inGameInjuryNotes` (catches injuries even on cold boot!)
+  const recapMatches =
+    recap &&
+    recap.inGameInjuryNotes &&
+    ((windowState.gameId && String(recap.gameId || '') === String(windowState.gameId)) ||
+      (windowState.week && Number(recap.week) === Number(windowState.week)));
+  if (recapMatches && matchers.length > 0) {
+    const recapClauses = splitTextIntoGameDayClauses(recap.inGameInjuryNotes);
+    let activeRecapSubjects = [];
+    for (const clause of recapClauses) {
+      const mentioned = matchers.filter(
+        pm => !isExcludedPregameNonParticipant(pm.key) && doesClauseMentionPlayer(pm, clause, { allowUniqueSurname: true })
+      );
+      if (mentioned.length > 0) activeRecapSubjects = mentioned;
+      const targets = mentioned.length > 0 ? mentioned : activeRecapSubjects;
+      if (targets.length === 0) continue;
+
+      const bodyM = clause.match(BODY_PART_IN_GAME_RE);
+      const injPart = bodyM ? formatBodyPartTitle(bodyM[1]) : '';
+      const didReturn = POSTGAME_RETURNED_RE.test(clause) && !POSTGAME_DID_NOT_RETURN_RE.test(clause);
+      const didNotReturn = POSTGAME_DID_NOT_RETURN_RE.test(clause);
+      const hasInjContext = Boolean(injPart) || POSTGAME_ORIGIN_RE.test(clause) || didReturn || didNotReturn;
+      if (!hasInjContext) continue;
+
+      const diag = extractPostGameDiagnosticUpdate(clause, injPart);
+      for (const pm of targets) {
+        if (preExistingIrKeys.has(pm.key) && !playedIdSet.has(rosterByKey.get(pm.key)?.playerId || '')) continue;
+        const rec = ensureEntry(pm.key, { name: pm.name, position: pm.position, jersey: pm.jersey });
+        if (injPart && (!rec.injuryType || rec.injuryType === 'In-Game Injury')) {
+          rec.injuryType = injPart;
+        }
+        if (didNotReturn) applyReturnOutcome(rec, 'did_not_return', 3);
+        else if (didReturn) applyReturnOutcome(rec, 'returned', 3);
+        appendPlayerUpdate(rec, {
+          text: clause,
+          diagnosticLabel: diag?.label || '',
+          diagnosticTone: diag?.tone || 'neutral',
+          severityRank: diag?.severityRank || 0,
+          pubMs: completedAtMs + 20 * 60_000,
+          sourceName: 'ESPN / AP Recap',
+          sourceHandle: '',
+          sourceUrl: recap.recapUrl || '',
+          isPostGame: true
+        });
+      }
+    }
+  }
+
+  // 4. Scan ALL chronological wire items from `[kickoffMs - 2m, min(ts, expiresAtMs)]` to:
+  //    (a) Discover any injuries first revealed in post-game pressers or next-morning reports
+  //    (b) Continuously update ALL tracked players with fresh MRI / X-ray / prognosis / return news!
+  const chronologicalItems = [];
+  for (const item of newsItems || []) {
+    if (!item || typeof item !== 'object') continue;
+    const pubMs = Date.parse(item.publishedAt || '');
+    if (!Number.isFinite(pubMs) || pubMs < kickoffMs - 2 * 60_000 || pubMs > Math.min(ts + 5 * 60_000, expiresAtMs)) {
+      continue;
+    }
+    const lead = String(item.fullText || item.title || item.headline || '').trim();
+    const sum = String(item.summary || '').trim();
+    const combined =
+      sum && (!lead || !lead.toLowerCase().includes(sum.toLowerCase().slice(0, 32)))
+        ? lead
+          ? `${lead}. ${sum}`
+          : sum
+        : lead;
+    if (!combined) continue;
+    if (/\b(?:today'?s|official|week\s*\d+|game[\s-]?day)\s+inactives\b/i.test(combined)) continue;
+    chronologicalItems.push({ item, pubMs, text: combined });
+  }
+  chronologicalItems.sort((a, b) => a.pubMs - b.pubMs);
+
+  for (const { item, pubMs, text } of chronologicalItems) {
+    const clauses = splitTextIntoGameDayClauses(text);
+    let activeSubjects = [];
+    for (const clause of clauses) {
+      const mentioned = matchers.filter(
+        pm => !isExcludedPregameNonParticipant(pm.key) && doesClauseMentionPlayer(pm, clause, { allowUniqueSurname: true })
+      );
+
+      // Guard replacement/consolation players (e.g. "Vederian Lowe stepped in for McKivitz")
+      const repConsol = IN_GAME_REPLACEMENT_OR_CONSOLATION_VERB_RE.exec(clause);
+      let targets = mentioned;
+      if (repConsol && mentioned.length > 0) {
+        const afterVerb = mentioned.filter(pm => findPlayerMentionOffsetInClause(pm, clause) >= repConsol.index);
+        targets = afterVerb.length > 0 ? afterVerb : [];
+      }
+
+      const bodyM = clause.match(BODY_PART_IN_GAME_RE);
+      const extractedBody = bodyM ? formatBodyPartTitle(bodyM[1]) : '';
+      const diag = extractPostGameDiagnosticUpdate(clause, extractedBody);
+      const explicitReturned = POSTGAME_RETURNED_RE.test(clause) && !POSTGAME_DID_NOT_RETURN_RE.test(clause);
+      const explicitDidNotReturn = POSTGAME_DID_NOT_RETURN_RE.test(clause);
+      const hasOriginCue = POSTGAME_ORIGIN_RE.test(clause);
+      const isMedicalFollowupClause =
+        Boolean(diag) ||
+        explicitReturned ||
+        explicitDidNotReturn ||
+        /\b(?:he|his|him|mri|x-?rays?|ct\s+scan|imaging|protocol|concussion|surgery|day[\s-]to[\s-]day|week[\s-]to[\s-]week|structural|sprain|strain|tear|fracture|carted|tent|locker\s+room)\b/i.test(
+          clause
+        );
+
+      if (targets.length > 0) {
+        activeSubjects = targets;
+      } else if (mentioned.length === 0 && activeSubjects.length > 0 && isMedicalFollowupClause) {
+        targets = activeSubjects;
+      } else if (mentioned.length > 0) {
+        activeSubjects = [];
+      }
+      if (targets.length === 0) continue;
+
+      for (const pm of targets) {
+        const alreadyTracked = entriesByKey.has(pm.key);
+        const rp = rosterByKey.get(pm.key);
+        const isUnplayedIr = preExistingIrKeys.has(pm.key) && !(rp?.playerId && playedIdSet.has(rp.playerId));
+        if (isUnplayedIr && !alreadyTracked) continue;
+
+        // For already-tracked players, capture ANY medical/diagnostic/return/injury update
+        // For newly-discovered players post-game, require explicit in-game injury origin OR diagnostic test with body part
+        const qualifiesNewDiscovery =
+          !alreadyTracked &&
+          (hasOriginCue ||
+            explicitDidNotReturn ||
+            (explicitReturned && Boolean(extractedBody)) ||
+            (Boolean(diag?.isDiagnostic) && Boolean(extractedBody) && pubMs >= completedAtMs - 15 * 60_000));
+
+        if (!alreadyTracked && !qualifiesNewDiscovery) continue;
+
+        // Skip generic non-injury game-recap stats tweets for already-tracked players (e.g. "Kittle had 8 catches")
+        const hasMedicalOrStatusSignal =
+          Boolean(diag) ||
+          Boolean(extractedBody) ||
+          explicitReturned ||
+          explicitDidNotReturn ||
+          hasOriginCue ||
+          /\b(?:injur|status|update|mri|x-?ray|scan|eval|trainer|tent|locker\s+room|sore|pain|sprain|strain|protocol|recovery|outlook|day-to-day|week-to-week|surgery|ir\b|practice)\b/i.test(
+            clause
+          );
+        if (!hasMedicalOrStatusSignal) continue;
+
+        const rec = ensureEntry(pm.key, { name: pm.name, position: pm.position, jersey: pm.jersey });
+        if (extractedBody && (!rec.injuryType || rec.injuryType === 'In-Game Injury' || /^(?:leg|lower leg|upper leg|arm)$/i.test(rec.injuryType))) {
+          rec.injuryType = extractedBody;
+        }
+        if (explicitDidNotReturn) {
+          applyReturnOutcome(rec, 'did_not_return', 3);
+        } else if (explicitReturned) {
+          applyReturnOutcome(rec, 'returned', 3);
+        }
+
+        const src = extractPostGameSourceMeta(item, `${teamName} Beat`);
+        // If multi-player tweet, keep only the clause(s) scoped to this player so summaries stay crisp & leak-free
+        const scopedText =
+          targets.length === 1 && clauses.length > 1 && mentioned.length === 1
+            ? scopeBeatTextToPlayer(text, pm.name) || clause
+            : clause;
+        const itemDiag = diag || extractPostGameDiagnosticUpdate(scopedText, rec.injuryType);
+
+        appendPlayerUpdate(rec, {
+          text: scopedText,
+          diagnosticLabel: itemDiag?.label || '',
+          diagnosticTone: itemDiag?.tone || 'neutral',
+          severityRank: itemDiag?.severityRank || 0,
+          pubMs,
+          sourceName: src.sourceName,
+          sourceHandle: src.sourceHandle,
+          sourceUrl: src.sourceUrl,
+          isPostGame: pubMs >= completedAtMs - 10 * 60_000
+        });
+      }
+    }
+  }
+
+  // 5. Merge any `practiceReport` rows explicitly marked `sustainedInLastGame`
+  for (const row of practiceReport || []) {
+    if (!row || !row.sustainedInLastGame) continue;
+    const k = normalizeLookupName(row.name || '');
+    if (!k || isExcludedPregameNonParticipant(k)) continue;
+    const rec = ensureEntry(k, {
+      playerId: row.playerId || row.id || '',
+      name: row.name,
+      position: row.position,
+      jersey: row.jersey,
+      headshotUrl: row.headshotUrl,
+      espnUrl: row.espnUrl,
+      isStarter: row.isStarter,
+      snapPct: row.snapPct,
+      injuryType: row.injuryType
+    });
+    if (row.injuryType && (!rec.injuryType || rec.injuryType === 'In-Game Injury')) {
+      rec.injuryType = row.injuryType;
+    }
+    const note = String(row.shortComment || row.beatComment || row.longComment || '').trim();
+    if (note) {
+      const scoped = scopeBeatTextToPlayer(note, rec.name) || note;
+      if (POSTGAME_DID_NOT_RETURN_RE.test(scoped) || row.exitedPriorGameWithoutReturn) {
+        applyReturnOutcome(rec, 'did_not_return', 2);
+      } else if (POSTGAME_RETURNED_RE.test(scoped)) {
+        applyReturnOutcome(rec, 'returned', 2);
+      }
+      const diag = extractPostGameDiagnosticUpdate(scoped, rec.injuryType);
+      const blurbMs = row.blurbDateIso ? Date.parse(row.blurbDateIso) : NaN;
+      appendPlayerUpdate(rec, {
+        text: scoped,
+        diagnosticLabel: diag?.label || '',
+        diagnosticTone: diag?.tone || 'neutral',
+        severityRank: diag?.severityRank || 0,
+        pubMs: Number.isFinite(blurbMs) && blurbMs >= kickoffMs ? blurbMs : completedAtMs + 15 * 60_000,
+        sourceName: 'ESPN Injury Wire',
+        sourceHandle: '',
+        sourceUrl: row.espnUrl || '',
+        isPostGame: true
+      });
+    }
+  }
+
+  // 6. Finalize, sort updates newest-first, and sort entries by severity & return outcome
+  const outcomeOrder = { did_not_return: 0, postgame_reported: 1, returned: 2 };
+  const toneSeverity = { danger: 0, warning: 1, neutral: 2, positive: 3 };
+
+  const entries = [...entriesByKey.values()]
+    .filter(e => Boolean(e.name))
+    .map(e => {
+      const sortedUpdates = [...(e.updates || [])]
+        .sort((a, b) => (b.pubMs || 0) - (a.pubMs || 0))
+        .slice(0, 5);
+      const newest = sortedUpdates[0] || null;
+      const returnLabel =
+        e.returnOutcome === 'did_not_return'
+          ? 'Did Not Return'
+          : e.returnOutcome === 'returned'
+            ? 'Returned'
+            : 'Post-Game Report';
+      return {
+        key: e.key,
+        playerId: e.playerId,
+        name: e.name,
+        position: e.position,
+        jersey: e.jersey,
+        unit: e.unit,
+        headshotUrl: e.headshotUrl,
+        espnUrl: e.espnUrl,
+        isStarter: e.isStarter,
+        snapPct: e.snapPct,
+        injuryType: e.injuryType || 'In-Game Injury',
+        returnOutcome: e.returnOutcome,
+        returnLabel,
+        diagnosticLabel: e.diagnosticLabel || '',
+        diagnosticTone: e.diagnosticLabel ? e.diagnosticTone : 'neutral',
+        hasPostGameUpdate: Boolean(e.hasPostGameUpdate),
+        latestSummary: newest?.text || e.latestSummary || '',
+        latestUpdatedAt: newest?.publishedAt || e.latestUpdatedAt || windowState.completedAtIso,
+        latestUpdatedMs: newest?.pubMs || e.latestUpdatedMs || completedAtMs,
+        latestSourceName: newest?.sourceName || e.latestSourceName || '',
+        latestSourceHandle: newest?.sourceHandle || e.latestSourceHandle || '',
+        latestSourceUrl: newest?.sourceUrl || e.latestSourceUrl || '',
+        updates: sortedUpdates
+      };
+    })
+    .sort((a, b) => {
+      const oDiff = (outcomeOrder[a.returnOutcome] ?? 1) - (outcomeOrder[b.returnOutcome] ?? 1);
+      if (oDiff !== 0) return oDiff;
+      const tDiff = (toneSeverity[a.diagnosticTone] ?? 2) - (toneSeverity[b.diagnosticTone] ?? 2);
+      if (tDiff !== 0) return tDiff;
+      if (Boolean(a.isStarter) !== Boolean(b.isStarter)) return a.isStarter ? -1 : 1;
+      if ((b.snapPct || 0) !== (a.snapPct || 0)) return (b.snapPct || 0) - (a.snapPct || 0);
+      return (b.latestUpdatedMs || 0) - (a.latestUpdatedMs || 0);
+    });
+
+  const didNotReturnCount = entries.filter(e => e.returnOutcome === 'did_not_return').length;
+  const returnedCount = entries.filter(e => e.returnOutcome === 'returned').length;
+  const postGameReportedCount = entries.filter(e => e.returnOutcome === 'postgame_reported').length;
+  const updatedPostGameCount = entries.filter(e => e.hasPostGameUpdate).length;
+  const maxUpdateMs = entries.reduce((mx, e) => Math.max(mx, Number(e.latestUpdatedMs || 0)), 0);
+
+  return {
+    isActive: true,
+    teamAbbr,
+    teamName,
+    gameId: windowState.gameId,
+    week: windowState.week,
+    weekLabel: windowState.weekLabel,
+    oppAbbr: windowState.oppAbbr,
+    oppName: windowState.oppName,
+    oppShortName: windowState.oppShortName,
+    homeAway: windowState.homeAway,
+    scoreDisplay: windowState.scoreDisplay,
+    completedAtIso: windowState.completedAtIso,
+    completedAtMs: windowState.completedAtMs,
+    expiresAtMs: windowState.expiresAtMs,
+    remainingMs: windowState.remainingMs,
+    remainingLabel: windowState.remainingLabel,
+    windowState,
+    entries,
+    totalCount: entries.length,
+    didNotReturnCount,
+    returnedCount,
+    postGameReportedCount,
+    updatedPostGameCount,
+    lastUpdatedAt: maxUpdateMs > 0 ? new Date(maxUpdateMs).toISOString() : null,
+    pregameInactiveKeys: [...inactiveKeySet]
+  };
+}
+
+/**
+ * Deterministic fingerprint for O(N) live-poll change detection on Post-Game Injury Report updates.
+ */
+export function computePostGameInjuryFingerprint(model = null) {
+  if (!model?.isActive) return 'inactive';
+  return [
+    model.gameId || model.week || '',
+    (model.entries || [])
+      .map(
+        e =>
+          `${e.key}:${e.injuryType}:${e.returnOutcome}:${e.diagnosticLabel}:${e.diagnosticTone}:${e.latestUpdatedMs || 0}:${(e.updates || []).length}`
+      )
+      .join('|')
+  ].join('::');
+}
+
+/**
+ * Shared synchronous Post-Game Injury Report resolver for Health view & live polling across all 32 teams.
+ */
+export function resolveTeamPostGameInjuryModel(appData, { windowState = null, nowMs = Date.now() } = {}) {
+  if (!appData || typeof appData !== 'object') return null;
+  const um = appData?.scheduleMatchup?.upcomingMatchup || null;
+  const sched = appData?.scheduleMatchup?.schedule || [];
+  const win = windowState || evaluatePostGameInjuryWindow(sched, um, nowMs);
+  if (!win?.isActive) return null;
+
+  const activeTeam = resolveTeamConfig(appData?.meta?.teamAbbr || getActiveTeamConfig());
+  const rosterPlayers = Array.isArray(appData?.roster?.players) ? appData.roster.players : [];
+
+  // Combine rawStream + player.recentNews (deduped) so player-specific ESPN wire / next-morning MRI blurbs always flow in
+  const combinedNews = [];
+  const seenNewsKeys = new Set();
+  const minMs = win.kickoffMs - 5 * 60_000;
+  const maxMs = Math.min(nowMs + 5 * 60_000, win.expiresAtMs);
+  const pushNews = item => {
+    if (!item || typeof item !== 'object') return;
+    const pubMs = Date.parse(item.publishedAt || '');
+    if (!Number.isFinite(pubMs) || pubMs < minMs || pubMs > maxMs) return;
+    const dedupeKey =
+      (item.id && `id:${item.id}`) ||
+      (item.url && `u:${String(item.url).trim().toLowerCase()}`) ||
+      `t:${pubMs}:${String(item.fullText || item.title || item.headline || '').slice(0, 64).toLowerCase()}`;
+    if (seenNewsKeys.has(dedupeKey)) return;
+    seenNewsKeys.add(dedupeKey);
+    combinedNews.push(item);
+  };
+
+  for (const it of appData?.news?.rawStream || []) pushNews(it);
+  for (const p of rosterPlayers) {
+    for (const rn of p?.recentNews || []) pushNews(rn);
+  }
+
+  return buildPostGameInjuryReportModel({
+    windowState: win,
+    teamAbbr: activeTeam.abbr,
+    teamName: activeTeam.fullName,
+    rosterPlayers,
+    newsItems: combinedNews,
+    recap: appData?.scheduleMatchup?.lastCompletedGameRecap || null,
+    practiceReport: appData?.health?.practiceReport || [],
+    persistedSnapshot: appData?.health?._postGameInjurySnapshot || null,
+    pregameInactiveKeys: appData?.health?._postGameInjurySnapshot?.pregameInactiveKeys || null,
+    dnpPlayerIds: appData?._liveDnpPlayerIds || null,
+    playedPlayerIds: appData?._livePlayedPlayerIds || null,
+    nowMs
+  });
 }

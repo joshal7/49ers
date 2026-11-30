@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-11-26T19:07:54.408Z",
+  "updatedAt": "2026-11-30T16:30:24.718Z",
   "source": "OverTheCap Live",
   "sourceUrl": "https://overthecap.com/salary-cap/pittsburgh-steelers",
   "spotracUrl": "https://www.spotrac.com/nfl/pittsburgh-steelers/cap/",
@@ -8,7 +8,7 @@
     "2026": {
       "year": 2026,
       "capCeiling": 321091559,
-      "baseLeagueCap": null,
+      "baseLeagueCap": 301200000,
       "capCeilingProjected": false,
       "totalCapLiabilities": 311276319,
       "top51": 252729949,
@@ -134,19 +134,19 @@
           "otcUrl": "https://overthecap.com/player/brandon-smith/9854/"
         }
       ],
-      "contractedCount": 52,
-      "totalSignedCount": 52
+      "contractedCount": 53,
+      "totalSignedCount": 78
     },
     "2027": {
       "year": 2027,
-      "capCeiling": 327000000,
-      "baseLeagueCap": null,
+      "capCeiling": 336815240,
+      "baseLeagueCap": 327000000,
       "capCeilingProjected": false,
       "totalCapLiabilities": 338285715,
       "top51": 337593932,
-      "teamCapSpace": -11285715,
-      "otcRawTeamCapSpace": -11285715,
-      "effectiveCapSpace": -19655715,
+      "teamCapSpace": -1470475,
+      "otcRawTeamCapSpace": -1470475,
+      "effectiveCapSpace": -15555831,
       "activeCapSpending": 337593932,
       "offenseSpend": 133159386,
       "defenseSpend": 198134546,
@@ -174,7 +174,7 @@
     "2028": {
       "year": 2028,
       "capCeiling": 352000000,
-      "baseLeagueCap": null,
+      "baseLeagueCap": 352000000,
       "capCeilingProjected": false,
       "totalCapLiabilities": 251208618,
       "top51": 251208618,
@@ -252,11 +252,11 @@
   },
   "blueprint": {
     "sourceUrl": "https://overthecap.com/salary-cap/pittsburgh-steelers",
-    "summary": "Pittsburgh Steelers hold $9.82M in 2026 OverTheCap space ($9.82M effective) and -$11.29M projected for 2027.",
-    "executiveSummary": "Omar Khan and the Steelers front office hold $9.82M in gross 2026 cap space ($9.82M effective), while 2027 currently projects at -$11.29M over an estimated $327M cap ceiling. Rolling unused 2026 cap space 1-for-1 under CBA Article 13 ($4M–$7M target) helps manage scheduled cap escalations for T.J. Watt, Alex Highsmith, Jalen Ramsey, Patrick Queen.",
+    "summary": "Pittsburgh Steelers hold $9.82M in 2026 OverTheCap space ($9.82M effective) and -$1.47M projected for 2027.",
+    "executiveSummary": "Omar Khan and the Steelers front office hold $9.82M in gross 2026 cap space ($9.82M effective), while 2027 currently projects at -$1.47M over an estimated $337M cap ceiling. Rolling unused 2026 cap space 1-for-1 under CBA Article 13 ($4M–$7M target) helps manage scheduled cap escalations for T.J. Watt, Alex Highsmith, Jalen Ramsey, Patrick Queen.",
     "strategicPillars": [
       {
-        "title": "1. CBA Article 13 Rollover Bridge ($4M–$7M Target vs. -$11.29M 2027 Projection)",
+        "title": "1. CBA Article 13 Rollover Bridge ($4M–$7M Target vs. -$1.47M 2027 Projection)",
         "detail": "Unused 2026 cap space carries over dollar-for-dollar into 2027, buffering Pittsburgh's projected 2027 ledger without forcing premature void-year restructures."
       },
       {
@@ -1225,6 +1225,117 @@
             "extension": {
               "deadMoney": 0,
               "capSavings": 27252000
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "4035687",
+      "otcId": "8774",
+      "otcSlug": "michael-pittman-jr",
+      "otcUrl": "https://overthecap.com/player/michael-pittman-jr/8774/",
+      "espnUrl": "https://www.espn.com/nfl/player/_/id/4035687/michael-pittman-jr",
+      "pfrUrl": "https://www.pro-football-reference.com/players/P/PittMi01.htm",
+      "name": "Michael Pittman Jr.",
+      "position": "WR",
+      "jersey": 11,
+      "headshotUrl": "https://a.espncdn.com/i/headshots/nfl/players/full/4035687.png",
+      "unit": "Offense",
+      "rosterBucket": "active",
+      "contractsByYear": {
+        "2026": {
+          "baseSalary": 8866666,
+          "proratedBonus": 0,
+          "rosterBonus": 0,
+          "capNumber": 8866666,
+          "deadMoneyPreJune1": 0,
+          "capSavingsPreJune1": 8866666,
+          "deadMoneyPostJune1": 0,
+          "capSavingsPostJune1": 8866666,
+          "guaranteedSalary": 0
+        },
+        "2027": {
+          "year": 2027,
+          "rosterBucket": "active",
+          "isVoidYear": false,
+          "baseSalary": 16000000,
+          "proratedSigning": 7566666,
+          "proratedOption": 0,
+          "proratedBonus": 7566666,
+          "rosterBonusRegular": 2500000,
+          "rosterBonusPerGame": 0,
+          "workoutBonus": 0,
+          "otherBonus": 0,
+          "currentYearBonuses": 2500000,
+          "guaranteedSalary": 0,
+          "capNumber": 26066666,
+          "transactions": {
+            "cut": {
+              "deadMoney": 15133334,
+              "capSavings": 10933332
+            },
+            "june_1_cut": {
+              "deadMoney": 7566666,
+              "capSavings": 18500000
+            },
+            "trade": {
+              "deadMoney": 15133334,
+              "capSavings": 10933332
+            },
+            "june_1_trade": {
+              "deadMoney": 7566666,
+              "capSavings": 18500000
+            },
+            "restructure": {
+              "deadMoney": 0,
+              "capSavings": 8620000
+            },
+            "extension": {
+              "deadMoney": 0,
+              "capSavings": 13792000
+            }
+          }
+        },
+        "2028": {
+          "year": 2028,
+          "rosterBucket": "active",
+          "isVoidYear": false,
+          "baseSalary": 14000000,
+          "proratedSigning": 7566668,
+          "proratedOption": 0,
+          "proratedBonus": 7566668,
+          "rosterBonusRegular": 2500000,
+          "rosterBonusPerGame": 0,
+          "workoutBonus": 0,
+          "otherBonus": 0,
+          "currentYearBonuses": 2500000,
+          "guaranteedSalary": 0,
+          "capNumber": 24068668,
+          "transactions": {
+            "cut": {
+              "deadMoney": 7566668,
+              "capSavings": 16502000
+            },
+            "june_1_cut": {
+              "deadMoney": 7566668,
+              "capSavings": 16502000
+            },
+            "trade": {
+              "deadMoney": 7566668,
+              "capSavings": 16502000
+            },
+            "june_1_trade": {
+              "deadMoney": 7566668,
+              "capSavings": 16502000
+            },
+            "restructure": {
+              "deadMoney": 0,
+              "capSavings": 0
+            },
+            "extension": {
+              "deadMoney": 0,
+              "capSavings": 12156000
             }
           }
         }
@@ -3371,64 +3482,6 @@
             "extension": {
               "deadMoney": 0,
               "capSavings": 6140000
-            }
-          }
-        }
-      }
-    },
-    {
-      "id": "4035656",
-      "otcId": "9713",
-      "otcSlug": "bennett-skowronek",
-      "otcUrl": "https://overthecap.com/player/bennett-skowronek/9713/",
-      "espnUrl": "https://www.espn.com/nfl/player/_/id/4035656/ben-skowronek",
-      "pfrUrl": "https://www.pro-football-reference.com/players/S/SkowBe00.htm",
-      "name": "Ben Skowronek",
-      "position": "WR",
-      "jersey": 15,
-      "headshotUrl": "https://a.espncdn.com/i/headshots/nfl/players/full/4035656.png",
-      "unit": "Offense",
-      "rosterBucket": "active",
-      "contractsByYear": {
-        "2026": {
-          "year": 2026,
-          "rosterBucket": "active",
-          "isVoidYear": false,
-          "baseSalary": 2250000,
-          "proratedSigning": 540000,
-          "proratedOption": 0,
-          "proratedBonus": 540000,
-          "rosterBonusRegular": 0,
-          "rosterBonusPerGame": 0,
-          "workoutBonus": 0,
-          "otherBonus": 0,
-          "currentYearBonuses": 0,
-          "guaranteedSalary": 0,
-          "capNumber": 2790000,
-          "transactions": {
-            "cut": {
-              "deadMoney": 540000,
-              "capSavings": 2250000
-            },
-            "june_1_cut": {
-              "deadMoney": 540000,
-              "capSavings": 2250000
-            },
-            "trade": {
-              "deadMoney": 540000,
-              "capSavings": 2250000
-            },
-            "june_1_trade": {
-              "deadMoney": 540000,
-              "capSavings": 2250000
-            },
-            "restructure": {
-              "deadMoney": 0,
-              "capSavings": 0
-            },
-            "extension": {
-              "deadMoney": 0,
-              "capSavings": 828000
             }
           }
         }
@@ -6797,102 +6850,29 @@
       }
     },
     {
-      "id": "4035687",
-      "otcId": "8774",
-      "otcSlug": "michael-pittman-jr",
-      "otcUrl": "https://overthecap.com/player/michael-pittman-jr/8774/",
-      "espnUrl": "https://www.espn.com/nfl/player/_/id/4035687/michael-pittman-jr",
-      "pfrUrl": "https://www.pro-football-reference.com/players/P/PittMi01.htm",
-      "name": "Michael Pittman Jr.",
+      "id": "4694237",
+      "otcId": "12739",
+      "otcSlug": "max-hurleman",
+      "otcUrl": "https://overthecap.com/player/max-hurleman/12739/",
+      "espnUrl": "https://www.espn.com/nfl/player/_/id/4694237/max-hurleman",
+      "pfrUrl": "https://www.pro-football-reference.com/players/H/HurlMa00.htm",
+      "name": "Max Hurleman",
       "position": "WR",
-      "jersey": 11,
-      "headshotUrl": "https://a.espncdn.com/i/headshots/nfl/players/full/4035687.png",
+      "jersey": 84,
+      "headshotUrl": "https://a.espncdn.com/i/headshots/nfl/players/full/4694237.png",
       "unit": "Offense",
-      "rosterBucket": "ir",
+      "rosterBucket": "active",
       "contractsByYear": {
-        "2027": {
-          "year": 2027,
-          "rosterBucket": "active",
-          "isVoidYear": false,
-          "baseSalary": 16000000,
-          "proratedSigning": 7566666,
-          "proratedOption": 0,
-          "proratedBonus": 7566666,
-          "rosterBonusRegular": 2500000,
-          "rosterBonusPerGame": 0,
-          "workoutBonus": 0,
-          "otherBonus": 0,
-          "currentYearBonuses": 2500000,
-          "guaranteedSalary": 0,
-          "capNumber": 26066666,
-          "transactions": {
-            "cut": {
-              "deadMoney": 15133334,
-              "capSavings": 10933332
-            },
-            "june_1_cut": {
-              "deadMoney": 7566666,
-              "capSavings": 18500000
-            },
-            "trade": {
-              "deadMoney": 15133334,
-              "capSavings": 10933332
-            },
-            "june_1_trade": {
-              "deadMoney": 7566666,
-              "capSavings": 18500000
-            },
-            "restructure": {
-              "deadMoney": 0,
-              "capSavings": 8620000
-            },
-            "extension": {
-              "deadMoney": 0,
-              "capSavings": 13792000
-            }
-          }
-        },
-        "2028": {
-          "year": 2028,
-          "rosterBucket": "active",
-          "isVoidYear": false,
-          "baseSalary": 14000000,
-          "proratedSigning": 7566668,
-          "proratedOption": 0,
-          "proratedBonus": 7566668,
-          "rosterBonusRegular": 2500000,
-          "rosterBonusPerGame": 0,
-          "workoutBonus": 0,
-          "otherBonus": 0,
-          "currentYearBonuses": 2500000,
-          "guaranteedSalary": 0,
-          "capNumber": 24068668,
-          "transactions": {
-            "cut": {
-              "deadMoney": 7566668,
-              "capSavings": 16502000
-            },
-            "june_1_cut": {
-              "deadMoney": 7566668,
-              "capSavings": 16502000
-            },
-            "trade": {
-              "deadMoney": 7566668,
-              "capSavings": 16502000
-            },
-            "june_1_trade": {
-              "deadMoney": 7566668,
-              "capSavings": 16502000
-            },
-            "restructure": {
-              "deadMoney": 0,
-              "capSavings": 0
-            },
-            "extension": {
-              "deadMoney": 0,
-              "capSavings": 12156000
-            }
-          }
+        "2026": {
+          "baseSalary": 282917,
+          "proratedBonus": 0,
+          "rosterBonus": 0,
+          "capNumber": 282917,
+          "deadMoneyPreJune1": 0,
+          "capSavingsPreJune1": 282917,
+          "deadMoneyPostJune1": 0,
+          "capSavingsPostJune1": 282917,
+          "guaranteedSalary": 0
         }
       }
     },

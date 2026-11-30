@@ -44,6 +44,7 @@ import {
   fetchEspnAthleteDetailsBatch,
   parseCbsTeamInjuriesHtml,
   parseOfficial49ersRosterHtml,
+  resolveAuthoritativeJerseyNumber,
   resolveAuthoritativeRosterPlayerStatus
 } from './lib/liveHealthAndRosterResolver.mjs';
 import {
@@ -627,7 +628,8 @@ async function loadSharedLeagueContext(seasonYear = 2026, { geminiApiKey = '' } 
     wfMock2Html,
     nationalFilmXItems,
     liveDraftBigBoardIntel,
-    aiModelDiscovery
+    aiModelDiscovery,
+    sleeperPlayersRaw
   ] = await Promise.all([
     fetchJsonSafe('https://site.web.api.espn.com/apis/v2/sports/football/nfl/standings', 14000),
     fetchTextSafe('https://overthecap.com/salary-cap-space', 14000),
@@ -685,8 +687,31 @@ async function loadSharedLeagueContext(seasonYear = 2026, { geminiApiKey = '' } 
       thinkingLevel: 'XHIGH',
       source: 'fallback',
       candidateCascade: [PRIMARY_GEMINI_REASONING_MODEL, 'gemini-3.8-flash']
-    }))
+    })),
+    fetchJsonSafe('https://api.sleeper.app/v1/players/nfl', 14000).catch(() => null)
   ]);
+
+  // Index Sleeper NFL GSIS-backed jersey numbers once for all 32 teams (catches stale/duplicate ESPN roster jerseys)
+  const sleeperJerseyByEspnId = new Map();
+  const sleeperJerseyByTeamName = new Map();
+  if (sleeperPlayersRaw && typeof sleeperPlayersRaw === 'object') {
+    for (const sp of Object.values(sleeperPlayersRaw)) {
+      if (!sp || !sp.team || sp.number === null || sp.number === undefined || sp.number === '') continue;
+      const numStr = String(sp.number).replace(/^#/, '').trim();
+      if (!/^\d{1,2}$/.test(numStr)) continue;
+      const num = Number(numStr);
+      const slTeam = normalizeAnyTeamAbbr(sp.team);
+      if (!slTeam) continue;
+      if (sp.espn_id != null && sp.espn_id !== '') {
+        sleeperJerseyByEspnId.set(`${slTeam}:${String(sp.espn_id)}`, num);
+      }
+      const fullNm = String(sp.full_name || `${sp.first_name || ''} ${sp.last_name || ''}`).trim();
+      const canonNm = canonicalInjuryPlayerKey(fullNm);
+      if (canonNm) {
+        sleeperJerseyByTeamName.set(`${slTeam}:${canonNm}`, num);
+      }
+    }
+  }
 
   // Parse 32-team standings from ESPN
   const standingsByAbbr = new Map();
@@ -1053,7 +1078,9 @@ async function loadSharedLeagueContext(seasonYear = 2026, { geminiApiKey = '' } 
       liveDraftBigBoardIntel?.bigBoardMethodology || sfSeasonal?.draftPrep2027?.bigBoardMethodology || null,
     sharedCombineLeaderboard: sfSeasonal?.draftPrep2027?.combineLeaderboard || null,
     leagueMockHtmls: { tkMockHtml, dtMockHtml, wfMock1Html, wfMock2Html },
-    nationalFilmXItems: combinedNationalFilmXItems
+    nationalFilmXItems: combinedNationalFilmXItems,
+    sleeperJerseyByEspnId,
+    sleeperJerseyByTeamName
   };
 }
 
@@ -2536,12 +2563,19 @@ async function buildTeamBundle(team, leagueCtx, { geminiApiKey = '', overflowApi
             })
           : null;
 
-      // Filter out healthy Active ESPN fantasy blurbs & teammate-injury blurbs (e.g. Dawson Knox mentioning Kincaid)!
+      // Filter out healthy Active ESPN fantasy blurbs, teammate-injury blurbs, AND Sunday T-90m Coach's Decision healthy scratches!
       const rawStatusLower = String(rawStatus || '').toLowerCase().trim();
-      const hasExplicitMedicalInjury = Boolean(explicitInjType) && !/^healthy$/i.test(explicitInjType);
+      const isCoachDecisionHealthyScratch =
+        rosterBucket === 'active' &&
+        !offInjRec &&
+        /coach'?s?\s*decision|healthy\s*scratch|emergency\s*(?:3rd|third)\s*(?:quarterback|qb)/i.test(
+          `${explicitInjType || ''} ${espnInj?.details?.detail || ''} ${rawShortComment || ''}`
+        );
+      const hasExplicitMedicalInjury =
+        Boolean(explicitInjType) && !/^(?:healthy|coach'?s?\s*decision|healthy\s*scratch)$/i.test(explicitInjType);
       const isGenuineInjuryReportEntry =
         rosterBucket === 'active'
-          ? isStaleActiveIrBlurb
+          ? isStaleActiveIrBlurb || isCoachDecisionHealthyScratch
             ? false
             : officialInj?.hasSfReport
               ? Boolean(offInjRec) ||
@@ -2697,7 +2731,14 @@ async function buildTeamBundle(team, leagueCtx, { geminiApiKey = '', overflowApi
           `https://www.pro-football-reference.com/search/search.fcgi?search=${encodeURIComponent(fullName)}`,
         name: fullName,
         shortName: a.shortName || fullName,
-        jersey: a.jersey != null && a.jersey !== '' ? Number(a.jersey) : null,
+        jersey: resolveAuthoritativeJerseyNumber({
+          clubJersey: offRosRec?.jersey ?? null,
+          sleeperJersey:
+            leagueCtx.sleeperJerseyByEspnId?.get(`${team.abbr}:${id}`) ??
+            leagueCtx.sleeperJerseyByTeamName?.get(`${team.abbr}:${canonKey}`) ??
+            null,
+          espnJersey: a.jersey
+        }),
         position: pos,
         unit,
         rosterBucket,
@@ -3035,7 +3076,13 @@ async function buildTeamBundle(team, leagueCtx, { geminiApiKey = '', overflowApi
         playerId: String(a.id || ''),
         name: nm,
         position: a.position?.abbreviation || 'ATH',
-        jersey: a.jersey ? Number(a.jersey) : null,
+        jersey: resolveAuthoritativeJerseyNumber({
+          sleeperJersey:
+            (oppCfg?.abbr && leagueCtx.sleeperJerseyByEspnId?.get(`${oppCfg.abbr}:${String(a.id || '')}`)) ??
+            (oppCfg?.abbr && leagueCtx.sleeperJerseyByTeamName?.get(`${oppCfg.abbr}:${ck}`)) ??
+            null,
+          espnJersey: a.jersey
+        }),
         headshotUrl: a.headshot?.href || (a.id ? `https://a.espncdn.com/i/headshots/nfl/players/full/${a.id}.png` : ''),
         unit: mapPositionToUnit(a.position?.abbreviation || '')
       };

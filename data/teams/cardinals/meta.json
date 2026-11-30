@@ -1,15 +1,15 @@
 {
-  "updatedAt": "2026-11-26T19:01:43.256Z",
+  "updatedAt": "2026-11-30T16:26:54.690Z",
   "teamAbbr": "ARI",
   "teamSlug": "cardinals",
   "brandName": "Cardinals Red Sea",
   "seasonYear": 2026,
-  "currentWeek": 12,
-  "teamRecord": "3-8",
+  "currentWeek": 13,
+  "teamRecord": "3-9",
   "divisionRecord": "1-4",
-  "conferenceRecord": "2-6",
+  "conferenceRecord": "2-7",
   "standingSummary": "4th in NFC West • #16 Seed in NFC",
-  "pointDifferential": "-132 (191 PF / 323 PA)",
+  "pointDifferential": "-142 (208 PF / 350 PA)",
   "byeWeek": 14,
   "coaches": {
     "hc": "Mike LaFleur",
@@ -32,7 +32,7 @@
     "prevPostUdfaEnd": "2026-05-17T23:59:59-07:00"
   },
   "teamStatus": {
-    "currentWeek": 12,
+    "currentWeek": 13,
     "inPlayoffHunt": false,
     "playoffSeed": 16,
     "seasonConcluded": false,
@@ -53,7 +53,7 @@
       "gemini-3-flash-preview"
     ],
     "source": "default-free-tier-cascade (gemini-4-hydrogen XHIGH)",
-    "lastCheckedAt": "2026-11-26T19:01:43.256Z",
+    "lastCheckedAt": "2026-11-30T16:26:54.690Z",
     "quotaOwner": "joshalbox@gmail.com"
   }
 }

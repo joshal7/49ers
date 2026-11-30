@@ -24,7 +24,6 @@ import {
   renderTeamLogoHtml,
   renderMiniMeterHtml,
   renderReporterSourceLinksHtml,
-  buildEspnNflTeamUrl,
   lookupRosterPlayerByName,
   registerRosterPlayersForInlineLinks,
   registerOpponentPlayersForInlineLinks,
@@ -82,7 +81,8 @@ import {
 import {
   evaluateGameDayWindow,
   resolveGameDayInjuryRows,
-  resolveTeamGameDayModel
+  resolveTeamGameDayModel,
+  resolveTeamPostGameInjuryModel
 } from '../engine/gameDayRosterEngine.js';
 import {
   buildTeamInjuryNewsFeed,
@@ -97,6 +97,11 @@ import {
   extractEspnPlayerIdFromRecord,
   resolveNflTeamMeta
 } from '../services/remoteTeamDossierService.js';
+import {
+  buildCrossTeamLinkAttrs,
+  lookupPeerDirectoryPlayer,
+  parseTeamPlayerExampleLabel
+} from '../services/crossTeamLinkService.js';
 import {
   computePracticeTrajectoryDelta,
   formatRankDeltaCue,
@@ -426,6 +431,200 @@ function renderGameDayRosterCard(
             </div>`
       }
     </${tagName}>
+  `;
+}
+
+function renderPostGameInjuryReportCard(
+  postGameModel,
+  { teamName = '', teamAbbr = '', teamLogoUrl = null } = {}
+) {
+  if (!postGameModel?.isActive) return '';
+  const fallbackTeam = getActiveTeamConfig();
+  teamName = teamName || fallbackTeam.nickname || 'Team';
+  teamAbbr = teamAbbr || fallbackTeam.abbr || 'NFL';
+
+  const entries = Array.isArray(postGameModel.entries) ? postGameModel.entries : [];
+  const loc = postGameModel.homeAway === 'away' ? '@' : 'vs.';
+  const wkPrefix = postGameModel.weekLabel || (postGameModel.week ? `Wk ${postGameModel.week}` : 'Post-Game');
+  const oppLabel = postGameModel.oppAbbr || postGameModel.oppShortName || 'OPP';
+  const scorePart = postGameModel.scoreDisplay ? ` (${postGameModel.scoreDisplay})` : '';
+  const eyebrow = `${teamAbbr} ${wkPrefix} ${loc} ${oppLabel}${scorePart}`;
+  const remainingBadge = postGameModel.remainingLabel ? `Live • ${postGameModel.remainingLabel}` : 'Live • 24h';
+  const lastUpdatedAge = postGameModel.lastUpdatedAt ? formatRelativeAge(postGameModel.lastUpdatedAt) : '';
+
+  const splitParts = [];
+  if (postGameModel.didNotReturnCount > 0) {
+    splitParts.push(
+      `<span class="gameday-inact-key"><span class="gameday-dot-injury" aria-hidden="true"></span>${postGameModel.didNotReturnCount} Didn&apos;t Return</span>`
+    );
+  }
+  if (postGameModel.returnedCount > 0) {
+    splitParts.push(
+      `<span class="gameday-inact-key"><span class="postgame-dot-returned" aria-hidden="true"></span>${postGameModel.returnedCount} Returned</span>`
+    );
+  }
+  if (postGameModel.postGameReportedCount > 0) {
+    splitParts.push(
+      `<span class="gameday-inact-key"><span class="postgame-dot-postgame" aria-hidden="true"></span>${postGameModel.postGameReportedCount} Post-Game</span>`
+    );
+  }
+  const splitHtml =
+    splitParts.length > 0
+      ? `<span class="gameday-inact-split mono">${splitParts.join('<span aria-hidden="true">·</span>')}</span>`
+      : '';
+
+  const syncBtnHtml = `
+    <button type="button" class="source-chip-link postgame-sync-btn" data-action="sync-live-wire-now" title="Check for latest post-game injury &amp; MRI updates">
+      ${iconSvg('bolt', 10)}
+      <span>${lastUpdatedAge ? `Updated ${esc(lastUpdatedAge)}` : 'Sync Updates'}</span>
+    </button>
+  `;
+
+  return `
+    <section class="card temporal-highlight gameday-roster-card postgame-injury-card"
+             id="postGameInjuryReportCard"
+             data-postgame-injury-report="active"
+             data-postgame-game-id="${esc(postGameModel.gameId || '')}"
+             data-postgame-week="${esc(String(postGameModel.week || ''))}">
+      <div class="gameday-roster-head">
+        <div class="gameday-roster-title-wrap">
+          ${renderTeamLogoHtml(teamAbbr, teamLogoUrl, 24)}
+          <div style="min-width:0">
+            <div class="card-eyebrow">${esc(eyebrow)}</div>
+            <div class="gameday-roster-title">${esc(teamName)} Post-Game Injury Report</div>
+          </div>
+        </div>
+        <span class="badge badge-gold mono" data-postgame-remaining>${esc(remainingBadge)}</span>
+      </div>
+
+      ${
+        entries.length > 0
+          ? `
+        <div class="postgame-subbar">
+          <div class="postgame-subbar-left">
+            <div class="sub-label" style="margin-bottom:0">In-Game Injuries (${entries.length})</div>
+            ${splitHtml}
+          </div>
+          ${syncBtnHtml}
+        </div>
+        <div class="postgame-injury-list" data-postgame-injury-list>
+          ${entries
+            .map(p => {
+              const outcomeCls =
+                p.returnOutcome === 'did_not_return'
+                  ? 'is-did-not-return'
+                  : p.returnOutcome === 'returned'
+                    ? 'is-returned'
+                    : 'is-postgame-reported';
+              const outcomeBadgeCls =
+                p.returnOutcome === 'did_not_return'
+                  ? 'badge-danger'
+                  : p.returnOutcome === 'returned'
+                    ? 'badge-positive'
+                    : 'badge-warning';
+              const diagTone = p.diagnosticTone || 'neutral';
+              const safeSrcUrl = sanitizeExternalUrl(p.latestSourceUrl, null);
+              const latestAge = p.latestUpdatedAt ? formatRelativeAge(p.latestUpdatedAt) : '';
+              const sourceMetaText = [p.latestSourceName || '', latestAge].filter(Boolean).join(' · ');
+              const sourceElHtml = sourceMetaText
+                ? safeSrcUrl
+                  ? `<a href="${esc(safeSrcUrl)}" target="_blank" rel="noopener noreferrer" class="postgame-source-link mono"><span>${esc(sourceMetaText)}</span>${iconSvg('externalLink', 9)}</a>`
+                  : `<span class="postgame-source-meta mono">${esc(sourceMetaText)}</span>`
+                : '';
+
+              const playerIdentInner = `
+                ${renderPlayerAvatarHtml(p, 26)}
+                <div class="postgame-player-meta">
+                  <div class="postgame-player-name-row">
+                    <strong>${esc(p.name)}</strong>
+                    <span class="gameday-pos">${esc(p.position)}${p.jersey != null ? ` #${p.jersey}` : ''}</span>
+                  </div>
+                  <div class="postgame-inj-part">${esc(p.injuryType)}</div>
+                </div>
+              `;
+              const playerIdentHtml = p.playerId
+                ? `<button type="button" class="postgame-player-trigger" data-action="open-player-sheet" data-player-id="${esc(p.playerId)}" data-initial-tab="health">${playerIdentInner}</button>`
+                : `<div class="postgame-player-trigger is-static">${playerIdentInner}</div>`;
+
+              const earlierUpdates = Array.isArray(p.updates) && p.updates.length > 1 ? p.updates.slice(1) : [];
+
+              return `
+                <div class="postgame-injury-item ${outcomeCls}"
+                     data-postgame-player="${esc(p.key)}"
+                     data-return-outcome="${esc(p.returnOutcome)}"
+                     data-diagnostic-tone="${esc(diagTone)}">
+                  <div class="postgame-item-head">
+                    ${playerIdentHtml}
+                    <span class="badge ${outcomeBadgeCls} mono postgame-return-badge" data-postgame-return-badge>${esc(p.returnLabel)}</span>
+                  </div>
+                  <div class="postgame-update-body">
+                    ${
+                      p.diagnosticLabel
+                        ? `<div class="postgame-diag-row">
+                            <span class="postgame-diag-pill is-${esc(diagTone)} mono" data-postgame-diagnostic>${
+                              diagTone === 'positive' ? `${iconSvg('check', 10)} ` : ''
+                            }${esc(p.diagnosticLabel)}</span>
+                            ${sourceElHtml}
+                          </div>`
+                        : ''
+                    }
+                    ${
+                      p.latestSummary
+                        ? `<div class="postgame-update-summary">${escJargon(p.latestSummary, {
+                            maxTerms: 4,
+                            maxPlayers: 0
+                          })}${!p.diagnosticLabel && sourceElHtml ? ` ${sourceElHtml}` : ''}</div>`
+                        : !p.diagnosticLabel && sourceElHtml
+                          ? `<div class="postgame-update-summary">${sourceElHtml}</div>`
+                          : ''
+                    }
+                  </div>
+                  ${
+                    earlierUpdates.length > 0
+                      ? `<details class="postgame-updates-details" data-postgame-earlier-updates>
+                          <summary class="postgame-updates-summary mono">Earlier updates (${earlierUpdates.length})</summary>
+                          <div class="postgame-timeline-list">
+                            ${earlierUpdates
+                              .map(u => {
+                                const uUrl = sanitizeExternalUrl(u.sourceUrl, null);
+                                const uAge = u.publishedAt ? formatRelativeAge(u.publishedAt) : '';
+                                const uSrcTxt = [u.sourceName || '', uAge].filter(Boolean).join(' · ');
+                                const uSrcHtml = uSrcTxt
+                                  ? uUrl
+                                    ? `<a href="${esc(uUrl)}" target="_blank" rel="noopener noreferrer" class="postgame-source-link mono"><span>${esc(uSrcTxt)}</span>${iconSvg('externalLink', 9)}</a>`
+                                    : `<span class="postgame-source-meta mono">${esc(uSrcTxt)}</span>`
+                                  : '';
+                                return `
+                                  <div class="postgame-timeline-entry">
+                                    ${
+                                      u.diagnosticLabel
+                                        ? `<span class="postgame-diag-pill is-${esc(u.diagnosticTone || 'neutral')} mono" style="margin-bottom:3px">${esc(u.diagnosticLabel)}</span>`
+                                        : ''
+                                    }
+                                    <div class="postgame-timeline-text">${escJargon(u.text, { maxTerms: 3, maxPlayers: 0 })}</div>
+                                    ${uSrcHtml ? `<div class="postgame-timeline-meta">${uSrcHtml}</div>` : ''}
+                                  </div>
+                                `;
+                              })
+                              .join('')}
+                          </div>
+                        </details>`
+                      : ''
+                  }
+                </div>
+              `;
+            })
+            .join('')}
+        </div>
+      `
+          : `
+        <div class="postgame-clean-note" data-postgame-clean-note>
+          <span>No in-game injuries reported yet — monitoring post-game pressers &amp; next-day medical updates live for 24h.</span>
+          ${syncBtnHtml}
+        </div>
+      `
+      }
+    </section>
   `;
 }
 
@@ -932,36 +1131,41 @@ function renderUpcomingMatchup(appData, matchupStatsUnit = 'offense', userPrefs 
   const activeTeamMatchup = getActiveTeamConfig();
   const sfIsAway = um.homeAway === 'away';
   const sfRecShort = um.sfRecord?.split(' ')[0] || appData?.meta?.teamRecord || '—';
+  const oppMatchupCrossAttrs = buildCrossTeamLinkAttrs(um.oppAbbr || '', {
+    tab: 'season',
+    sub: 'matchup'
+  });
+  const renderMatchupTeamCol = ({ isOwn, isHome }) => {
+    const cls = isHome ? 'sb-team-col home' : 'sb-team-col';
+    const abbr = isOwn ? activeTeamMatchup.abbr : um.oppAbbr || 'NFL';
+    const logoUrl = isOwn ? um.sfLogoUrl : um.oppLogoUrl;
+    const name = isOwn ? activeTeamMatchup.nickname : um.oppName || 'Opponent';
+    const rec = isOwn ? sfRecShort : um.oppRecord || '—';
+    const inner = isHome
+      ? `<div class="sb-team-meta">
+           <div class="sb-team-abbr">${esc(name)}</div>
+           <div class="sb-team-rec mono">${esc(rec)}</div>
+         </div>
+         ${renderTeamLogoHtml(abbr, logoUrl, 40)}`
+      : `${renderTeamLogoHtml(abbr, logoUrl, 40)}
+         <div class="sb-team-meta">
+           <div class="sb-team-abbr">${esc(name)}</div>
+           <div class="sb-team-rec mono">${esc(rec)}</div>
+         </div>`;
+    if (isOwn) {
+      return `<div class="${cls}" role="button" tabindex="0" data-action="set-season-sub" data-season-sub="stats" style="cursor:pointer" aria-label="View ${esc(activeTeamMatchup.nickname)} Team Stats">${inner}</div>`;
+    }
+    if (oppMatchupCrossAttrs) {
+      return `<a ${oppMatchupCrossAttrs} class="${cls}" style="text-decoration:none;color:inherit" aria-label="Open ${esc(name)} Matchup">${inner}</a>`;
+    }
+    return `<div class="${cls}">${inner}</div>`;
+  };
   const awayColHtml = sfIsAway
-    ? `<a href="${esc(buildEspnNflTeamUrl(activeTeamMatchup.abbr))}" target="_blank" rel="noopener noreferrer" class="sb-team-col" style="text-decoration:none;color:inherit">
-        ${renderTeamLogoHtml(activeTeamMatchup.abbr, um.sfLogoUrl, 40)}
-        <div class="sb-team-meta">
-          <div class="sb-team-abbr">${esc(activeTeamMatchup.nickname)}</div>
-          <div class="sb-team-rec mono">${esc(sfRecShort)}</div>
-        </div>
-      </a>`
-    : `<a href="${esc(buildEspnNflTeamUrl(um.oppAbbr || 'NFL'))}" target="_blank" rel="noopener noreferrer" class="sb-team-col" style="text-decoration:none;color:inherit">
-        ${renderTeamLogoHtml(um.oppAbbr || 'NFL', um.oppLogoUrl, 40)}
-        <div class="sb-team-meta">
-          <div class="sb-team-abbr">${esc(um.oppName || 'Opponent')}</div>
-          <div class="sb-team-rec mono">${esc(um.oppRecord || '—')}</div>
-        </div>
-      </a>`;
+    ? renderMatchupTeamCol({ isOwn: true, isHome: false })
+    : renderMatchupTeamCol({ isOwn: false, isHome: false });
   const homeColHtml = sfIsAway
-    ? `<a href="${esc(buildEspnNflTeamUrl(um.oppAbbr || 'NFL'))}" target="_blank" rel="noopener noreferrer" class="sb-team-col home" style="text-decoration:none;color:inherit">
-        <div class="sb-team-meta">
-          <div class="sb-team-abbr">${esc(um.oppName || 'Opponent')}</div>
-          <div class="sb-team-rec mono">${esc(um.oppRecord || '—')}</div>
-        </div>
-        ${renderTeamLogoHtml(um.oppAbbr || 'NFL', um.oppLogoUrl, 40)}
-      </a>`
-    : `<a href="${esc(buildEspnNflTeamUrl(activeTeamMatchup.abbr))}" target="_blank" rel="noopener noreferrer" class="sb-team-col home" style="text-decoration:none;color:inherit">
-        <div class="sb-team-meta">
-          <div class="sb-team-abbr">${esc(activeTeamMatchup.nickname)}</div>
-          <div class="sb-team-rec mono">${esc(sfRecShort)}</div>
-        </div>
-        ${renderTeamLogoHtml(activeTeamMatchup.abbr, um.sfLogoUrl, 40)}
-      </a>`;
+    ? renderMatchupTeamCol({ isOwn: false, isHome: true })
+    : renderMatchupTeamCol({ isOwn: true, isHome: true });
 
   const hasLiveOrFinalScore = um.sfScore != null && um.oppScore != null;
   const sbAwayScore = sfIsAway ? um.sfScore : um.oppScore;
@@ -1106,17 +1310,25 @@ function renderUpcomingMatchup(appData, matchupStatsUnit = 'offense', userPrefs 
 
     <section class="card" id="opponentHealthSection">
       <div class="card-header">
-        <div class="card-header-left">
-          ${renderTeamLogoHtml(um.oppAbbr || 'OPP', um.oppLogoUrl, 28)}
-          <div class="card-title-group">
-            <h3 class="card-title">${esc(um.oppName)} Health</h3>
-          </div>
-        </div>
-        <div class="source-link-strip">
-          <a href="${esc(oppHealth.teamInjuriesUrl || um.injurySourceUrl || 'https://www.espn.com/nfl/injuries')}" target="_blank" rel="noopener noreferrer" class="source-chip-link">
-            <span>${esc(um.oppAbbr || 'OPP')} Injuries</span>${iconSvg('externalLink', 11)}
-          </a>
-        </div>
+        ${(() => {
+          const oppHealthCrossAttrs = buildCrossTeamLinkAttrs(um.oppAbbr || '', {
+            tab: 'season',
+            sub: 'health'
+          });
+          const headerLeftInner = `${renderTeamLogoHtml(um.oppAbbr || 'OPP', um.oppLogoUrl, 28)}
+            <div class="card-title-group">
+              <h3 class="card-title">${esc(um.oppName)} Health</h3>
+            </div>`;
+          const headerLeft = oppHealthCrossAttrs
+            ? `<a ${oppHealthCrossAttrs} class="card-header-left" style="text-decoration:none;color:inherit">${headerLeftInner}</a>`
+            : `<div class="card-header-left">${headerLeftInner}</div>`;
+          const headerChip = oppHealthCrossAttrs
+            ? `<a ${oppHealthCrossAttrs} class="source-chip-link"><span>${esc(um.oppAbbr || 'OPP')} Health</span>${iconSvg('arrowRight', 10)}</a>`
+            : `<a href="${esc(oppHealth.teamInjuriesUrl || um.injurySourceUrl || 'https://www.espn.com/nfl/injuries')}" target="_blank" rel="noopener noreferrer" class="source-chip-link">
+                <span>${esc(um.oppAbbr || 'OPP')} Injuries</span>${iconSvg('externalLink', 11)}
+              </a>`;
+          return `${headerLeft}<div class="source-link-strip">${headerChip}</div>`;
+        })()}
       </div>
 
       <div class="kpi-grid kpi-grid-2 health-scorecard-grid" style="margin-bottom:10px" data-opp-health-scorecard>
@@ -1610,6 +1822,7 @@ function formatIrCardBadgeAndSubtitle(ir, seasonYear = 2026, { isOpponent = fals
 function renderTeamHealthAndIr(appData, userPrefs = null, reportersById = null) {
   const h = appData?.health || {};
   const sfGameDay = resolveTeamGameDayModel(appData, { is49ers: true });
+  const postGameInjuryModel = !sfGameDay?.isActive ? resolveTeamPostGameInjuryModel(appData) : null;
   const rawSfReport = sfGameDay?.isActive
     ? h._preGamePracticeReport || h.practiceReport || []
     : h.practiceReport || [];
@@ -1632,6 +1845,12 @@ function renderTeamHealthAndIr(appData, userPrefs = null, reportersById = null) 
     ${renderGameDayRosterCard(sfGameDay, {
       is49ers: true,
       asSubcard: false,
+      teamName: activeTeamH.nickname,
+      teamAbbr: activeTeamH.abbr,
+      teamLogoUrl: appData?.scheduleMatchup?.upcomingMatchup?.sfLogoUrl
+    })}
+
+    ${renderPostGameInjuryReportCard(postGameInjuryModel, {
       teamName: activeTeamH.nickname,
       teamAbbr: activeTeamH.abbr,
       teamLogoUrl: appData?.scheduleMatchup?.upcomingMatchup?.sfLogoUrl
@@ -2308,12 +2527,33 @@ function renderCompletedTradeCardHtml(m, { isOlder = false } = {}) {
               ${
                 m.playerId
                   ? `<span class="inline-player-link" role="button" tabindex="0" data-action="open-player-sheet" data-player-id="${esc(m.playerId)}">${esc(m.player)} (${esc(m.position)})</span>`
-                  : `<strong>${esc(m.player)} (${esc(m.position)})</strong>`
+                  : (() => {
+                      const outCross = m.acquiredFrom
+                        ? buildCrossTeamLinkAttrs(m.acquiredFrom, {
+                            tab: 'roster',
+                            sub: 'roster',
+                            player: m.player,
+                            ppos: m.position,
+                            ptab: 'overview'
+                          })
+                        : '';
+                      return outCross
+                        ? `<a ${outCross} class="ext-link"><strong>${esc(m.player)} (${esc(m.position)})</strong></a>`
+                        : `<strong>${esc(m.player)} (${esc(m.position)})</strong>`;
+                    })()
               }
               <span style="color:var(--text-muted)">${dirArrow}</span>
               ${
                 m.acquiredFrom
-                  ? `<a href="${esc(buildEspnNflTeamUrl(m.acquiredFrom))}" target="_blank" rel="noopener noreferrer" class="ext-link" style="display:inline-flex;align-items:center;gap:4px;color:inherit">${renderTeamLogoHtml(m.acquiredFrom, m.acquiredFromLogoUrl, 18)}<strong>${esc(m.acquiredFrom)}</strong></a>`
+                  ? (() => {
+                      const partnerCross = buildCrossTeamLinkAttrs(m.acquiredFrom, {
+                        tab: 'season',
+                        sub: 'trade'
+                      });
+                      return partnerCross
+                        ? `<a ${partnerCross} class="ext-link" style="display:inline-flex;align-items:center;gap:4px;color:inherit">${renderTeamLogoHtml(m.acquiredFrom, m.acquiredFromLogoUrl, 18)}<strong>${esc(m.acquiredFrom)}</strong></a>`
+                        : `<span style="display:inline-flex;align-items:center;gap:4px;color:inherit">${renderTeamLogoHtml(m.acquiredFrom, m.acquiredFromLogoUrl, 18)}<strong>${esc(m.acquiredFrom)}</strong></span>`;
+                    })()
                   : ''
               }
               ${
@@ -2453,19 +2693,36 @@ function renderTradeWindow(appData) {
                 ${renderPlayerAvatarHtml({ name: t.name, jersey: t.jersey, headshotUrl: t.headshotUrl }, 36)}
                 <div style="min-width:0">
                   <div style="display:flex;align-items:center;gap:5px;flex-wrap:wrap">
-                    ${
-                      t.sourceUrl
+                    ${(() => {
+                      const targetPlayerCross = t.teamAbbr
+                        ? buildCrossTeamLinkAttrs(t.teamAbbr, {
+                            tab: 'roster',
+                            sub: 'roster',
+                            player: t.name,
+                            ppos: t.position,
+                            ptab: 'contract'
+                          })
+                        : '';
+                      if (targetPlayerCross) {
+                        return `<a ${targetPlayerCross} class="ext-link" title="Open ${esc(t.name)} Contract &amp; Dossier"><strong>${esc(t.name)} (${esc(t.position)})</strong></a>`;
+                      }
+                      return t.sourceUrl
                         ? `<a href="${esc(t.sourceUrl)}" target="_blank" rel="noopener noreferrer" class="ext-link" title="Open OverTheCap Contract"><strong>${esc(t.name)} (${esc(t.position)})</strong> ${iconSvg('externalLink', 10)}</a>`
-                        : `<strong>${esc(t.name)} (${esc(t.position)})</strong>`
-                    }
-                    ${t.teamAbbr ? renderTeamLogoHtml(t.teamAbbr, t.teamLogoUrl, 17) : ''}
-                    ${
-                      t.currentTeam
-                        ? t.teamAbbr
-                          ? `<a href="${esc(buildEspnNflTeamUrl(t.teamAbbr))}" target="_blank" rel="noopener noreferrer" class="ext-link" style="font-size:11.5px;color:var(--gold-bright);font-weight:700">${esc(t.currentTeam)}</a>`
-                          : `<span style="font-size:11.5px;color:var(--gold-bright);font-weight:700">${esc(t.currentTeam)}</span>`
-                        : ''
-                    }
+                        : `<strong>${esc(t.name)} (${esc(t.position)})</strong>`;
+                    })()}
+                    ${(() => {
+                      const targetTeamCross = t.teamAbbr
+                        ? buildCrossTeamLinkAttrs(t.teamAbbr, { tab: 'season', sub: 'trade' })
+                        : '';
+                      if (targetTeamCross && t.currentTeam) {
+                        return `<a ${targetTeamCross} class="ext-link" style="display:inline-flex;align-items:center;gap:4px;font-size:11.5px;color:var(--gold-bright);font-weight:700">${renderTeamLogoHtml(t.teamAbbr, t.teamLogoUrl, 17)}<span>${esc(t.currentTeam)}</span></a>`;
+                      }
+                      return `${t.teamAbbr ? renderTeamLogoHtml(t.teamAbbr, t.teamLogoUrl, 17) : ''}${
+                        t.currentTeam
+                          ? `<span style="font-size:11.5px;color:var(--gold-bright);font-weight:700">${esc(t.currentTeam)}</span>`
+                          : ''
+                      }`;
+                    })()}
                   </div>
                   <div style="font-size:11.5px;color:var(--emerald)">Est. Cost: ${esc(t.projectedPickCost)}${t.cap2027Impact ? ` • <span style="color:${String(t.cap2027Impact).includes('⚠️') ? 'var(--amber)' : 'var(--text-secondary)'}">2027 Cap: ${esc(t.cap2027Impact)}</span>` : ''}</div>
                 </div>
@@ -2508,6 +2765,28 @@ function renderTradeWindow(appData) {
                 Array.isArray(p.exampleLinks) && p.exampleLinks.length > 0
                   ? `<div style="font-size:11.5px;color:var(--gold-bright);margin-bottom:3px"><strong>Examples:</strong> ${p.exampleLinks
                       .map(el => {
+                        const parsedEx = parseTeamPlayerExampleLabel(el.label);
+                        const peerEx = !parsedEx
+                          ? lookupPeerDirectoryPlayer(String(el.label || '').split('(')[0].trim(), appData?.roster?.peerDirectory, {
+                              excludeTeamAbbr: getActiveTeamConfig().abbr
+                            })
+                          : null;
+                        const crossExTeam = parsedEx?.teamAbbr || peerEx?.teamAbbr || '';
+                        const crossExPlayer = parsedEx?.name || peerEx?.espnId || peerEx?.name || '';
+                        const crossExPos = parsedEx?.position || peerEx?.pos || '';
+                        const crossExAttrs =
+                          crossExTeam && crossExPlayer
+                            ? buildCrossTeamLinkAttrs(crossExTeam, {
+                                tab: 'roster',
+                                sub: 'roster',
+                                player: crossExPlayer,
+                                ppos: crossExPos,
+                                ptab: 'contract'
+                              })
+                            : '';
+                        if (crossExAttrs) {
+                          return `<a ${crossExAttrs} class="ext-link" style="color:var(--gold-bright)">${esc(el.label)}</a>`;
+                        }
                         const safeEx = sanitizeExternalUrl(el.url, null);
                         return safeEx
                           ? `<a href="${esc(safeEx)}" target="_blank" rel="noopener noreferrer" class="ext-link" style="color:var(--gold-bright)">${esc(el.label)} ${iconSvg('externalLink', 9)}</a>`
@@ -2668,15 +2947,25 @@ function renderPlayoffStandingsRowHtml(
       ? `<span class="playoff-cell-delta ${poDelta > 0 ? 'val-pos' : 'val-neg'}">${poDelta > 0 ? '+' : ''}${poDelta}</span>`
       : '';
 
+  const playoffTeamCrossAttrs = !isActive
+    ? buildCrossTeamLinkAttrs(t.abbr, { tab: 'season', sub: 'playoffs' })
+    : '';
+  const playoffTeamLinkHtml = playoffTeamCrossAttrs
+    ? `<a ${playoffTeamCrossAttrs} class="ext-link playoff-team-link">
+         ${renderTeamLogoHtml(t.abbr, t.logoUrl, 18)}
+         <strong>${esc(t.abbr)}</strong>
+       </a>`
+    : `<span class="playoff-team-link">
+         ${renderTeamLogoHtml(t.abbr, t.logoUrl, 18)}
+         <strong>${esc(t.abbr)}</strong>
+       </span>`;
+
   return `
     <tr class="${rowCls}" data-standings-team="${esc(t.abbr)}">
       <td class="sticky-first-col">
         <div class="playoff-team-cell">
           ${rankNum !== '' ? `<span class="playoff-rank-num ${rankCls}">${rankNum}</span>` : ''}
-          <a href="${esc(buildEspnNflTeamUrl(t.abbr))}" target="_blank" rel="noopener noreferrer" class="ext-link playoff-team-link">
-            ${renderTeamLogoHtml(t.abbr, t.logoUrl, 18)}
-            <strong>${esc(t.abbr)}</strong>
-          </a>
+          ${playoffTeamLinkHtml}
           ${clincherTag}
           ${divTag}
         </div>
@@ -2715,6 +3004,16 @@ function renderPlayoffStandingsBodyHtml(
     const inTheHunt = seeded.slice(7, 12);
     const outside = seeded.slice(12);
 
+    const renderPlayoffMiniTeam = tm => {
+      if (!tm?.abbr) return '';
+      const miniInner = `${renderTeamLogoHtml(tm.abbr, tm.logoUrl, 15)}<strong>${esc(tm.abbr)}</strong>`;
+      if (tm.abbr === activeAbbr) return miniInner;
+      const miniCross = buildCrossTeamLinkAttrs(tm.abbr, { tab: 'season', sub: 'playoffs' });
+      return miniCross
+        ? `<a ${miniCross} class="ext-link" style="display:inline-flex;align-items:center;gap:3px;color:inherit;text-decoration:none">${miniInner}</a>`
+        : miniInner;
+    };
+
     return `
       ${
         matchups.length
@@ -2728,12 +3027,12 @@ function renderPlayoffStandingsBodyHtml(
               ${
                 m.low
                   ? `<span class="playoff-matchup-teams mono">
-                      ${renderTeamLogoHtml(m.low.abbr, m.low.logoUrl, 15)}<strong>${esc(m.low.abbr)}</strong>
+                      ${renderPlayoffMiniTeam(m.low)}
                       <span class="playoff-at-sep">@</span>
-                      ${renderTeamLogoHtml(m.high.abbr, m.high.logoUrl, 15)}<strong>${esc(m.high.abbr)}</strong>
+                      ${renderPlayoffMiniTeam(m.high)}
                     </span>`
                   : `<span class="playoff-matchup-teams mono is-bye-team">
-                      ${renderTeamLogoHtml(m.high.abbr, m.high.logoUrl, 15)}<strong>${esc(m.high.abbr)}</strong>
+                      ${renderPlayoffMiniTeam(m.high)}
                       <span class="playoff-bye-rec">(${esc(m.high.record)})</span>
                     </span>`
               }
@@ -3445,6 +3744,21 @@ function renderScheduleGameRowHtml(g, { isCurrentGame = false } = {}) {
   const venueCityPart = g.venue?.city ? ` (${esc(g.venue.city)})` : '';
   const venueSurfacePart = g.venue?.surface ? ` • ${esc(g.venue.surface)}` : '';
 
+  const schedOppRoute =
+    isLiveInGame && isNumericEspnGameId(g.id)
+      ? { tab: 'season', sub: 'gamecast', gameId: g.id }
+      : isCurrentGame
+        ? { tab: 'season', sub: 'matchup' }
+        : { tab: 'season', sub: 'schedule' };
+  const schedOppCrossAttrs = g.opponent?.abbr
+    ? buildCrossTeamLinkAttrs(g.opponent.abbr, schedOppRoute)
+    : '';
+  const schedOppLogoHtml = renderTeamLogoHtml(
+    g.opponent?.abbr || 'NFL',
+    g.oppLogoUrl || g.opponent?.logoUrl,
+    28
+  );
+
   return `
     <div data-schedule-game-row="${g.completed ? 'previous' : 'upcoming'}"
          data-schedule-season-type="${esc(seasonType)}"
@@ -3453,14 +3767,20 @@ function renderScheduleGameRowHtml(g, { isCurrentGame = false } = {}) {
          style="padding:10px 11px;border-radius:10px;background:var(--bg-card-alt);border:1px solid ${borderColor}">
       <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
         <div style="display:flex;align-items:center;gap:8px;min-width:0">
-          ${renderTeamLogoHtml(g.opponent?.abbr || 'NFL', g.oppLogoUrl || g.opponent?.logoUrl, 28)}
+          ${
+            schedOppCrossAttrs
+              ? `<a ${schedOppCrossAttrs} style="display:inline-flex;flex-shrink:0" aria-label="Open ${esc(g.opponent?.name || g.opponent?.abbr)}">${schedOppLogoHtml}</a>`
+              : schedOppLogoHtml
+          }
           <div style="min-width:0">
             <span class="mono" style="color:var(--gold-bright);font-weight:800">${esc(weekTagText)}</span>
             ${phasePillHtml ? ` ${phasePillHtml}` : ''} •
             ${
-              g.gameUrl && (g.completed || isCurrentGame)
-                ? `<a href="${esc(g.gameUrl)}" target="_blank" rel="noopener noreferrer" class="ext-link" style="color:var(--text-primary)"><strong>${locPrefix} ${esc(g.opponent?.name)}</strong></a>`
-                : `<strong>${locPrefix} ${esc(g.opponent?.name)}</strong>`
+              schedOppCrossAttrs
+                ? `<a ${schedOppCrossAttrs} class="ext-link" style="color:var(--text-primary)"><strong>${locPrefix} ${esc(g.opponent?.name)}</strong></a>`
+                : g.gameUrl && (g.completed || isCurrentGame)
+                  ? `<a href="${esc(g.gameUrl)}" target="_blank" rel="noopener noreferrer" class="ext-link" style="color:var(--text-primary)"><strong>${locPrefix} ${esc(g.opponent?.name)}</strong></a>`
+                  : `<strong>${locPrefix} ${esc(g.opponent?.name)}</strong>`
             }${oppRecordDisplay}
           </div>
         </div>

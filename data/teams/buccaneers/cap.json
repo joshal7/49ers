@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-11-26T19:05:09.245Z",
+  "updatedAt": "2026-11-30T16:28:38.769Z",
   "source": "OverTheCap Live",
   "sourceUrl": "https://overthecap.com/salary-cap/tampa-bay-buccaneers",
   "spotracUrl": "https://www.spotrac.com/nfl/tampa-bay-buccaneers/cap/",
@@ -8,7 +8,7 @@
     "2026": {
       "year": 2026,
       "capCeiling": 316695507,
-      "baseLeagueCap": null,
+      "baseLeagueCap": 301200000,
       "capCeilingProjected": false,
       "totalCapLiabilities": 301646166,
       "top51": 274825685,
@@ -134,19 +134,19 @@
           "otcUrl": "https://overthecap.com/player/jaqurious-conley/13773/"
         }
       ],
-      "contractedCount": 53,
-      "totalSignedCount": 53
+      "contractedCount": 52,
+      "totalSignedCount": 74
     },
     "2027": {
       "year": 2027,
-      "capCeiling": 327000000,
-      "baseLeagueCap": null,
+      "capCeiling": 342049341,
+      "baseLeagueCap": 327000000,
       "capCeilingProjected": false,
       "totalCapLiabilities": 333064022,
       "top51": 332433037,
-      "teamCapSpace": -6064022,
-      "otcRawTeamCapSpace": -6064022,
-      "effectiveCapSpace": -20944022,
+      "teamCapSpace": 8985319,
+      "otcRawTeamCapSpace": 8985319,
+      "effectiveCapSpace": -15567276,
       "activeCapSpending": 332433037,
       "offenseSpend": 209106288,
       "defenseSpend": 123326749,
@@ -174,7 +174,7 @@
     "2028": {
       "year": 2028,
       "capCeiling": 352000000,
-      "baseLeagueCap": null,
+      "baseLeagueCap": 352000000,
       "capCeilingProjected": false,
       "totalCapLiabilities": 232031630,
       "top51": 232031630,
@@ -252,11 +252,11 @@
   },
   "blueprint": {
     "sourceUrl": "https://overthecap.com/salary-cap/tampa-bay-buccaneers",
-    "summary": "Tampa Bay Buccaneers hold $15.05M in 2026 OverTheCap space ($15.05M effective) and -$6.06M projected for 2027.",
-    "executiveSummary": "Jason Licht and the Buccaneers front office hold $15.05M in gross 2026 cap space ($15.05M effective), while 2027 currently projects at -$6.06M over an estimated $327M cap ceiling. Rolling unused 2026 cap space 1-for-1 under CBA Article 13 ($8M–$12M target) helps manage scheduled cap escalations for Tristan Wirfs, Baker Mayfield, Chris Godwin Jr., Antoine Winfield Jr..",
+    "summary": "Tampa Bay Buccaneers hold $15.05M in 2026 OverTheCap space ($15.05M effective) and +$8.99M projected for 2027.",
+    "executiveSummary": "Jason Licht and the Buccaneers front office hold $15.05M in gross 2026 cap space ($15.05M effective), while 2027 currently projects at +$8.99M under an estimated $342M cap ceiling. Rolling unused 2026 cap space 1-for-1 under CBA Article 13 ($8M–$12M target) helps manage scheduled cap escalations for Tristan Wirfs, Baker Mayfield, Chris Godwin Jr., Antoine Winfield Jr..",
     "strategicPillars": [
       {
-        "title": "1. CBA Article 13 Rollover Bridge ($8M–$12M Target vs. -$6.06M 2027 Projection)",
+        "title": "1. CBA Article 13 Rollover Bridge ($8M–$12M Target vs. +$8.99M 2027 Projection)",
         "detail": "Unused 2026 cap space carries over dollar-for-dollar into 2027, buffering Tampa Bay's projected 2027 ledger without forcing premature void-year restructures."
       },
       {
@@ -3661,148 +3661,6 @@
       }
     },
     {
-      "id": "4816107",
-      "otcId": "12413",
-      "otcSlug": "benjamin-morrison",
-      "otcUrl": "https://overthecap.com/player/benjamin-morrison/12413/",
-      "espnUrl": "https://www.espn.com/nfl/player/_/id/4816107/benjamin-morrison",
-      "pfrUrl": "https://www.pro-football-reference.com/players/M/MorrBe00.htm",
-      "name": "Benjamin Morrison",
-      "position": "CB",
-      "jersey": 21,
-      "headshotUrl": "https://a.espncdn.com/i/headshots/nfl/players/full/4816107.png",
-      "unit": "Defense",
-      "rosterBucket": "active",
-      "contractsByYear": {
-        "2026": {
-          "year": 2026,
-          "rosterBucket": "active",
-          "isVoidYear": false,
-          "baseSalary": 1213453,
-          "proratedSigning": 653811,
-          "proratedOption": 0,
-          "proratedBonus": 653811,
-          "rosterBonusRegular": 0,
-          "rosterBonusPerGame": 0,
-          "workoutBonus": 0,
-          "otherBonus": 0,
-          "currentYearBonuses": 0,
-          "guaranteedSalary": 1213453,
-          "capNumber": 1867264,
-          "transactions": {
-            "cut": {
-              "deadMoney": 4698316,
-              "capSavings": -2831052
-            },
-            "june_1_cut": {
-              "deadMoney": 3390694,
-              "capSavings": -1523430
-            },
-            "trade": {
-              "deadMoney": 1961433,
-              "capSavings": -94169
-            },
-            "june_1_trade": {
-              "deadMoney": 653811,
-              "capSavings": 1213453
-            },
-            "restructure": {
-              "deadMoney": 0,
-              "capSavings": 138969
-            },
-            "extension": {
-              "deadMoney": 0,
-              "capSavings": 166762
-            }
-          }
-        },
-        "2027": {
-          "year": 2027,
-          "rosterBucket": "active",
-          "isVoidYear": false,
-          "baseSalary": 1586906,
-          "proratedSigning": 653811,
-          "proratedOption": 0,
-          "proratedBonus": 653811,
-          "rosterBonusRegular": 0,
-          "rosterBonusPerGame": 0,
-          "workoutBonus": 0,
-          "otherBonus": 0,
-          "currentYearBonuses": 0,
-          "guaranteedSalary": 1523430,
-          "capNumber": 2240717,
-          "transactions": {
-            "cut": {
-              "deadMoney": 2831052,
-              "capSavings": -590335
-            },
-            "june_1_cut": {
-              "deadMoney": 2177241,
-              "capSavings": 63476
-            },
-            "trade": {
-              "deadMoney": 1307622,
-              "capSavings": 933095
-            },
-            "june_1_trade": {
-              "deadMoney": 653811,
-              "capSavings": 1586906
-            },
-            "restructure": {
-              "deadMoney": 0,
-              "capSavings": 268453
-            },
-            "extension": {
-              "deadMoney": 0,
-              "capSavings": 429525
-            }
-          }
-        },
-        "2028": {
-          "year": 2028,
-          "rosterBucket": "active",
-          "isVoidYear": false,
-          "baseSalary": 1960359,
-          "proratedSigning": 653811,
-          "proratedOption": 0,
-          "proratedBonus": 653811,
-          "rosterBonusRegular": 0,
-          "rosterBonusPerGame": 0,
-          "workoutBonus": 0,
-          "otherBonus": 0,
-          "currentYearBonuses": 0,
-          "guaranteedSalary": 0,
-          "capNumber": 2614170,
-          "transactions": {
-            "cut": {
-              "deadMoney": 653811,
-              "capSavings": 1960359
-            },
-            "june_1_cut": {
-              "deadMoney": 653811,
-              "capSavings": 1960359
-            },
-            "trade": {
-              "deadMoney": 653811,
-              "capSavings": 1960359
-            },
-            "june_1_trade": {
-              "deadMoney": 653811,
-              "capSavings": 1960359
-            },
-            "restructure": {
-              "deadMoney": 0,
-              "capSavings": 0
-            },
-            "extension": {
-              "deadMoney": 0,
-              "capSavings": 692287
-            }
-          }
-        }
-      }
-    },
-    {
       "id": "2575164",
       "otcId": "4824",
       "otcSlug": "miles-killebrew",
@@ -6723,6 +6581,106 @@
             "extension": {
               "deadMoney": 0,
               "capSavings": 0
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "4816107",
+      "otcId": "12413",
+      "otcSlug": "benjamin-morrison",
+      "otcUrl": "https://overthecap.com/player/benjamin-morrison/12413/",
+      "espnUrl": "https://www.espn.com/nfl/player/_/id/4816107/benjamin-morrison",
+      "pfrUrl": "https://www.pro-football-reference.com/players/M/MorrBe00.htm",
+      "name": "Benjamin Morrison",
+      "position": "CB",
+      "jersey": 21,
+      "headshotUrl": "https://a.espncdn.com/i/headshots/nfl/players/full/4816107.png",
+      "unit": "Defense",
+      "rosterBucket": "ir",
+      "contractsByYear": {
+        "2027": {
+          "year": 2027,
+          "rosterBucket": "active",
+          "isVoidYear": false,
+          "baseSalary": 1586906,
+          "proratedSigning": 653811,
+          "proratedOption": 0,
+          "proratedBonus": 653811,
+          "rosterBonusRegular": 0,
+          "rosterBonusPerGame": 0,
+          "workoutBonus": 0,
+          "otherBonus": 0,
+          "currentYearBonuses": 0,
+          "guaranteedSalary": 1523430,
+          "capNumber": 2240717,
+          "transactions": {
+            "cut": {
+              "deadMoney": 2831052,
+              "capSavings": -590335
+            },
+            "june_1_cut": {
+              "deadMoney": 2177241,
+              "capSavings": 63476
+            },
+            "trade": {
+              "deadMoney": 1307622,
+              "capSavings": 933095
+            },
+            "june_1_trade": {
+              "deadMoney": 653811,
+              "capSavings": 1586906
+            },
+            "restructure": {
+              "deadMoney": 0,
+              "capSavings": 268453
+            },
+            "extension": {
+              "deadMoney": 0,
+              "capSavings": 429525
+            }
+          }
+        },
+        "2028": {
+          "year": 2028,
+          "rosterBucket": "active",
+          "isVoidYear": false,
+          "baseSalary": 1960359,
+          "proratedSigning": 653811,
+          "proratedOption": 0,
+          "proratedBonus": 653811,
+          "rosterBonusRegular": 0,
+          "rosterBonusPerGame": 0,
+          "workoutBonus": 0,
+          "otherBonus": 0,
+          "currentYearBonuses": 0,
+          "guaranteedSalary": 0,
+          "capNumber": 2614170,
+          "transactions": {
+            "cut": {
+              "deadMoney": 653811,
+              "capSavings": 1960359
+            },
+            "june_1_cut": {
+              "deadMoney": 653811,
+              "capSavings": 1960359
+            },
+            "trade": {
+              "deadMoney": 653811,
+              "capSavings": 1960359
+            },
+            "june_1_trade": {
+              "deadMoney": 653811,
+              "capSavings": 1960359
+            },
+            "restructure": {
+              "deadMoney": 0,
+              "capSavings": 0
+            },
+            "extension": {
+              "deadMoney": 0,
+              "capSavings": 692287
             }
           }
         }

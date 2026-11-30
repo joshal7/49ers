@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-11-26T19:00:41.423Z",
+  "updatedAt": "2026-11-30T16:26:32.135Z",
   "source": "OverTheCap Live",
   "sourceUrl": "https://overthecap.com/salary-cap/seattle-seahawks",
   "spotracUrl": "https://www.spotrac.com/nfl/seattle-seahawks/cap/",
@@ -8,7 +8,7 @@
     "2026": {
       "year": 2026,
       "capCeiling": 314413773,
-      "baseLeagueCap": null,
+      "baseLeagueCap": 301200000,
       "capCeilingProjected": false,
       "totalCapLiabilities": 301271829,
       "top51": 282422640,
@@ -135,18 +135,18 @@
         }
       ],
       "contractedCount": 53,
-      "totalSignedCount": 53
+      "totalSignedCount": 77
     },
     "2027": {
       "year": 2027,
-      "capCeiling": 327000000,
-      "baseLeagueCap": null,
+      "capCeiling": 340141944,
+      "baseLeagueCap": 327000000,
       "capCeilingProjected": false,
       "totalCapLiabilities": 295282063,
       "top51": 294353606,
-      "teamCapSpace": 31717937,
-      "otcRawTeamCapSpace": 31717937,
-      "effectiveCapSpace": 19627937,
+      "teamCapSpace": 44859881,
+      "otcRawTeamCapSpace": 44859881,
+      "effectiveCapSpace": 26927750,
       "activeCapSpending": 294353606,
       "offenseSpend": 162938188,
       "defenseSpend": 126405418,
@@ -195,7 +195,7 @@
     "2028": {
       "year": 2028,
       "capCeiling": 352000000,
-      "baseLeagueCap": null,
+      "baseLeagueCap": 352000000,
       "capCeilingProjected": false,
       "totalCapLiabilities": 224693408,
       "top51": 224693408,
@@ -273,11 +273,11 @@
   },
   "blueprint": {
     "sourceUrl": "https://overthecap.com/salary-cap/seattle-seahawks",
-    "summary": "Seattle Seahawks hold $13.14M in 2026 OverTheCap space ($13.14M effective) and +$31.72M projected for 2027.",
-    "executiveSummary": "John Schneider and the Seahawks front office hold $13.14M in gross 2026 cap space ($13.14M effective), while 2027 currently projects at +$31.72M under an estimated $327M cap ceiling. Rolling unused 2026 cap space 1-for-1 under CBA Article 13 ($6M–$10M target) helps manage scheduled cap escalations for Sam Darnold, Leonard Williams, Uchenna Nwosu, Cooper Kupp.",
+    "summary": "Seattle Seahawks hold $13.14M in 2026 OverTheCap space ($13.14M effective) and +$44.86M projected for 2027.",
+    "executiveSummary": "John Schneider and the Seahawks front office hold $13.14M in gross 2026 cap space ($13.14M effective), while 2027 currently projects at +$44.86M under an estimated $340M cap ceiling. Rolling unused 2026 cap space 1-for-1 under CBA Article 13 ($6M–$10M target) helps manage scheduled cap escalations for Sam Darnold, Leonard Williams, Uchenna Nwosu, Cooper Kupp.",
     "strategicPillars": [
       {
-        "title": "1. CBA Article 13 Rollover Bridge ($6M–$10M Target vs. +$31.72M 2027 Projection)",
+        "title": "1. CBA Article 13 Rollover Bridge ($6M–$10M Target vs. +$44.86M 2027 Projection)",
         "detail": "Unused 2026 cap space carries over dollar-for-dollar into 2027, buffering Seattle's projected 2027 ledger without forcing premature void-year restructures."
       },
       {

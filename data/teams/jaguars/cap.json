@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-11-26T19:23:50.399Z",
+  "updatedAt": "2026-11-30T16:31:06.238Z",
   "source": "OverTheCap Live",
   "sourceUrl": "https://overthecap.com/salary-cap/jacksonville-jaguars",
   "spotracUrl": "https://www.spotrac.com/nfl/jacksonville-jaguars/cap/",
@@ -8,7 +8,7 @@
     "2026": {
       "year": 2026,
       "capCeiling": 310148468,
-      "baseLeagueCap": null,
+      "baseLeagueCap": 301200000,
       "capCeilingProjected": false,
       "totalCapLiabilities": 300180540,
       "top51": 225901930,
@@ -135,18 +135,18 @@
         }
       ],
       "contractedCount": 54,
-      "totalSignedCount": 53
+      "totalSignedCount": 80
     },
     "2027": {
       "year": 2027,
-      "capCeiling": 327000000,
-      "baseLeagueCap": null,
+      "capCeiling": 336967928,
+      "baseLeagueCap": 327000000,
       "capCeilingProjected": false,
       "totalCapLiabilities": 349111585,
       "top51": 348352687,
-      "teamCapSpace": -22111585,
-      "otcRawTeamCapSpace": -22111585,
-      "effectiveCapSpace": -22111585,
+      "teamCapSpace": -12143657,
+      "otcRawTeamCapSpace": -12143657,
+      "effectiveCapSpace": -13248941,
       "activeCapSpending": 348352687,
       "offenseSpend": 188589594,
       "defenseSpend": 152485163,
@@ -181,7 +181,7 @@
     "2028": {
       "year": 2028,
       "capCeiling": 352000000,
-      "baseLeagueCap": null,
+      "baseLeagueCap": 352000000,
       "capCeilingProjected": false,
       "totalCapLiabilities": 275187196,
       "top51": 275187196,
@@ -259,11 +259,11 @@
   },
   "blueprint": {
     "sourceUrl": "https://overthecap.com/salary-cap/jacksonville-jaguars",
-    "summary": "Jacksonville Jaguars hold $9.97M in 2026 OverTheCap space ($9.97M effective) and -$22.11M projected for 2027.",
-    "executiveSummary": "James Gladstone and the Jaguars front office hold $9.97M in gross 2026 cap space ($9.97M effective), while 2027 currently projects at -$22.11M over an estimated $327M cap ceiling. Rolling unused 2026 cap space 1-for-1 under CBA Article 13 ($4M–$7M target) helps manage scheduled cap escalations for Trevor Lawrence, Arik Armstead, Josh Hines-Allen, Foyesade Oluokun.",
+    "summary": "Jacksonville Jaguars hold $9.97M in 2026 OverTheCap space ($9.97M effective) and -$12.14M projected for 2027.",
+    "executiveSummary": "James Gladstone and the Jaguars front office hold $9.97M in gross 2026 cap space ($9.97M effective), while 2027 currently projects at -$12.14M over an estimated $337M cap ceiling. Rolling unused 2026 cap space 1-for-1 under CBA Article 13 ($4M–$7M target) helps manage scheduled cap escalations for Trevor Lawrence, Arik Armstead, Josh Hines-Allen, Foyesade Oluokun.",
     "strategicPillars": [
       {
-        "title": "1. CBA Article 13 Rollover Bridge ($4M–$7M Target vs. -$22.11M 2027 Projection)",
+        "title": "1. CBA Article 13 Rollover Bridge ($4M–$7M Target vs. -$12.14M 2027 Projection)",
         "detail": "Unused 2026 cap space carries over dollar-for-dollar into 2027, buffering Jacksonville's projected 2027 ledger without forcing premature void-year restructures."
       },
       {

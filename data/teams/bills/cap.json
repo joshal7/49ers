@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-11-26T19:06:07.108Z",
+  "updatedAt": "2026-11-30T16:29:10.492Z",
   "source": "OverTheCap Live",
   "sourceUrl": "https://overthecap.com/salary-cap/buffalo-bills",
   "spotracUrl": "https://www.spotrac.com/nfl/buffalo-bills/cap/",
@@ -8,15 +8,15 @@
     "2026": {
       "year": 2026,
       "capCeiling": 301071601,
-      "baseLeagueCap": null,
+      "baseLeagueCap": 301200000,
       "capCeilingProjected": false,
-      "totalCapLiabilities": 296971655,
+      "totalCapLiabilities": 296135544,
       "top51": 236049761,
-      "teamCapSpace": 4099946,
-      "otcRawTeamCapSpace": 4099946,
-      "effectiveCapSpace": 4099946,
-      "activeCapSpending": 244810945,
-      "offenseSpend": 149905806,
+      "teamCapSpace": 4936057,
+      "otcRawTeamCapSpace": 4936057,
+      "effectiveCapSpace": 4936057,
+      "activeCapSpending": 243974834,
+      "offenseSpend": 149069695,
       "defenseSpend": 89334596,
       "specialSpend": 5570543,
       "deadMoneyTotal": 52160710,
@@ -135,18 +135,18 @@
         }
       ],
       "contractedCount": 53,
-      "totalSignedCount": 54
+      "totalSignedCount": 72
     },
     "2027": {
       "year": 2027,
-      "capCeiling": 327000000,
-      "baseLeagueCap": null,
+      "capCeiling": 331936057,
+      "baseLeagueCap": 327000000,
       "capCeilingProjected": false,
       "totalCapLiabilities": 375857631,
       "top51": 375400517,
-      "teamCapSpace": -48857631,
-      "otcRawTeamCapSpace": -48857631,
-      "effectiveCapSpace": -52577631,
+      "teamCapSpace": -43921574,
+      "otcRawTeamCapSpace": -43921574,
+      "effectiveCapSpace": -51667906,
       "activeCapSpending": 375400517,
       "offenseSpend": 218055548,
       "defenseSpend": 149044426,
@@ -181,7 +181,7 @@
     "2028": {
       "year": 2028,
       "capCeiling": 352000000,
-      "baseLeagueCap": null,
+      "baseLeagueCap": 352000000,
       "capCeilingProjected": false,
       "totalCapLiabilities": 357363040,
       "top51": 357363040,
@@ -259,11 +259,11 @@
   },
   "blueprint": {
     "sourceUrl": "https://overthecap.com/salary-cap/buffalo-bills",
-    "summary": "Buffalo Bills hold $4.10M in 2026 OverTheCap space ($4.10M effective) and -$48.86M projected for 2027.",
-    "executiveSummary": "Brandon Beane and the Bills front office hold $4.10M in gross 2026 cap space ($4.10M effective), while 2027 currently projects at -$48.86M over an estimated $327M cap ceiling. Rolling unused 2026 cap space 1-for-1 under CBA Article 13 ($4M–$6M target) helps manage scheduled cap escalations for Josh Allen, Dion Dawkins, Ed Oliver, Greg Rousseau.",
+    "summary": "Buffalo Bills hold $4.94M in 2026 OverTheCap space ($4.94M effective) and -$43.92M projected for 2027.",
+    "executiveSummary": "Brandon Beane and the Bills front office hold $4.94M in gross 2026 cap space ($4.94M effective), while 2027 currently projects at -$43.92M over an estimated $332M cap ceiling. Rolling unused 2026 cap space 1-for-1 under CBA Article 13 ($4M–$6M target) helps manage scheduled cap escalations for Josh Allen, Dion Dawkins, Ed Oliver, Greg Rousseau.",
     "strategicPillars": [
       {
-        "title": "1. CBA Article 13 Rollover Bridge ($4M–$6M Target vs. -$48.86M 2027 Projection)",
+        "title": "1. CBA Article 13 Rollover Bridge ($4M–$6M Target vs. -$43.92M 2027 Projection)",
         "detail": "Unused 2026 cap space carries over dollar-for-dollar into 2027, buffering Buffalo's projected 2027 ledger without forcing premature void-year restructures."
       },
       {
@@ -4455,7 +4455,7 @@
       "otcSlug": "alec-anderson",
       "otcUrl": "https://overthecap.com/player/alec-anderson/10637/",
       "espnUrl": "https://www.espn.com/nfl/player/_/id/4367203/alec-anderson",
-      "pfrUrl": "https://www.pro-football-reference.com/search/search.fcgi?search=Alec%20Anderson",
+      "pfrUrl": "https://www.pro-football-reference.com/players/A/AndeAl01.htm",
       "name": "Alec Anderson",
       "position": "OT",
       "jersey": 70,

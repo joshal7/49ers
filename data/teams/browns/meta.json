@@ -1,15 +1,15 @@
 {
-  "updatedAt": "2026-11-26T19:07:40.763Z",
+  "updatedAt": "2026-11-30T16:30:14.010Z",
   "teamAbbr": "CLE",
   "teamSlug": "browns",
   "brandName": "Browns Dawg Pound",
   "seasonYear": 2026,
-  "currentWeek": 12,
-  "teamRecord": "6-4",
+  "currentWeek": 13,
+  "teamRecord": "6-5",
   "divisionRecord": "2-1",
-  "conferenceRecord": "4-3",
-  "standingSummary": "3rd in AFC North • #6 Seed in AFC",
-  "pointDifferential": "-32 (188 PF / 220 PA)",
+  "conferenceRecord": "4-4",
+  "standingSummary": "3rd in AFC North • #8 Seed in AFC",
+  "pointDifferential": "-35 (201 PF / 236 PA)",
   "byeWeek": 11,
   "coaches": {
     "hc": "Todd Monken",
@@ -32,9 +32,9 @@
     "prevPostUdfaEnd": "2026-05-17T23:59:59-07:00"
   },
   "teamStatus": {
-    "currentWeek": 12,
+    "currentWeek": 13,
     "inPlayoffHunt": true,
-    "playoffSeed": 6,
+    "playoffSeed": 8,
     "seasonConcluded": false,
     "mathematicallyEliminated": false,
     "eliminatedAt": null
@@ -53,7 +53,7 @@
       "gemini-3-flash-preview"
     ],
     "source": "default-free-tier-cascade (gemini-4-hydrogen XHIGH)",
-    "lastCheckedAt": "2026-11-26T19:07:40.763Z",
+    "lastCheckedAt": "2026-11-30T16:30:14.010Z",
     "quotaOwner": "joshalbox@gmail.com"
   }
 }

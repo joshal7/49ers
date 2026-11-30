@@ -863,7 +863,79 @@ function buildCompactWinProbSeries(
   };
 }
 
-function parseTeamStatsComparisonGroups(summaryJson, awayAbbr, homeAbbr) {
+function extractBoxDefensiveSacks(boxGroups = []) {
+  const defGrp = (boxGroups || []).find(g => g?.key === 'defensive');
+  if (!defGrp) return null;
+  const labels = Array.isArray(defGrp.labels) ? defGrp.labels.map(l => String(l || '').trim().toUpperCase()) : [];
+  const sckIdx = labels.findIndex(l => l === 'SCK' || l === 'SACKS');
+  if (sckIdx < 0) return null;
+  if (Array.isArray(defGrp.totals) && defGrp.totals[sckIdx] != null && String(defGrp.totals[sckIdx]).trim() !== '') {
+    const n = parseFloat(String(defGrp.totals[sckIdx]).trim());
+    if (Number.isFinite(n) && n >= 0) return Math.round(n * 10) / 10;
+  }
+  if (Array.isArray(defGrp.athletes) && defGrp.athletes.length > 0) {
+    let sum = 0;
+    let found = false;
+    for (const ath of defGrp.athletes) {
+      const raw = String(ath?.stats?.[sckIdx] ?? '').trim();
+      if (!raw || raw === '—' || raw === '--') continue;
+      const n = parseFloat(raw);
+      if (Number.isFinite(n) && n >= 0) {
+        sum += n;
+        found = true;
+      }
+    }
+    if (found) return Math.round(sum * 10) / 10;
+  }
+  return null;
+}
+
+function extractBoxPassingSacksTaken(boxGroups = []) {
+  const passGrp = (boxGroups || []).find(g => g?.key === 'passing');
+  if (!passGrp) return null;
+  const labels = Array.isArray(passGrp.labels) ? passGrp.labels.map(l => String(l || '').trim().toUpperCase()) : [];
+  const sckIdx = labels.findIndex(l => l === 'SCK' || l === 'SACKS');
+  if (sckIdx < 0) return null;
+
+  const parsePair = raw => {
+    const s = String(raw ?? '').trim();
+    const m = s.match(/^(\d+(?:\.\d+)?)\s*[-/]\s*(\d+(?:\.\d+)?)$/);
+    if (m) return { count: Number(m[1]), yards: Number(m[2]) };
+    const single = s.match(/^(\d+(?:\.\d+)?)$/);
+    if (single) return { count: Number(single[1]), yards: null };
+    return null;
+  };
+
+  if (Array.isArray(passGrp.totals) && passGrp.totals[sckIdx] != null) {
+    const parsed = parsePair(passGrp.totals[sckIdx]);
+    if (parsed) return parsed;
+  }
+  if (Array.isArray(passGrp.athletes) && passGrp.athletes.length > 0) {
+    let count = 0;
+    let yards = 0;
+    let hasYards = false;
+    let found = false;
+    for (const ath of passGrp.athletes) {
+      const parsed = parsePair(ath?.stats?.[sckIdx]);
+      if (!parsed) continue;
+      count += parsed.count;
+      if (parsed.yards != null) {
+        yards += parsed.yards;
+        hasYards = true;
+      }
+      found = true;
+    }
+    if (found) return { count: Math.round(count * 10) / 10, yards: hasYards ? Math.round(yards) : null };
+  }
+  return null;
+}
+
+function parseTeamStatsComparisonGroups(
+  summaryJson,
+  awayAbbr,
+  homeAbbr,
+  { awayBoxGroups = [], homeBoxGroups = [] } = {}
+) {
   const teamsArr = Array.isArray(summaryJson?.boxscore?.teams) ? summaryJson.boxscore.teams : [];
   if (teamsArr.length < 2) return [];
 
@@ -930,6 +1002,64 @@ function parseTeamStatsComparisonGroups(summaryJson, awayAbbr, homeAbbr) {
     };
   };
 
+  const mkTotalSacksRow = () => {
+    const resolveSide = (oppTeamMap, ownBoxGroups, oppBoxGroups) => {
+      const oppSyl = oppTeamMap.sacksYardsLost;
+      if (oppSyl != null && oppSyl !== '') {
+        return {
+          count: parseFirstNumInPair(oppSyl),
+          yards: /[-/]/.test(oppSyl) ? parseSecondNumInPair(oppSyl) : null
+        };
+      }
+      const boxDef = extractBoxDefensiveSacks(ownBoxGroups);
+      if (boxDef != null) {
+        return { count: boxDef, yards: null };
+      }
+      const oppPass = extractBoxPassingSacksTaken(oppBoxGroups);
+      if (oppPass != null) {
+        return { count: oppPass.count, yards: oppPass.yards };
+      }
+      return null;
+    };
+
+    const awayDef = resolveSide(homeMap, awayBoxGroups, homeBoxGroups);
+    const homeDef = resolveSide(awayMap, homeBoxGroups, awayBoxGroups);
+    if (!awayDef && !homeDef) return null;
+
+    const aNum = awayDef ? awayDef.count : 0;
+    const hNum = homeDef ? homeDef.count : 0;
+    const fmt = n => (Number.isInteger(n) ? String(n) : String(Math.round(n * 10) / 10));
+    const total = Math.abs(aNum) + Math.abs(hNum);
+    let awayPct = 50;
+    let homePct = 50;
+    if (total > 0) {
+      awayPct = Math.max(8, Math.min(92, Math.round((Math.abs(aNum) / total) * 100)));
+      homePct = 100 - awayPct;
+    }
+    const awayYds = awayDef?.yards ?? null;
+    const homeYds = homeDef?.yards ?? null;
+    const sub =
+      awayYds != null && homeYds != null && awayYds + homeYds > 0
+        ? `${awayYds} yds  •  ${homeYds} yds`
+        : '';
+
+    return {
+      key: 'totalSacks',
+      label: 'Total Sacks',
+      jargonKey: null,
+      awayDisplay: fmt(aNum),
+      homeDisplay: fmt(hNum),
+      awayNum: aNum,
+      homeNum: hNum,
+      awayPct,
+      homePct,
+      awayLeads: aNum > hNum,
+      homeLeads: hNum > aNum,
+      lowerBetter: false,
+      sub
+    };
+  };
+
   const firstDownSub = (aM, hM) => {
     const aParts = [
       aM.firstDownsPassing != null ? `Pass ${aM.firstDownsPassing}` : '',
@@ -990,8 +1120,9 @@ function parseTeamStatsComparisonGroups(summaryJson, awayAbbr, homeAbbr) {
     },
     {
       id: 'discipline',
-      title: 'Ball Security & Discipline',
+      title: 'Defense & Discipline',
       rows: [
+        mkTotalSacksRow(),
         mkRow('Turnovers', 'turnovers', { lowerBetter: true, subFn: turnoverSub }),
         mkRow('Penalties – Yds', 'totalPenaltiesYards', { lowerBetter: true, pairMode: 'second' }),
         mkRow('Possession Time', 'possessionTime'),
@@ -2146,7 +2277,10 @@ export function parseEspnSummaryToGamecast(summaryJson, { gameMeta = {}, activeT
   const gameLeaders = extractGameLeaders(summaryJson, awayBoxGroups, homeBoxGroups, away, home);
 
   // Single-Game Team Stats
-  const teamStatsGroups = parseTeamStatsComparisonGroups(summaryJson, away.abbr, home.abbr);
+  const teamStatsGroups = parseTeamStatsComparisonGroups(summaryJson, away.abbr, home.abbr, {
+    awayBoxGroups,
+    homeBoxGroups
+  });
 
   const venueName = String(summaryJson.gameInfo?.venue?.fullName || gameMeta.venue || '').trim();
   const broadcast = String(comp.broadcasts?.[0]?.media?.shortName || '').trim();

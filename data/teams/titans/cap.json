@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-11-26T19:24:05.984Z",
+  "updatedAt": "2026-11-30T16:31:17.779Z",
   "source": "OverTheCap Live",
   "sourceUrl": "https://overthecap.com/salary-cap/tennessee-titans",
   "spotracUrl": "https://www.spotrac.com/nfl/tennessee-titans/cap/",
@@ -8,14 +8,14 @@
     "2026": {
       "year": 2026,
       "capCeiling": 342750211,
-      "baseLeagueCap": null,
+      "baseLeagueCap": 301200000,
       "capCeilingProjected": false,
       "totalCapLiabilities": 303827590,
       "top51": 230385510,
       "teamCapSpace": 38922621,
       "otcRawTeamCapSpace": 38922621,
       "effectiveCapSpace": 38922621,
-      "activeCapSpending": 240467119,
+      "activeCapSpending": 240655291,
       "offenseSpend": 137655937,
       "defenseSpend": 96911182,
       "specialSpend": 5900000,
@@ -135,18 +135,18 @@
         }
       ],
       "contractedCount": 55,
-      "totalSignedCount": 54
+      "totalSignedCount": 80
     },
     "2027": {
       "year": 2027,
-      "capCeiling": 327000000,
-      "baseLeagueCap": null,
+      "capCeiling": 365922621,
+      "baseLeagueCap": 327000000,
       "capCeilingProjected": false,
       "totalCapLiabilities": 295322111,
       "top51": 267248677,
-      "teamCapSpace": 31677889,
-      "otcRawTeamCapSpace": 31677889,
-      "effectiveCapSpace": 20517889,
+      "teamCapSpace": 70600510,
+      "otcRawTeamCapSpace": 70600510,
+      "effectiveCapSpace": 41818932,
       "activeCapSpending": 267248677,
       "offenseSpend": 157943195,
       "defenseSpend": 106405482,
@@ -195,7 +195,7 @@
     "2028": {
       "year": 2028,
       "capCeiling": 352000000,
-      "baseLeagueCap": null,
+      "baseLeagueCap": 352000000,
       "capCeilingProjected": false,
       "totalCapLiabilities": 183887350,
       "top51": 183887350,
@@ -273,11 +273,11 @@
   },
   "blueprint": {
     "sourceUrl": "https://overthecap.com/salary-cap/tennessee-titans",
-    "summary": "Tennessee Titans hold $38.92M in 2026 OverTheCap space ($38.92M effective) and +$31.68M projected for 2027.",
-    "executiveSummary": "Mike Borgonzi and the Titans front office hold $38.92M in gross 2026 cap space ($38.92M effective), while 2027 currently projects at +$31.68M under an estimated $327M cap ceiling. Rolling unused 2026 cap space 1-for-1 under CBA Article 13 ($32M–$36M target) helps manage scheduled cap escalations for Dan Moore Jr., Calvin Ridley, John Franklin-Myers, Alontae Taylor.",
+    "summary": "Tennessee Titans hold $38.92M in 2026 OverTheCap space ($38.92M effective) and +$70.60M projected for 2027.",
+    "executiveSummary": "Mike Borgonzi and the Titans front office hold $38.92M in gross 2026 cap space ($38.92M effective), while 2027 currently projects at +$70.60M under an estimated $366M cap ceiling. Rolling unused 2026 cap space 1-for-1 under CBA Article 13 ($32M–$36M target) helps manage scheduled cap escalations for Dan Moore Jr., Calvin Ridley, John Franklin-Myers, Alontae Taylor.",
     "strategicPillars": [
       {
-        "title": "1. CBA Article 13 Rollover Bridge ($32M–$36M Target vs. +$31.68M 2027 Projection)",
+        "title": "1. CBA Article 13 Rollover Bridge ($32M–$36M Target vs. +$70.60M 2027 Projection)",
         "detail": "Unused 2026 cap space carries over dollar-for-dollar into 2027, buffering Tennessee's projected 2027 ledger without forcing premature void-year restructures."
       },
       {
@@ -5298,7 +5298,7 @@
       "pfrUrl": "https://www.pro-football-reference.com/players/L/LaulJo00.htm",
       "name": "Jonah Laulu",
       "position": "DT",
-      "jersey": null,
+      "jersey": 99,
       "headshotUrl": "https://a.espncdn.com/i/headshots/nfl/players/full/4373956.png",
       "unit": "Defense",
       "rosterBucket": "active",
@@ -5788,7 +5788,7 @@
       "pfrUrl": "https://www.pro-football-reference.com/players/T/ThorCo00.htm",
       "name": "Corey Thornton",
       "position": "CB",
-      "jersey": null,
+      "jersey": 47,
       "headshotUrl": "https://a.espncdn.com/i/headshots/nfl/players/full/4431426.png",
       "unit": "Defense",
       "rosterBucket": "active",

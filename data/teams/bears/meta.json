@@ -1,15 +1,15 @@
 {
-  "updatedAt": "2026-11-26T19:03:20.505Z",
+  "updatedAt": "2026-11-30T16:27:37.624Z",
   "teamAbbr": "CHI",
   "teamSlug": "bears",
   "brandName": "Da Bears",
   "seasonYear": 2026,
-  "currentWeek": 12,
-  "teamRecord": "8-2",
-  "divisionRecord": "0-2",
-  "conferenceRecord": "6-2",
-  "standingSummary": "2nd in NFC North • #5 Seed in NFC",
-  "pointDifferential": "+65 (262 PF / 197 PA)",
+  "currentWeek": 13,
+  "teamRecord": "9-2",
+  "divisionRecord": "1-2",
+  "conferenceRecord": "7-2",
+  "standingSummary": "1st in NFC North • #2 Seed in NFC",
+  "pointDifferential": "+69 (301 PF / 232 PA)",
   "byeWeek": 10,
   "coaches": {
     "hc": "Ben Johnson",
@@ -32,9 +32,9 @@
     "prevPostUdfaEnd": "2026-05-17T23:59:59-07:00"
   },
   "teamStatus": {
-    "currentWeek": 12,
+    "currentWeek": 13,
     "inPlayoffHunt": true,
-    "playoffSeed": 5,
+    "playoffSeed": 2,
     "seasonConcluded": false,
     "mathematicallyEliminated": false,
     "eliminatedAt": null
@@ -53,7 +53,7 @@
       "gemini-3-flash-preview"
     ],
     "source": "default-free-tier-cascade (gemini-4-hydrogen XHIGH)",
-    "lastCheckedAt": "2026-11-26T19:03:20.505Z",
+    "lastCheckedAt": "2026-11-30T16:27:37.624Z",
     "quotaOwner": "joshalbox@gmail.com"
   }
 }

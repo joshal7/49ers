@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-11-26T19:24:46.200Z",
+  "updatedAt": "2026-11-30T16:31:45.083Z",
   "source": "OverTheCap Live",
   "sourceUrl": "https://overthecap.com/salary-cap/los-angeles-chargers",
   "spotracUrl": "https://www.spotrac.com/nfl/los-angeles-chargers/cap/",
@@ -8,7 +8,7 @@
     "2026": {
       "year": 2026,
       "capCeiling": 305133430,
-      "baseLeagueCap": null,
+      "baseLeagueCap": 301200000,
       "capCeilingProjected": false,
       "totalCapLiabilities": 278876600,
       "top51": 256526029,
@@ -135,18 +135,18 @@
         }
       ],
       "contractedCount": 53,
-      "totalSignedCount": 53
+      "totalSignedCount": 78
     },
     "2027": {
       "year": 2027,
-      "capCeiling": 327000000,
-      "baseLeagueCap": null,
+      "capCeiling": 353256830,
+      "baseLeagueCap": 327000000,
       "capCeilingProjected": false,
       "totalCapLiabilities": 257310211,
       "top51": 256412437,
-      "teamCapSpace": 69689789,
-      "otcRawTeamCapSpace": 69689789,
-      "effectiveCapSpace": 57599789,
+      "teamCapSpace": 95946619,
+      "otcRawTeamCapSpace": 95946619,
+      "effectiveCapSpace": 69609347,
       "activeCapSpending": 256412437,
       "offenseSpend": 188823186,
       "defenseSpend": 61611251,
@@ -181,7 +181,7 @@
     "2028": {
       "year": 2028,
       "capCeiling": 352000000,
-      "baseLeagueCap": null,
+      "baseLeagueCap": 352000000,
       "capCeilingProjected": false,
       "totalCapLiabilities": 204047566,
       "top51": 204047566,
@@ -233,11 +233,11 @@
   },
   "blueprint": {
     "sourceUrl": "https://overthecap.com/salary-cap/los-angeles-chargers",
-    "summary": "Los Angeles Chargers hold $26.26M in 2026 OverTheCap space ($26.26M effective) and +$69.69M projected for 2027.",
-    "executiveSummary": "Joe Hortiz and the Chargers front office hold $26.26M in gross 2026 cap space ($26.26M effective), while 2027 currently projects at +$69.69M under an estimated $327M cap ceiling. Rolling unused 2026 cap space 1-for-1 under CBA Article 13 ($19M–$23M target) helps manage scheduled cap escalations for Justin Herbert, Khalil Mack, Joe Alt, Donte Jackson.",
+    "summary": "Los Angeles Chargers hold $26.26M in 2026 OverTheCap space ($26.26M effective) and +$95.95M projected for 2027.",
+    "executiveSummary": "Joe Hortiz and the Chargers front office hold $26.26M in gross 2026 cap space ($26.26M effective), while 2027 currently projects at +$95.95M under an estimated $353M cap ceiling. Rolling unused 2026 cap space 1-for-1 under CBA Article 13 ($19M–$23M target) helps manage scheduled cap escalations for Justin Herbert, Khalil Mack, Joe Alt, Donte Jackson.",
     "strategicPillars": [
       {
-        "title": "1. CBA Article 13 Rollover Bridge ($19M–$23M Target vs. +$69.69M 2027 Projection)",
+        "title": "1. CBA Article 13 Rollover Bridge ($19M–$23M Target vs. +$95.95M 2027 Projection)",
         "detail": "Unused 2026 cap space carries over dollar-for-dollar into 2027, buffering Los Angeles's projected 2027 ledger without forcing premature void-year restructures."
       },
       {
@@ -5915,7 +5915,7 @@
       "pfrUrl": "https://www.pro-football-reference.com/players/S/SmitAv00.htm",
       "name": "Avery Smith",
       "position": "CB",
-      "jersey": 36,
+      "jersey": 27,
       "headshotUrl": "https://a.espncdn.com/i/headshots/nfl/players/full/5082331.png",
       "unit": "Defense",
       "rosterBucket": "active",

@@ -7194,6 +7194,11 @@ export function isDailyBriefStaleForLiveState(brief = null, appData = null, nowM
     ...(Array.isArray(brief.bullets) ? brief.bullets : [])
   ].join(' ');
 
+  // Auto-heal any brief corrupted by object stringification (`[object Object]`)
+  if (/\[object\s+Object\]/i.test(fullBriefProse)) {
+    return true;
+  }
+
   // Resolve the brief's Pacific cycle weekday (`0=Sun..6=Sat`) from `cycleKey` (preferred) or `generatedAt`.
   // Practice-report supersession MUST ONLY heal a brief from THAT SAME practice day's cycle that was built
   // before the live practice report hydrated — NEVER prematurely wipe Wednesday's brief on Thursday afternoon
@@ -7305,9 +7310,28 @@ export function isDailyBriefStaleForLiveState(brief = null, appData = null, nowM
   if (
     compOppNick &&
     compOppNick.toLowerCase() !== nextOppNick.toLowerCase() &&
-    new RegExp(`\\b(ahead of|before)\\s+(?:week\\s+\\d+\\s+(?:vs\\.?|against)\\s+)?(?:the\\s+)?${escapeRegexToken(compOppNick)}\\b`, 'i').test(
-      `${brief.headline || ''} ${brief.summary || ''} ${(brief.bullets || []).slice(0, 2).join(' ')}`
-    )
+    new RegExp(
+      `\\b(?:ahead of|before|entering\\s+week\\s+\\d+\\s+against|practice\\s+report\\s+for|install\\s+for)\\s+(?:week\\s+\\d+\\s+(?:vs\\.?|against)\\s+)?(?:the\\s+)?(?:[a-z]+\\s+){0,2}${escapeRegexToken(compOppNick)}\\b`,
+      'i'
+    ).test(fullBriefProse)
+  ) {
+    return true;
+  }
+
+  // Auto-upgrade a boxscore-less deterministic post-game fallback the instant live ESPN boxscore recap arrives
+  const isDeterministicFallbackBrief =
+    brief.source === 'live-deterministic-fallback' || brief.source === 'pipeline-grounded';
+  const liveRecap = appData?.scheduleMatchup?.lastCompletedGameRecap || null;
+  const hasLiveMatchingRecap = Boolean(
+    liveRecap &&
+      (Number(liveRecap.week) === Number(compGame.week) ||
+        (compGame.id && String(liveRecap.gameId) === String(compGame.id))) &&
+      Number(liveRecap.sfTeamStats?.totalYards || 0) > 0
+  );
+  if (
+    isDeterministicFallbackBrief &&
+    hasLiveMatchingRecap &&
+    !/\btotal\s+yards\b|\bscrimmage\s+yards\b|\bthrew\s+for\b/i.test(fullBriefProse)
   ) {
     return true;
   }

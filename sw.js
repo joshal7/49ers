@@ -8,10 +8,10 @@ const SW_RAW_SUB = SW_SUB_MATCH ? SW_SUB_MATCH[1] : '49ers';
 const SW_TEAM_SLUG = IS_NFL_HUB_HOST ? 'nfl' : SW_RAW_SUB === '49ers' ? '49ers' : SW_RAW_SUB;
 const SW_DATA_BASE = `./data/teams/${SW_TEAM_SLUG}`;
 const CACHE_NAME = IS_NFL_HUB_HOST
-  ? 'nfl-hub-v50'
+  ? 'nfl-hub-v54'
   : SW_TEAM_SLUG === '49ers'
-    ? '49ers-faithful-v207'
-    : `${SW_TEAM_SLUG}-hq-v78`;
+    ? '49ers-faithful-v211'
+    : `${SW_TEAM_SLUG}-hq-v82`;
 const PRESERVED_CACHE_PREFIXES =
   SW_TEAM_SLUG === '49ers'
     ? ['49ers-podcast-studio-audio-']
@@ -52,6 +52,7 @@ const CORE_ASSETS = [
   './src/services/dataService.js',
   './src/services/sharedApiKeyStore.js',
   './src/services/remoteTeamDossierService.js',
+  './src/services/crossTeamLinkService.js',
   './src/services/aiWorkerClient.js',
   './src/services/podcastAudioStore.js',
   './src/services/shareService.js',
@@ -371,7 +372,9 @@ self.addEventListener('fetch', event => {
             outRes = await cleanRedirectedResponse(rawRes);
           }
         }
-        if (outRes && outRes.status === 200 && !outRes.redirected) {
+        const isEphemeralCrossNav =
+          isNavigation && isRootHtmlPath && (url.searchParams.has('from') || url.searchParams.has('cross_back'));
+        if (outRes && outRes.status === 200 && !outRes.redirected && !isEphemeralCrossNav) {
           const cacheKey =
             rootHtmlCacheKey ||
             dataCacheKey ||

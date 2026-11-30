@@ -2749,7 +2749,9 @@ async function main() {
         const txt = sec?.textContent || '';
         const oppName = window.__49ersDiagnostics.getState().appData.scheduleMatchup.upcomingMatchup.oppName;
         const pctBadges = sec ? Array.from(sec.querySelectorAll('.badge')).filter(b => b.textContent.includes('%')).length : 0;
-        const injuryLink = Boolean(sec?.querySelector('a[href^="https://"]'));
+        const injuryLink = Boolean(
+          sec?.querySelector('a[data-cross-team-link="true"][href*="sub=health"], a[href^="https://"]')
+        );
         return {
           exists: Boolean(sec),
           oppName,
@@ -5532,6 +5534,154 @@ async function main() {
       );
       await cdp.assertNoOverflow('Game-Day Roster Lifecycle & Narrow Health Tables (360px)');
 
+      // 2b. Post-Game Injury Report Card (24-Hour Post-Final Top-of-Health Lifecycle & Mobile Fit Audit)
+      const postGameInjuryAudit = await cdp.eval(() => {
+        const st = window.__49ersDiagnostics.getState();
+        const sm = st.appData.scheduleMatchup;
+        const savedSched = Array.isArray(sm.schedule) ? [...sm.schedule] : [];
+        const baseGame = savedSched.find(g => g && !g.isByeWeek && !g.completed) || savedSched[0];
+        const targetGame = { ...baseGame };
+        const savedUm = { ...sm.upcomingMatchup };
+        const savedRecap = sm.lastCompletedGameRecap;
+        const savedRawStream = [...(st.appData.news?.rawStream || [])];
+        const savedPgSnap = st.appData.health?._postGameInjurySnapshot;
+        const savedPgModel = st.appData.health?.postGameInjuryReport;
+        const savedGdRoster = st.appData.health?.gameDayRoster;
+
+        try {
+          const now = Date.now();
+          const finalMs = now - 6 * 3_600_000; // 6 hours after Final (inside 24h window)
+          const koMs = finalMs - 3.2 * 3_600_000;
+          const activeRoster = (st.appData.roster?.players || []).filter(p => !p.rosterBucket || p.rosterBucket === 'active');
+          const pOut = activeRoster[0] || { id: '3040151', name: 'George Kittle' };
+          const pRet = activeRoster[1] || { id: '3116165', name: 'Fred Warner' };
+
+          targetGame.completed = true;
+          targetGame.completedAt = new Date(finalMs).toISOString();
+          targetGame.dateIso = new Date(koMs).toISOString();
+          targetGame.statusState = 'post';
+          targetGame.isLive = false;
+          targetGame.statusDetail = 'Final';
+          targetGame.sfScore = 27;
+          targetGame.oppScore = 17;
+          targetGame.result = 'W';
+          sm.schedule = [targetGame];
+          sm.lastCompletedGameRecap = null;
+          sm.upcomingMatchup.completed = true;
+          sm.upcomingMatchup.completedAt = new Date(finalMs).toISOString();
+          sm.upcomingMatchup.liveState = 'post';
+          sm.upcomingMatchup.isGameInProgress = false;
+          sm.upcomingMatchup.statusDetail = 'Final';
+          if (st.appData.health) {
+            st.appData.health.gameDayRoster = null;
+            st.appData.health._postGameInjurySnapshot = null;
+          }
+
+          st.appData.news.rawStream = [
+            {
+              id: 'e2e_pg_mri_neg',
+              type: 'tweet',
+              fullText: `MRI on ${pOut.name}'s knee came back negative for an ACL tear — day-to-day.`,
+              publishedAt: new Date(now - 20 * 60_000).toISOString(),
+              reporterName: 'Adam Schefter',
+              authorHandle: '@AdamSchefter',
+              url: 'https://x.com/AdamSchefter/status/88001'
+            },
+            {
+              id: 'e2e_pg_q3_out',
+              type: 'tweet',
+              fullText: `${pOut.name} is ruled out for the rest of the game with a knee injury.`,
+              publishedAt: new Date(koMs + 135 * 60_000).toISOString(),
+              reporterName: 'Matt Barrows',
+              authorHandle: '@mattbarrows',
+              url: 'https://x.com/mattbarrows/status/88002'
+            },
+            {
+              id: 'e2e_pg_q2_ret',
+              type: 'tweet',
+              fullText: `${pRet.name} went to the medical tent with a shoulder injury in Q2 but returned to the game.`,
+              publishedAt: new Date(koMs + 85 * 60_000).toISOString(),
+              reporterName: 'Matt Maiocco',
+              authorHandle: '@MaioccoNBCS',
+              url: 'https://x.com/MaioccoNBCS/status/88003'
+            },
+            ...savedRawStream
+          ];
+
+          document.querySelector('[data-nav-tab="season"]').click();
+          document.querySelector('[data-action="set-season-sub"][data-season-sub="health"]')?.click();
+          window.__49ersDiagnostics.forceRender();
+
+          const pgCard = document.getElementById('postGameInjuryReportCard');
+          const weeklyCard = document.getElementById('weeklyInjuryReportCard');
+          const isAboveWeekly = Boolean(
+            pgCard &&
+              weeklyCard &&
+              (pgCard.compareDocumentPosition(weeklyCard) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0
+          );
+          const items = Array.from(pgCard?.querySelectorAll('.postgame-injury-item') || []);
+          const normKey = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\b(jr|sr|ii|iii|iv|v)\b\.?/g, '').replace(/[^a-z0-9]/g, '');
+          const pOutEl = pgCard?.querySelector(`.postgame-injury-item[data-postgame-player="${normKey(pOut.name)}"]`);
+          const pRetEl = pgCard?.querySelector(`.postgame-injury-item[data-postgame-player="${normKey(pRet.name)}"]`);
+          const pOutReturnBadge = pOutEl?.querySelector('[data-postgame-return-badge]')?.textContent?.trim() || '';
+          const pRetReturnBadge = pRetEl?.querySelector('[data-postgame-return-badge]')?.textContent?.trim() || '';
+          const diagText = pOutEl?.querySelector('[data-postgame-diagnostic]')?.textContent?.trim() || '';
+          const diagTone = pOutEl?.getAttribute('data-diagnostic-tone') || '';
+          const earlierDetails = pOutEl?.querySelector('[data-postgame-earlier-updates]');
+          const earlierStartedCollapsed = Boolean(earlierDetails && !earlierDetails.open);
+          if (earlierDetails) earlierDetails.querySelector('summary')?.click();
+          const earlierExpandedOk = Boolean(earlierDetails && earlierDetails.open);
+          const overflowActive = document.documentElement.scrollWidth - document.documentElement.clientWidth;
+
+          // Move completedAt to 25 hours ago -> card MUST disappear cleanly!
+          targetGame.completedAt = new Date(now - 25 * 3_600_000).toISOString();
+          targetGame.dateIso = new Date(now - 28.25 * 3_600_000).toISOString();
+          sm.upcomingMatchup.completedAt = targetGame.completedAt;
+          window.__49ersDiagnostics.forceRender();
+          const goneAfter24h = !document.getElementById('postGameInjuryReportCard');
+
+          return {
+            cardExists: Boolean(pgCard),
+            isAboveWeekly,
+            itemCount: items.length,
+            pOutReturnBadge,
+            pRetReturnBadge,
+            diagText,
+            diagTone,
+            earlierStartedCollapsed,
+            earlierExpandedOk,
+            overflowActive,
+            goneAfter24h
+          };
+        } finally {
+          sm.schedule = savedSched;
+          Object.assign(sm.upcomingMatchup, savedUm);
+          sm.lastCompletedGameRecap = savedRecap;
+          st.appData.news.rawStream = savedRawStream;
+          if (st.appData.health) {
+            st.appData.health._postGameInjurySnapshot = savedPgSnap;
+            st.appData.health.postGameInjuryReport = savedPgModel;
+            st.appData.health.gameDayRoster = savedGdRoster;
+          }
+          window.__49ersDiagnostics.forceRender();
+        }
+      });
+
+      assert(
+        postGameInjuryAudit.cardExists &&
+          postGameInjuryAudit.isAboveWeekly &&
+          postGameInjuryAudit.itemCount >= 2 &&
+          postGameInjuryAudit.pOutReturnBadge === 'Did Not Return' &&
+          postGameInjuryAudit.pRetReturnBadge === 'Returned' &&
+          /No ACL Tear/i.test(postGameInjuryAudit.diagText) &&
+          postGameInjuryAudit.diagTone === 'positive' &&
+          postGameInjuryAudit.earlierStartedCollapsed &&
+          postGameInjuryAudit.earlierExpandedOk &&
+          postGameInjuryAudit.overflowActive <= 1 &&
+          postGameInjuryAudit.goneAfter24h,
+        `Post-Game Injury Report mobile E2E lifecycle failed: ${JSON.stringify(postGameInjuryAudit)}`
+      );
+
       // 3. Single-Attribution Wire Cards, 360px 2-Row Filter Bar Fit & Expandable Daily Brief Sources Audit
       const wireAndClutterAudit = await cdp.eval(() => {
         document.querySelector('[data-nav-tab="news"]').click();
@@ -5664,6 +5814,18 @@ async function main() {
               continue;
             }
             if (/^(podcasts|intent):\/\//i.test(rawHref)) continue;
+            if (a.getAttribute('data-cross-team-link') === 'true') {
+              const validCrossHref =
+                /^\.\/\?team=[a-z0-9-]+/i.test(rawHref) ||
+                /^https:\/\/[a-z0-9-]+\.joshal\.com(\/|\?|$)/i.test(rawHref);
+              if (!validCrossHref) {
+                badLinks.push(viewLabel + ': invalid cross-team href="' + rawHref + '"');
+              }
+              if (a.getAttribute('target') === '_blank') {
+                badLinks.push(viewLabel + ': cross-team link must navigate same-tab, not target=_blank: "' + rawHref + '"');
+              }
+              continue;
+            }
             if (!/^https:\/\//i.test(rawHref)) {
               badLinks.push(viewLabel + ': non-HTTPS href="' + rawHref + '"');
               continue;
@@ -5785,7 +5947,8 @@ async function main() {
         const pop = document.getElementById('jargonPopover');
         const homeDeadCapOpened = Boolean(pop && !pop.hidden && pop.textContent.includes('Dead Money'));
         document.querySelector('[data-action="close-jargon-popover"]')?.click();
-        const homeScoreboardLinks = document.querySelectorAll('[data-dashboard-block="upcoming_matchup"] a.sb-team-col').length;
+        const homeScoreboardLinks = document.querySelectorAll('[data-dashboard-block="upcoming_matchup"] a.sb-team-col[data-cross-team-link="true"]').length;
+        const homeOwnScoreboardBtn = document.querySelectorAll('[data-dashboard-block="upcoming_matchup"] .sb-team-col[data-action="jump-season-sub"]').length;
         const homeSchedGameLinks = document.querySelectorAll('[data-dashboard-block="upcoming_matchup"] a.source-chip-link').length;
 
         // 2. News: Inline prose player link opens Player Dossier & zero nested anchors across Daily Brief + Wire
@@ -5819,14 +5982,15 @@ async function main() {
         document.querySelector('[data-action="set-season-sub"][data-season-sub="trade"]')?.click();
         await sleep(40);
         scanCurrentDom('season:trade');
-        const tradePitfallLinks = [...document.querySelectorAll('#mainView a.ext-link')].filter(a =>
-          /overthecap\.com\/player\//i.test(a.getAttribute('href') || '')
-        ).length;
+        const tradePitfallLinks = [...document.querySelectorAll('#mainView a.ext-link')].filter(a => {
+          const href = a.getAttribute('href') || '';
+          return a.getAttribute('data-cross-team-link') === 'true' || /overthecap\.com\/player\//i.test(href);
+        }).length;
 
         document.querySelector('[data-action="set-season-sub"][data-season-sub="playoffs"]')?.click();
         await sleep(40);
         scanCurrentDom('season:playoffs');
-        const nfcStandingsTeamLinks = document.querySelectorAll('#mainView table.data-table tbody td a.ext-link').length;
+        const nfcStandingsTeamLinks = document.querySelectorAll('#mainView table.data-table tbody td a.playoff-team-link[data-cross-team-link="true"]').length;
 
         document.querySelector('[data-action="set-season-sub"][data-season-sub="draft_prep"]')?.click();
         await sleep(40);
@@ -5897,6 +6061,7 @@ async function main() {
           duplicateArticleChips,
           homeDeadCapOpened,
           homeScoreboardLinks,
+          homeOwnScoreboardBtn,
           homeSchedGameLinks,
           inlinePlayerOpened,
           h2hBoxscoreLinks,
@@ -5918,12 +6083,13 @@ async function main() {
         clickAudit.nestedAnchors.length === 0 &&
           clickAudit.duplicateArticleChips.length === 0 &&
           clickAudit.homeDeadCapOpened &&
-          clickAudit.homeScoreboardLinks === 2 &&
+          clickAudit.homeScoreboardLinks === 1 &&
+          clickAudit.homeOwnScoreboardBtn === 1 &&
           clickAudit.homeSchedGameLinks >= 1 &&
           clickAudit.inlinePlayerOpened &&
           clickAudit.h2hBoxscoreLinks >= 1 &&
           clickAudit.tradePitfallLinks >= 10 &&
-          clickAudit.nfcStandingsTeamLinks === 16 &&
+          clickAudit.nfcStandingsTeamLinks === 15 &&
           clickAudit.draftBoardAndMockLinks >= 25 &&
           clickAudit.combineBlankOrPopulated &&
           clickAudit.udfaTriggers >= 5 &&
@@ -7308,20 +7474,26 @@ async function main() {
         `Opposing player sheet must open natively with ${oppTeamMeta.abbr} branding without leaving site: ${JSON.stringify(oppSheetAudit)}`
       );
       assert(
-        oppSheetAudit.teamSiteLink === `https://${oppTeamMeta.domain}` &&
+        (oppSheetAudit.teamSiteLink.includes(`team=${oppTeamMeta.slug}`) ||
+          oppSheetAudit.teamSiteLink.startsWith(`https://${oppTeamMeta.domain}/`)) &&
+          oppSheetAudit.teamSiteLink.includes('player=') &&
+          oppSheetAudit.teamSiteLink.includes('from=49ers') &&
           decodeURIComponent(oppSheetAudit.xBeatLink).includes(oppTeamMeta.nickname) &&
           !decodeURIComponent(oppSheetAudit.xBeatLink).includes('MaioccoNBCS') &&
           oppSheetAudit.hasNo49ersOtcLeak,
-        `Remote player Overview must link to ${oppTeamMeta.domain} + ${oppTeamMeta.nickname} X beat with zero 49ers leaks: ${JSON.stringify(oppSheetAudit)}`
+        `Remote player Overview must deep-link to ${oppTeamMeta.domain} player dossier + ${oppTeamMeta.nickname} X beat with zero 49ers leaks: ${JSON.stringify(oppSheetAudit)}`
       );
       await cdp.assertNoOverflow(`Remote ${oppTeamMeta.nickname} Player Dossier Overview (393x852)`);
 
       // Inspect Health, Stats, Spider Chart & Contract tabs on hydrated opposing player
-      const tabsAudit = await cdp.eval(clubDomain => {
+      const tabsAudit = await cdp.eval(oppAbbr => {
         const body = document.getElementById('sheetBody');
         body.querySelector('[data-action="set-player-tab"][data-player-tab="health"]')?.click();
         const healthTxt = body.textContent || '';
-        const hasOppReport = healthTxt.includes(`${clubDomain} Report`) && !healthTxt.includes('49ers.com Report');
+        const hasOppReport =
+          Boolean(body.querySelector('a[data-cross-team-link="true"][href*="sub=health"]')) &&
+          healthTxt.includes(`${oppAbbr} Health`) &&
+          !healthTxt.includes('49ers.com Report');
         body.querySelector('[data-action="set-player-tab"][data-player-tab="contract"]')?.click();
         const contractTxt = body.textContent || '';
         const hasContractHit = /\$\d/.test(contractTxt) || contractTxt.includes('OverTheCap');
@@ -7329,7 +7501,7 @@ async function main() {
         const hasSpiderSvg = Boolean(body.querySelector('svg'));
         body.querySelector('[data-action="set-player-tab"][data-player-tab="overview"]')?.click();
         return { hasOppReport, hasContractHit, hasSpiderSvg };
-      }, oppTeamMeta.clubDomain);
+      }, oppTeamMeta.abbr);
       assert(
         tabsAudit.hasOppReport && tabsAudit.hasContractHit,
         `Remote player Health & Contract tabs failed: ${JSON.stringify(tabsAudit)}`
@@ -7483,12 +7655,14 @@ async function main() {
         );
         const boxOverflow = document.documentElement.scrollWidth > window.innerWidth + 1;
 
-        // 3. Team Stats tab: Quarter Scoreboard & redundant Single-Game Stats legend MUST NOT appear
+        // 3. Team Stats tab: Quarter Scoreboard & redundant Single-Game Stats legend MUST NOT appear; Total Sacks renders when team stats are loaded
         document.querySelector('[data-action="set-gamecast-tab"][data-gamecast-tab="team"]')?.click();
         await sleep(30);
         const teamHasQuarter = Boolean(document.querySelector('[data-gamecast-quarter-scoreboard]'));
         const teamHasRedundantLegend = Boolean(document.querySelector('.gc-ts-legend'));
         const teamHasLiveFoot = Boolean(document.querySelector('.gc-live-foot'));
+        const teamStatsCardCount = document.querySelectorAll('.gc-ts-group-card').length;
+        const teamHasTotalSacks = Boolean(document.querySelector('[data-gc-ts-key="totalSacks"]'));
         const teamTabsTop = document.querySelector('[data-gamecast-tabs]')?.getBoundingClientRect().top ?? 0;
         const teamOverflow = document.documentElement.scrollWidth > window.innerWidth + 1;
 
@@ -7531,6 +7705,8 @@ async function main() {
           teamHasQuarter,
           teamHasRedundantLegend,
           teamHasLiveFoot,
+          teamStatsCardCount,
+          teamHasTotalSacks,
           teamOverflow,
           pbpHasQuarter,
           navTopConsistentAcrossTabs,
@@ -7549,6 +7725,7 @@ async function main() {
       assert(gcRes.hasBackBtn && gcRes.returnedToSchedule, `Schedule <-> Gamecast back navigation failed: ${JSON.stringify(gcRes)}`);
       assert(!gcRes.boxHasQuarter && !gcRes.boxHasUnitPills && gcRes.boxTeamSegFullWidth, `Box Score must omit unit pills and stretch Team A/B full-width: ${JSON.stringify(gcRes)}`);
       assert(!gcRes.teamHasQuarter && !gcRes.teamHasRedundantLegend, `Team Stats must omit Quarter scoreboard and redundant Single-Game Stats legend: ${JSON.stringify(gcRes)}`);
+      assert(gcRes.teamStatsCardCount === 0 || gcRes.teamHasTotalSacks, `Loaded Gamecast Team Stats must include Total Sacks row: ${JSON.stringify(gcRes)}`);
       assert(gcRes.pbpHasQuarter && gcRes.pbpToolbarSingleLine, `Quarter scoreboard and single-line PBP toolbar must render cleanly: ${JSON.stringify(gcRes)}`);
       assert(
         gcRes.pbpModeKeys.length === 0 || JSON.stringify(gcRes.pbpModeKeys) === JSON.stringify(['all', 'key', 'scoring']),

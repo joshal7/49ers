@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-11-26T19:02:18.429Z",
+  "updatedAt": "2026-11-30T16:27:04.682Z",
   "source": "OverTheCap Live",
   "sourceUrl": "https://overthecap.com/salary-cap/detroit-lions",
   "spotracUrl": "https://www.spotrac.com/nfl/detroit-lions/cap/",
@@ -8,7 +8,7 @@
     "2026": {
       "year": 2026,
       "capCeiling": 322416571,
-      "baseLeagueCap": null,
+      "baseLeagueCap": 301200000,
       "capCeilingProjected": false,
       "totalCapLiabilities": 289865522,
       "top51": 239430951,
@@ -135,18 +135,18 @@
         }
       ],
       "contractedCount": 53,
-      "totalSignedCount": 52
+      "totalSignedCount": 85
     },
     "2027": {
       "year": 2027,
-      "capCeiling": 327000000,
-      "baseLeagueCap": null,
+      "capCeiling": 359551049,
+      "baseLeagueCap": 327000000,
       "capCeilingProjected": false,
       "totalCapLiabilities": 264924992,
       "top51": 262779044,
-      "teamCapSpace": 62075008,
-      "otcRawTeamCapSpace": 62075008,
-      "effectiveCapSpace": 41615008,
+      "teamCapSpace": 94626057,
+      "otcRawTeamCapSpace": 94626057,
+      "effectiveCapSpace": 69279610,
       "activeCapSpending": 262779044,
       "offenseSpend": 176837183,
       "defenseSpend": 85941861,
@@ -181,7 +181,7 @@
     "2028": {
       "year": 2028,
       "capCeiling": 352000000,
-      "baseLeagueCap": null,
+      "baseLeagueCap": 352000000,
       "capCeilingProjected": false,
       "totalCapLiabilities": 289832625,
       "top51": 289832625,
@@ -259,11 +259,11 @@
   },
   "blueprint": {
     "sourceUrl": "https://overthecap.com/salary-cap/detroit-lions",
-    "summary": "Detroit Lions hold $32.55M in 2026 OverTheCap space ($32.55M effective) and +$62.08M projected for 2027.",
-    "executiveSummary": "Brad Holmes and the Lions front office hold $32.55M in gross 2026 cap space ($32.55M effective), while 2027 currently projects at +$62.08M under an estimated $327M cap ceiling. Rolling unused 2026 cap space 1-for-1 under CBA Article 13 ($26M–$30M target) helps manage scheduled cap escalations for Jared Goff, Alim McNeill, D.J. Reed, Penei Sewell.",
+    "summary": "Detroit Lions hold $32.55M in 2026 OverTheCap space ($32.55M effective) and +$94.63M projected for 2027.",
+    "executiveSummary": "Brad Holmes and the Lions front office hold $32.55M in gross 2026 cap space ($32.55M effective), while 2027 currently projects at +$94.63M under an estimated $360M cap ceiling. Rolling unused 2026 cap space 1-for-1 under CBA Article 13 ($26M–$30M target) helps manage scheduled cap escalations for Jared Goff, Alim McNeill, D.J. Reed, Penei Sewell.",
     "strategicPillars": [
       {
-        "title": "1. CBA Article 13 Rollover Bridge ($26M–$30M Target vs. +$62.08M 2027 Projection)",
+        "title": "1. CBA Article 13 Rollover Bridge ($26M–$30M Target vs. +$94.63M 2027 Projection)",
         "detail": "Unused 2026 cap space carries over dollar-for-dollar into 2027, buffering Detroit's projected 2027 ledger without forcing premature void-year restructures."
       },
       {

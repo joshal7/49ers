@@ -32,6 +32,7 @@ import {
   resolveGamecastGamesList
 } from '../engine/gamecastEngine.js';
 import { resolveNflTeamMeta } from '../services/remoteTeamDossierService.js';
+import { buildCrossTeamLinkAttrs } from '../services/crossTeamLinkService.js';
 import { resolveReadOnlyPlatformApiBase } from '../services/aiWorkerClient.js';
 
 function renderTimeoutDotsHtml(count) {
@@ -1266,7 +1267,7 @@ function renderTeamStatsTabHtml(model, { isLoading = false, isMetaLive = false }
                   ? 'bar-opp-lead'
                   : 'bar-opp-dim';
               return `
-                <div class="gc-ts-row">
+                <div class="gc-ts-row" data-gc-ts-key="${esc(r.key)}">
                   <div class="gc-ts-vals">
                     <span class="mono gc-ts-val ${awayCls}">${esc(r.awayDisplay)}</span>
                     <span class="gc-ts-label">${labelHtml}</span>
@@ -1636,10 +1637,12 @@ export function renderGamecastViewHtml({
   const compactWeekLabel = String(activeMeta.weekTag || `WK ${activeMeta.week || ''}`).trim();
 
   // 1. MODERN SLIM SCOREBUG (Clean, Zero Top Toolbar Clutter, Unboxed Logos + Crisp Timeout Pips)
-  const scorebugHtml = `
-    <section class="card gc-scorebug-card" data-gamecast-scorebug data-game-id="${esc(model.gameId)}" data-game-state="${esc(model.state)}">
-      <div class="gc-score-row">
-        <div class="gc-sb-team">
+  const gcRoute = model.gameId
+    ? { tab: 'season', sub: 'gamecast', gameId: model.gameId }
+    : { tab: 'season', sub: 'matchup' };
+  const awayCrossAttrs = buildCrossTeamLinkAttrs(away.abbr, gcRoute);
+  const homeCrossAttrs = buildCrossTeamLinkAttrs(home.abbr, gcRoute);
+  const awayTeamInnerHtml = `
           ${renderTeamLogoHtml(away.abbr, away.logoUrl, 44, 'gc-logo-bare gc-sb-logo', { eager: true })}
           <div class="gc-sb-team-meta">
             <div class="gc-sb-name">
@@ -1648,8 +1651,25 @@ export function renderGamecastViewHtml({
             </div>
             ${away.record ? `<div class="gc-sb-sub mono">${esc(away.record)}</div>` : ''}
             ${model.isLive ? `<div class="gc-sb-to-row">${renderTimeoutDotsHtml(away.timeoutsRemaining ?? 3)}</div>` : ''}
+          </div>`;
+  const homeTeamInnerHtml = `
+          <div class="gc-sb-team-meta">
+            <div class="gc-sb-name">
+              ${model.isLive && home.hasPossession ? renderPossessionFootballIconHtml() : ''}
+              <span class="gc-sb-name-text">${esc(home.shortName || home.abbr)}</span>
+            </div>
+            ${home.record ? `<div class="gc-sb-sub mono">${esc(home.record)}</div>` : ''}
+            ${model.isLive ? `<div class="gc-sb-to-row">${renderTimeoutDotsHtml(home.timeoutsRemaining ?? 3)}</div>` : ''}
           </div>
-        </div>
+          ${renderTeamLogoHtml(home.abbr, home.logoUrl, 44, 'gc-logo-bare gc-sb-logo', { eager: true })}`;
+  const scorebugHtml = `
+    <section class="card gc-scorebug-card" data-gamecast-scorebug data-game-id="${esc(model.gameId)}" data-game-state="${esc(model.state)}">
+      <div class="gc-score-row">
+        ${
+          awayCrossAttrs
+            ? `<a ${awayCrossAttrs} class="gc-sb-team" style="text-decoration:none;color:inherit" aria-label="Open ${esc(away.shortName || away.abbr)} Gamecast">${awayTeamInnerHtml}</a>`
+            : `<div class="gc-sb-team">${awayTeamInnerHtml}</div>`
+        }
 
         <div class="gc-sb-center">
           <div class="gc-sb-score mono">
@@ -1677,17 +1697,11 @@ export function renderGamecastViewHtml({
           }
         </div>
 
-        <div class="gc-sb-team home">
-          <div class="gc-sb-team-meta">
-            <div class="gc-sb-name">
-              ${model.isLive && home.hasPossession ? renderPossessionFootballIconHtml() : ''}
-              <span class="gc-sb-name-text">${esc(home.shortName || home.abbr)}</span>
-            </div>
-            ${home.record ? `<div class="gc-sb-sub mono">${esc(home.record)}</div>` : ''}
-            ${model.isLive ? `<div class="gc-sb-to-row">${renderTimeoutDotsHtml(home.timeoutsRemaining ?? 3)}</div>` : ''}
-          </div>
-          ${renderTeamLogoHtml(home.abbr, home.logoUrl, 44, 'gc-logo-bare gc-sb-logo', { eager: true })}
-        </div>
+        ${
+          homeCrossAttrs
+            ? `<a ${homeCrossAttrs} class="gc-sb-team home" style="text-decoration:none;color:inherit" aria-label="Open ${esc(home.shortName || home.abbr)} Gamecast">${homeTeamInnerHtml}</a>`
+            : `<div class="gc-sb-team home">${homeTeamInnerHtml}</div>`
+        }
       </div>
     </section>
   `;
