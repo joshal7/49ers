@@ -5,6 +5,11 @@
 
 import { lookupRosterPlayerByName } from '../views/uiHelpers.js';
 import { sanitizeExternalUrl } from '../engine/linkIntegrity.js';
+import { getActiveTeamConfig } from '../config/teamRegistry.js';
+import {
+  buildCrossTeamLinkAttrs,
+  lookupPeerDirectoryPlayer
+} from '../services/crossTeamLinkService.js';
 
 function escapeHtml(str = '') {
   return String(str || '')
@@ -136,6 +141,29 @@ export function renderSpiderChartHtml(spiderProfile, playerName = '') {
                 <span class="comp-name" style="color:var(--gold-bright)">${escapeHtml(c.name)}</span>
                 ${compMetaHtml}
               </button>
+            `;
+                }
+                const peerComp =
+                  c.name && c.name.toLowerCase() !== String(playerName || '').toLowerCase()
+                    ? lookupPeerDirectoryPlayer(c.name, null, {
+                        excludeTeamAbbr: getActiveTeamConfig().abbr
+                      })
+                    : null;
+                const peerCompCrossAttrs = peerComp
+                  ? buildCrossTeamLinkAttrs(peerComp.teamAbbr, {
+                      tab: 'roster',
+                      sub: 'roster',
+                      player: peerComp.espnId || peerComp.name,
+                      ppos: peerComp.pos,
+                      ptab: 'spider'
+                    })
+                  : '';
+                if (peerCompCrossAttrs) {
+                  return `
+              <a ${peerCompCrossAttrs} class="spider-comp-chip" style="text-decoration:none;color:inherit" aria-label="Open ${escapeHtml(c.name)} spider chart on ${escapeHtml(peerComp.teamAbbr)}">
+                <span class="comp-name" style="color:var(--gold-bright)">${escapeHtml(c.name)}</span>
+                ${compMetaHtml}
+              </a>
             `;
                 }
                 const fallbackSearch = `https://www.pro-football-reference.com/search/search.fcgi?search=${encodeURIComponent(c.name || '')}`;

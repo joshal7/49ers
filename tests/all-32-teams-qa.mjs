@@ -630,13 +630,16 @@ await test('3. dist-nfl-teams/ Cloudflare Pages bundle & _worker.js serve all 32
       return this;
     }
     transform(res) {
-      const attrs = { html: {}, backBtnHiddenRemoved: false, appTitle: null, headAppends: [], title: null };
+      const attrs = { html: {}, backBtnHiddenRemoved: false, backBtnAttrs: {}, appTitle: null, headAppends: [], title: null };
       for (const [sel, h] of this._handlers) {
         if (sel === 'html' && h.element) {
           h.element({ setAttribute: (k, v) => (attrs.html[k] = v) });
         }
         if (sel === '#nflHubBackBtn' && h.element) {
-          h.element({ removeAttribute: k => { if (k === 'hidden') attrs.backBtnHiddenRemoved = true; } });
+          h.element({
+            removeAttribute: k => { if (k === 'hidden') attrs.backBtnHiddenRemoved = true; },
+            setAttribute: (k, v) => (attrs.backBtnAttrs[k] = v)
+          });
         }
         if (sel.includes('apple-mobile-web-app-title') && h.element) {
           h.element({ setAttribute: (_k, v) => (attrs.appTitle = v) });
@@ -660,6 +663,31 @@ await test('3. dist-nfl-teams/ Cloudflare Pages bundle & _worker.js serve all 32
     assert.equal(sfRewrite.backBtnHiddenRemoved, false, '49ers.joshal.com must keep #nflHubBackBtn hidden');
     assert.equal(sfRewrite.appTitle, '49ers');
     assert.ok(!sfRewrite.headAppends.join('').includes('__NFL_HUB_MODE__=true'));
+
+    // Cross-team SSR back-arrow on standalone subdomain (`seahawks.joshal.com/?tab=season&sub=playoffs&from=49ers&ft=season&fs=playoffs`)
+    const crossRes = await worker.fetch(
+      new Request('https://seahawks.joshal.com/?tab=season&sub=playoffs&from=49ers&ft=season&fs=playoffs'),
+      mockEnv,
+      {}
+    );
+    assert.equal(crossRes.status, 200);
+    assert.equal(crossRes.headers.get('Cache-Control'), 'private, no-store');
+    const crossRw = capturedRewrites.at(-1);
+    assert.equal(crossRw.backBtnHiddenRemoved, true, 'Cross-linked subdomain must reveal #nflHubBackBtn at edge');
+    assert.equal(crossRw.html['data-cross-team-return'], '49ers');
+    assert.equal(crossRw.html['data-nfl-hub'], undefined, 'Cross-linked standalone subdomain must NOT set data-nfl-hub');
+    assert.equal(crossRw.backBtnAttrs.href, 'https://49ers.joshal.com/?tab=season&sub=playoffs&cross_back=1');
+    assert.equal(crossRw.backBtnAttrs['data-cross-team-back'], '49ers');
+    assert.equal(crossRw.backBtnAttrs['data-nfl-key-handoff'], '1');
+
+    // Malicious open-redirect ?from=https://evil.com must keep #nflHubBackBtn hidden
+    const evilCrossRes = await worker.fetch(
+      new Request('https://seahawks.joshal.com/?from=https://evil.com'),
+      mockEnv,
+      {}
+    );
+    assert.equal(evilCrossRes.status, 200);
+    assert.equal(capturedRewrites.at(-1).backBtnHiddenRemoved, false, 'Open-redirect ?from= must NOT reveal #nflHubBackBtn');
 
     // Unified `nfl.joshal.com` portal, `?team=<slug>` team apps, manifest, icon, and hermetic `/key-sync` vault
     assert.equal(isNflHubHost('nfl.joshal.com'), true);

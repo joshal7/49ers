@@ -18252,7 +18252,12 @@ await testAsync(
       teamContext: merged.teamContext,
       remoteStatus: { state: 'ready' }
     });
-    assert.ok(healthHtml.includes('vikings.com Report'), 'Health tab must show vikings.com Report');
+    assert.ok(
+      healthHtml.includes('MIN Health') &&
+        healthHtml.includes('vikings.joshal.com/?tab=season&amp;sub=health') &&
+        healthHtml.includes('data-cross-team-link="true"'),
+      'Remote Health tab must cross-link directly to vikings.joshal.com Health tab'
+    );
     assert.ok(!healthHtml.includes('49ers.com Report'), 'Health tab must NOT leak 49ers.com Report');
 
     const statsHtml = renderPlayerDossierSheetHtml({
@@ -26533,6 +26538,172 @@ test(
       0,
       `Healthy starter Mac Jones must have 0 spurious injury news items from Purdy-out starter articles (got ${jonesInjNews.length})`
     );
+  }
+);
+
+await testAsync(
+  'Cross-Team Deep-Linking & Original-Site Back-Navigation: subdomain/hub routing, multi-hop origin chaining, loop-back clearing, open-redirect guard & peerDirectory lookup',
+  async () => {
+    const {
+      buildCrossTeamUrl,
+      buildCrossTeamLinkAttrs,
+      buildCrossTeamReturnHref,
+      clearStoredCrossTeamReturn,
+      initCrossTeamReturnState,
+      lookupPeerDirectoryPlayer,
+      parseCrossTeamReturnFromSearch,
+      parseIncomingDeepLinkRoute,
+      parseTeamPlayerExampleLabel,
+      setCurrentNavigationContext
+    } = await import('../src/services/crossTeamLinkService.js');
+
+    const memStore = new Map();
+    const fakeStorage = {
+      getItem: k => (memStore.has(k) ? memStore.get(k) : null),
+      setItem: (k, v) => memStore.set(k, String(v)),
+      removeItem: k => memStore.delete(k)
+    };
+
+    setCurrentNavigationContext({ tab: 'season', sub: 'playoffs' });
+    const sfToSea = buildCrossTeamUrl(
+      'SEA',
+      { tab: 'season', sub: 'playoffs' },
+      {
+        activeTeam: '49ers',
+        activeCrossReturn: null,
+        locationLike: { hostname: '49ers.joshal.com', search: '' }
+      }
+    );
+    assert.ok(sfToSea, 'Must build cross-team URL from SF to SEA');
+    assert.equal(sfToSea.isCrossOrigin, true);
+    assert.equal(
+      sfToSea.href,
+      'https://seahawks.joshal.com/?tab=season&sub=playoffs&from=49ers&ft=season&fs=playoffs'
+    );
+    const sfToSelf = buildCrossTeamUrl(
+      'SF',
+      { tab: 'season', sub: 'playoffs' },
+      { activeTeam: '49ers', locationLike: { hostname: '49ers.joshal.com', search: '' } }
+    );
+    assert.equal(sfToSelf, null, 'Must never emit cross-team link to own team');
+
+    const hubLink = buildCrossTeamUrl(
+      'SEA',
+      { tab: 'season', sub: 'health' },
+      {
+        activeTeam: '49ers',
+        activeCrossReturn: null,
+        locationLike: { hostname: 'nfl.joshal.com', search: '?team=49ers' }
+      }
+    );
+    assert.equal(hubLink.isCrossOrigin, false);
+    assert.equal(
+      hubLink.href,
+      './?team=seahawks&tab=season&sub=health&from=49ers&ft=season&fs=playoffs'
+    );
+
+    let replacedUrl = '';
+    const seaLoc = {
+      hostname: 'seahawks.joshal.com',
+      pathname: '/',
+      search: '?tab=season&sub=playoffs&from=49ers&ft=season&fs=playoffs',
+      hash: ''
+    };
+    const seaReturn = initCrossTeamReturnState({
+      locationLike: seaLoc,
+      historyLike: { replaceState: (_st, _t, u) => (replacedUrl = u) },
+      storage: fakeStorage,
+      activeTeam: 'seahawks'
+    });
+    assert.equal(seaReturn?.fromSlug, '49ers');
+    assert.equal(seaReturn?.tab, 'season');
+    assert.equal(seaReturn?.sub, 'playoffs');
+    assert.equal(replacedUrl, '/?tab=season&sub=playoffs', 'Must strip ephemeral from/ft/fs params after storing in sessionStorage');
+
+    const seaToRams = buildCrossTeamUrl(
+      'LAR',
+      { tab: 'season', sub: 'schedule' },
+      {
+        activeTeam: 'seahawks',
+        activeCrossReturn: seaReturn,
+        locationLike: { hostname: 'seahawks.joshal.com', search: '' }
+      }
+    );
+    assert.equal(
+      seaToRams.href,
+      'https://rams.joshal.com/?tab=season&sub=schedule&from=49ers&ft=season&fs=playoffs',
+      'Multi-hop jump must preserve original starting team (49ers) and starting location'
+    );
+
+    const ramsBackToSf = buildCrossTeamUrl(
+      'SF',
+      { tab: 'season', sub: 'playoffs' },
+      {
+        activeTeam: 'rams',
+        activeCrossReturn: seaReturn,
+        locationLike: { hostname: 'rams.joshal.com', search: '' }
+      }
+    );
+    assert.equal(
+      ramsBackToSf.href,
+      'https://49ers.joshal.com/?tab=season&sub=playoffs&cross_back=1',
+      'Navigating back into origin team must emit cross_back=1 without self-loop from='
+    );
+
+    const retHref = buildCrossTeamReturnHref(seaReturn, {
+      locationLike: { hostname: 'seahawks.joshal.com', search: '' }
+    });
+    assert.equal(retHref.href, 'https://49ers.joshal.com/?tab=season&sub=playoffs&cross_back=1');
+    assert.equal(retHref.originTeam.slug, '49ers');
+
+    assert.equal(
+      parseCrossTeamReturnFromSearch('?from=https://evil.com&ft=season', 'seahawks'),
+      null,
+      'Must reject arbitrary external URLs in from='
+    );
+    assert.equal(
+      parseCrossTeamReturnFromSearch('?from=seahawks&ft=season', 'seahawks'),
+      null,
+      'Must reject self-team from='
+    );
+    const parsedRoute = parseIncomingDeepLinkRoute(
+      '?tab=roster&sub=roster&player=Ladd+McConkey&ppos=WR&ptab=contract'
+    );
+    assert.equal(parsedRoute.hasRoute, true);
+    assert.equal(parsedRoute.tab, 'roster');
+    assert.equal(parsedRoute.player, 'Ladd McConkey');
+    assert.equal(parsedRoute.ppos, 'WR');
+    assert.equal(parsedRoute.ptab, 'contract');
+
+    const peerHit = lookupPeerDirectoryPlayer(
+      'Jaxon Smith-Njigba',
+      {
+        p1: {
+          name: 'Jaxon Smith-Njigba',
+          team: 'SEA',
+          pos: 'WR',
+          espnUrl: 'https://www.espn.com/nfl/player/_/id/4430878'
+        }
+      },
+      { excludeTeamAbbr: 'SF' }
+    );
+    assert.equal(peerHit?.teamAbbr, 'SEA');
+    assert.equal(peerHit?.espnId, '4430878');
+    const parsedEx = parseTeamPlayerExampleLabel('Ahmad Gardner (IND CB — $24.95M 2027 Gtd)');
+    assert.equal(parsedEx?.name, 'Ahmad Gardner');
+    assert.equal(parsedEx?.teamAbbr, 'IND');
+    assert.equal(parsedEx?.position, 'CB');
+
+    const attrs = buildCrossTeamLinkAttrs(
+      'SEA',
+      { tab: 'season', sub: 'stats' },
+      { activeTeam: '49ers', activeCrossReturn: null, locationLike: { hostname: '49ers.joshal.com', search: '' } }
+    );
+    assert.ok(attrs.includes('data-cross-team-link="true"'));
+    assert.ok(attrs.includes('data-cross-team-target="seahawks"'));
+    assert.ok(attrs.includes('data-nfl-key-handoff="1"'));
+
+    clearStoredCrossTeamReturn('seahawks', fakeStorage);
   }
 );
 

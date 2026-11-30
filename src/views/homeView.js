@@ -10,7 +10,6 @@ import {
   jargonTerm,
   relTime,
   playProbBadgeClass,
-  buildEspnNflTeamUrl,
   renderPlayerAvatarHtml,
   renderTeamLogoHtml,
   renderAvatarStackHtml,
@@ -29,6 +28,7 @@ import {
 } from '../engine/salientMediaEngine.js';
 import { iconSvg, blockIconName } from './icons.js';
 import { getActiveTeamConfig } from '../config/teamRegistry.js';
+import { buildCrossTeamLinkAttrs } from '../services/crossTeamLinkService.js';
 import { formatCompactDollars } from '../engine/capSimulator.js';
 import { resolveConsistentPowerRankings } from '../engine/powerRankingsEngine.js';
 import {
@@ -510,36 +510,41 @@ function renderSingleDashboardCard({
           ? `<a href="${esc(um.gameUrl)}" target="_blank" rel="noopener noreferrer" class="source-chip-link"><span>ESPN Gamecast</span>${iconSvg('external', 11)}</a>`
           : '';
       const activeTeam = getActiveTeamConfig();
+      const homeOppMatchupCrossAttrs = buildCrossTeamLinkAttrs(um.oppAbbr || '', {
+        tab: 'season',
+        sub: 'matchup'
+      });
+      const renderHomeMatchupTeamCol = ({ isOwn, isHome }) => {
+        const cls = isHome ? 'sb-team-col home' : 'sb-team-col';
+        const abbr = isOwn ? activeTeam.abbr : um.oppAbbr || 'NFL';
+        const logoUrl = isOwn ? um.sfLogoUrl : um.oppLogoUrl;
+        const name = isOwn ? activeTeam.nickname : um.oppName || 'Opponent';
+        const rec = isOwn ? sfRecShort : um.oppRecord || '—';
+        const inner = isHome
+          ? `<div class="sb-team-meta">
+               <div class="sb-team-abbr">${esc(name)}</div>
+               <div class="sb-team-rec mono">${esc(rec)}</div>
+             </div>
+             ${renderTeamLogoHtml(abbr, logoUrl, 36)}`
+          : `${renderTeamLogoHtml(abbr, logoUrl, 36)}
+             <div class="sb-team-meta">
+               <div class="sb-team-abbr">${esc(name)}</div>
+               <div class="sb-team-rec mono">${esc(rec)}</div>
+             </div>`;
+        if (isOwn) {
+          return `<div class="${cls}" role="button" tabindex="0" data-action="jump-season-sub" data-season-sub="matchup" style="cursor:pointer" aria-label="Open ${esc(activeTeam.nickname)} Matchup">${inner}</div>`;
+        }
+        if (homeOppMatchupCrossAttrs) {
+          return `<a ${homeOppMatchupCrossAttrs} class="${cls}" style="text-decoration:none;color:inherit" aria-label="Open ${esc(name)} Matchup">${inner}</a>`;
+        }
+        return `<div class="${cls}">${inner}</div>`;
+      };
       const awayTeamCol = sfIsAway
-        ? `<a href="${esc(buildEspnNflTeamUrl(activeTeam.abbr))}" target="_blank" rel="noopener noreferrer" class="sb-team-col" style="text-decoration:none;color:inherit">
-            ${renderTeamLogoHtml(activeTeam.abbr, um.sfLogoUrl, 36)}
-            <div class="sb-team-meta">
-              <div class="sb-team-abbr">${esc(activeTeam.nickname)}</div>
-              <div class="sb-team-rec mono">${esc(sfRecShort)}</div>
-            </div>
-          </a>`
-        : `<a href="${esc(buildEspnNflTeamUrl(um.oppAbbr || 'NFL'))}" target="_blank" rel="noopener noreferrer" class="sb-team-col" style="text-decoration:none;color:inherit">
-            ${renderTeamLogoHtml(um.oppAbbr || 'NFL', um.oppLogoUrl, 36)}
-            <div class="sb-team-meta">
-              <div class="sb-team-abbr">${esc(um.oppName || 'Opponent')}</div>
-              <div class="sb-team-rec mono">${esc(um.oppRecord || '—')}</div>
-            </div>
-          </a>`;
+        ? renderHomeMatchupTeamCol({ isOwn: true, isHome: false })
+        : renderHomeMatchupTeamCol({ isOwn: false, isHome: false });
       const homeTeamCol = sfIsAway
-        ? `<a href="${esc(buildEspnNflTeamUrl(um.oppAbbr || 'NFL'))}" target="_blank" rel="noopener noreferrer" class="sb-team-col home" style="text-decoration:none;color:inherit">
-            <div class="sb-team-meta">
-              <div class="sb-team-abbr">${esc(um.oppName || 'Opponent')}</div>
-              <div class="sb-team-rec mono">${esc(um.oppRecord || '—')}</div>
-            </div>
-            ${renderTeamLogoHtml(um.oppAbbr || 'NFL', um.oppLogoUrl, 36)}
-          </a>`
-        : `<a href="${esc(buildEspnNflTeamUrl(activeTeam.abbr))}" target="_blank" rel="noopener noreferrer" class="sb-team-col home" style="text-decoration:none;color:inherit">
-            <div class="sb-team-meta">
-              <div class="sb-team-abbr">${esc(activeTeam.nickname)}</div>
-              <div class="sb-team-rec mono">${esc(sfRecShort)}</div>
-            </div>
-            ${renderTeamLogoHtml(activeTeam.abbr, um.sfLogoUrl, 36)}
-          </a>`;
+        ? renderHomeMatchupTeamCol({ isOwn: false, isHome: true })
+        : renderHomeMatchupTeamCol({ isOwn: true, isHome: true });
       const homeHasScore = um.sfScore != null && um.oppScore != null;
       const homeAwayScore = sfIsAway ? um.sfScore : um.oppScore;
       const homeHomeScore = sfIsAway ? um.oppScore : um.sfScore;
@@ -576,10 +581,20 @@ function renderSingleDashboardCard({
         </div>
         <div class="subcard-panel" style="font-size:12px">
           <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:${oppInj.length ? '5px' : '0'}">
-            <strong style="color:var(--text-primary)">${esc(um.oppName)} Health <span class="mono" style="color:var(--gold-bright);font-size:11px">(${homeOppSummary.overallAvailabilityScore}/100 Avail.)</span></strong>
-            <a href="${esc(oppHealth.teamInjuriesUrl || um.injurySourceUrl || 'https://www.espn.com/nfl/injuries')}" target="_blank" rel="noopener noreferrer" class="source-chip-link">
-              <span>Injury Wire</span>${iconSvg('external', 10)}
-            </a>
+            ${(() => {
+              const oppHealthCrossAttrs = buildCrossTeamLinkAttrs(um.oppAbbr || '', {
+                tab: 'season',
+                sub: 'health'
+              });
+              const titleHtml = `<strong style="color:var(--text-primary)">${esc(um.oppName)} Health <span class="mono" style="color:var(--gold-bright);font-size:11px">(${homeOppSummary.overallAvailabilityScore}/100 Avail.)</span></strong>`;
+              return oppHealthCrossAttrs
+                ? `<a ${oppHealthCrossAttrs} style="text-decoration:none;color:inherit">${titleHtml}</a>
+                   <a ${oppHealthCrossAttrs} class="source-chip-link"><span>${esc(um.oppAbbr || 'OPP')} Health</span>${iconSvg('arrowRight', 10)}</a>`
+                : `${titleHtml}
+                   <a href="${esc(oppHealth.teamInjuriesUrl || um.injurySourceUrl || 'https://www.espn.com/nfl/injuries')}" target="_blank" rel="noopener noreferrer" class="source-chip-link">
+                     <span>Injury Wire</span>${iconSvg('external', 10)}
+                   </a>`;
+            })()}
           </div>
           ${
             oppInj.length
@@ -686,7 +701,13 @@ function renderSingleDashboardCard({
             ? `<div style="display:grid;grid-template-columns:repeat(${upcoming4.length},minmax(0,1fr));gap:6px;margin-bottom:7px">
                 ${upcoming4
                   .map((g, idx) => {
-                    const safeGameUrl = idx === 0 ? sanitizeExternalUrl(g.gameUrl, null) : null;
+                    const oppCrossAttrs = g.opponent?.abbr
+                      ? buildCrossTeamLinkAttrs(g.opponent.abbr, {
+                          tab: 'season',
+                          sub: idx === 0 ? 'matchup' : 'schedule'
+                        })
+                      : '';
+                    const safeGameUrl = !oppCrossAttrs && idx === 0 ? sanitizeExternalUrl(g.gameUrl, null) : null;
                     const wkLbl = g.seasonType === 'REG' ? `WK ${g.week}` : g.weekLabel || `WK ${g.week}`;
                     const locPref = g.homeAway === 'home' ? 'vs' : g.homeAway === 'away' ? '@' : 'vs/@';
                     const inner = `
@@ -694,9 +715,11 @@ function renderSingleDashboardCard({
                       ${renderTeamLogoHtml(g.opponent?.abbr || 'NFL', g.oppLogoUrl || g.opponent?.logoUrl, 24)}
                       <span class="mono" style="font-size:11px;font-weight:700">${locPref} ${esc(g.opponent?.abbr || 'TBD')}</span>
                     `;
-                    return safeGameUrl
-                      ? `<a href="${esc(safeGameUrl)}" target="_blank" rel="noopener noreferrer" class="kpi-box" style="display:flex;flex-direction:column;align-items:center;gap:3px;padding:7px 4px;text-align:center;text-decoration:none;color:inherit">${inner}</a>`
-                      : `<div class="kpi-box" style="display:flex;flex-direction:column;align-items:center;gap:3px;padding:7px 4px;text-align:center">${inner}</div>`;
+                    return oppCrossAttrs
+                      ? `<a ${oppCrossAttrs} class="kpi-box" style="display:flex;flex-direction:column;align-items:center;gap:3px;padding:7px 4px;text-align:center;text-decoration:none;color:inherit">${inner}</a>`
+                      : safeGameUrl
+                        ? `<a href="${esc(safeGameUrl)}" target="_blank" rel="noopener noreferrer" class="kpi-box" style="display:flex;flex-direction:column;align-items:center;gap:3px;padding:7px 4px;text-align:center;text-decoration:none;color:inherit">${inner}</a>`
+                        : `<div class="kpi-box" style="display:flex;flex-direction:column;align-items:center;gap:3px;padding:7px 4px;text-align:center">${inner}</div>`;
                   })
                   .join('')}
               </div>`
@@ -751,7 +774,20 @@ function renderSingleDashboardCard({
                       </div>
                     </div>
                     <div style="display:flex;align-items:center;gap:5px;flex-shrink:0">
-                      ${m.acquiredFrom ? renderTeamLogoHtml(m.acquiredFrom, m.acquiredFromLogoUrl, 18) : ''}
+                      ${
+                        m.acquiredFrom
+                          ? (() => {
+                              const partnerCross = buildCrossTeamLinkAttrs(m.acquiredFrom, {
+                                tab: 'season',
+                                sub: 'trade'
+                              });
+                              const logo = renderTeamLogoHtml(m.acquiredFrom, m.acquiredFromLogoUrl, 18);
+                              return partnerCross
+                                ? `<a ${partnerCross} onclick="event.stopPropagation()" style="display:inline-flex" aria-label="Open ${esc(m.acquiredFrom)} Trade Window">${logo}</a>`
+                                : logo;
+                            })()
+                          : ''
+                      }
                       <span class="badge badge-positive mono">${esc(m.schemeGrade || 'A')}</span>
                     </div>
                   </div>

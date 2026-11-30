@@ -9,6 +9,16 @@ import {
   resolveTeamFromHostname,
   setActiveTeamConfig
 } from './config/teamRegistry.js';
+import {
+  applyCrossTeamBackButtonToDocument,
+  buildCrossTeamLinkAttrs,
+  clearStoredCrossTeamReturn,
+  getActiveCrossTeamReturnState,
+  initCrossTeamReturnState,
+  parseIncomingDeepLinkRoute,
+  registerPeerDirectoryForCrossLinks,
+  setCurrentNavigationContext
+} from './services/crossTeamLinkService.js';
 
 const ACTIVE_TEAM =
   typeof window !== 'undefined' && window.location
@@ -17,8 +27,20 @@ const ACTIVE_TEAM =
           resolveTeamFromHostname(window.location.hostname, window.location.search)
       )
     : getActiveTeamConfig();
+const INITIAL_DEEP_LINK_ROUTE =
+  typeof window !== 'undefined' && window.location
+    ? parseIncomingDeepLinkRoute(window.location.search)
+    : { hasRoute: false };
 if (typeof document !== 'undefined') {
   applyTeamThemeToDocument(ACTIVE_TEAM);
+  const crossReturn = initCrossTeamReturnState({
+    locationLike: window.location,
+    historyLike: window.history,
+    activeTeam: ACTIVE_TEAM
+  });
+  applyCrossTeamBackButtonToDocument(ACTIVE_TEAM, crossReturn, {
+    locationLike: window.location
+  });
   try {
     if (
       isNflHubMode() &&
@@ -1926,10 +1948,105 @@ function getDetailsPreservationSignature(el) {
   return sumTxt ? `sum:${sumTxt}` : '';
 }
 
+function syncCurrentNavContext() {
+  const tab = state.activeNavTab || 'home';
+  let sub = '';
+  if (tab === 'season') {
+    sub =
+      state.seasonSubTab === 'draft_prep' && state.draftSubTab === 'class'
+        ? 'draft_class'
+        : state.seasonSubTab || 'matchup';
+  } else if (tab === 'roster') {
+    sub = state.rosterSubTab || 'roster';
+  } else if (tab === 'news') {
+    sub = state.newsCategoryFilter || 'all';
+  } else if (tab === 'audio') {
+    sub = state.studioSubTab || 'beat_podcasts';
+  }
+  const isLocalPlayerSheet = Boolean(
+    state.sheetMode === 'player' && !state.sheetRemoteContext && state.sheetPlayerId
+  );
+  const localSheetPlayer = isLocalPlayerSheet ? getPlayerById(state.sheetPlayerId) : null;
+  setCurrentNavigationContext({
+    tab,
+    sub,
+    gameId: tab === 'season' && sub === 'gamecast' ? state.gamecastGameId || '' : '',
+    sview: tab === 'season' && sub === 'playoffs' ? state.playoffStandingsView || '' : '',
+    sconf: tab === 'season' && sub === 'playoffs' ? state.playoffStandingsConf || '' : '',
+    player: isLocalPlayerSheet ? localSheetPlayer?.id || state.sheetPlayerId : '',
+    ppos: isLocalPlayerSheet ? localSheetPlayer?.position || '' : '',
+    ptab: isLocalPlayerSheet ? state.sheetPlayerTab || 'overview' : ''
+  });
+}
+
+function applyDeepLinkRouteToState(route, { openPlayerSheet = false } = {}) {
+  if (!route || !route.hasRoute) return false;
+  let applied = false;
+  if (route.tab && VALID_NAV_TABS.has(route.tab)) {
+    state.activeNavTab = route.tab;
+    applied = true;
+  }
+  if (route.tab === 'season' && route.sub) {
+    if (route.sub === 'draft_class') {
+      state.seasonSubTab = 'draft_prep';
+      state.draftSubTab = 'class';
+    } else {
+      state.seasonSubTab = route.sub;
+      if (route.sub === 'draft_prep') state.draftSubTab = 'prep';
+    }
+    if (route.sub === 'gamecast') {
+      state.userPickedSeasonSubDuringLive = true;
+      if (isNumericEspnGameId(route.gameId)) state.gamecastGameId = route.gameId;
+    }
+    if (route.sub === 'playoffs') {
+      if (route.sview) state.playoffStandingsView = route.sview;
+      if (route.sconf) state.playoffStandingsConf = route.sconf;
+    }
+    applied = true;
+  } else if (route.tab === 'roster' && route.sub) {
+    state.rosterSubTab = route.sub;
+    applied = true;
+  } else if (route.tab === 'news' && route.sub && VALID_NEWS_CATEGORIES.has(route.sub)) {
+    state.newsCategoryFilter = route.sub;
+    applied = true;
+  } else if (route.tab === 'audio' && route.sub) {
+    state.studioSubTab = route.sub;
+    applied = true;
+  }
+
+  if (openPlayerSheet && route.player && state.appData?.roster?.players) {
+    const players = state.appData.roster.players;
+    const matched =
+      getPlayerById(route.player) ||
+      findPlayerInTeamRoster(players, {
+        playerId: /^\d+$/.test(route.player) ? route.player : '',
+        name: route.player,
+        position: route.ppos || ''
+      });
+    if (matched) {
+      state.sheetRemoteContext = null;
+      state.sheetMode = 'player';
+      state.sheetPlayerId = matched.id;
+      state.sheetPlayerTab = route.ptab || 'overview';
+      state.sheetPlayerStatsMode = '2026';
+      state.sheetPlayerGameLogSub = 'games';
+      state.sheetPlayerGameLogMetric = '';
+      state.sheetPlayerGameLogMetricPickerOpen = false;
+      state.sheetPlayerTxScenario = 'cut';
+      state.sheetPlayerMentionsSort = 'top';
+      applied = true;
+    }
+  }
+  if (applied) syncCurrentNavContext();
+  return applied;
+}
+
 function renderMain({ isBackground = false, forceNewsApply = false, preserveScrollAnchor = false } = {}) {
   if (!state.appData) return;
   const mainEl = document.getElementById('mainView');
   if (!mainEl) return;
+
+  syncCurrentNavContext();
 
   // Explicit user renders supersede any queued background render
   if (!isBackground) {
@@ -1938,6 +2055,7 @@ function renderMain({ isBackground = false, forceNewsApply = false, preserveScro
     closeJargonPopover();
   }
   registerRosterPlayersForInlineLinks(state.appData?.roster?.players);
+  registerPeerDirectoryForCrossLinks(state.appData?.roster?.peerDirectory);
 
   const shouldPreserveReadingState = Boolean(isBackground || preserveScrollAnchor);
 
@@ -2636,14 +2754,24 @@ function renderStatRankModal() {
       model.scope === 'player' && !r.is49erTeammate && !r.isHighlighted && r.teamAbbr
         ? resolveNflTeamMeta(r.teamAbbr)
         : null;
+    const teamRowCrossAttrs =
+      model.scope === 'team' && r.id && r.id !== ACTIVE_TEAM.abbr
+        ? buildCrossTeamLinkAttrs(r.id, { tab: 'season', sub: 'stats' })
+        : '';
     const nameHtml =
-      r.is49erTeammate && r.sfPlayerId
-        ? `<button type="button" class="inline-player-link" style="background:none;border:0;padding:0;font:inherit;text-align:left" data-action="open-player-from-rank-modal" data-player-id="${esc(r.sfPlayerId)}"><strong>${esc(r.title)}</strong></button>`
-        : oppRowTeam && oppRowTeam.abbr !== ACTIVE_TEAM.abbr
-          ? `<button type="button" class="inline-player-link" style="background:none;border:0;padding:0;font:inherit;text-align:left" data-action="open-opponent-player-from-rank-modal" data-opp-team="${esc(oppRowTeam.abbr)}" data-opp-player-name="${esc(r.title)}"${r.playerPos ? ` data-opp-player-pos="${esc(r.playerPos)}"` : ''}${r.espnUrl ? ` data-opp-espn-url="${esc(r.espnUrl)}"` : ''}><strong>${esc(r.title)}</strong></button>`
-          : r.extUrl
-            ? `<a href="${esc(r.extUrl)}" target="_blank" rel="noopener noreferrer" class="ext-link"><strong>${esc(r.title)}</strong></a>`
-            : `<strong>${esc(r.title)}</strong>`;
+      model.scope === 'team'
+        ? teamRowCrossAttrs
+          ? `<a ${teamRowCrossAttrs} class="ext-link"><strong>${esc(r.title)}</strong></a>`
+          : `<strong>${esc(r.title)}</strong>`
+        : r.isHighlighted
+          ? `<strong>${esc(r.title)}</strong>`
+          : r.is49erTeammate && r.sfPlayerId
+            ? `<button type="button" class="inline-player-link" style="background:none;border:0;padding:0;font:inherit;text-align:left" data-action="open-player-from-rank-modal" data-player-id="${esc(r.sfPlayerId)}"><strong>${esc(r.title)}</strong></button>`
+            : oppRowTeam && oppRowTeam.abbr !== ACTIVE_TEAM.abbr
+              ? `<button type="button" class="inline-player-link" style="background:none;border:0;padding:0;font:inherit;text-align:left" data-action="open-opponent-player-from-rank-modal" data-opp-team="${esc(oppRowTeam.abbr)}" data-opp-player-name="${esc(r.title)}"${r.playerPos ? ` data-opp-player-pos="${esc(r.playerPos)}"` : ''}${r.espnUrl ? ` data-opp-espn-url="${esc(r.espnUrl)}"` : ''}><strong>${esc(r.title)}</strong></button>`
+              : r.extUrl
+                ? `<a href="${esc(r.extUrl)}" target="_blank" rel="noopener noreferrer" class="ext-link"><strong>${esc(r.title)}</strong></a>`
+                : `<strong>${esc(r.title)}</strong>`;
 
     rowsHtml.push(`
       <div class="rank-modal-row ${r.isHighlighted ? 'highlighted' : ''}" ${r.isHighlighted ? 'data-rank-highlight="true"' : ''} data-rank-num="${r.rank}"${model.scope === 'team' ? ` data-rank-team="${esc(r.id)}"` : ''}>
@@ -2994,10 +3122,12 @@ function renderSheet({ preserveScroll = false } = {}) {
     backdrop.hidden = true;
     backdrop.removeAttribute('data-sheet-mode');
     document.body.classList.remove('sheet-open');
+    syncCurrentNavContext();
     syncLiveWireButtonsDom();
     syncPendingNewsUpdatesPillDom();
     return;
   }
+  syncCurrentNavContext();
 
   const prevScrollTop = preserveScroll ? body.scrollTop : 0;
   const openStatExpanders = preserveScroll
@@ -4007,9 +4137,14 @@ function bindEvents() {
     }
     const btn = e.target.closest('[data-action]');
     if (anchorHit && (!btn || btn.contains(anchorHit))) {
+      // Clear ephemeral cross-team return session when the user clicks the upper-left back arrow
+      if (anchorHit.id === 'nflHubBackBtn' && anchorHit.hasAttribute('data-cross-team-back')) {
+        clearStoredCrossTeamReturn(ACTIVE_TEAM);
+      }
+
       // Attach transient client-side `#nfl_ks=` fragment on allowlisted cross-subdomain NFL links
-      // (Settings "NFL Portal" / "Switch Team") so Safari / iOS propagate the API key instantaneously
-      // without ever transmitting it to a server or exposing it in static DOM href attributes.
+      // (Settings "NFL Portal" / "Switch Team", cross-team links & return arrow) so Safari / iOS propagate
+      // the API key instantaneously without ever transmitting it to a server or exposing it in static DOM href attributes.
       if (
         anchorHit.hasAttribute('data-nfl-key-handoff') &&
         !e.metaKey &&
@@ -6650,22 +6785,19 @@ async function refreshLiveFeedsInBackground(forceFull = false) {
 
 async function handleIncomingSharedLink(locationLike = window.location, { isInitialBoot = false } = {}) {
   try {
-    const rawParams = new URLSearchParams(String(locationLike?.search || '').replace(/^\?/, ''));
-    const qSub = String(rawParams.get('sub') || '').toLowerCase();
-    const qGameId = String(rawParams.get('gameId') || '').trim();
-    if (!(isInitialBoot && userNavigatedSinceBoot)) {
-      if (qSub === 'gamecast' || (rawParams.get('tab') === 'season' && isNumericEspnGameId(qGameId))) {
-        state.activeNavTab = 'season';
-        state.seasonSubTab = 'gamecast';
-        state.userPickedSeasonSubDuringLive = true;
-        if (isNumericEspnGameId(qGameId)) state.gamecastGameId = qGameId;
-        renderMain();
-        ensureGamecastHydratedAndPolling({ forceRefresh: false });
-      } else if (qSub === 'draft_class') {
-        state.activeNavTab = 'season';
-        state.seasonSubTab = 'draft_prep';
-        state.draftSubTab = 'class';
-        renderMain();
+    if (!isInitialBoot) {
+      const incomingRoute = parseIncomingDeepLinkRoute(locationLike?.search || '');
+      if (incomingRoute.hasRoute) {
+        const applied = applyDeepLinkRouteToState(incomingRoute, { openPlayerSheet: true });
+        if (applied) {
+          renderNavTabs();
+          renderHeader();
+          renderMain();
+          if (state.sheetMode) renderSheet();
+          if (state.activeNavTab === 'season' && state.seasonSubTab === 'gamecast') {
+            ensureGamecastHydratedAndPolling({ forceRefresh: false });
+          }
+        }
       }
     }
   } catch {}
@@ -6960,6 +7092,7 @@ async function bootOrRecoverAppData({ manual = false } = {}) {
         lastWireSourceCounts: state.lastWireSourceCounts || null
       }),
       getState: () => state,
+      getCrossTeamReturnState: () => getActiveCrossTeamReturnState(ACTIVE_TEAM),
       openSharedUrl: loc => handleIncomingSharedLink(loc),
       openOpponentPlayerSheet: opts => openOpponentPlayerSheet(opts),
       clearRemoteTeamCache: () => clearRemoteTeamCache(),
@@ -6985,11 +7118,19 @@ async function bootOrRecoverAppData({ manual = false } = {}) {
       state.lastWireSyncAt = state.appData.meta.updatedAt;
     }
 
+    if (INITIAL_DEEP_LINK_ROUTE.hasRoute && !userNavigatedSinceBoot) {
+      applyDeepLinkRouteToState(INITIAL_DEEP_LINK_ROUTE, { openPlayerSheet: true });
+    }
+
     captureDeltaSnapshotsOnBoot(state.appData);
+    renderNavTabs();
     renderHeader();
     renderMain();
     if (state.sheetMode) {
       renderSheet({ preserveScroll: true });
+    }
+    if (state.activeNavTab === 'season' && state.seasonSubTab === 'gamecast') {
+      ensureGamecastHydratedAndPolling({ forceRefresh: false });
     }
 
     if (!hasCompletedBootLifecycle) {
@@ -7226,9 +7367,14 @@ async function init() {
   });
   bindEvents();
 
-  // Restore exact navigation tab, sub-tab & scroll memory if a deferred background-resume SW update reload just occurred
+  // Apply incoming cross-team deep-link route immediately (before data boot) so first paint lands directly on the target tab;
+  // otherwise restore exact navigation tab, sub-tab & scroll memory if a deferred background-resume SW update reload just occurred.
   const restoredSessionNav = consumeSessionNavSnapshot();
-  if (restoredSessionNav) {
+  if (INITIAL_DEEP_LINK_ROUTE.hasRoute) {
+    applyDeepLinkRouteToState(INITIAL_DEEP_LINK_ROUTE, { openPlayerSheet: false });
+    renderNavTabs();
+    renderHeader();
+  } else if (restoredSessionNav) {
     applyRestoredSessionNavSnapshot(restoredSessionNav);
     renderNavTabs();
     renderHeader();

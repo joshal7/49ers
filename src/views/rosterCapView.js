@@ -20,6 +20,10 @@ import {
 } from '../engine/teamDeepDiveEngine.js';
 import { sanitizeExternalUrl } from '../engine/linkIntegrity.js';
 import { getActiveTeamConfig, getOurladsTeamCode } from '../config/teamRegistry.js';
+import {
+  buildCrossTeamLinkAttrs,
+  lookupPeerDirectoryPlayer
+} from '../services/crossTeamLinkService.js';
 
 export const ROSTER_SORT_FIELDS = [
   { key: 'jersey', label: 'Roster Number', shortLabel: 'Roster #', defaultDir: 'asc' },
@@ -1071,12 +1075,28 @@ function renderSalaryCapAndSimulator({
                   .slice(0, 6)
                   .map(d => {
                     const sfMatch = lookupRosterPlayerByName(d.name);
+                    const peerMatch = !sfMatch
+                      ? lookupPeerDirectoryPlayer(d.name, appData?.roster?.peerDirectory, {
+                          excludeTeamAbbr: activeTeamCap.abbr
+                        })
+                      : null;
+                    const deadCrossAttrs = peerMatch
+                      ? buildCrossTeamLinkAttrs(peerMatch.teamAbbr, {
+                          tab: 'roster',
+                          sub: 'roster',
+                          player: peerMatch.espnId || peerMatch.name,
+                          ppos: peerMatch.pos,
+                          ptab: 'contract'
+                        })
+                      : '';
                     const safeOtc = sanitizeExternalUrl(d.otcUrl, null);
                     const nameHtml = sfMatch
                       ? `<span class="inline-player-link" role="button" tabindex="0" data-action="open-player-sheet" data-player-id="${esc(sfMatch.id)}" data-initial-tab="contract">${esc(d.name)}</span>`
-                      : safeOtc
-                        ? `<a href="${esc(safeOtc)}" target="_blank" rel="noopener noreferrer" class="ext-link">${esc(d.name)}</a>`
-                        : esc(d.name);
+                      : deadCrossAttrs
+                        ? `<a ${deadCrossAttrs} class="ext-link">${esc(d.name)}</a>`
+                        : safeOtc
+                          ? `<a href="${esc(safeOtc)}" target="_blank" rel="noopener noreferrer" class="ext-link">${esc(d.name)}</a>`
+                          : esc(d.name);
                     return `${nameHtml} (<span class="mono">${formatCompactDollars(d.capCharge)}</span>)`;
                   })
                   .join(' • ')}

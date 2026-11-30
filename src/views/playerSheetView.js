@@ -12,6 +12,7 @@ import { esc, escJargon, jargonTerm, jargonInfoIcon, formatRelativeAge, playProb
 import { getItemInlineSocialPhotoUrls, isInlineFilmPhotoOrChartTweet, resolveSalientCardVisual } from '../engine/salientMediaEngine.js';
 import { iconSvg } from './icons.js';
 import { getActiveTeamConfig } from '../config/teamRegistry.js';
+import { buildCrossTeamLinkAttrs } from '../services/crossTeamLinkService.js';
 import { renderVideoEmbedOrFacade } from './newsView.js';
 import { renderSpiderChartHtml } from '../components/spiderChart.js';
 import { formatDollars, formatOtcDollars, formatCompactDollars, formatCapActionLabel } from '../engine/capSimulator.js';
@@ -644,6 +645,16 @@ function renderOverviewTab(
       : `<div style="font-size:12px;color:var(--text-muted)">No beat tweets, videos, or articles specific to ${esc(p.name)} in the past 7 days.</div>`;
 
   const safeRemoteOrigin = teamContext?.isRemoteTeam ? sanitizeExternalUrl(teamContext.origin, null) : null;
+  const remotePlayerCrossAttrs =
+    teamContext?.isRemoteTeam && teamContext?.abbr
+      ? buildCrossTeamLinkAttrs(teamContext.abbr, {
+          tab: 'roster',
+          sub: 'roster',
+          player: p.id || p.name,
+          ppos: p.position || '',
+          ptab: 'overview'
+        })
+      : '';
   const safeEspnUrl = sanitizeExternalUrl(p.espnUrl, null);
   const safeOtcUrl = sanitizeExternalUrl(p.otcUrl, null);
   const safePfrUrl = sanitizeExternalUrl(p.pfrUrl, null);
@@ -655,8 +666,13 @@ function renderOverviewTab(
     ? `OverTheCap ${teamContext.nickname || teamContext.abbr} Cap`
     : `OverTheCap ${getActiveTeamConfig().nickname} Cap`;
   const profileLinks = [
-    safeRemoteOrigin && teamContext?.domain
-      ? { label: teamContext.domain, url: safeRemoteOrigin, isTeamSite: true }
+    (remotePlayerCrossAttrs || safeRemoteOrigin) && teamContext?.domain
+      ? {
+          label: teamContext.domain,
+          url: safeRemoteOrigin,
+          crossAttrs: remotePlayerCrossAttrs,
+          isTeamSite: true
+        }
       : null,
     safeXBeatUrl ? { label: 'Live X Beat', url: safeXBeatUrl } : null,
     safeEspnUrl ? { label: 'ESPN Profile', url: safeEspnUrl } : null,
@@ -710,8 +726,10 @@ function renderOverviewTab(
       profileLinks.length
         ? `<div class="source-link-strip">
             ${profileLinks
-              .map(
-                pl => `<a href="${esc(pl.url)}" target="_blank" rel="noopener noreferrer" class="source-chip-link${pl.isTeamSite ? ' remote-team-site-chip' : ''}"${pl.isTeamSite ? ' data-remote-team-site-link="true"' : ''}><span>${esc(pl.label)}</span>${iconSvg('externalLink', 11)}</a>`
+              .map(pl =>
+                pl.isTeamSite && pl.crossAttrs
+                  ? `<a ${pl.crossAttrs} class="source-chip-link remote-team-site-chip" data-remote-team-site-link="true"><span>${esc(pl.label)}</span>${iconSvg('arrowRight', 10)}</a>`
+                  : `<a href="${esc(pl.url)}" target="_blank" rel="noopener noreferrer" class="source-chip-link${pl.isTeamSite ? ' remote-team-site-chip' : ''}"${pl.isTeamSite ? ' data-remote-team-site-link="true"' : ''}><span>${esc(pl.label)}</span>${iconSvg('externalLink', 11)}</a>`
               )
               .join('')}
           </div>`
@@ -1456,6 +1474,14 @@ function renderHealthTab(
     ? `${teamContext.clubDomain || teamContext.abbr} Report`
     : `${activeClub.clubDomain} Report`;
 
+  const remoteHealthCrossAttrs =
+    teamContext?.isRemoteTeam && teamContext?.abbr
+      ? buildCrossTeamLinkAttrs(teamContext.abbr, { tab: 'season', sub: 'health' })
+      : '';
+  const officialInjuryChipHtml = remoteHealthCrossAttrs
+    ? `<a ${remoteHealthCrossAttrs} class="source-chip-link"><span>${esc(teamContext.abbr)} Health</span>${iconSvg('arrowRight', 10)}</a>`
+    : `<a href="${esc(officialInjuryUrl)}" target="_blank" rel="noopener noreferrer" class="source-chip-link"><span>${esc(officialInjuryLabel)}</span>${iconSvg('externalLink', 10)}</a>`;
+
   return `
     <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
       <div>
@@ -1463,7 +1489,7 @@ function renderHealthTab(
         <div style="font-size:13px;color:var(--text-secondary)">Status: <strong>${esc(h.status || 'Active')}</strong> ${h.injuryType ? `(${esc(h.injuryType)})` : ''}</div>
       </div>
       <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
-        <a href="${esc(officialInjuryUrl)}" target="_blank" rel="noopener noreferrer" class="source-chip-link"><span>${esc(officialInjuryLabel)}</span>${iconSvg('externalLink', 10)}</a>
+        ${officialInjuryChipHtml}
         <span class="badge ${playProbBadgeClass(h.playProbabilityPct, { rosterBucket: p.rosterBucket, playTier: h.playTier, playBadgeLabel: resolvePlayerPlayBadgeLabel(p) })} mono" style="font-size:13px;padding:4px 10px">${esc(resolvePlayerPlayBadgeLabel(p))}</span>
       </div>
     </div>

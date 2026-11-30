@@ -2749,7 +2749,9 @@ async function main() {
         const txt = sec?.textContent || '';
         const oppName = window.__49ersDiagnostics.getState().appData.scheduleMatchup.upcomingMatchup.oppName;
         const pctBadges = sec ? Array.from(sec.querySelectorAll('.badge')).filter(b => b.textContent.includes('%')).length : 0;
-        const injuryLink = Boolean(sec?.querySelector('a[href^="https://"]'));
+        const injuryLink = Boolean(
+          sec?.querySelector('a[data-cross-team-link="true"][href*="sub=health"], a[href^="https://"]')
+        );
         return {
           exists: Boolean(sec),
           oppName,
@@ -5664,6 +5666,18 @@ async function main() {
               continue;
             }
             if (/^(podcasts|intent):\/\//i.test(rawHref)) continue;
+            if (a.getAttribute('data-cross-team-link') === 'true') {
+              const validCrossHref =
+                /^\.\/\?team=[a-z0-9-]+/i.test(rawHref) ||
+                /^https:\/\/[a-z0-9-]+\.joshal\.com(\/|\?|$)/i.test(rawHref);
+              if (!validCrossHref) {
+                badLinks.push(viewLabel + ': invalid cross-team href="' + rawHref + '"');
+              }
+              if (a.getAttribute('target') === '_blank') {
+                badLinks.push(viewLabel + ': cross-team link must navigate same-tab, not target=_blank: "' + rawHref + '"');
+              }
+              continue;
+            }
             if (!/^https:\/\//i.test(rawHref)) {
               badLinks.push(viewLabel + ': non-HTTPS href="' + rawHref + '"');
               continue;
@@ -5785,7 +5799,8 @@ async function main() {
         const pop = document.getElementById('jargonPopover');
         const homeDeadCapOpened = Boolean(pop && !pop.hidden && pop.textContent.includes('Dead Money'));
         document.querySelector('[data-action="close-jargon-popover"]')?.click();
-        const homeScoreboardLinks = document.querySelectorAll('[data-dashboard-block="upcoming_matchup"] a.sb-team-col').length;
+        const homeScoreboardLinks = document.querySelectorAll('[data-dashboard-block="upcoming_matchup"] a.sb-team-col[data-cross-team-link="true"]').length;
+        const homeOwnScoreboardBtn = document.querySelectorAll('[data-dashboard-block="upcoming_matchup"] .sb-team-col[data-action="jump-season-sub"]').length;
         const homeSchedGameLinks = document.querySelectorAll('[data-dashboard-block="upcoming_matchup"] a.source-chip-link').length;
 
         // 2. News: Inline prose player link opens Player Dossier & zero nested anchors across Daily Brief + Wire
@@ -5819,14 +5834,15 @@ async function main() {
         document.querySelector('[data-action="set-season-sub"][data-season-sub="trade"]')?.click();
         await sleep(40);
         scanCurrentDom('season:trade');
-        const tradePitfallLinks = [...document.querySelectorAll('#mainView a.ext-link')].filter(a =>
-          /overthecap\.com\/player\//i.test(a.getAttribute('href') || '')
-        ).length;
+        const tradePitfallLinks = [...document.querySelectorAll('#mainView a.ext-link')].filter(a => {
+          const href = a.getAttribute('href') || '';
+          return a.getAttribute('data-cross-team-link') === 'true' || /overthecap\.com\/player\//i.test(href);
+        }).length;
 
         document.querySelector('[data-action="set-season-sub"][data-season-sub="playoffs"]')?.click();
         await sleep(40);
         scanCurrentDom('season:playoffs');
-        const nfcStandingsTeamLinks = document.querySelectorAll('#mainView table.data-table tbody td a.ext-link').length;
+        const nfcStandingsTeamLinks = document.querySelectorAll('#mainView table.data-table tbody td a.playoff-team-link[data-cross-team-link="true"]').length;
 
         document.querySelector('[data-action="set-season-sub"][data-season-sub="draft_prep"]')?.click();
         await sleep(40);
@@ -5897,6 +5913,7 @@ async function main() {
           duplicateArticleChips,
           homeDeadCapOpened,
           homeScoreboardLinks,
+          homeOwnScoreboardBtn,
           homeSchedGameLinks,
           inlinePlayerOpened,
           h2hBoxscoreLinks,
@@ -5918,12 +5935,13 @@ async function main() {
         clickAudit.nestedAnchors.length === 0 &&
           clickAudit.duplicateArticleChips.length === 0 &&
           clickAudit.homeDeadCapOpened &&
-          clickAudit.homeScoreboardLinks === 2 &&
+          clickAudit.homeScoreboardLinks === 1 &&
+          clickAudit.homeOwnScoreboardBtn === 1 &&
           clickAudit.homeSchedGameLinks >= 1 &&
           clickAudit.inlinePlayerOpened &&
           clickAudit.h2hBoxscoreLinks >= 1 &&
           clickAudit.tradePitfallLinks >= 10 &&
-          clickAudit.nfcStandingsTeamLinks === 16 &&
+          clickAudit.nfcStandingsTeamLinks === 15 &&
           clickAudit.draftBoardAndMockLinks >= 25 &&
           clickAudit.combineBlankOrPopulated &&
           clickAudit.udfaTriggers >= 5 &&
@@ -7308,20 +7326,26 @@ async function main() {
         `Opposing player sheet must open natively with ${oppTeamMeta.abbr} branding without leaving site: ${JSON.stringify(oppSheetAudit)}`
       );
       assert(
-        oppSheetAudit.teamSiteLink === `https://${oppTeamMeta.domain}` &&
+        (oppSheetAudit.teamSiteLink.includes(`team=${oppTeamMeta.slug}`) ||
+          oppSheetAudit.teamSiteLink.startsWith(`https://${oppTeamMeta.domain}/`)) &&
+          oppSheetAudit.teamSiteLink.includes('player=') &&
+          oppSheetAudit.teamSiteLink.includes('from=49ers') &&
           decodeURIComponent(oppSheetAudit.xBeatLink).includes(oppTeamMeta.nickname) &&
           !decodeURIComponent(oppSheetAudit.xBeatLink).includes('MaioccoNBCS') &&
           oppSheetAudit.hasNo49ersOtcLeak,
-        `Remote player Overview must link to ${oppTeamMeta.domain} + ${oppTeamMeta.nickname} X beat with zero 49ers leaks: ${JSON.stringify(oppSheetAudit)}`
+        `Remote player Overview must deep-link to ${oppTeamMeta.domain} player dossier + ${oppTeamMeta.nickname} X beat with zero 49ers leaks: ${JSON.stringify(oppSheetAudit)}`
       );
       await cdp.assertNoOverflow(`Remote ${oppTeamMeta.nickname} Player Dossier Overview (393x852)`);
 
       // Inspect Health, Stats, Spider Chart & Contract tabs on hydrated opposing player
-      const tabsAudit = await cdp.eval(clubDomain => {
+      const tabsAudit = await cdp.eval(oppAbbr => {
         const body = document.getElementById('sheetBody');
         body.querySelector('[data-action="set-player-tab"][data-player-tab="health"]')?.click();
         const healthTxt = body.textContent || '';
-        const hasOppReport = healthTxt.includes(`${clubDomain} Report`) && !healthTxt.includes('49ers.com Report');
+        const hasOppReport =
+          Boolean(body.querySelector('a[data-cross-team-link="true"][href*="sub=health"]')) &&
+          healthTxt.includes(`${oppAbbr} Health`) &&
+          !healthTxt.includes('49ers.com Report');
         body.querySelector('[data-action="set-player-tab"][data-player-tab="contract"]')?.click();
         const contractTxt = body.textContent || '';
         const hasContractHit = /\$\d/.test(contractTxt) || contractTxt.includes('OverTheCap');
@@ -7329,7 +7353,7 @@ async function main() {
         const hasSpiderSvg = Boolean(body.querySelector('svg'));
         body.querySelector('[data-action="set-player-tab"][data-player-tab="overview"]')?.click();
         return { hasOppReport, hasContractHit, hasSpiderSvg };
-      }, oppTeamMeta.clubDomain);
+      }, oppTeamMeta.abbr);
       assert(
         tabsAudit.hasOppReport && tabsAudit.hasContractHit,
         `Remote player Health & Contract tabs failed: ${JSON.stringify(tabsAudit)}`

@@ -34,6 +34,10 @@ import {
   resolveExplicitQueryTeam
 } from '../src/config/teamRegistry.js';
 import {
+  buildCrossTeamReturnHref,
+  parseCrossTeamReturnFromSearch
+} from '../src/services/crossTeamLinkService.js';
+import {
   PRIMARY_GEMINI_REASONING_MODEL,
   buildGeminiThinkingConfig,
   resolveGeminiThinkingLevelLabel
@@ -237,9 +241,13 @@ function buildDynamicManifest(team) {
   };
 }
 
-function rewriteHtmlForTeam(response, team, { isHubMode = false } = {}) {
+function rewriteHtmlForTeam(response, team, { isHubMode = false, requestUrl = null } = {}) {
   const cssVars = buildTeamCssVarsStyleBlock(team);
   const hubBootFlag = isHubMode ? 'window.__NFL_HUB_MODE__=true;' : '';
+  const crossReturn = requestUrl ? parseCrossTeamReturnFromSearch(requestUrl.search, team) : null;
+  const crossReturnLink = crossReturn
+    ? buildCrossTeamReturnHref(crossReturn, { locationLike: requestUrl })
+    : null;
   const themeColors = {
     light: team.themes?.light?.themeColor || '#F7F5F0',
     dark: team.themes?.dark?.themeColor || '#0B0D10'
@@ -249,7 +257,7 @@ function rewriteHtmlForTeam(response, team, { isHubMode = false } = {}) {
 
   const headers = new Headers(response.headers);
   headers.set('Content-Type', 'text/html; charset=utf-8');
-  headers.set('Cache-Control', 'public, max-age=0, must-revalidate');
+  headers.set('Cache-Control', crossReturnLink ? 'private, no-store' : 'public, max-age=0, must-revalidate');
   headers.set('Vary', 'Host');
   const baseResponse = new Response(response.body, {
     status: response.status,
@@ -262,6 +270,9 @@ function rewriteHtmlForTeam(response, team, { isHubMode = false } = {}) {
       element(el) {
         if (isHubMode) {
           el.setAttribute('data-nfl-hub', 'true');
+        }
+        if (crossReturnLink) {
+          el.setAttribute('data-cross-team-return', crossReturnLink.originTeam.slug);
         }
       }
     })
@@ -310,7 +321,16 @@ function rewriteHtmlForTeam(response, team, { isHubMode = false } = {}) {
     })
     .on('#nflHubBackBtn', {
       element(el) {
-        if (isHubMode) {
+        if (crossReturnLink) {
+          el.removeAttribute('hidden');
+          el.setAttribute('href', crossReturnLink.href);
+          el.setAttribute('aria-label', `Back to ${crossReturnLink.originTeam.brandName}`);
+          el.setAttribute('title', `Back to ${crossReturnLink.originTeam.nickname}`);
+          el.setAttribute('data-cross-team-back', crossReturnLink.originTeam.slug);
+          if (crossReturnLink.isCrossOrigin) {
+            el.setAttribute('data-nfl-key-handoff', '1');
+          }
+        } else if (isHubMode) {
           el.removeAttribute('hidden');
         }
       }
@@ -2818,7 +2838,7 @@ export default {
         if (ctx && typeof ctx.waitUntil === 'function') {
           ctx.waitUntil(trackActiveTeamVisit(env, team));
         }
-        return rewriteHtmlForTeam(assetRes, team, { isHubMode: hubHost });
+        return rewriteHtmlForTeam(assetRes, team, { isHubMode: hubHost, requestUrl: url });
       }
       if (assetRes) return assetRes;
     }
