@@ -531,6 +531,10 @@ function buildCandidateMatchers(candidatePlayers = []) {
       const surnameEsc = canUseUniqueSurname
         ? lastName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
         : '';
+      const anySurnameEsc =
+        Boolean(lastName) && lastName.length >= 4 && (surnameCounts.get(lastLower) || 0) === 1
+          ? lastName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+          : '';
       const nicknameRegex =
         key === 'christianmccaffrey'
           ? /\bCMC\b/
@@ -539,10 +543,12 @@ function buildCandidateMatchers(candidatePlayers = []) {
         key,
         name,
         firstNameLower: firstName.toLowerCase(),
+        lastNameLower: lastLower,
         position: p?.position || 'ATH',
         jersey: p?.jersey ?? null,
         regex: getCachedPlayerRegex(`(?:${variants.join('|')})`),
         surnameRegex: surnameEsc ? getCachedPlayerRegex(surnameEsc) : null,
+        anySurnameRegex: anySurnameEsc ? getCachedPlayerRegex(anySurnameEsc) : null,
         nicknameRegex
       });
     }
@@ -1219,8 +1225,17 @@ export function extractSleeperGameDaySignals(
   };
 }
 
-const BODY_PART_IN_GAME_RE =
-  /\b(right\s+lower[\s-]leg|left\s+lower[\s-]leg|lower[\s-]leg|upper[\s-]leg|right\s+leg|left\s+leg|\bleg\b|fibula|tibia|right\s+shoulder|left\s+shoulder|shoulder|right\s+ankle|left\s+ankle|high[\s-]ankle|ankle|right\s+knee|left\s+knee|knee|acl|mcl|pcl|meniscus|hamstring|concussion|head|neck|stinger|elbow|wrist|hand|thumb|finger|rib|ribs|chest|pectoral|collarbone|clavicle|back|lower\s+back|hip|groin|quad|quadriceps|calf|shin|foot|toe|turf\s+toe|achilles|illness|cramps|eye|jaw|abdomen|oblique)\b/i;
+const UNAMBIGUOUS_BODY_PART_RE =
+  /\b(right\s+lower[\s-]leg|left\s+lower[\s-]leg|lower[\s-]leg|upper[\s-]leg|right\s+leg|left\s+leg|fibula|tibia|right\s+shoulder|left\s+shoulder|shoulder|right\s+ankle|left\s+ankle|high[\s-]ankle|ankle|right\s+knee|left\s+knee|knee|acl|mcl|pcl|lcl|meniscus|hamstring|concussion|stinger|elbow|wrist|thumb|finger|rib|ribs|pectoral|collarbone|clavicle|lower\s+back|upper\s+back|groin|quad|quadriceps|calf|shin|turf\s+toe|toe|achilles|illness|cramps|jaw|abdomen|oblique|biceps|triceps)\b/i;
+
+const AMBIGUOUS_BODY_PART_PAREN_RE =
+  /\(\s*(?:right\s+|left\s+|lower\s+|upper\s+)?(back|head|hand|foot|leg|eye|neck|chest|hip|arm)(?:\s+(?:injury|sprain|strain|spasm|spasms|contusion|issue|soreness|pain|stiffness))?\s*\)/i;
+
+const AMBIGUOUS_BODY_PART_QUALIFIED_RE =
+  /\b(?:(?:suffered|sustained|dealing\s+with|battling|nursing|exited\s+with|left\s+with|out\s+with|questionable\s+with|doubtful\s+with|evaluated\s+for|checked\s+for|hurt|injured|tweaked|aggravated|re-?aggravated|clutching|grabbing|holding)\s+(?:a\s+|an\s+|his\s+|her\s+)?(?:right\s+|left\s+|lower\s+|upper\s+)?(back|head|hand|foot|leg|eye|neck|chest|hip|arm)\b|(?:right\s+|left\s+|lower\s+|upper\s+)?(back|head|hand|foot|leg|eye|neck|chest|hip|arm)\s+(?:injury|injuries|spasm|spasms|strain|sprain|tightness|soreness|pain|stiffness|contusion|bruise|fracture|issue|ailment|problem|trauma|evaluation|mri|x-?ray|scan)\b)/i;
+
+const NON_MEDICAL_BODY_IDIOM_RE =
+  /\b(?:head\s+coach(?:es|ing)?|(?:got|get|gets|getting|inside|in)\s+(?:into\s+)?(?:[\w'.-]+\s+){0,3}head|head[\s-]to[\s-]head|head\s+start|head(?:ed|ing)?\s+(?:to|into|for|back|off)|heads?\s+up|shook\s+(?:his|her)\s+head|(?:running|quarter|corner|line|defensive|full|half|tail|nickel|dime|slot|bring|brought|come|came|coming|get|got|getting|go|went|going|look|looks|looked|looking|step|stepped|bounce|bounced|fight|fought|hold|held|push|pushed|pull|pulled|walk|walked|run|ran|jog|jogged|helmet|way|right|straight|immediately|went|is|was|are|be|been)\s+back|back\s+(?:in|on|to|at|up|out|into|onto|from|for|with|after|during|sharply|around|away|down|home|again|soon|today|tonight|now|together|field|action|game|huddle|lineup|practice|bench|sideline|tent|locker)|(?:on|in|out\s+of|upper|lending\s+a|by|at)\s+hand|hand[\s-]off|keep(?:s|ing)?\s+an\s+eye|eye[\s-](?:test|popping|opening|catching)|eyes?\s+on|(?:take|took|taking|takes)\s+a\s+knee|knee[\s-]jerk|hip[\s-]drop|neck\s+and\s+neck|(?:right|wrong|back|front)\s+foot|footwork|(?:big|strong|booming|live)\s+leg)\b/gi;
 
 function formatBodyPartTitle(raw = '') {
   const clean = String(raw || '')
@@ -1228,17 +1243,87 @@ function formatBodyPartTitle(raw = '') {
     .replace(/\s+/g, ' ')
     .trim();
   if (!clean) return '';
-  if (/^(acl|mcl|pcl)$/i.test(clean)) return clean.toUpperCase();
+  if (/^(acl|mcl|pcl|lcl)$/i.test(clean)) return clean.toUpperCase();
   return clean
     .split(/\s+/)
     .map(w => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase())
     .join(' ');
 }
 
-const IN_GAME_REPLACEMENT_OR_CONSOLATION_VERB_RE =
-  /\b(?:(?:is|was|now)\s+in\s+(?:at\s+[a-z0-9/-]+\s+)?for|step(?:s|ped|ping)?\s+in\s+(?:at\s+[a-z0-9/-]+\s+)?for|fill(?:s|ed|ing)?\s+in\s+(?:at\s+[a-z0-9/-]+\s+)?for|cam(?:e|es)\s+in\s+(?:at\s+[a-z0-9/-]+\s+)?for|enter(?:s|ed|ing)?\s+(?:at\s+[a-z0-9/-]+\s+)?for|replac(?:e|es|ed|ing)\b|warming\s+up\s+for|took\s+over\s+(?:at\s+[a-z0-9/-]+\s+)?for|walked\s+over\s+to\s+(?:hug|console|check\s+on|encourage|embrace)|came\s+over\s+to\s+(?:hug|console|check\s+on|encourage|embrace)|gave\s+[\w\s'-]{0,20}\bhugs?\s+to|hugged|hugging|hugs\b|consoled|consoling|embraced|embracing|praying\s+for|prayers?\s+for)\b/i;
+/**
+ * Precision medical body-part extractor that filters out everyday football/English idioms
+ * ("head coach", "got into Mac Jones' head", "looks back", "heading back on the field",
+ * "take a knee", "hip-drop tackle", "on hand", "strong leg") and requires explicit medical
+ * context for ambiguous nouns (back/head/hand/foot/leg/eye/neck/chest/hip/arm).
+ */
+export function extractMedicalBodyPartFromClause(text = '') {
+  const raw = String(text || '').trim();
+  if (!raw) return '';
+  // Mask non-medical idioms before scanning so "head coach", "looks back", "heading back" never false-match
+  const masked = raw.replace(NON_MEDICAL_BODY_IDIOM_RE, ' ');
+  // 1. Check explicit parenthetical injury tag first (e.g. "Deebo Samuel (shoulder)", "Kittle (back)")
+  const parenUnambig = masked.match(
+    /\(\s*(right\s+lower[\s-]leg|left\s+lower[\s-]leg|lower[\s-]leg|upper[\s-]leg|right\s+leg|left\s+leg|fibula|tibia|right\s+shoulder|left\s+shoulder|shoulder|right\s+ankle|left\s+ankle|high[\s-]ankle|ankle|right\s+knee|left\s+knee|knee|acl|mcl|pcl|lcl|meniscus|hamstring|concussion|stinger|elbow|wrist|thumb|finger|rib|ribs|pectoral|collarbone|clavicle|lower\s+back|upper\s+back|groin|quad|quadriceps|calf|shin|turf\s+toe|toe|achilles|illness|jaw|abdomen|oblique|biceps|triceps)\s*\)/i
+  );
+  if (parenUnambig && parenUnambig[1]) return formatBodyPartTitle(parenUnambig[1]);
+  const parenAmbig = raw.match(AMBIGUOUS_BODY_PART_PAREN_RE);
+  if (parenAmbig && parenAmbig[1]) return formatBodyPartTitle(parenAmbig[1]);
 
-function findPlayerMentionOffsetInClause(pm, clause = '') {
+  // 2. Unambiguous medical body parts
+  const unambig = masked.match(UNAMBIGUOUS_BODY_PART_RE);
+  if (unambig && unambig[1]) return formatBodyPartTitle(unambig[1]);
+
+  // 3. Ambiguous nouns ONLY with explicit medical/injury qualifiers
+  const qual = masked.match(AMBIGUOUS_BODY_PART_QUALIFIED_RE);
+  if (qual && (qual[1] || qual[2])) return formatBodyPartTitle(qual[1] || qual[2]);
+
+  return '';
+}
+
+function splitTextIntoInjuryClauses(text = '') {
+  const masked = maskAbbreviationsForClauseSplit(text);
+  return masked
+    .split(/[.;!\n]+|\b(?:while|whereas|but|however|meanwhile)\b|,\s+(?:so|as)\s+/i)
+    .map(c => c.replace(/\u0001/g, '.').trim())
+    .filter(Boolean);
+}
+
+const IN_GAME_REPLACEMENT_OR_CONSOLATION_VERB_RE =
+  /\b(?:(?:is|was|now)\s+in\s+(?:at\s+[a-z0-9/-]+\s+)?for|(?:is|was|now)\s+(?:playing|in\s+at|starting\s+at|lining\s+up\s+at|manning|taking\s+snaps\s+at|subbing\s+in\s+at)\b|step(?:s|ped|ping)?\s+in\s+(?:at\s+[a-z0-9/-]+\s+)?for|fill(?:s|ed|ing)?\s+in\s+(?:at\s+[a-z0-9/-]+\s+)?for|cam(?:e|es)\s+in\s+(?:at\s+[a-z0-9/-]+\s+)?for|enter(?:s|ed|ing)?\s+(?:at\s+[a-z0-9/-]+\s+)?for|replac(?:e|es|ed|ing)\b|warming\s+up\s+for|(?:takes|took|taking)\s+over\s+(?:at\s+[a-z0-9/-]+\s+)?(?:for|at)\b|walked\s+over\s+to\s+(?:hug|console|check\s+on|encourage|embrace)|came\s+over\s+to\s+(?:hug|console|check\s+on|encourage|embrace)|gave\s+[\w\s'-]{0,20}\bhugs?\s+to|hugged|hugging|hugs\b|consoled|consoling|embraced|embracing|praying\s+for|prayers?\s+for)\b/i;
+
+function isHealthyReplacementOrLineupClause(clause = '', pm = null) {
+  const clean = String(clause || '').trim();
+  if (!clean) return false;
+  // Standalone lineup bullet line (e.g. "LT Trent Williams", "RG Carver Willis")
+  if (/^(?:LT|LG|C|RG|RT|QB|RB|WR|TE|DE|DT|NT|LB|CB|FS|SS|S|NB)\s+[A-Z][A-Za-z'.-]+\s+[A-Z][A-Za-z'.-]+$/i.test(clean)) {
+    return true;
+  }
+  const hasExplicitInjuryOnClause =
+    Boolean(extractMedicalBodyPartFromClause(clean)) ||
+    /\b(?:questionable\s+to\s+return|doubtful\s+to\s+return|ruled\s+out|did(?:n['’]?t|\s+not)\s+return|will\s+not\s+return|medical\s+tent|locker\s+room|carted|concussion|injur|sprain|strain|mri|x-?ray|further\s+evaluation|day[\s-]to[\s-]day|week[\s-]to[\s-]week|bone\s+bruise)\b/i.test(
+      clean
+    );
+  if (hasExplicitInjuryOnClause) return false;
+  if (/\boffensive\s+line\s+is\s*:|\bdefensive\s+line\s+is\s*:|\bsecondary\s+is\s*:/i.test(clean)) {
+    return true;
+  }
+  // Replacement phrasing ("Nate Hobbs is playing left cornerback for the 49ers right now", "Carver Willis in at RG")
+  if (
+    /\b(?:(?:is|was|now)\s+(?:playing|in\s+at|starting\s+at|lining\s+up\s+at|manning|taking\s+snaps\s+at|subbing\s+in)|step(?:s|ped|ping)?\s+in|fill(?:s|ed|ing)?\s+in|entered\s+(?:the\s+game\s+)?at|takes?\s+over|took\s+over|in\s+at\s+(?:lt|lg|rg|rt|cb|rcb|lcb|wr|rb|te|lb|de|dt|s|fs|ss|qb|cornerback|safety|guard|tackle|center|linebacker|receiver))\b/i.test(
+      clean
+    )
+  ) {
+    return true;
+  }
+  if (pm && IN_GAME_REPLACEMENT_OR_CONSOLATION_VERB_RE.test(clean)) {
+    const m = IN_GAME_REPLACEMENT_OR_CONSOLATION_VERB_RE.exec(clean);
+    const pIdx = findPlayerMentionOffsetInClause(pm, clean);
+    if (m && pIdx >= 0 && pIdx < m.index) return true;
+  }
+  return false;
+}
+
+function findPlayerMentionOffsetInClause(pm, clause = '', { allowAnySurname = false } = {}) {
   if (!pm || !clause) return -1;
   const fullM = pm.regex.exec(clause);
   if (fullM) return fullM.index;
@@ -1250,7 +1335,61 @@ function findPlayerMentionOffsetInClause(pm, clause = '') {
     const surM = pm.surnameRegex.exec(clause);
     if (surM) return surM.index;
   }
+  if (allowAnySurname && pm.anySurnameRegex) {
+    const anyM = pm.anySurnameRegex.exec(clause);
+    if (anyM) return anyM.index;
+  }
   return -1;
+}
+
+/**
+ * When a single clause mentions 2+ players (e.g. "G Dominick Puni (knee) has bone bruise ... and same with WR Deebo Samuel (shoulder)"
+ * or "Also, CJ West (knee) & DeForest Buckner (stinger) returned to action"), extracts the local substring belonging
+ * specifically to `pm` so one player's body part or diagnosis NEVER bleeds onto another player in the same clause.
+ */
+function scopeClauseSpanForPlayer(clause = '', pm = null, allMentioned = [], { allowAnySurname = false } = {}) {
+  if (!clause || !pm || !Array.isArray(allMentioned) || allMentioned.length <= 1) {
+    return clause;
+  }
+  const positioned = allMentioned
+    .map(m => ({ pm: m, idx: findPlayerMentionOffsetInClause(m, clause, { allowAnySurname }) }))
+    .filter(x => x.idx >= 0)
+    .sort((a, b) => a.idx - b.idx);
+  if (positioned.length <= 1) return clause;
+  const myPosIdx = positioned.findIndex(x => x.pm.key === pm.key);
+  if (myPosIdx < 0) return clause;
+
+  const myStart = positioned[myPosIdx].idx;
+  const nextStart = myPosIdx + 1 < positioned.length ? positioned[myPosIdx + 1].idx : clause.length;
+  // Optionally include an immediately preceding position token (e.g. "WR ", "CB ", "G ", "DT ") without EVER slicing mid-word
+  const prevEnd = myPosIdx > 0 ? positioned[myPosIdx - 1].idx + 2 : 0;
+  const beforeMe = clause.slice(prevEnd, myStart);
+  const posPrefixMatch = beforeMe.match(
+    /(?:^|[\s,;(&])((?:QB|RB|FB|WR|TE|OL|OT|OG|C|G|T|DL|DE|DT|NT|EDGE|LB|ILB|OLB|CB|DB|S|FS|SS|K|P|LS)\s+)$/i
+  );
+  const spanStart = posPrefixMatch ? myStart - posPrefixMatch[1].length : myStart;
+  let localSpan = clause.slice(spanStart, nextStart).trim();
+  localSpan = localSpan.replace(/[,;&\s]+(?:and\s+same\s+with|and|with|also|&)?\s*(?:QB|RB|FB|WR|TE|OL|OT|OG|C|G|T|DL|DE|DT|NT|LB|ILB|OLB|CB|DB|S|FS|SS|K|P|LS)?\s*$/i, '').trim();
+  return localSpan || clause;
+}
+
+function clauseStartsWithDifferentPlayerSurname(clause = '', activeSubjects = [], allMatchers = []) {
+  const trimmed = String(clause || '').trim();
+  if (!trimmed || !Array.isArray(activeSubjects) || activeSubjects.length === 0) return false;
+  const leadWordMatch = trimmed.match(/^([A-Z][a-z'.-]{3,18})\b/);
+  if (!leadWordMatch) return false;
+  const leadLower = leadWordMatch[1].toLowerCase();
+  // Safe medical/pronoun/conjunction sentence starters can inherit activeSubjects
+  if (
+    /^(?:he|his|him|they|their|this|that|it|its|the|mri|x-?rays?|ct|tests?|testing|imaging|initial|further|update|updates|injury|good|bad|more|also|still|now|after|before|following|per|via|source|sources|coach|shanahan|sounds|looks|appears|expected|scheduled|likely|unlikely|ruled|downgraded|upgraded|cart|air|trainers|medical|official|questionable|doubtful|out|returned|back|cleared|avoided|negative|positive|day|week)$/i.test(
+      leadLower
+    )
+  ) {
+    return false;
+  }
+  const activeSurnames = new Set(activeSubjects.map(s => s.lastNameLower).filter(Boolean));
+  if (activeSurnames.has(leadLower)) return false;
+  return allMatchers.some(m => m.lastNameLower === leadLower && !activeSurnames.has(leadLower));
 }
 
 /**
@@ -1314,23 +1453,35 @@ export function extractLiveInGameInjurySignals(
     // Skip pre-game inactive list recaps posted right around kickoff
     if (/\b(?:today'?s|official|week\s*\d+|game[\s-]?day)\s+inactives\b/i.test(text)) continue;
 
-    const clauses = splitTextIntoGameDayClauses(text);
+    const clauses = splitTextIntoInjuryClauses(text);
     let activeSubjectMatchers = [];
+    const seenInTweetByKey = new Map();
 
     for (const clause of clauses) {
-      const mentionedInClause = matchers.filter(
-        pm => !inactiveSet.has(pm.key) && doesClauseMentionPlayer(pm, clause, { allowUniqueSurname: true })
-      );
+      const mentionedInClause = matchers.filter(pm => {
+        if (inactiveSet.has(pm.key)) return false;
+        if (doesClauseMentionPlayer(pm, clause, { allowUniqueSurname: true })) return true;
+        // Intra-tweet surname resolution: if "Renardo Green" was already named earlier in this tweet,
+        // "Green undergoes further evaluation" resolves directly to Renardo Green!
+        if (seenInTweetByKey.has(pm.key) && pm.anySurnameRegex && pm.anySurnameRegex.test(clause)) {
+          return true;
+        }
+        return false;
+      });
+      for (const pm of mentionedInClause) {
+        if (pm.regex.test(clause)) seenInTweetByKey.set(pm.key, pm);
+      }
 
-      // Guard healthy replacement/consolation subjects ("Vederian Lowe in at RT for Colton McKivitz", "Trent Williams came over to hug McKivitz/him")
+      // Guard healthy replacement/consolation subjects ("Vederian Lowe in at RT for Colton McKivitz",
+      // "Nate Hobbs is playing left cornerback", "Trent Williams came over to hug McKivitz/him")
       const repConsolMatch = IN_GAME_REPLACEMENT_OR_CONSOLATION_VERB_RE.exec(clause);
-      let targetMatchersForClause = mentionedInClause;
+      let targetMatchersForClause = mentionedInClause.filter(pm => !isHealthyReplacementOrLineupClause(clause, pm));
       let isConsolationOnlyReferencingPrior = false;
       if (repConsolMatch && mentionedInClause.length > 0) {
         const verbIdx = repConsolMatch.index;
         const afterVerb = mentionedInClause.filter(pm => {
-          const idx = findPlayerMentionOffsetInClause(pm, clause);
-          return idx >= verbIdx;
+          const idx = findPlayerMentionOffsetInClause(pm, clause, { allowAnySurname: true });
+          return idx >= verbIdx && !isHealthyReplacementOrLineupClause(clause, pm);
         });
         if (afterVerb.length > 0) {
           targetMatchersForClause = afterVerb;
@@ -1388,19 +1539,30 @@ export function extractLiveInGameInjurySignals(
 
       if (!isReturned && !isRuledOutInGame && !isDoubtfulInGame && !isQuestionableInGame) continue;
 
+      const canCarrySubjects =
+        mentionedInClause.length === 0 &&
+        activeSubjectMatchers.length > 0 &&
+        !clauseStartsWithDifferentPlayerSurname(clause, activeSubjectMatchers, matchers);
       const effectivePlayers =
         targetMatchersForClause.length > 0
           ? targetMatchersForClause
-          : mentionedInClause.length === 0 && activeSubjectMatchers.length > 0
+          : canCarrySubjects
             ? activeSubjectMatchers
             : [];
       if (effectivePlayers.length === 0) continue;
 
-      const bodyMatch = clause.match(BODY_PART_IN_GAME_RE) || text.match(BODY_PART_IN_GAME_RE);
-      const extractedBodyPart = bodyMatch ? formatBodyPartTitle(bodyMatch[1]) : '';
+      const fallbackClauseBody =
+        effectivePlayers.length === 1
+          ? extractMedicalBodyPartFromClause(clause) || extractMedicalBodyPartFromClause(text)
+          : '';
 
       for (const pm of effectivePlayers) {
         if (inactiveSet.has(pm.key)) continue;
+
+        const playerSpan = scopeClauseSpanForPlayer(clause, pm, effectivePlayers, { allowAnySurname: true });
+        const extractedBodyPart =
+          extractMedicalBodyPartFromClause(playerSpan) ||
+          (effectivePlayers.length === 1 ? fallbackClauseBody : '');
 
         const prev = byKey.get(pm.key) || null;
         // Only recognize a "returned to the game" signal if the player had an in-game injury or explicit return report
@@ -1766,9 +1928,9 @@ export function extractMedicalInjuryFromNotes(text = '') {
   ) {
     return '';
   }
-  const m = raw.match(BODY_PART_IN_GAME_RE);
-  if (m && m[1]) {
-    return formatBodyPartTitle(m[1]);
+  const bodyPart = extractMedicalBodyPartFromClause(raw);
+  if (bodyPart) {
+    return bodyPart;
   }
   if (/\b(?:illness|sick|flu|migraine|warmup\s+injury|pre-?game\s+injury|tweaked|suffered\s+an?\s+injury)\b/i.test(raw)) {
     return /\b(?:illness|sick|flu|migraine)\b/i.test(raw) ? 'Illness' : 'Pregame Injury';
@@ -3827,11 +3989,17 @@ export function extractPostGameDiagnosticUpdate(text = '', existingInjuryType = 
 
   const hasMriContext = /\bmri\b/i.test(raw);
   const hasXrayContext = /\bx-?rays?\b/i.test(raw);
-  const hasMriPending =
-    /\b(?:undergo(?:ing)?|scheduled\s+for|set\s+for|getting|will\s+(?:have|get|undergo)|awaiting|needs?|pending|slated\s+for)\s+(?:an?\s+)?mri\b|\bmri\s+(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday|tomorrow|today|scheduled|pending)\b|\bfurther\s+(?:testing|evaluation|imaging|tests?)\b/i.test(
+  const hasExplicitMriPending =
+    /\b(?:undergo(?:ing)?|scheduled\s+for|set\s+for|getting|will\s+(?:have|get|undergo)|awaiting|needs?|pending|slated\s+for)\s+(?:an?\s+)?mri\b|\bmri\s+(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday|tomorrow|today|scheduled|pending)\b/i.test(
       raw
     ) &&
     !/\bmri\s+(?:was|came\s+back|results?\s+(?:were|are|showed)|showed|revealed|confirmed)\b/i.test(raw);
+  const hasFurtherEvalPending =
+    !hasExplicitMriPending &&
+    /\b(?:further\s+(?:testing|evaluation|imaging|tests?)|undergo(?:es|ing)?\s+(?:further\s+)?evaluation|will\s+be\s+evaluated\s+(?:as\s+(?:the\s+)?week\s+goes|throughout\s+the\s+week|this\s+week|monday|tomorrow)|be\s+evaluated\s+throughout\s+the\s+week|evaluated\s+as\s+(?:the\s+)?week\s+goes)\b/i.test(
+      raw
+    );
+  const hasMriPending = hasExplicitMriPending;
 
   // 1. NEGATED / RULED-OUT STRUCTURAL DAMAGE (CHECKED FIRST!)
   const negStructureMatch =
@@ -4044,7 +4212,7 @@ export function extractPostGameDiagnosticUpdate(text = '', existingInjuryType = 
     };
   }
 
-  if (hasMriPending) {
+  if (hasExplicitMriPending) {
     return {
       label: 'Awaiting MRI',
       tone: 'warning',
@@ -4073,6 +4241,15 @@ export function extractPostGameDiagnosticUpdate(text = '', existingInjuryType = 
       label: isDayToDay && !/day-to-day/i.test(baseLbl) ? `${baseLbl} • Day-to-Day` : baseLbl,
       tone: isMild || isDayToDay ? 'positive' : 'warning',
       severityRank: isMild ? 28 : 56,
+      isDiagnostic: true
+    };
+  }
+
+  if (hasFurtherEvalPending) {
+    return {
+      label: 'Further Evaluation',
+      tone: 'warning',
+      severityRank: 46,
       isDiagnostic: true
     };
   }
@@ -4122,8 +4299,18 @@ function extractPostGameSourceMeta(item = {}, fallbackLabel = 'Beat Wire') {
   return { sourceName, sourceHandle, sourceUrl };
 }
 
+export const POST_GAME_SNAPSHOT_VERSION = 2;
+
 const POSTGAME_ORIGIN_RE =
-  /\b(?:suffered|sustained|injured\s+(?:his|her|in|during)|tweaked\s+(?:his|her)|aggravated|re-?aggravated|exited\s+(?:sunday|monday|thursday|saturday|tonight|yesterday|the)|left\s+(?:sunday|monday|thursday|saturday|tonight|yesterday|the)['’]?s?\s*(?:game|win|loss|contest|matchup)|left\s+in\s+the\s+(?:1st|2nd|3rd|4th|first|second|third|fourth)|questionable\s+to\s+return|doubtful\s+to\s+return|did(?:n['’]?t|\s+not)\s+return|will\s+not\s+return|won['’]?t\s+return|ruled\s+out\s+for\s+the\s+(?:rest|remainder)|carted\s+off|concussion\s+protocol|evaluated\s+for\s+(?:a|an)\s+(?:concussion|head)|underwent\s+(?:an?\s+)?(?:mri|x-?ray)|scheduled\s+for\s+(?:an?\s+)?(?:mri|x-?ray)|mri\s+(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday|tomorrow|today|results?|was|came\s+back|showed)|x-?rays?\s+(?:were|came\s+back|showed)|post-?game\s+injury|after\s+the\s+(?:game|win|loss)|during\s+(?:sunday|monday|thursday|saturday|yesterday|tonight|the)['’]?s?\s*(?:game|win|loss|contest|matchup)|in\s+(?:sunday|monday|thursday|saturday|yesterday|tonight)['’]?s?\s*(?:game|win|loss|contest|matchup)|returned\s+to\s+(?:the\s+|sunday['’]?s\s+|monday['’]?s\s+|thursday['’]?s\s+|saturday['’]?s\s+|tonight['’]?s\s+)?(?:game|action))\b/i;
+  /\b(?:suffered\s+(?:a|an|his|her)\s+(?:[a-z0-9 -]{0,24}\s+)?(?:injur\w*|sprain|strain|tear|fracture|concussion|stinger|bruise|spasm|contusion|dislocation|issue)|sustained\s+(?:a|an|his|her)\s+(?:[a-z0-9 -]{0,24}\s+)?(?:injur\w*|sprain|strain|tear|fracture|concussion|stinger|bruise|spasm|contusion|dislocation)|(?:injured|hurt|tweaked|aggravated|re-?aggravated)\s+(?:his|her)\s+[a-z0-9 -]{2,24}|(?:exited|left)\s+(?:sunday|monday|thursday|saturday|tonight|yesterday|the)['’]?s?\s*(?:game|win|loss|contest|matchup)\s+(?:early\s+)?(?:with|due\s+to)|(?:exited|left)\s+in\s+the\s+(?:1st|2nd|3rd|4th|first|second|third|fourth)\s+(?:quarter|half)|questionable\s+to\s+return|doubtful\s+to\s+return|did(?:n['’]?t|\s+not)\s+return|will\s+not\s+return|won['’]?t\s+return|ruled\s+out\s+for\s+the\s+(?:rest|remainder)|carted\s+off|blue\s+medical\s+tent|medical\s+tent|concussion\s+protocol|evaluated\s+for\s+(?:a|an)\s+(?:concussion|head\s+injury)|underwent\s+(?:an?\s+)?(?:mri|x-?ray)|scheduled\s+for\s+(?:an?\s+)?(?:mri|x-?ray)|mri\s+(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday|tomorrow|today|results?|was|came\s+back|showed|revealed|confirmed)|x-?rays?\s+(?:were|came\s+back|showed|negative|positive)|post-?game\s+injury|undergo(?:es|ing)?\s+further\s+evaluation|slow\s+to\s+get\s+up)\b/i;
+
+const GENERIC_ROUNDUP_OR_NON_INJURY_HEADLINE_RE =
+  /\b(?:updates?\s+[A-Z][\w'. -]{3,40}\band\s+others|addresses\s+[A-Z][\w'. -]{3,40}\bothers|notebook\s*:|morning\s+report\s*:|best\s+plays\s+from|grades\s+for\b|react\s+to\b|film\s+study\s*:|postgame\s+scuffle|trash\s+talk|vulgar\s+comments|chirping|started\s+this\s+past\s+(?:sunday|monday|thursday|saturday)|greatest\s+gadget\s+player|sparks\s+the\s+offense|comeback\s+win|victory\s+monday)\b/i;
+
+function isGenericRoundupWithoutMedicalDetail(text = '', extractedBody = '', diag = null) {
+  if (extractedBody || diag?.isDiagnostic) return false;
+  return GENERIC_ROUNDUP_OR_NON_INJURY_HEADLINE_RE.test(String(text || ''));
+}
 
 const POSTGAME_RETURNED_RE =
   /\b(?:returned\s+to\s+(?:the|sunday['’]?s|monday['’]?s|thursday['’]?s|saturday['’]?s|tonight['’]?s|yesterday['’]?s)?\s*(?:game|action|contest|matchup|field)|came\s+back\s+in(?:to)?\s+the\s+game|re-?entered\s+the\s+game|was\s+able\s+to\s+return|able\s+to\s+return|returned\s+in\s+the\s+(?:1st|2nd|3rd|4th|first|second|third|fourth)|but\s+returned\b|and\s+returned\b|finished\s+the\s+game|played\s+through\s+(?:the|it|an?)\b|stayed\s+in\s+the\s+game)\b/i;
@@ -4329,12 +4516,16 @@ export function buildPostGameInjuryReportModel({
 
     if (entry.diagnosticLabel) {
       // Prefer chronologically newest diagnostic update (e.g. next-morning "MRI Negative • No ACL Tear"
-      // MUST supersede Sunday night "Awaiting MRI" or "Feared Torn ACL"!)
+      // MUST supersede Sunday night "Awaiting MRI" or "Feared Torn ACL"!).
+      // Within the same tweet/minute, never let a vague "Further Evaluation" overwrite a specific diagnosis (e.g. "Bone Bruise").
+      const isVagueEval = /^Further Evaluation$/i.test(entry.diagnosticLabel);
+      const prevIsSpecific = Boolean(rec.diagnosticLabel && !/^(?:Further Evaluation|Awaiting MRI)$/i.test(rec.diagnosticLabel));
+      const sameTweetWindow = Math.abs(pubMs - (rec._diagnosticPubMs || 0)) <= 60_000;
       const newerDiagnostic =
         !rec.diagnosticLabel ||
-        pubMs >= (rec._diagnosticPubMs || 0) - 60_000 ||
-        (Math.abs(pubMs - (rec._diagnosticPubMs || 0)) <= 5 * 60_000 &&
-          (updateObj.severityRank || 0) > (rec._diagnosticRank || 0));
+        (sameTweetWindow
+          ? !(isVagueEval && prevIsSpecific)
+          : pubMs > (rec._diagnosticPubMs || 0) + 60_000);
       if (newerDiagnostic) {
         rec.diagnosticLabel = entry.diagnosticLabel;
         rec.diagnosticTone = entry.diagnosticTone;
@@ -4353,9 +4544,10 @@ export function buildPostGameInjuryReportModel({
     }
   };
 
-  // 1. Seed from persisted same-game snapshot (captured during live game or earlier post-game syncs)
+  // 1. Seed from persisted same-game v2 snapshot (reject legacy v1 snapshots so self-healing rebuilds cleanly)
   const snapshotMatchesGame =
     persistedSnapshot &&
+    Number(persistedSnapshot.snapshotVersion || 0) >= POST_GAME_SNAPSHOT_VERSION &&
     Array.isArray(persistedSnapshot.entries) &&
     ((windowState.gameId && String(persistedSnapshot.gameId || '') === String(windowState.gameId)) ||
       (windowState.week && Number(persistedSnapshot.week) === Number(windowState.week)));
@@ -4440,26 +4632,39 @@ export function buildPostGameInjuryReportModel({
     ((windowState.gameId && String(recap.gameId || '') === String(windowState.gameId)) ||
       (windowState.week && Number(recap.week) === Number(windowState.week)));
   if (recapMatches && matchers.length > 0) {
-    const recapClauses = splitTextIntoGameDayClauses(recap.inGameInjuryNotes);
+    const recapClauses = splitTextIntoInjuryClauses(recap.inGameInjuryNotes);
     let activeRecapSubjects = [];
+    const seenInRecapByKey = new Map();
     for (const clause of recapClauses) {
-      const mentioned = matchers.filter(
-        pm => !isExcludedPregameNonParticipant(pm.key) && doesClauseMentionPlayer(pm, clause, { allowUniqueSurname: true })
-      );
+      const mentioned = matchers.filter(pm => {
+        if (isExcludedPregameNonParticipant(pm.key)) return false;
+        if (doesClauseMentionPlayer(pm, clause, { allowUniqueSurname: true })) return true;
+        if (seenInRecapByKey.has(pm.key) && pm.anySurnameRegex && pm.anySurnameRegex.test(clause)) return true;
+        return false;
+      });
+      for (const pm of mentioned) {
+        if (pm.regex.test(clause)) seenInRecapByKey.set(pm.key, pm);
+      }
       if (mentioned.length > 0) activeRecapSubjects = mentioned;
-      const targets = mentioned.length > 0 ? mentioned : activeRecapSubjects;
+      const targets =
+        mentioned.length > 0
+          ? mentioned
+          : !clauseStartsWithDifferentPlayerSurname(clause, activeRecapSubjects, matchers)
+            ? activeRecapSubjects
+            : [];
       if (targets.length === 0) continue;
 
-      const bodyM = clause.match(BODY_PART_IN_GAME_RE);
-      const injPart = bodyM ? formatBodyPartTitle(bodyM[1]) : '';
       const didReturn = POSTGAME_RETURNED_RE.test(clause) && !POSTGAME_DID_NOT_RETURN_RE.test(clause);
       const didNotReturn = POSTGAME_DID_NOT_RETURN_RE.test(clause);
-      const hasInjContext = Boolean(injPart) || POSTGAME_ORIGIN_RE.test(clause) || didReturn || didNotReturn;
-      if (!hasInjContext) continue;
 
-      const diag = extractPostGameDiagnosticUpdate(clause, injPart);
       for (const pm of targets) {
         if (preExistingIrKeys.has(pm.key) && !playedIdSet.has(rosterByKey.get(pm.key)?.playerId || '')) continue;
+        const playerSpan = scopeClauseSpanForPlayer(clause, pm, targets, { allowAnySurname: true });
+        const injPart = extractMedicalBodyPartFromClause(playerSpan) || (targets.length === 1 ? extractMedicalBodyPartFromClause(clause) : '');
+        const hasInjContext = Boolean(injPart) || POSTGAME_ORIGIN_RE.test(playerSpan) || didReturn || didNotReturn;
+        if (!hasInjContext) continue;
+
+        const diag = extractPostGameDiagnosticUpdate(playerSpan, injPart);
         const rec = ensureEntry(pm.key, { name: pm.name, position: pm.position, jersey: pm.jersey });
         if (injPart && (!rec.injuryType || rec.injuryType === 'In-Game Injury')) {
           rec.injuryType = injPart;
@@ -4467,7 +4672,7 @@ export function buildPostGameInjuryReportModel({
         if (didNotReturn) applyReturnOutcome(rec, 'did_not_return', 3);
         else if (didReturn) applyReturnOutcome(rec, 'returned', 3);
         appendPlayerUpdate(rec, {
-          text: clause,
+          text: targets.length > 1 ? playerSpan : clause,
           diagnosticLabel: diag?.label || '',
           diagnosticTone: diag?.tone || 'neutral',
           severityRank: diag?.severityRank || 0,
@@ -4506,40 +4711,70 @@ export function buildPostGameInjuryReportModel({
   chronologicalItems.sort((a, b) => a.pubMs - b.pubMs);
 
   for (const { item, pubMs, text } of chronologicalItems) {
-    const clauses = splitTextIntoGameDayClauses(text);
+    const clauses = splitTextIntoInjuryClauses(text);
     let activeSubjects = [];
+    const seenInTweetByKey = new Map();
     for (const clause of clauses) {
-      const mentioned = matchers.filter(
-        pm => !isExcludedPregameNonParticipant(pm.key) && doesClauseMentionPlayer(pm, clause, { allowUniqueSurname: true })
-      );
+      const mentioned = matchers.filter(pm => {
+        if (isExcludedPregameNonParticipant(pm.key)) return false;
+        if (doesClauseMentionPlayer(pm, clause, { allowUniqueSurname: true })) return true;
+        // Intra-tweet surname resolution (e.g. "Renardo Green is QTR... Green undergoes further evaluation")
+        if (seenInTweetByKey.has(pm.key) && pm.anySurnameRegex && pm.anySurnameRegex.test(clause)) {
+          return true;
+        }
+        return false;
+      });
+      for (const pm of mentioned) {
+        if (pm.regex.test(clause)) seenInTweetByKey.set(pm.key, pm);
+      }
 
-      // Guard replacement/consolation players (e.g. "Vederian Lowe stepped in for McKivitz")
+      // Guard replacement/consolation/lineup players ("Vederian Lowe stepped in for McKivitz",
+      // "Nate Hobbs is playing left cornerback", "LT Trent Williams")
       const repConsol = IN_GAME_REPLACEMENT_OR_CONSOLATION_VERB_RE.exec(clause);
-      let targets = mentioned;
+      let targets = mentioned.filter(pm => !isHealthyReplacementOrLineupClause(clause, pm));
       if (repConsol && mentioned.length > 0) {
-        const afterVerb = mentioned.filter(pm => findPlayerMentionOffsetInClause(pm, clause) >= repConsol.index);
+        const afterVerb = mentioned.filter(
+          pm =>
+            findPlayerMentionOffsetInClause(pm, clause, { allowAnySurname: true }) >= repConsol.index &&
+            !isHealthyReplacementOrLineupClause(clause, pm)
+        );
         targets = afterVerb.length > 0 ? afterVerb : [];
       }
 
-      const bodyM = clause.match(BODY_PART_IN_GAME_RE);
-      const extractedBody = bodyM ? formatBodyPartTitle(bodyM[1]) : '';
-      const diag = extractPostGameDiagnosticUpdate(clause, extractedBody);
-      const explicitReturned = POSTGAME_RETURNED_RE.test(clause) && !POSTGAME_DID_NOT_RETURN_RE.test(clause);
-      const explicitDidNotReturn = POSTGAME_DID_NOT_RETURN_RE.test(clause);
-      const hasOriginCue = POSTGAME_ORIGIN_RE.test(clause);
+      const clauseBody = extractMedicalBodyPartFromClause(clause);
+      const clauseDiag = extractPostGameDiagnosticUpdate(clause, clauseBody);
+      const clauseReturned = POSTGAME_RETURNED_RE.test(clause) && !POSTGAME_DID_NOT_RETURN_RE.test(clause);
+      const clauseDidNotReturn = POSTGAME_DID_NOT_RETURN_RE.test(clause);
+      const clauseOrigin = POSTGAME_ORIGIN_RE.test(clause);
       const isMedicalFollowupClause =
-        Boolean(diag) ||
-        explicitReturned ||
-        explicitDidNotReturn ||
-        /\b(?:he|his|him|mri|x-?rays?|ct\s+scan|imaging|protocol|concussion|surgery|day[\s-]to[\s-]day|week[\s-]to[\s-]week|structural|sprain|strain|tear|fracture|carted|tent|locker\s+room)\b/i.test(
+        Boolean(clauseDiag) ||
+        Boolean(clauseBody) ||
+        clauseReturned ||
+        clauseDidNotReturn ||
+        clauseOrigin ||
+        /\b(?:he|his|him|mri|x-?rays?|ct\s+scan|imaging|protocol|concussion|surgery|day[\s-]to[\s-]day|week[\s-]to[\s-]week|structural|sprain|strain|tear|fracture|carted|tent|locker\s+room|further\s+evaluation|evaluated)\b/i.test(
           clause
         );
 
+      if (targets.length > 1) {
+        targets.sort(
+          (a, b) =>
+            findPlayerMentionOffsetInClause(a, clause, { allowAnySurname: true }) -
+            findPlayerMentionOffsetInClause(b, clause, { allowAnySurname: true })
+        );
+      }
       if (targets.length > 0) {
         activeSubjects = targets;
-      } else if (mentioned.length === 0 && activeSubjects.length > 0 && isMedicalFollowupClause) {
-        targets = activeSubjects;
+      } else if (
+        mentioned.length === 0 &&
+        activeSubjects.length > 0 &&
+        isMedicalFollowupClause &&
+        !clauseStartsWithDifferentPlayerSurname(clause, activeSubjects, matchers)
+      ) {
+        const isSingularPronoun = /^\s*(?:he|he['’](?:ll|s|d)|his|him)\b/i.test(clause);
+        targets = isSingularPronoun && activeSubjects.length > 1 ? [activeSubjects[activeSubjects.length - 1]] : activeSubjects;
       } else if (mentioned.length > 0) {
+        // Replacement/lineup clause mentioning another player clears carryover instead of leaking
         activeSubjects = [];
       }
       if (targets.length === 0) continue;
@@ -4550,31 +4785,66 @@ export function buildPostGameInjuryReportModel({
         const isUnplayedIr = preExistingIrKeys.has(pm.key) && !(rp?.playerId && playedIdSet.has(rp.playerId));
         if (isUnplayedIr && !alreadyTracked) continue;
 
-        // For already-tracked players, capture ANY medical/diagnostic/return/injury update
-        // For newly-discovered players post-game, require explicit in-game injury origin OR diagnostic test with body part
+        // Scope multi-player clauses (e.g. "Dominick Puni (knee) has bone bruise ... and same with WR Deebo Samuel (shoulder)")
+        // strictly to `pm`'s local span so one player's body part or diagnosis never bleeds onto another!
+        const playerSpan = scopeClauseSpanForPlayer(clause, pm, targets, { allowAnySurname: true });
+        const extractedBody =
+          extractMedicalBodyPartFromClause(playerSpan) ||
+          (targets.length === 1 ? clauseBody : '');
+        const diag =
+          extractPostGameDiagnosticUpdate(playerSpan, extractedBody) ||
+          (targets.length === 1 ? clauseDiag : null);
+
+        if (isGenericRoundupWithoutMedicalDetail(clause, extractedBody, diag)) {
+          continue;
+        }
+
+        const explicitReturned =
+          (POSTGAME_RETURNED_RE.test(playerSpan) && !POSTGAME_DID_NOT_RETURN_RE.test(playerSpan)) ||
+          (clauseReturned && targets.length <= 3 && /(?:&|\band\b)/i.test(clause));
+        const explicitDidNotReturn =
+          POSTGAME_DID_NOT_RETURN_RE.test(playerSpan) ||
+          (clauseDidNotReturn && targets.length === 1);
+        const hasOriginCue =
+          POSTGAME_ORIGIN_RE.test(playerSpan) || (clauseOrigin && targets.length === 1);
+        // Explicit parenthetical injury notation in a post-game report (e.g. "WR Deebo Samuel (shoulder)" in a beat update)
+        const hasExplicitParentheticalInjury =
+          Boolean(extractedBody) &&
+          /\(\s*[a-zA-Z /-]{3,24}\s*\)/.test(playerSpan) &&
+          pubMs >= completedAtMs - 15 * 60_000 &&
+          (Boolean(clauseDiag?.isDiagnostic) || Boolean(diag?.isDiagnostic) || /\b(?:evaluat|day[\s-]to[\s-]day|week[\s-]to[\s-]week|mri|x-?ray|injur|return|out|status|update)\b/i.test(text));
+
+        // For newly-discovered players post-game, require verified medical/exit evidence
+        // (body part, diagnostic, parenthetical injury tag, or explicit medical-exit clause — never bare "during Sunday's win"!)
         const qualifiesNewDiscovery =
           !alreadyTracked &&
           (hasOriginCue ||
             explicitDidNotReturn ||
             (explicitReturned && Boolean(extractedBody)) ||
+            hasExplicitParentheticalInjury ||
             (Boolean(diag?.isDiagnostic) && Boolean(extractedBody) && pubMs >= completedAtMs - 15 * 60_000));
 
         if (!alreadyTracked && !qualifiesNewDiscovery) continue;
 
-        // Skip generic non-injury game-recap stats tweets for already-tracked players (e.g. "Kittle had 8 catches")
+        // For already-tracked players, skip non-medical recap/trash-talk/generic roundup mentions
         const hasMedicalOrStatusSignal =
           Boolean(diag) ||
           Boolean(extractedBody) ||
           explicitReturned ||
           explicitDidNotReturn ||
           hasOriginCue ||
-          /\b(?:injur|status|update|mri|x-?ray|scan|eval|trainer|tent|locker\s+room|sore|pain|sprain|strain|protocol|recovery|outlook|day-to-day|week-to-week|surgery|ir\b|practice)\b/i.test(
-            clause
+          /\b(?:injur\w*|mri|x-?ray|scan|further\s+evaluation|evaluated|trainer|medical\s+tent|locker\s+room|soreness|sprain|strain|protocol|recovery|outlook|day[\s-]to[\s-]day|week[\s-]to[\s-]week|surgery|bone\s+bruise|contusion|stinger)\b/i.test(
+            playerSpan
           );
         if (!hasMedicalOrStatusSignal) continue;
 
         const rec = ensureEntry(pm.key, { name: pm.name, position: pm.position, jersey: pm.jersey });
-        if (extractedBody && (!rec.injuryType || rec.injuryType === 'In-Game Injury' || /^(?:leg|lower leg|upper leg|arm)$/i.test(rec.injuryType))) {
+        if (
+          extractedBody &&
+          (!rec.injuryType ||
+            rec.injuryType === 'In-Game Injury' ||
+            /^(?:leg|lower leg|upper leg|arm)$/i.test(rec.injuryType))
+        ) {
           rec.injuryType = extractedBody;
         }
         if (explicitDidNotReturn) {
@@ -4584,12 +4854,19 @@ export function buildPostGameInjuryReportModel({
         }
 
         const src = extractPostGameSourceMeta(item, `${teamName} Beat`);
-        // If multi-player tweet, keep only the clause(s) scoped to this player so summaries stay crisp & leak-free
+        // Keep compact compound-subject clauses (e.g. "Also, CJ West (knee) & DeForest Buckner (stinger) returned to action")
+        // intact for readability; scope longer multi-player clauses cleanly to `playerSpan`!
+        const isCompactCompoundClause =
+          targets.length > 1 && clause.length <= 110 && /(?:&|\band\b)/i.test(clause) && (explicitReturned || explicitDidNotReturn);
         const scopedText =
-          targets.length === 1 && clauses.length > 1 && mentioned.length === 1
-            ? scopeBeatTextToPlayer(text, pm.name) || clause
-            : clause;
-        const itemDiag = diag || extractPostGameDiagnosticUpdate(scopedText, rec.injuryType);
+          targets.length > 1
+            ? isCompactCompoundClause
+              ? clause
+              : playerSpan
+            : clauses.length > 1 && mentioned.length === 1
+              ? scopeBeatTextToPlayer(text, pm.name) || clause
+              : clause;
+        const itemDiag = diag || (targets.length === 1 ? extractPostGameDiagnosticUpdate(scopedText, rec.injuryType) : null);
 
         appendPlayerUpdate(rec, {
           text: scopedText,

@@ -65,6 +65,7 @@ import {
   ESPN_NFL_TEAM_IDS,
   NFL_TEAM_OFFICIAL_RSS_URLS,
   POST_GAME_INJURY_WINDOW_MS,
+  POST_GAME_SNAPSHOT_VERSION,
   evaluateGameDayWindow,
   evaluatePostGameInjuryWindow,
   computePostGameInjuryFingerprint,
@@ -148,7 +149,8 @@ const LEGACY_WEEKLY_PRACTICE_CACHE_KEY = 'joshal_49ers_weekly_practice_v1';
 const LEGACY_WEEKLY_PRACTICE_V2_CACHE_KEY = 'joshal_49ers_weekly_practice_v2';
 const WEEKLY_PRACTICE_CACHE_KEY = 'joshal_49ers_weekly_practice_v3';
 const GAMEDAY_INACTIVES_CACHE_KEY = 'joshal_49ers_gameday_inactives_v1';
-const POST_GAME_INJURIES_CACHE_KEY = 'joshal_49ers_postgame_injuries_v1';
+const LEGACY_POST_GAME_INJURIES_CACHE_KEY = 'joshal_49ers_postgame_injuries_v1';
+const POST_GAME_INJURIES_CACHE_KEY = 'joshal_49ers_postgame_injuries_v2';
 const GITHUB_RAW_DATA_BASE = 'https://raw.githubusercontent.com/joshal7/49ers/main/data';
 
 export const LIVE_WIRE_SOURCE_LABELS = [
@@ -1821,6 +1823,7 @@ export function persistPostGameInjurySnapshot(appData, postGameModel = null, now
     }
     const seasonYear = Number(appData.meta?.seasonYear || 2026);
     const payload = {
+      snapshotVersion: POST_GAME_SNAPSHOT_VERSION,
       seasonYear,
       gameId: postGameModel.gameId || null,
       week: Number(postGameModel.week || 0) || null,
@@ -1864,7 +1867,11 @@ export function hydrateCachedPostGameInjurySnapshot(appData, nowMs = Date.now())
   if (!store || !appData?.health) return;
   try {
     const teamStorageKeys = resolveTeamConfig(appData?.meta?.teamAbbr || getActiveTeamConfig()).storageKeys;
+    const legacyPgKey = teamStorageKeys?.postGameInjuriesLegacy || LEGACY_POST_GAME_INJURIES_CACHE_KEY;
     const pgKey = teamStorageKeys?.postGameInjuries || POST_GAME_INJURIES_CACHE_KEY;
+    try {
+      window.localStorage.removeItem(legacyPgKey);
+    } catch {}
     const rawPg = window.localStorage.getItem(pgKey);
     if (!rawPg) return;
     const parsed = JSON.parse(rawPg);
@@ -1877,6 +1884,7 @@ export function hydrateCachedPostGameInjurySnapshot(appData, nowMs = Date.now())
     );
     const isExpired =
       !parsed ||
+      Number(parsed.snapshotVersion || 0) < POST_GAME_SNAPSHOT_VERSION ||
       Number(parsed.seasonYear) !== seasonYear ||
       (Number.isFinite(Number(parsed.expiresAtMs)) && Number(parsed.expiresAtMs) > 0 && ts > Number(parsed.expiresAtMs)) ||
       ts - Number(parsed.savedAtMs || 0) > POST_GAME_INJURY_WINDOW_MS + 3_600_000;
@@ -1911,6 +1919,7 @@ export function syncPostGameInjuryReport(appData, nowMs = Date.now()) {
   }
   appData.health.postGameInjuryReport = nextModel;
   appData.health._postGameInjurySnapshot = {
+    snapshotVersion: POST_GAME_SNAPSHOT_VERSION,
     seasonYear: Number(appData.meta?.seasonYear || 2026),
     gameId: nextModel.gameId || null,
     week: nextModel.week || null,
@@ -6219,6 +6228,7 @@ export async function hydrateLiveGameDayRosters(appData, nowMs = Date.now(), opt
         const snapGameId = postGameWinAtExit?.gameId || appData.health.gameDayRoster?.windowState?.gameId || null;
         const snapWeek = postGameWinAtExit?.week || activeGdWeek || null;
         appData.health._postGameInjurySnapshot = {
+          snapshotVersion: POST_GAME_SNAPSHOT_VERSION,
           seasonYear: Number(appData.meta?.seasonYear || 2026),
           gameId: snapGameId,
           week: snapWeek,

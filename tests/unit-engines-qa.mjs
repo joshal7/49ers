@@ -26577,9 +26577,11 @@ await testAsync(
 
     assert.equal(POST_GAME_INJURY_WINDOW_MS, 24 * 3_600_000, 'Post-game injury window must be exactly 24 hours');
 
-    // 1. Storage key isolation across SF and non-SF teams
-    assert.equal(getTeamByAbbr('SF').storageKeys.postGameInjuries, 'joshal_49ers_postgame_injuries_v1');
-    assert.equal(getTeamByAbbr('DET').storageKeys.postGameInjuries, 'joshal_lions_postgame_injuries_v1');
+    // 1. Storage key isolation across SF and non-SF teams (v2 schema + legacy v1 eviction key)
+    assert.equal(getTeamByAbbr('SF').storageKeys.postGameInjuries, 'joshal_49ers_postgame_injuries_v2');
+    assert.equal(getTeamByAbbr('SF').storageKeys.postGameInjuriesLegacy, 'joshal_49ers_postgame_injuries_v1');
+    assert.equal(getTeamByAbbr('DET').storageKeys.postGameInjuries, 'joshal_lions_postgame_injuries_v2');
+    assert.equal(getTeamByAbbr('DET').storageKeys.postGameInjuriesLegacy, 'joshal_lions_postgame_injuries_v1');
 
     // 2. Window lifecycle: inactive during live game, active immediately at Final through 23h59m, inactive at 24h+1ms
     const koIso = '2026-11-29T21:25:00Z';
@@ -26841,6 +26843,187 @@ await testAsync(
     assert.equal(appData.health.postGameInjuryReport, null, 'Post-game injury report must disappear after 24 hours');
     assert.equal(syncPostGameInjuryReport(appData, after24hMs + 60_000), false, 'Post-expiry repeat sync must be idempotent false');
     assert.equal(computePostGameInjuryFingerprint(null), 'inactive');
+
+    // 8. Real-World Week 12 Regression Guards (Nate Hobbs replacement bleed, Juszczyk/Mac/Siran idiom false positives,
+    //    Deebo shoulder vs Puni knee bone bruise multi-player scoping, Buckner stinger / CJ West knee vs "back",
+    //    "Further Evaluation" vs "Awaiting MRI", generic Webzone roundup rejection, and legacy v1 snapshot eviction)
+    const { extractMedicalBodyPartFromClause } = await import('../src/engine/gameDayRosterEngine.js');
+
+    // (a) Non-medical English / football idioms must NEVER extract false body parts
+    assert.equal(extractMedicalBodyPartFromClause('Juszczyk looks back sharply as he walks away.'), '');
+    assert.equal(extractMedicalBodyPartFromClause("Siran Neal got into Mac Jones' head during Sunday's win -- in a good way"), '');
+    assert.equal(extractMedicalBodyPartFromClause('49ers head coach Kyle Shanahan updates Brock Purdy, Deebo Samuel and others'), '');
+    assert.equal(extractMedicalBodyPartFromClause('#49ers DeForest Buckner, helmet on, heading back on the field for the second half'), '');
+    assert.equal(extractMedicalBodyPartFromClause('Running back Christian McCaffrey came back in on the right foot'), '');
+    assert.equal(extractMedicalBodyPartFromClause('Corliss Waitman has a booming leg and kept an eye on the returner'), '');
+    // Real medical body parts (including qualified/parenthetical back & head) STILL match cleanly
+    assert.equal(extractMedicalBodyPartFromClause('WR Deebo Samuel (shoulder)'), 'Shoulder');
+    assert.equal(extractMedicalBodyPartFromClause('CB Renardo Green (knee) is day to day'), 'Knee');
+    assert.equal(extractMedicalBodyPartFromClause('George Kittle (back) questionable to return'), 'Back');
+    assert.equal(extractMedicalBodyPartFromClause('Fred Warner left with a lower back strain'), 'Lower Back');
+    assert.equal(extractMedicalBodyPartFromClause('Player evaluated for a head injury in the blue tent'), 'Head');
+
+    // (b) "further evaluation" without MRI must label "Further Evaluation", NOT "Awaiting MRI"
+    const furtherEval = extractPostGameDiagnosticUpdate('Green undergoes further evaluation.', 'Knee');
+    assert.equal(furtherEval?.label, 'Further Evaluation');
+    assert.equal(furtherEval?.tone, 'warning');
+
+    // (c) Full Week 12 real-world tweet regression suite + legacy v1 snapshot rejection
+    const wk12Roster = [
+      { id: '1', name: 'Nate Hobbs', position: 'CB', jersey: 22, rosterBucket: 'active', isStarter: false, primarySnapPct: 25 },
+      { id: '2', name: 'Renardo Green', position: 'CB', jersey: 0, rosterBucket: 'active', isStarter: true, primarySnapPct: 88 },
+      { id: '3', name: 'Dominick Puni', position: 'G', jersey: 77, rosterBucket: 'active', isStarter: true, primarySnapPct: 97 },
+      { id: '4', name: 'Deebo Samuel Sr.', position: 'WR', jersey: 19, rosterBucket: 'active', isStarter: true, primarySnapPct: 84 },
+      { id: '5', name: 'Kyle Juszczyk', position: 'FB', jersey: 44, rosterBucket: 'active', isStarter: true, primarySnapPct: 55 },
+      { id: '6', name: 'Mac Jones', position: 'QB', jersey: 10, rosterBucket: 'active', isStarter: true, primarySnapPct: 99 },
+      { id: '7', name: 'Siran Neal', position: 'S', jersey: 33, rosterBucket: 'active', isStarter: false, primarySnapPct: 18 },
+      { id: '8', name: 'DeForest Buckner', position: 'DT', jersey: 99, rosterBucket: 'active', isStarter: true, primarySnapPct: 86 },
+      { id: '9', name: 'C.J. West', position: 'DT', jersey: 90, rosterBucket: 'active', isStarter: false, primarySnapPct: 45 },
+      { id: '10', name: 'Trent Williams', position: 'OT', jersey: 71, rosterBucket: 'active', isStarter: true, primarySnapPct: 99 },
+      { id: '11', name: 'Carver Willis', position: 'G', jersey: 62, rosterBucket: 'active', isStarter: false, primarySnapPct: 10 }
+    ];
+    const wk12RegApp = {
+      meta: { teamAbbr: 'SF', teamSlug: '49ers', seasonYear: 2026, currentWeek: 13 },
+      roster: { players: wk12Roster },
+      scheduleMatchup: { schedule: compSched, upcomingMatchup: { week: 13, oppAbbr: 'BUF', oppName: 'Buffalo Bills' } },
+      health: {
+        week: 13,
+        practiceReport: [],
+        // Simulate poisoned legacy v1 snapshot (no snapshotVersion: 2) -> MUST be ignored!
+        _postGameInjurySnapshot: {
+          seasonYear: 2026,
+          gameId: '401873091',
+          week: 12,
+          entries: [{ key: 'natehobbs', name: 'Nate Hobbs', injuryType: 'In-Game Injury', returnOutcome: 'did_not_return' }]
+        }
+      },
+      news: {
+        rawStream: [
+          {
+            id: 'reg_hobbs_green_1',
+            type: 'tweet',
+            fullText: 'Renardo Green is questionable to return, so Nate Hobbs is playing left cornerback for the 49ers right now.',
+            publishedAt: new Date(koMs + 137 * 60_000).toISOString(),
+            reporterName: 'Matt Maiocco'
+          },
+          {
+            id: 'reg_hobbs_green_2',
+            type: 'tweet',
+            fullText: 'Nate Hobbs is in at cornerback for Renardo Green. Green undergoes further evaluation.',
+            publishedAt: new Date(koMs + 139 * 60_000).toISOString(),
+            reporterName: 'Nick Wagoner'
+          },
+          {
+            id: 'reg_green_knee',
+            type: 'tweet',
+            fullText: '#49ers INJURY UPDATE - CB Renardo Green (knee) questionable to return',
+            publishedAt: new Date(koMs + 138 * 60_000).toISOString(),
+            reporterName: 'Jennifer Lee Chan'
+          },
+          {
+            id: 'reg_puni_tent',
+            type: 'tweet',
+            fullText: "With Dominick Puni in the medical tent, the 49ers' offensive line is:\nLT Trent Williams\nRG Carver Willis",
+            publishedAt: new Date(koMs + 150 * 60_000).toISOString(),
+            reporterName: 'Matt Maiocco'
+          },
+          {
+            id: 'reg_buckner_back_field',
+            type: 'tweet',
+            fullText: '#49ers DeForest Buckner, helmet on, heading back on the field for the second half',
+            publishedAt: new Date(koMs + 98 * 60_000).toISOString(),
+            reporterName: 'Jennifer Lee Chan'
+          },
+          {
+            id: 'reg_siran_mac_head',
+            type: 'tweet',
+            fullText: "San Francisco 49ers special-teamer Siran Neal got into Mac Jones' head during Sunday's win -- in a good way",
+            publishedAt: new Date(finalMs + 5 * 3_600_000).toISOString(),
+            reporterName: 'Jennifer Lee Chan'
+          },
+          {
+            id: 'reg_juszczyk_back',
+            type: 'tweet',
+            fullText: "Nick Emmanwori didn't immediately let Kyle Juszczyk up after this catch, then he and other Seattle DBs start chirping. Juszczyk looks back sharply as he walks away.",
+            publishedAt: new Date(finalMs + 18 * 3_600_000).toISOString(),
+            reporterName: 'Matt Barrows'
+          },
+          {
+            id: 'reg_mac_started',
+            type: 'tweet',
+            fullText: "Backup quarterback Mac Jones started this past Sunday's 20-17 win over the Seahawks.",
+            publishedAt: new Date(finalMs + 20 * 3_600_000).toISOString(),
+            reporterName: 'Matt Barrows'
+          },
+          {
+            id: 'reg_west_buckner_ret',
+            type: 'tweet',
+            fullText: 'Also, CJ West (knee) & DeForest Buckner (stinger) returned to action',
+            publishedAt: new Date(finalMs + 17 * 3_600_000).toISOString(),
+            reporterName: 'Matt Maiocco'
+          },
+          {
+            id: 'reg_puni_deebo_mon',
+            type: 'tweet',
+            fullText: "G Dominick Puni (knee) has bone bruise and will be evaluated as week goes on, and same with WR Deebo Samuel (shoulder), as he'll be evaluated throughout the week, too",
+            publishedAt: new Date(finalMs + 21 * 3_600_000).toISOString(),
+            reporterName: 'Matt Maiocco'
+          },
+          {
+            id: 'reg_green_mon',
+            type: 'tweet',
+            fullText: 'CB Renardo Green (knee) is day to day',
+            publishedAt: new Date(finalMs + 21 * 3_600_000 + 60_000).toISOString(),
+            reporterName: 'Matt Maiocco'
+          },
+          {
+            id: 'reg_west_mon',
+            type: 'tweet',
+            fullText: 'CJ West (knee) is day to day.',
+            publishedAt: new Date(finalMs + 21 * 3_600_000 + 120_000).toISOString(),
+            reporterName: 'Matt Maiocco'
+          },
+          {
+            id: 'reg_deebo_roundup',
+            type: 'article',
+            title: '49ers head coach Kyle Shanahan updates Brock Purdy, Deebo Samuel and others',
+            publishedAt: new Date(finalMs + 21 * 3_600_000 + 30 * 60_000).toISOString(),
+            reporterName: '49ers Webzone'
+          }
+        ]
+      }
+    };
+
+    const wk12Model = resolveTeamPostGameInjuryModel(wk12RegApp, { nowMs: finalMs + 22 * 3_600_000 });
+    const wk12Names = (wk12Model?.entries || []).map(e => e.name);
+    for (const innocent of ['Nate Hobbs', 'Kyle Juszczyk', 'Mac Jones', 'Siran Neal', 'Trent Williams', 'Carver Willis']) {
+      assert.equal(wk12Names.includes(innocent), false, `Healthy player ${innocent} must NEVER appear in Post-Game Injury Report (got: ${wk12Names.join(', ')})`);
+    }
+    const greenE = wk12Model.entries.find(e => e.name === 'Renardo Green');
+    const puniE = wk12Model.entries.find(e => e.name === 'Dominick Puni');
+    const deeboE = wk12Model.entries.find(e => e.name === 'Deebo Samuel Sr.');
+    const bucknerE = wk12Model.entries.find(e => e.name === 'DeForest Buckner');
+    const westE = wk12Model.entries.find(e => e.name === 'C.J. West');
+
+    assert.equal(greenE?.injuryType, 'Knee');
+    assert.equal(greenE?.returnOutcome, 'did_not_return');
+    assert.equal(greenE?.diagnosticLabel, 'Day-to-Day');
+    assert.ok(greenE?.updates.some(u => /Further Evaluation/i.test(u.diagnosticLabel)), 'Renardo Green must keep earlier Further Evaluation update in timeline');
+
+    assert.equal(puniE?.injuryType, 'Knee');
+    assert.equal(puniE?.returnOutcome, 'did_not_return');
+    assert.equal(puniE?.diagnosticLabel, 'Bone Bruise');
+
+    assert.equal(deeboE?.injuryType, 'Shoulder', 'Deebo Samuel must show Shoulder (NOT Puni Knee bleed)');
+    assert.equal(deeboE?.diagnosticLabel, 'Further Evaluation', 'Deebo Samuel must show Further Evaluation (NOT Puni Bone Bruise bleed)');
+    assert.ok(!/and others/i.test(deeboE?.latestSummary || ''), 'Generic Webzone roundup headline must NOT overwrite Deebo medical summary');
+
+    assert.equal(bucknerE?.injuryType, 'Stinger', 'DeForest Buckner must show Stinger (NOT Back from heading back on the field)');
+    assert.equal(bucknerE?.returnOutcome, 'returned');
+
+    assert.equal(westE?.injuryType, 'Knee', 'C.J. West must show Knee (NOT Back)');
+    assert.equal(westE?.returnOutcome, 'returned', 'C.J. West must be marked Returned from "& DeForest Buckner returned to action"');
+    assert.equal(westE?.diagnosticLabel, 'Day-to-Day');
   }
 );
 
