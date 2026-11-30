@@ -8,10 +8,10 @@ const SW_RAW_SUB = SW_SUB_MATCH ? SW_SUB_MATCH[1] : '49ers';
 const SW_TEAM_SLUG = IS_NFL_HUB_HOST ? 'nfl' : SW_RAW_SUB === '49ers' ? '49ers' : SW_RAW_SUB;
 const SW_DATA_BASE = `./data/teams/${SW_TEAM_SLUG}`;
 const CACHE_NAME = IS_NFL_HUB_HOST
-  ? 'nfl-hub-v54'
+  ? 'nfl-hub-v55'
   : SW_TEAM_SLUG === '49ers'
-    ? '49ers-faithful-v211'
-    : `${SW_TEAM_SLUG}-hq-v82`;
+    ? '49ers-faithful-v212'
+    : `${SW_TEAM_SLUG}-hq-v83`;
 const PRESERVED_CACHE_PREFIXES =
   SW_TEAM_SLUG === '49ers'
     ? ['49ers-podcast-studio-audio-']
