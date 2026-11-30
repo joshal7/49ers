@@ -714,9 +714,25 @@ function renderRosterMovesLedger({ appData, rosterMovesFilter = 'all' }) {
                     const matched = tx.playerId
                       ? { id: tx.playerId }
                       : lookupRosterPlayerByName(tx.player);
+                    const peerTx = !matched?.id
+                      ? lookupPeerDirectoryPlayer(tx.player, appData?.roster?.peerDirectory, {
+                          excludeTeamAbbr: activeTeam.abbr
+                        })
+                      : null;
+                    const peerTxCross = peerTx
+                      ? buildCrossTeamLinkAttrs(peerTx.teamAbbr, {
+                          tab: 'roster',
+                          sub: 'roster',
+                          player: peerTx.espnId || peerTx.name,
+                          ppos: peerTx.pos || tx.pos || '',
+                          ptab: 'overview'
+                        })
+                      : '';
                     const playerHtml = matched?.id
                       ? `<span class="inline-player-link moves-player-name" role="button" tabindex="0" data-action="open-player-sheet" data-player-id="${esc(matched.id)}">${esc(tx.player)}</span>`
-                      : `<span class="moves-player-name">${esc(tx.player)}</span>`;
+                      : peerTxCross
+                        ? `<a ${peerTxCross} class="ext-link moves-player-name">${esc(tx.player)}</a>`
+                        : `<span class="moves-player-name">${esc(tx.player)}</span>`;
                     return `
                       <div class="moves-ledger-row">
                         <span class="mono moves-date">${esc(formatShortTxDate(tx.date))}</span>

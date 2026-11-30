@@ -8,10 +8,12 @@ const SW_RAW_SUB = SW_SUB_MATCH ? SW_SUB_MATCH[1] : '49ers';
 const SW_TEAM_SLUG = IS_NFL_HUB_HOST ? 'nfl' : SW_RAW_SUB === '49ers' ? '49ers' : SW_RAW_SUB;
 const SW_DATA_BASE = `./data/teams/${SW_TEAM_SLUG}`;
 const CACHE_NAME = IS_NFL_HUB_HOST
-  ? 'nfl-hub-v55'
+  ? 'nfl-hub-v56'
   : SW_TEAM_SLUG === '49ers'
-    ? '49ers-faithful-v212'
-    : `${SW_TEAM_SLUG}-hq-v83`;
+    ? '49ers-faithful-v213'
+    : `${SW_TEAM_SLUG}-hq-v84`;
+const APP_ASSET_VERSION = '197';
+let swNewerDeployDetectedAtMs = 0;
 const PRESERVED_CACHE_PREFIXES =
   SW_TEAM_SLUG === '49ers'
     ? ['49ers-podcast-studio-audio-']
@@ -299,23 +301,40 @@ self.addEventListener('fetch', event => {
 
   // Cache-First for version-scoped static JS/CSS/images (`CACHE_NAME` rotates cleanly on every deploy!)
   // Eliminates 4-level ES module cellular startup waterfalls & prevents duplicate `?v=` cache entries.
+  // Version-mismatch guard: if fresh `index.html` requests a newer `app.js?v=N` while an older SW is still
+  // controlling the page, bypass stale `/src/*` cache immediately (network-first with offline cache fallback)
+  // and trigger `registration.update()` so users get new deploys on the VERY FIRST refresh.
   if (isCacheFirstStaticAsset(url)) {
     const canonicalStaticKey = `${url.origin}${url.pathname}`;
+    const reqAppV = url.pathname === '/src/app.js' ? String(url.searchParams.get('v') || '').trim() : '';
+    if (reqAppV && reqAppV !== APP_ASSET_VERSION) {
+      swNewerDeployDetectedAtMs = Date.now();
+      if (self.registration && typeof self.registration.update === 'function') {
+        safeWaitUntil(event, self.registration.update());
+      }
+    }
+    const bypassStaleSrcCache =
+      url.pathname.startsWith('/src/') &&
+      swNewerDeployDetectedAtMs > 0 &&
+      Date.now() - swNewerDeployDetectedAtMs < 20_000;
     event.respondWith(
       caches.open(CACHE_NAME).then(async cache => {
         const cached = await cache.match(canonicalStaticKey, { ignoreSearch: true });
-        if (cached) {
+        if (cached && !bypassStaleSrcCache) {
           return cached.redirected ? cleanRedirectedResponse(cached) : cached;
         }
         try {
           const rawRes = await fetchWithTimeoutSw(event.request.url, { cache: 'no-cache' }, NETWORK_TIMEOUT_MS);
           const outRes = rawRes && rawRes.redirected && rawRes.ok ? await cleanRedirectedResponse(rawRes) : rawRes;
-          if (outRes && outRes.status === 200 && !outRes.redirected) {
+          if (outRes && outRes.status === 200 && !outRes.redirected && !bypassStaleSrcCache) {
             const clone = outRes.clone();
             safeWaitUntil(event, cache.put(canonicalStaticKey, clone));
           }
           return outRes;
         } catch {
+          if (cached) {
+            return cached.redirected ? cleanRedirectedResponse(cached) : cached;
+          }
           return Response.error();
         }
       })

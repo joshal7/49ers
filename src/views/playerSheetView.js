@@ -912,6 +912,21 @@ function renderStatsTab(
         <button type="button" role="tab" aria-selected="${statsMode === 'career' ? 'true' : 'false'}" class="pill-btn seg-btn ${statsMode === 'career' ? 'active' : ''}" data-action="set-player-stats-mode" data-stats-mode="career"><span>Career (${seasons.length})</span></button>
       </div>
       <div class="source-link-strip">
+        ${(() => {
+          const remoteStatsCross =
+            teamContext?.isRemoteTeam && teamContext?.abbr
+              ? buildCrossTeamLinkAttrs(teamContext.abbr, {
+                  tab: 'roster',
+                  sub: 'roster',
+                  player: p.id || p.name,
+                  ppos: p.position || '',
+                  ptab: 'stats'
+                })
+              : '';
+          return remoteStatsCross
+            ? `<a ${remoteStatsCross} class="source-chip-link remote-team-site-chip"><span>${esc(teamContext.abbr)} Stats</span>${iconSvg('arrowRight', 10)}</a>`
+            : '';
+        })()}
         ${p.pfrUrl ? `<a href="${esc(p.pfrUrl)}" target="_blank" rel="noopener noreferrer" class="source-chip-link"><span>PFR Stats</span>${iconSvg('externalLink', 10)}</a>` : ''}
         <a href="https://github.com/nflverse/nflverse-data" target="_blank" rel="noopener noreferrer" class="source-chip-link"><span>nflverse</span>${iconSvg('externalLink', 10)}</a>
         <a href="https://nextgenstats.nfl.com/" target="_blank" rel="noopener noreferrer" class="source-chip-link"><span>NextGen</span>${iconSvg('externalLink', 10)}</a>
@@ -1249,11 +1264,26 @@ function renderContractTab(p, txScenario, teamContext = null) {
     p.otcUrl ||
     (teamContext?.isRemoteTeam ? teamContext.otcCapUrl : null) ||
     `https://overthecap.com/salary-cap/${getActiveTeamConfig().otcSlug}`;
+  const remoteCapCross =
+    teamContext?.isRemoteTeam && teamContext?.abbr
+      ? buildCrossTeamLinkAttrs(teamContext.abbr, {
+          tab: 'roster',
+          sub: 'cap',
+          player: p.id || p.name,
+          ppos: p.position || '',
+          ptab: 'contract'
+        })
+      : '';
   if (yrs.length === 0) {
     if (p._isMatchupSeedFallback && teamContext?.isRemoteTeam) {
       return `<div class="subcard-panel" style="font-size:12.5px;display:flex;flex-direction:column;gap:8px">
         <div>Multi-year OverTheCap contract table loads directly from <strong>${esc(teamContext.domain)}</strong> when available.</div>
-        <div>
+        <div class="source-link-strip">
+          ${
+            remoteCapCross
+              ? `<a ${remoteCapCross} class="source-chip-link remote-team-site-chip"><span>${esc(teamContext.abbr)} Cap &amp; Contract</span>${iconSvg('arrowRight', 10)}</a>`
+              : ''
+          }
           <a href="${esc(fallbackOtcUrl)}" target="_blank" rel="noopener noreferrer" class="source-chip-link">
             <span>View ${esc(teamContext.nickname || teamContext.abbr)} Cap on OverTheCap</span>${iconSvg('externalLink', 10)}
           </a>
@@ -1305,9 +1335,16 @@ function renderContractTab(p, txScenario, teamContext = null) {
     <div>
       <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px">
         <div class="sub-label">Contract Breakdown (${yrs[0].year}–${yrs[yrs.length - 1].year})</div>
-        <a href="${esc(fallbackOtcUrl)}" target="_blank" rel="noopener noreferrer" class="source-chip-link">
-          <span>OverTheCap</span>${iconSvg('externalLink', 10)}
-        </a>
+        <div class="source-link-strip">
+          ${
+            remoteCapCross
+              ? `<a ${remoteCapCross} class="source-chip-link remote-team-site-chip"><span>${esc(teamContext.abbr)} Cap</span>${iconSvg('arrowRight', 10)}</a>`
+              : ''
+          }
+          <a href="${esc(fallbackOtcUrl)}" target="_blank" rel="noopener noreferrer" class="source-chip-link">
+            <span>OverTheCap</span>${iconSvg('externalLink', 10)}
+          </a>
+        </div>
       </div>
       <div class="table-scroll">
         <table class="data-table mono">

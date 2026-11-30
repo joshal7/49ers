@@ -485,8 +485,76 @@ try {
     assert.ok(oppHealthLanding.backHref.includes('sub=matchup'));
   });
 
-  // 8. Zero runtime/network errors
-  await step('8. Zero uncaught page errors and zero local HTTP 404/500 errors across entire multi-hop E2E journey', async () => {
+  // 8. Full-site scrub: zero bare home-page cross-links, zero ESPN other-team links & SW APP_ASSET_VERSION parity
+  await step('8. Full-site scrub: zero bare home-page cross-links, zero other-team ESPN links & SW/index.html version parity', async () => {
+    const idxHtml = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
+    const swSrc = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8');
+    const idxV = idxHtml.match(/\.\/src\/app\.js\?v=(\d+)/)?.[1] || '';
+    const swV = swSrc.match(/APP_ASSET_VERSION\s*=\s*'(\d+)'/)?.[1] || '';
+    assert.ok(idxV && swV && idxV === swV, `sw.js APP_ASSET_VERSION (${swV}) must match index.html app.js?v=${idxV}`);
+    assert.ok(swSrc.includes('bypassStaleSrcCache'), 'sw.js must bypass stale /src/* cache when a newer app.js?v= arrives');
+
+    // Navigate back to 49ers and scrub Home, Matchup, Playoffs, Trade, Schedule, Stats + 32-team Modal, Moves & Cap
+    await chrome.evalJs(`document.getElementById('nflHubBackBtn')?.click()`);
+    await chrome.waitFor(`document.documentElement.getAttribute('data-team') === '49ers' && Boolean(window.__49ersDiagnostics?.getState()?.appData)`);
+
+    const scrubReport = await chrome.evalJs(`(async () => {
+      const sleep = ms => new Promise(r => setTimeout(r, ms));
+      const badBareHome = [];
+      const badEspnOtherTeam = [];
+      let totalCrossLinks = 0;
+
+      const scan = view => {
+        for (const a of document.querySelectorAll('#mainView a[href], #rankModalBody a[href], #bottomSheetBackdrop:not([hidden]) a[href]')) {
+          const href = a.getAttribute('href') || '';
+          if (a.getAttribute('data-cross-team-link') === 'true') {
+            totalCrossLinks += 1;
+            const hasSubTarget = /(?:[?&])(tab|sub|player)=/i.test(href);
+            if (!hasSubTarget) badBareHome.push({ view, href, text: (a.textContent || '').trim().slice(0, 40) });
+          }
+          if (/espn\\.com\\/nfl\\/team\\/_\\/name\\//i.test(href) && !/\\/sf\\//i.test(href)) {
+            badEspnOtherTeam.push({ view, href, text: (a.textContent || '').trim().slice(0, 40) });
+          }
+        }
+      };
+
+      document.querySelector('[data-nav-tab="home"]')?.click();
+      await sleep(60);
+      scan('home');
+
+      document.querySelector('[data-nav-tab="season"]')?.click();
+      await sleep(60);
+      for (const sub of ['matchup', 'playoffs', 'trade', 'schedule', 'stats']) {
+        document.querySelector('[data-action="set-season-sub"][data-season-sub="' + sub + '"]')?.click();
+        await sleep(50);
+        scan('season:' + sub);
+        if (sub === 'stats') {
+          document.querySelector('[data-action="open-stat-rank-modal"]')?.click();
+          await sleep(50);
+          scan('season:stats:modal');
+          document.getElementById('closeRankModalBtn')?.click();
+          await sleep(30);
+        }
+      }
+
+      document.querySelector('[data-nav-tab="roster"]')?.click();
+      await sleep(60);
+      for (const rsub of ['moves', 'cap']) {
+        document.querySelector('[data-action="set-roster-sub"][data-roster-sub="' + rsub + '"]')?.click();
+        await sleep(50);
+        scan('roster:' + rsub);
+      }
+
+      return { totalCrossLinks, badBareHome, badEspnOtherTeam };
+    })()`);
+
+    assert.ok(scrubReport.totalCrossLinks >= 45, `Expected >=45 deep cross-team links across site, got ${scrubReport.totalCrossLinks}`);
+    assert.deepEqual(scrubReport.badBareHome, [], `Found bare home-page cross-links: ${JSON.stringify(scrubReport.badBareHome)}`);
+    assert.deepEqual(scrubReport.badEspnOtherTeam, [], `Found other-team ESPN links: ${JSON.stringify(scrubReport.badEspnOtherTeam)}`);
+  });
+
+  // 9. Zero runtime/network errors
+  await step('9. Zero uncaught page errors and zero local HTTP 404/500 errors across entire multi-hop E2E journey', async () => {
     assert.equal(pageErrors.length, 0, `Page errors: ${pageErrors.join(' | ')}`);
     assert.equal(failedLocalRequests.length, 0, `Failed local requests: ${failedLocalRequests.join(' | ')}`);
   });

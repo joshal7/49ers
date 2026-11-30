@@ -27,6 +27,10 @@ import {
   renderGeminiApiKeyStepByStepGuideHtml
 } from './audioAiView.js';
 import { isPasskeyPrfPotentiallySupported } from '../services/sharedApiKeyStore.js';
+import {
+  buildCrossTeamUrl,
+  getCurrentNavigationContext
+} from '../services/crossTeamLinkService.js';
 
 export function renderSettingsSheetHtml({
   userPrefs,
@@ -102,13 +106,25 @@ export function renderSettingsSheetHtml({
               const curHost =
                 typeof window !== 'undefined' ? String(window.location?.hostname || '').toLowerCase() : '';
               const useSameOriginQuery = /^(localhost|127\.0\.0\.1)$/i.test(curHost) || isNflHubMode();
+              const curCtx = getCurrentNavigationContext();
+              const switchRoute = {
+                tab: curCtx.tab || 'home',
+                sub: curCtx.sub || ''
+              };
               return [...ALL_NFL_TEAMS]
                 .sort((a, b) => a.nickname.localeCompare(b.nickname))
                 .map(t => {
-                  const href = useSameOriginQuery ? `./?team=${encodeURIComponent(t.slug)}` : `https://${t.domain}`;
                   const isCur = activeTeam.slug === t.slug;
-                  const handoffAttr = useSameOriginQuery ? '' : ' data-nfl-key-handoff="1"';
-                  return `<a href="${esc(href)}"${handoffAttr} class="source-chip-link ${isCur ? 'active' : ''}" style="${isCur ? 'border-color:var(--gold-border);background:var(--gold-soft);color:var(--text-primary)' : ''}"><span>${esc(t.nickname)}</span></a>`;
+                  let href = useSameOriginQuery ? `./?team=${encodeURIComponent(t.slug)}` : `https://${t.domain}`;
+                  let extraAttrs = useSameOriginQuery ? '' : ' data-nfl-key-handoff="1"';
+                  if (!useSameOriginQuery && !isCur) {
+                    const crossBuilt = buildCrossTeamUrl(t.slug, switchRoute);
+                    if (crossBuilt?.href) {
+                      href = crossBuilt.href;
+                      extraAttrs = ` data-cross-team-link="true" data-cross-team-target="${esc(t.slug)}" data-nfl-key-handoff="1"`;
+                    }
+                  }
+                  return `<a href="${esc(href)}"${extraAttrs} class="source-chip-link ${isCur ? 'active' : ''}" style="${isCur ? 'border-color:var(--gold-border);background:var(--gold-soft);color:var(--text-primary)' : ''}"><span>${esc(t.nickname)}</span></a>`;
                 })
                 .join('');
             })()}

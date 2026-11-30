@@ -688,6 +688,15 @@ function renderSingleDashboardCard({
         .map(g => {
           const scoreTxt = g.completed ? `${g.result} ${g.sfScore}-${g.oppScore}` : `${g.homeAway === 'home' ? 'vs' : '@'} ${g.opponent?.abbr || ''}`;
           const label = `${g.venue?.city || g.venue?.country || 'Intl'} Wk ${g.week} (${scoreTxt})`;
+          if (g.completed && isNumericEspnGameId(g.id)) {
+            return `<button type="button" class="inline-player-link" style="background:none;border:0;padding:0;font:inherit" data-action="open-gamecast-game" data-game-id="${esc(g.id)}">${esc(label)}</button>`;
+          }
+          const intlOppCross = g.opponent?.abbr
+            ? buildCrossTeamLinkAttrs(g.opponent.abbr, { tab: 'season', sub: 'schedule' })
+            : '';
+          if (intlOppCross) {
+            return `<a ${intlOppCross} class="ext-link">${esc(label)}</a>`;
+          }
           const safeGameUrl = sanitizeExternalUrl(g.gameUrl, null);
           return safeGameUrl
             ? `<a href="${esc(safeGameUrl)}" target="_blank" rel="noopener noreferrer" class="ext-link">${esc(label)}</a>`

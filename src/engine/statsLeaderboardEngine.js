@@ -2743,7 +2743,7 @@ export function resolveLeaderboardModalModel({
         isHighlighted: r.team === highlightedAbbr,
         sfPlayerId: null,
         extUrl: teamCfg?.domain
-          ? `https://${teamCfg.domain}`
+          ? `https://${teamCfg.domain}/?tab=season&sub=stats`
           : `https://www.espn.com/nfl/team/_/name/${r.team === 'WAS' ? 'wsh' : r.team.toLowerCase()}`
       };
     });
