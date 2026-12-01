@@ -2847,6 +2847,10 @@ async function buildTeamBundle(team, leagueCtx, { geminiApiKey = '', overflowApi
           isIrReturnQuestionable,
           sustainedInLastGame: earlySustainedInLastGame,
           exitedPriorGameWithoutReturn: earlyExitedWithoutReturn,
+          missedPriorGame:
+            earlyRoll && !earlyRoll.skip && earlyRoll.missedPriorGameKnown ? Boolean(earlyRoll.missedPriorGame) : undefined,
+          priorWeekPracticed:
+            earlyRoll && !earlyRoll.skip && earlyRoll.priorWeekPracticed != null ? earlyRoll.priorWeekPracticed : undefined,
           isOnPracticeReport:
             rosterBucket === 'active'
               ? Boolean(effectiveIsGenuineInjuryReportEntry)

@@ -69,8 +69,11 @@ import {
   resolveItemAuthorProfileUrl,
   resolveOriginalTweetUrl
 } from '../engine/beatAttributionEngine.js';
-import { renderDailyTopNewsBriefHtml, renderWireItemCardHtml } from './newsView.js';
-import { buildDeterministicDailyTopNewsBrief } from '../services/aiWorkerClient.js';
+import {
+  renderDailyTopNewsBriefHtml,
+  renderWireItemCardHtml,
+  resolveDeterministicDailyTopNewsBriefMemo
+} from './newsView.js';
 import {
   extractEspnPlayerIdFromRecord,
   resolveNflTeamMeta
@@ -178,7 +181,7 @@ function renderSingleDashboardCard({
         { nowMs: nowHomeMs, appData }
       );
       const dailyBrief =
-        appData?.news?.dailyTopNewsBrief || buildDeterministicDailyTopNewsBrief(appData, nowHomeMs);
+        appData?.news?.dailyTopNewsBrief || resolveDeterministicDailyTopNewsBriefMemo(appData, rawList, nowHomeMs);
       const {
         breakingAboveBrief,
         gameDayLiveMode

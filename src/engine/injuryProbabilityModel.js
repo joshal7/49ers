@@ -856,33 +856,83 @@ export function scopeBeatTextToPlayer(rawText = '', targetPlayerName = '', roste
   return anyOtherAnywhere ? '' : text.replace(/\s*\.\.(?!\.)\s*/g, '. ').replace(/\s+/g, ' ').trim();
 }
 
-function hasAffirmativeRuledOutSignal(beatNote = '') {
+function hasAffirmativeRuledOutSignal(beatNote = '', { currentWeek = null, lastCompletedWeek = null } = {}) {
   if (!beatNote) return false;
-  if (/\bplaced on injured reserve\b/i.test(beatNote)) return true;
-  if (
-    (/\bruled out\b/i.test(beatNote) ||
-      /\brule(?:s|d)?\s+(?:out\s+)?(?:(?:qb|rb|fb|wr|te|ol|ot|og|c|dl|de|dt|nt|edge|lb|ilb|olb|cb|db|s|fs|ss|k|p|ls|quarterback|running\s+back|receiver|wideout|tight\s+end|tackle|guard|center|cornerback|linebacker|safety|starter|veteran|rookie)\s+)?[a-z][a-z'.-]+(?:\s+[a-z][a-z'.-]+){0,3}(?:\s*\([^)]{1,32}\))?\s+out\b/i.test(
-        beatNote
-      )) &&
-    !/\b(?:not|n['’]?t|hasn['’]?t been|has not been|haven['’]?t|never|neither\b[^.;]{0,45}|won['’]?t|will not|yet to)\s*(?:been\s+)?rule(?:d|s)?(?:\s+[^.;,!?]{1,40})?\s+out\b/i.test(
-      beatNote
-    )
-  ) {
-    return true;
-  }
-  if (
-    /\b(?:will not|won't)\s+play\b/i.test(beatNote) &&
-    !/\b(?:if he|whether he)\s+(?:will not|won't)\s+play\b/i.test(beatNote)
-  ) {
-    return true;
-  }
-  if (
-    /\bwill miss\s+/i.test(beatNote) &&
-    !/\b(?:neither\b[^.;]{0,50}\bwill miss|(?:unlikely|doubtful|not|never)\b[^.;]{0,28}\bwill miss|won't miss|will not miss)\b/i.test(
-      beatNote
-    )
-  ) {
-    return true;
+  const curWk = Number.isFinite(Number(currentWeek)) && Number(currentWeek) >= 1 ? Number(currentWeek) : null;
+  const prevWk =
+    Number.isFinite(Number(lastCompletedWeek)) && Number(lastCompletedWeek) >= 1
+      ? Number(lastCompletedWeek)
+      : curWk && curWk > 1
+        ? curWk - 1
+        : null;
+
+  // Evaluate sentence-by-sentence so a retrospective prior-game recap sentence
+  // (e.g. "with Purdy getting ruled out two days in advance of the contest ... in Week 12"
+  // or "after being ruled out for Sunday's win") never fires a current-week RULED_OUT_WEEK clamp!
+  const norm = stripInitialAndHonorificDots(beatNote);
+  const sentences = norm
+    .split(/(?:[.!?]+|\n+)/)
+    .map(s => s.trim())
+    .filter(Boolean);
+
+  for (const sent of sentences) {
+    if (/\bplaced on injured reserve\b/i.test(sent)) return true;
+
+    // Skip in-game remainder rulings ("ruled out for the rest/remainder of the game")
+    const scrubbedRemainder = sent.replace(
+      /\bruled\s+out\s+for\s+the\s+(?:rest|remainder)\s+of\b[^.;,]*/gi,
+      'exited prior game'
+    );
+
+    // Check whether this sentence is explicitly about a completed past game / prior week
+    const explicitlyTargetsCurrentWeek = Boolean(
+      curWk &&
+        new RegExp(
+          `\\b(?:ruled\\s+out|will\\s+not\\s+play|won['’]?t\\s+play|will\\s+miss)\\b[^.;]{0,42}\\bweek\\s*${curWk}\\b`,
+          'i'
+        ).test(scrubbedRemainder)
+    );
+    const referencesCompletedWeek = (() => {
+      if (!prevWk) return false;
+      const wkMatches = [...scrubbedRemainder.matchAll(/\bweek\s*(\d{1,2})\b/gi)];
+      return wkMatches.some(m => {
+        const refWk = Number(m[1]);
+        return Number.isFinite(refWk) && refWk >= 1 && refWk <= prevWk;
+      });
+    })();
+    const isRetrospectivePriorGameSentence =
+      !explicitlyTargetsCurrentWeek &&
+      (referencesCompletedWeek ||
+        /\b(?:getting\s+ruled\s+out|after\s+(?:being|getting)\s+ruled\s+out|having\s+been\s+ruled\s+out|after\s+(?:he|she|they)\s+(?:was|were)\s+ruled\s+out|ruled\s+out\s+(?:two|three|a\s+few|\d+)\s+days\s+in\s+advance\s+of\s+(?:the|that)\s+(?:contest|game|matchup)|this\s+past\s+(?:sunday|monday|thursday|saturday)|yesterday['’]?s\s+(?:win|loss|victory|defeat|game|contest)|(?:sunday|monday|thursday|saturday)['’]?s\s+(?:\d+\s*[-–]\s*\d+\s+)?(?:win|loss|victory|defeat|tie)|missing\s+(?:his|a)\s+(?:first|second|third|fourth|fifth|\d+(?:st|nd|rd|th))\s+(?:game|contest)|missed\s+(?:sunday|monday|thursday|saturday|last\s+week|the\s+(?:last|past)\s+(?:game|contest|matchup|week))|sat\s+out\s+(?:sunday|monday|thursday|saturday|last\s+week))\b/i.test(
+          scrubbedRemainder
+        ));
+    if (isRetrospectivePriorGameSentence) continue;
+
+    if (
+      (/\bruled out\b/i.test(scrubbedRemainder) ||
+        /\brule(?:s|d)?\s+(?:out\s+)?(?:(?:qb|rb|fb|wr|te|ol|ot|og|c|dl|de|dt|nt|edge|lb|ilb|olb|cb|db|s|fs|ss|k|p|ls|quarterback|running\s+back|receiver|wideout|tight\s+end|tackle|guard|center|cornerback|linebacker|safety|starter|veteran|rookie)\s+)?[a-z][a-z'.-]+(?:\s+[a-z][a-z'.-]+){0,3}(?:\s*\([^)]{1,32}\))?\s+out\b/i.test(
+          scrubbedRemainder
+        )) &&
+      !/\b(?:not|n['’]?t|hasn['’]?t been|has not been|haven['’]?t|never|neither\b[^.;]{0,45}|won['’]?t|will not|yet to)\s*(?:been\s+)?rule(?:d|s)?(?:\s+[^.;,!?]{1,40})?\s+out\b/i.test(
+        scrubbedRemainder
+      )
+    ) {
+      return true;
+    }
+    if (
+      /\b(?:will not|won't)\s+play\b/i.test(scrubbedRemainder) &&
+      !/\b(?:if he|whether he)\s+(?:will not|won't)\s+play\b/i.test(scrubbedRemainder)
+    ) {
+      return true;
+    }
+    if (
+      /\bwill miss\s+/i.test(scrubbedRemainder) &&
+      !/\b(?:neither\b[^.;]{0,50}\bwill miss|(?:unlikely|doubtful|not|never)\b[^.;]{0,28}\bwill miss|won't miss|will not miss)\b/i.test(
+        scrubbedRemainder
+      )
+    ) {
+      return true;
+    }
   }
   return false;
 }
@@ -1644,27 +1694,79 @@ export function assemblePlayerNewsItemText(item = {}, playerName = '', playerId 
  * Extracts a clean canonical NFL injury body-part/diagnosis label from player-scoped medical prose,
  * guarding homonyms (`back`, `hand`, `foot`, `hip`, `neck`) against non-medical football idioms.
  */
-export function extractInjuryBodyPartFromProse(rawText = '', fallbackInjury = '') {
-  const text = String(rawText || '').trim();
-  if (!text) return String(fallbackInjury || '').trim();
+export function extractInjuryBodyPartFromProse(rawText = '', fallbackInjury = '', playerName = '') {
+  const fullText = String(rawText || '').trim();
+  if (!fullText) return String(fallbackInjury || '').trim();
+
+  const normalizeParenBodyPart = rawCand => {
+    const cand = String(rawCand || '').trim();
+    if (
+      !cand ||
+      /\b(?:solo|tackle|yard|target|catch|carry|touchdown|sack|int|fumble|paywall)\b/i.test(cand)
+    ) {
+      return '';
+    }
+    if (
+      !/\b(?:back|lower back|upper back|lower[- ]leg|upper[- ]leg|right\s+leg|left\s+leg|leg|fibula|tibia|hamstring|achilles|high[- ]ankle|ankle|meniscus|mcl|acl|pcl|knee|shoulder|pectoral|pec|groin|adductor|calf|quad|quadriceps|hip|oblique|rib|ribs|wrist|thumb|hand|finger|elbow|neck|concussion|foot|turf toe|toe|collarbone|clavicle|shin|illness)\b/i.test(
+        cand
+      )
+    ) {
+      return '';
+    }
+    if (/^achilles$/i.test(cand)) return 'Achilles';
+    if (/^mcl$/i.test(cand)) return 'Knee - MCL';
+    if (/^pcl$/i.test(cand)) return 'Knee - PCL';
+    if (/^acl$/i.test(cand)) return 'Knee - ACL';
+    if (/^lower[- ]leg$/i.test(cand)) return 'Lower Leg';
+    // Strip trailing diagnosis words from parentheticals like "knee bone bruise" or "knee swelling"
+    const coreMatch = cand.match(
+      /\b(lower back|upper back|lower[- ]leg|upper[- ]leg|high[- ]ankle|turf toe|hamstring|achilles|meniscus|quadriceps|pectoral|collarbone|clavicle|concussion|shoulder|adductor|oblique|fibula|tibia|ankle|groin|wrist|thumb|elbow|finger|ribs|knee|calf|quad|back|neck|foot|hand|shin|hip|pec|leg|rib|toe|illness)\b/i
+    );
+    const chosen = coreMatch ? coreMatch[1] : cand;
+    return chosen.charAt(0).toUpperCase() + chosen.slice(1);
+  };
+
+  // 0. If `playerName` is provided, prefer the parenthetical directly attached to that player
+  // (e.g. "Renardo Green (knee), Dominick Puni (knee), Deebo Samuel (shoulder)" -> "Shoulder", NOT "Knee"!)
+  // and scope bulleted multi-player lists (`\n- ...`) strictly to the player's own bullet line.
+  let text = fullText;
+  if (playerName) {
+    const cleanPName = String(playerName)
+      .replace(/\b(jr|sr|ii|iii|iv|v)\b\.?/gi, '')
+      .replace(/\s+/g, ' ')
+      .trim();
+    const parts = cleanPName.split(/\s+/).filter(Boolean);
+    const lastTok = parts[parts.length - 1] || '';
+    const esc = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    if (cleanPName) {
+      const fullParenRe = new RegExp(`\\b${esc(cleanPName)}\\s*\\(\\s*([a-zA-Z][a-zA-Z /,-]{2,28})\\s*\\)`, 'i');
+      const fullM = fullText.match(fullParenRe);
+      const normFull = fullM ? normalizeParenBodyPart(fullM[1]) : '';
+      if (normFull) return normFull;
+    }
+    if (lastTok && lastTok.length >= 3) {
+      const lastParenRe = new RegExp(`\\b${esc(lastTok)}\\s*\\(\\s*([a-zA-Z][a-zA-Z /,-]{2,28})\\s*\\)`, 'i');
+      const lastM = fullText.match(lastParenRe);
+      const normLast = lastM ? normalizeParenBodyPart(lastM[1]) : '';
+      if (normLast) return normLast;
+    }
+    // Narrow newline/bulleted multi-player roundups to lines mentioning this player
+    if (/\n/.test(fullText) && lastTok) {
+      const matchingLines = fullText
+        .split(/\n+/)
+        .map(l => l.trim())
+        .filter(l => l && new RegExp(`\\b${esc(lastTok)}\\b`, 'i').test(l));
+      if (matchingLines.length > 0) {
+        text = matchingLines.join(' ');
+      }
+    }
+  }
 
   // 1. Explicit parenthetical body-part tag: e.g. "Green (back)", "Evans (Achilles)", "West (knee)"
   const parenMatches = [...text.matchAll(/\(\s*([a-zA-Z][a-zA-Z /,-]{2,26})\s*\)/g)];
   for (const pm of parenMatches) {
-    const cand = pm[1].trim();
-    if (
-      /\b(?:back|lower back|upper back|lower[- ]leg|upper[- ]leg|right\s+leg|left\s+leg|leg|fibula|tibia|hamstring|achilles|high[- ]ankle|ankle|meniscus|mcl|acl|pcl|knee|shoulder|pectoral|pec|groin|adductor|calf|quad|quadriceps|hip|oblique|rib|ribs|wrist|thumb|hand|finger|elbow|neck|concussion|foot|turf toe|toe|collarbone|clavicle|shin|illness)\b/i.test(
-        cand
-      ) &&
-      !/\b(?:solo|tackle|yard|target|catch|carry|touchdown|sack|int|fumble|paywall)\b/i.test(cand)
-    ) {
-      if (/^achilles$/i.test(cand)) return 'Achilles';
-      if (/^mcl$/i.test(cand)) return 'Knee - MCL';
-      if (/^pcl$/i.test(cand)) return 'Knee - PCL';
-      if (/^acl$/i.test(cand)) return 'Knee - ACL';
-      if (/^lower[- ]leg$/i.test(cand)) return 'Lower Leg';
-      return cand.charAt(0).toUpperCase() + cand.slice(1);
-    }
+    const normParen = normalizeParenBodyPart(pm[1]);
+    if (normParen) return normParen;
   }
 
   // 2. Specific compound & high-precision medical diagnoses
@@ -1830,6 +1932,7 @@ export function evaluateCorroboratedNewsInjurySignal({
   const scanFloorMs = Math.min(postGameMinMs, inGameKickoffMinMs);
   const completedWkNum =
     Number.isFinite(Number(lastCompletedWeek)) && Number(lastCompletedWeek) >= 1 ? Number(lastCompletedWeek) : null;
+  const effCurrentWeekNum = completedWkNum ? completedWkNum + 1 : null;
 
   const observationsByReporter = new Map();
   let hasOfficialTxDesignation = false;
@@ -2073,7 +2176,10 @@ export function evaluateCorroboratedNewsInjurySignal({
     } else if (hasNamedStarterSignal) {
       signalType = 'EXPECTED_TO_PLAY';
       direction = 0.85;
-    } else if (pubMs >= postGameMinMs && hasAffirmativeRuledOutSignal(scoped)) {
+    } else if (
+      pubMs >= postGameMinMs &&
+      hasAffirmativeRuledOutSignal(scoped, { currentWeek: effCurrentWeekNum, lastCompletedWeek: completedWkNum })
+    ) {
       signalType = 'RULED_OUT_WEEK';
       direction = -1.0;
     } else if (pubMs >= postGameMinMs && hasClearedConcussionProtocolSignal(scoped)) {
@@ -2091,7 +2197,7 @@ export function evaluateCorroboratedNewsInjurySignal({
     } else if (pubMs >= postGameMinMs && hasNegativePracticeExpectationSignal(scoped)) {
       signalType = 'UNLIKELY_WEDNESDAY_PRACTICE';
       direction = -0.58;
-    } else if (pubMs >= postGameMinMs && hasAffirmativePlayOrActivationSignal(scoped)) {
+    } else if (pubMs >= postGameMinMs && hasAffirmativePlayOrActivationSignal(scoped, effCurrentWeekNum)) {
       signalType = 'EXPECTED_TO_PLAY';
       direction = 0.80;
     } else if (pubMs >= postGameMinMs && hasTrendingUpwardSignal(scoped)) {
@@ -2118,7 +2224,7 @@ export function evaluateCorroboratedNewsInjurySignal({
 
     if (!signalType) continue;
 
-    const extractedInj = extractInjuryBodyPartFromProse(scoped, priorWeekInjuryType);
+    const extractedInj = extractInjuryBodyPartFromProse(scoped, priorWeekInjuryType, playerName);
     const obsExitedNoReturn = Boolean(hasGameExitWithInjuryPhrase || hasNonReturnPhrase);
     const obsIsAggravation =
       /\b(?:aggravat\w*|re-aggravat\w*|same\s+[a-z-]+\s+injury|already\s+playing\s+hurt)\b/i.test(scoped) ||
@@ -3691,7 +3797,10 @@ export function computePlayerPlayProbability(input = {}) {
 
   const affirmativeRuledOut =
     Boolean(newsSig && newsSig.signalType === 'RULED_OUT_WEEK' && newsSig.confidence >= 0.6) ||
-    (!hasMidWeekActivePractice && hasAffirmativeRuledOutSignal(isIrBucketOrStatus ? currentWeekIrNote : beatNote));
+    (!hasMidWeekActivePractice &&
+      hasAffirmativeRuledOutSignal(isIrBucketOrStatus ? currentWeekIrNote : beatNote, {
+        currentWeek: input.currentWeek ?? null
+      }));
 
   const irWindowEval = isIrBucketOrStatus
     ? evaluateWeeklyIrActivationWindow({
@@ -6119,6 +6228,8 @@ export function reconcileRosterAndHealthWithNews(appData = {}, { nowMs = Date.no
           isSeasonEnding: Boolean(p.health.isSeasonEnding),
           sustainedInLastGame: Boolean(p.health.sustainedInLastGame),
           exitedPriorGameWithoutReturn: Boolean(p.health.exitedPriorGameWithoutReturn),
+          missedPriorGame: p.health.missedPriorGame != null ? Boolean(p.health.missedPriorGame) : undefined,
+          priorWeekPracticed: p.health.priorWeekPracticed != null ? p.health.priorWeekPracticed : undefined,
           fantasyStatusAbbr: p.health.fantasyStatusAbbr || '',
           injuryType: p.health.injuryType || '',
           wed: p.health.wed,

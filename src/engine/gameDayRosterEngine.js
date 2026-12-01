@@ -2947,12 +2947,12 @@ export function resolveEarlyWeekRolloverInput({
     );
 
   const hasUpcomingWeekUncertaintyProse =
-    /\b(hoping to (?:have|get)|hopes? to (?:have|get)|hopeful (?:to|he can)|just not sure yet|has a chance (?:at|to|of) return|chance (?:at|to|of) returning|chance to return|could return|might return|may return|if [a-z'. -]{1,28} (?:is able|can|manages) to practice|practice participation will determine|worth monitoring|up in the air|questionable at best|day-to-day|make progress ahead of|back at practice this week|return to practice)\b/i.test(
+    /\b(hoping to (?:have|get)|hopes? to (?:have|get)|hopeful (?:to|he can)|just not sure yet|has a chance (?:at|to|of) return|chance (?:at|to|of) returning|chance to return|could return|might return|may return|if [a-z'. -]{1,28} (?:is able|can|manages) to practice|practice participation will (?:determine|be impacted)|will be evaluated|be evaluated (?:as|throughout|during)|undergo(?:ing)? (?:further )?evaluation|worth monitoring|up in the air|questionable at best|day-to-day|make progress ahead of|back at practice this week|return to practice)\b/i.test(
       combined
     );
 
-  // Strip historical week injury origins (e.g. "injured his back in Week 9" when rolling into Week 11)
-  // so prior-week background context never triggers a false post-game acute injury flag!
+  // Strip historical week injury origins (e.g. "injured his back in Week 9", "suffering a knee injury back in Week 6")
+  // when rolling into a later week so prior-week background context never triggers a false post-game acute injury flag!
   const completedWkNum =
     Number.isFinite(Number(lastCompletedWeek)) && Number(lastCompletedWeek) >= 1
       ? Number(lastCompletedWeek)
@@ -2973,7 +2973,7 @@ export function resolveEarlyWeekRolloverInput({
           return match;
         }
         if (
-          /\b(season-ending|out for the (?:rest of the )?(?:season|year)|miss the rest of the|acl|achilles|torn|broken|fracture|surgery|injured reserve|ir\b|sustained|suffered)\b/i.test(
+          /\b(season-ending|out for the (?:rest of the )?(?:season|year)|miss the rest of the|acl|achilles|torn|broken|fracture|surgery|injured reserve|ir\b|sustain(?:ed|ing)|suffer(?:ed|ing))\b/i.test(
             match
           )
         ) {
@@ -2982,13 +2982,16 @@ export function resolveEarlyWeekRolloverInput({
         return match;
       }
     )
-    .replace(/\b(?:sustained|suffered|picked up|injured[\s\S]{0,24}?)\s+(?:back\s+)?in\s+week\s*(\d{1,2})\b/gi, (m, wkStr) => {
-      const refWk = Number(wkStr);
-      if (completedWkNum && Number.isFinite(refWk) && refWk < completedWkNum) {
-        return 'prior week injury';
+    .replace(
+      /\b(?:sustain(?:ed|ing)|suffer(?:ed|ing)|picked\s+up|hurt(?:ing)?|injured)(?:\s+[a-z0-9' -]{1,28})?\s+(?:back\s+)?in\s+week\s*(\d{1,2})\b/gi,
+      (m, wkStr) => {
+        const refWk = Number(wkStr);
+        if (completedWkNum && Number.isFinite(refWk) && refWk < completedWkNum) {
+          return 'prior week injury';
+        }
+        return m;
       }
-      return m;
-    })
+    )
     .replace(/\bin\s+the\s+(?:first|second)\s+half\s+of[\s\S]{0,45}\bweek\s*(\d{1,2})\b/gi, (m, wkStr) => {
       const refWk = Number(wkStr);
       if (completedWkNum && Number.isFinite(refWk) && refWk < completedWkNum) {
@@ -2998,13 +3001,14 @@ export function resolveEarlyWeekRolloverInput({
     });
 
   const hasAcuteCompletedGameInjuryInProse =
-    /\b(sustained|suffered|injured (?:in|during|his|her)|aggravat(?:ed|ion)|re-aggravat(?:ed|ion)|concussion protocol|evaluated for a concussion|left (?:sunday|monday|thursday|saturday|the)[a-z ']* (?:game|win|loss|contest)|(?:left|exited)\s+(?:[\w' -]{0,32}\s+)?with\s+(?:a|an|the(?:\s+same)?)\s+[a-z -]{3,28}|exited (?:sunday|monday|thursday|saturday|the)|questionable to return|doubtful to return|ruled out for the (?:rest|remainder)|did(?:n['’]?t|\s+not)\s+return|will not return|won['’]?t return|didn'?t leave unscathed|after the game|following the (?:game|win|loss)|underwent an mri|scheduled for an mri|x-rays?|ct scan|surgery|high-ankle|sprained|strained|week-to-week|out (?:multiple|several) weeks|broken|fracture|torn|placed on injured reserve|ruled out for week)\b/i.test(
+    /\b(sustain(?:ed|ing)|suffer(?:ed|ing)|hurt(?:ing)?\s+(?:his|her)\s+[a-z -]{3,24}|picked\s+up\s+(?:a|an)\s+[a-z -]{3,24}\s+injur\w*|injured (?:in|during|his|her)|aggravat(?:ed|ion)|re-aggravat(?:ed|ion)|concussion protocol|evaluated for a concussion|left (?:sunday|monday|thursday|saturday|the)[a-z ']* (?:game|win|loss|contest)|(?:left|exited)\s+(?:[\w' -]{0,32}\s+)?with\s+(?:a|an|the(?:\s+same)?)\s+[a-z -]{3,28}|exited (?:sunday|monday|thursday|saturday|the)|questionable to return|doubtful to return|ruled out for the (?:rest|remainder)|did(?:n['’]?t|\s+not)\s+return|will not return|won['’]?t return|didn'?t leave unscathed|after the game|following the (?:game|win|loss)|underwent an mri|scheduled for an mri|x-rays?|ct scan|surgery|high-ankle|sprained|strained|week-to-week|out (?:multiple|several) weeks|broken|fracture|torn|placed on injured reserve|ruled out for week)\b/i.test(
       sanitizedCombinedForAcuteCheck
     );
 
   // Authoritative Completed-Game Participation Check:
   // If the player suited up and played in the just-completed game (`playedInCompletedGame === true`)
-  // and has ZERO post-kickoff injury report/tweet or new post-game acute diagnosis, clear stale pre-game Questionable tags!
+  // and has ZERO post-kickoff injury report/tweet, new post-game acute diagnosis, or fresh post-game
+  // Questionable evaluation blurb, clear stale pre-game Questionable tags!
   // Note: Only causally impossible mid-week practice markers ("did not practice Wednesday/Thursday/Friday")
   // can override `hasAcuteCompletedGameInjuryInProse` during early-week rollover — forward-looking phrases
   // ("questionable for Sunday's game") NEVER wipe a genuine Sunday injury reported in ESPN's Monday blurb!
@@ -3019,7 +3023,12 @@ export function resolveEarlyWeekRolloverInput({
       /\b(did not practice (?:wednesday|thursday|friday)|did not participate in (?:wednesday|thursday|friday)|observer for (?:wednesday|thursday|friday)'?s? (?:session|practice)|limited in (?:wednesday|thursday|friday)'?s? practice|(?:during|in) (?:wednesday|thursday|friday)'?s? practice|(?:is|was|officially) active for (?:sunday|monday|thursday|saturday|today|week\s*\d+)|cleared (?:by medical staff )?to play in (?:sunday|monday|thursday|saturday)'?s? (?:game|contest|matchup|tilt))\b/i.test(
         combined
       );
-    if (!hasAcuteCompletedGameInjuryInProse || strictPriorMidweekPracticeMarker) {
+    const isFreshPostGameQuestionableEval =
+      isFreshPostGameBlurb &&
+      statusLower === 'questionable' &&
+      Boolean(injClean) &&
+      hasUpcomingWeekUncertaintyProse;
+    if ((!hasAcuteCompletedGameInjuryInProse && !isFreshPostGameQuestionableEval) || strictPriorMidweekPracticeMarker) {
       return {
         skip: true,
         effectiveStatus: 'Active',
@@ -4018,7 +4027,7 @@ export function extractPostGameDiagnosticUpdate(text = '', existingInjuryType = 
     !/\bmri\s+(?:was|came\s+back|results?\s+(?:were|are|showed)|showed|revealed|confirmed)\b/i.test(raw);
   const hasFurtherEvalPending =
     !hasExplicitMriPending &&
-    /\b(?:further\s+(?:testing|evaluation|imaging|tests?)|undergo(?:es|ing)?\s+(?:further\s+)?evaluation|will\s+be\s+evaluated\s+(?:as\s+(?:the\s+)?week\s+goes|throughout\s+the\s+week|this\s+week|monday|tomorrow)|be\s+evaluated\s+throughout\s+the\s+week|evaluated\s+as\s+(?:the\s+)?week\s+goes)\b/i.test(
+    /\b(?:further\s+(?:testing|evaluation|imaging|tests?)|undergo(?:es|ing)?\s+(?:further\s+)?evaluation|will\s+be\s+evaluated\s+(?:as\s+(?:the\s+)?week\s+goes|throughout\s+the\s+week|during\s+the\s+week|this\s+week|monday|tomorrow)|be\s+evaluated\s+(?:throughout|during)\s+the\s+week|evaluated\s+as\s+(?:the\s+)?week\s+goes)\b/i.test(
       raw
     );
   const hasMriPending = hasExplicitMriPending;
@@ -4432,6 +4441,22 @@ export function buildPostGameInjuryReportModel({
     const rp = rosterById.get(dnpId);
     if (rp && !playedIdSet.has(dnpId)) {
       inactiveKeySet.add(rp.key);
+    }
+  }
+  // Also exclude players who missed the just-completed game (pre-game Out / Inactive, NOT injured in-game)
+  // even on cold boots where `persistedSnapshot.pregameInactiveKeys` was not captured before kickoff.
+  const missedPriorGameProseRe =
+    /\b(?:missed\s+(?:prior|the\s+(?:last|past))\s+game|missed\s+\d+\s+consecutive\s+games|ruled\s+out\s+(?:two|three|a\s+few|\d+)\s+days\s+in\s+advance|missing\s+(?:his|a)\s+(?:first|second|third|fourth|fifth|\d+(?:st|nd|rd|th))\s+(?:game|contest)|was\s+ruled\s+out\s+for\s+(?:sunday|monday|thursday|saturday)|did\s+not\s+play\s+(?:sunday|monday|thursday|saturday)|sat\s+out\s+(?:sunday|monday|thursday|saturday))\b/i;
+  for (const row of practiceReport || []) {
+    if (!row || row.sustainedInLastGame) continue;
+    const k = normalizeLookupName(row.name || '');
+    if (!k) continue;
+    const rp = rosterByKey.get(k);
+    if (rp?.playerId && playedIdSet.has(rp.playerId)) continue;
+    const factStr = Array.isArray(row.factors) ? row.factors.join(' ') : '';
+    const noteStr = `${factStr} ${row.beatComment || ''}`;
+    if (missedPriorGameProseRe.test(noteStr)) {
+      inactiveKeySet.add(k);
     }
   }
 
@@ -4880,12 +4905,13 @@ export function buildPostGameInjuryReportModel({
         // intact for readability; scope longer multi-player clauses cleanly to `playerSpan`!
         const isCompactCompoundClause =
           targets.length > 1 && clause.length <= 110 && /(?:&|\band\b)/i.test(clause) && (explicitReturned || explicitDidNotReturn);
+        const isMultiLineBulletRoundup = /\n\s*[-•*]\s+/.test(text) || /\n/.test(text);
         const scopedText =
           targets.length > 1
             ? isCompactCompoundClause
               ? clause
               : playerSpan
-            : clauses.length > 1 && mentioned.length === 1
+            : !isMultiLineBulletRoundup && clauses.length > 1 && mentioned.length === 1
               ? scopeBeatTextToPlayer(text, pm.name) || clause
               : clause;
         const itemDiag = diag || (targets.length === 1 ? extractPostGameDiagnosticUpdate(scopedText, rec.injuryType) : null);

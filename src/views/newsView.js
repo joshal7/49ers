@@ -340,6 +340,20 @@ function formatDailyBriefBulletHtml(bullet = '', seenJargon = null, urlUpgradeMa
  * Renders the 1/day Gemini 4 Hydrogen (XHIGH) Top-News Brief card (shared identically between
  * the top of `News & Film -> All` and the top of the `Home` screen).
  */
+export function resolveDeterministicDailyTopNewsBriefMemo(appData, fallbackRawStream = [], nowMs = Date.now()) {
+  const streamArr = Array.isArray(appData?.news?.rawStream) ? appData.news.rawStream : fallbackRawStream;
+  const detCacheKey = `${streamArr.length}|${streamArr[0]?.id || ''}|${appData?.meta?.updatedAt || ''}`;
+  const cachedDet = appData?.news?._deterministicBriefMemo;
+  if (cachedDet && cachedDet.key === detCacheKey && cachedDet.brief) {
+    return cachedDet.brief;
+  }
+  const built = buildDeterministicDailyTopNewsBrief(appData, nowMs);
+  if (appData?.news && typeof appData.news === 'object') {
+    appData.news._deterministicBriefMemo = { key: detCacheKey, brief: built };
+  }
+  return built;
+}
+
 export function renderDailyTopNewsBriefHtml(
   dailyBrief,
   { rawStream = [], appData = null, asSubcard = false, readKeysSet = null } = {}
@@ -347,7 +361,7 @@ export function renderDailyTopNewsBriefHtml(
   const rawBrief =
     dailyBrief && typeof dailyBrief === 'object' && Array.isArray(dailyBrief.bullets) && dailyBrief.bullets.length > 0
       ? dailyBrief
-      : buildDeterministicDailyTopNewsBrief(appData);
+      : resolveDeterministicDailyTopNewsBriefMemo(appData, rawStream);
   const { brief } = repairDailyTopNewsBriefLinks(rawBrief);
   if (!brief) return '';
 
@@ -1451,7 +1465,7 @@ export function renderNewsViewHtml({
 
   if (activeFilter === 'all') {
     const dailyBrief =
-      appData?.news?.dailyTopNewsBrief || buildDeterministicDailyTopNewsBrief(appData, nowMs);
+      appData?.news?.dailyTopNewsBrief || resolveDeterministicDailyTopNewsBriefMemo(appData, dedupedRaw, nowMs);
     // Keep ALL game-day news above yesterday's AI summary until a real post-game AI summary
     // (`live-gemini-daily` or `pipeline-gemini-daily`) has actually been created!
     const requireAiPostGameBrief = true;

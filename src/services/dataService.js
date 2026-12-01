@@ -2852,6 +2852,12 @@ export function selfHealEarlyWeekStaleOutRowsOnBoot(appData, nowMs = Date.now())
       rp.health.factors = playProb.factors || [];
       rp.health.sustainedInLastGame = nextSustained;
       rp.health.exitedPriorGameWithoutReturn = nextExitedNoReturn;
+      if (earlyRoll.missedPriorGameKnown) {
+        rp.health.missedPriorGame = Boolean(earlyRoll.missedPriorGame);
+      }
+      if (earlyRoll.priorWeekPracticed != null) {
+        rp.health.priorWeekPracticed = earlyRoll.priorWeekPracticed;
+      }
       if (ck) {
         updatedByKey.set(ck, {
           gameStatus: earlyRoll.effectiveStatus,
@@ -9471,6 +9477,12 @@ export async function hydrateLiveEspnOverlay(appData, { skipPostReconcile = fals
         } else if (hasPostKickoffInjurySignal) {
           rp.health.sustainedInLastGame = true;
           if (postKoSig?.exitedWithoutReturn) rp.health.exitedPriorGameWithoutReturn = true;
+        }
+        if (sfEarlyRoll?.missedPriorGameKnown) {
+          rp.health.missedPriorGame = Boolean(sfEarlyRoll.missedPriorGame);
+        }
+        if (sfEarlyRoll && sfEarlyRoll.priorWeekPracticed != null) {
+          rp.health.priorWeekPracticed = sfEarlyRoll.priorWeekPracticed;
         }
         const stalePregameClearanceInEspn =
           hasPostKickoffInjurySignal &&

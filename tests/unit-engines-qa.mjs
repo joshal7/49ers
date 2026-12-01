@@ -27228,6 +27228,252 @@ await testAsync(
     selfHealEarlyWeekStaleOutRowsOnBoot(friBundle, Date.parse('2026-12-04T22:00:00Z'));
     assert.equal(friBundle.health.practiceReport[0].gameStatus, 'Out', 'Official Friday Out with DNP/DNP/DNP must remain Out');
     assert.equal(friBundle.health.practiceReport[0].playProbabilityPct, 0);
+
+    // 4. Live-wire regression: Monday RotoWire/beat rehab blurb containing retrospective Week 12
+    //    ("with Purdy getting ruled out two days in advance of the contest ... in Week 12")
+    //    MUST NOT fire RULED_OUT_WEEK (0% Out) or EXPECTED_TO_PLAY (78% from Week 14 fallback) during reconcileRosterAndHealthWithNews!
+    const { reconcileRosterAndHealthWithNews, evaluateCorroboratedNewsInjurySignal, extractInjuryBodyPartFromProse } =
+      await import('../src/engine/injuryProbabilityModel.js');
+    const { buildPostGameInjuryReportModel, evaluatePostGameInjuryWindow } =
+      await import('../src/engine/gameDayRosterEngine.js');
+
+    const monRehabBlurb =
+      'Head coach Kyle Shanahan said Purdy (ankle) "had a good weekend" with his rehab, and the team will see how he\'s feeling Wednesday before determining if he\'s ready to return to practice. Backup quarterback Mac Jones started this past Sunday\'s 20-17 win over the Seahawks, with Purdy getting ruled out two days in advance of the contest and missing his first game of the season after the ankle injury kept him from practicing in any fashion in Week 12. Shanahan reiterated that Purdy\'s ankle injury isn\'t viewed as "something that\'s going to be a long thing," so the quarterback should be ready to go by Week 14 if the 49ers don\'t feel he\'s ready to play this coming Sunday against the Giants.';
+    const liveReconcileBundle = makeBundle('SF', '2026-12-06T18:00:00Z', 'Brock Purdy', 'QB', 'Ankle', purdyLong);
+    selfHealEarlyWeekStaleOutRowsOnBoot(liveReconcileBundle, monEveningMs);
+    liveReconcileBundle.news = {
+      rawStream: [
+        {
+          id: 'live_mon_purdy_rehab',
+          type: 'article',
+          title: 'Head coach Kyle Shanahan said Purdy (ankle) "had a good weekend" with his rehab',
+          fullText: monRehabBlurb,
+          publishedAt: '2026-11-30T21:19:22.000Z',
+          reporterName: 'Matt Barrows',
+          trustTier: 1
+        }
+      ]
+    };
+    const purdyLiveSig = evaluateCorroboratedNewsInjurySignal({
+      playerName: 'Brock Purdy',
+      playerId: '1001',
+      rosterBucket: 'active',
+      newsItems: liveReconcileBundle.news.rawStream,
+      rosterPlayerNames: ['Brock Purdy', 'Mac Jones'],
+      nowMs: monEveningMs,
+      windowStartMs: Date.parse('2026-11-30T00:25:00Z'),
+      lastCompletedGameKickoffMs: Date.parse('2026-11-29T21:25:00Z'),
+      lastCompletedWeek: 12
+    });
+    assert.notEqual(
+      purdyLiveSig.signalType,
+      'RULED_OUT_WEEK',
+      'Retrospective Week 12 "getting ruled out two days in advance" must NEVER trigger Week 13 RULED_OUT_WEEK'
+    );
+    assert.notEqual(
+      purdyLiveSig.signalType,
+      'EXPECTED_TO_PLAY',
+      'Week 14 fallback "ready to go by Week 14" must NEVER trigger Week 13 EXPECTED_TO_PLAY'
+    );
+    reconcileRosterAndHealthWithNews(liveReconcileBundle, { nowMs: monEveningMs });
+    assert.equal(liveReconcileBundle.health.practiceReport[0].gameStatus, 'Questionable');
+    assert.ok(
+      liveReconcileBundle.health.practiceReport[0].playProbabilityPct >= 35 &&
+        liveReconcileBundle.health.practiceReport[0].playProbabilityPct <= 60,
+      `Live-wire reconcile must keep Purdy around ~48% (got ${liveReconcileBundle.health.practiceReport[0].playProbabilityPct}%)`
+    );
+
+    // 5. Multi-player parenthetical body-part scoping: Deebo Samuel (shoulder) must NEVER inherit Renardo Green (knee)
+    assert.equal(
+      extractInjuryBodyPartFromProse(
+        'Renardo Green (knee), Dominick Puni (knee), Deebo Samuel (shoulder) did not return to action Sunday.',
+        '',
+        'Deebo Samuel Sr.'
+      ),
+      'Shoulder',
+      'extractInjuryBodyPartFromProse must bind Deebo Samuel to (shoulder), not Renardo Green (knee)'
+    );
+
+    // 6. Multi-line bullet tweet scoping + pre-game inactive exclusion in Post-Game Injury Report
+    const bulletTweet =
+      '- CB Renardo Green (knee swelling), day to day\n- G Dominick Puni (knee bone bruise), will be evaluated during the week\n- WR Deebo Samuel (shoulder), will be evaluated during the week\n- DT C.J. West (knee sprain) day to day\n- QB Brock Purdy (ankle), will rehab today/tomorrow and see if he can go Wed';
+    const pgWin = evaluatePostGameInjuryWindow(
+      [
+        {
+          id: '401873091',
+          week: 12,
+          dateIso: '2026-11-29T21:25:00Z',
+          completed: true,
+          completedAt: '2026-11-30T00:40:00Z',
+          statusState: 'post',
+          statusDetail: 'Final',
+          sfScore: 20,
+          oppScore: 17,
+          result: 'W',
+          opponent: { abbr: 'SEA', name: 'Seattle Seahawks' }
+        }
+      ],
+      null,
+      Date.parse('2026-12-01T01:55:00Z')
+    );
+    const pgBulletModel = buildPostGameInjuryReportModel({
+      windowState: pgWin,
+      teamAbbr: 'SF',
+      teamName: 'San Francisco 49ers',
+      rosterPlayers: [
+        { id: '1', name: 'Brock Purdy', position: 'QB', jersey: 13, rosterBucket: 'active' },
+        { id: '2', name: 'Deebo Samuel Sr.', position: 'WR', jersey: 19, rosterBucket: 'active' },
+        { id: '3', name: 'C.J. West', position: 'DT', jersey: 90, rosterBucket: 'active' }
+      ],
+      practiceReport: [
+        {
+          playerId: '1',
+          name: 'Brock Purdy',
+          sustainedInLastGame: false,
+          factors: ['Missed prior game without practice participation — awaiting Wednesday report'],
+          beatComment: monRehabBlurb
+        }
+      ],
+      newsItems: [
+        {
+          id: 'barrows_mon_bullets',
+          type: 'tweet',
+          fullText: bulletTweet,
+          publishedAt: '2026-12-01T00:13:00Z',
+          reporterName: 'Matt Barrows'
+        }
+      ],
+      nowMs: Date.parse('2026-12-01T01:55:00Z')
+    });
+    assert.equal(
+      pgBulletModel.entries.some(e => e.name === 'Brock Purdy'),
+      false,
+      'Pre-game inactive Brock Purdy must NOT appear in Post-Game Injury Report from Monday rehab bullet'
+    );
+    const deeboBullet = pgBulletModel.entries.find(e => e.name === 'Deebo Samuel Sr.');
+    assert.equal(deeboBullet?.injuryType, 'Shoulder');
+    assert.equal(
+      deeboBullet?.diagnosticLabel,
+      'Further Evaluation',
+      `Deebo bullet line must NOT inherit C.J. West's Knee Sprain • Day-to-Day (got ${deeboBullet?.diagnosticLabel})`
+    );
+
+    // 7. Early-week rollover MUST preserve players who played in Sunday's game and sustained an injury
+    //    described with gerund prose ("Prior to suffering a shoulder injury...") or a fresh Monday evaluation blurb,
+    //    while still clearing stale pre-game Questionable players referencing a prior-week injury ("suffering a knee injury back in Week 6").
+    const deeboEspnRoll = resolveEarlyWeekRolloverInput({
+      playerName: 'Deebo Samuel Sr.',
+      rawStatus: 'Questionable',
+      injuryType: 'Shoulder',
+      shortComment:
+        'Coach Kyle Shanahan noted Monday that Samuel (shoulder), who is dealing with a shoulder issue, will be evaluated as the coming week goes on, Nick Wagoner of ESPN reports.',
+      longComment:
+        "Samuel's status will thus be worth monitoring in advance of Sunday's game against the Giants, but it looks like his practice participation will be impacted to some degree. Prior to suffering a shoulder injury late in Sunday's 20-17 win over the Seahawks, Samuel caught six of his eight targets for 87 yards and rushed five times for 22 yards.",
+      upcomingWeek: 13,
+      lastCompletedWeek: 12,
+      blurbDateIso: '2026-11-30T21:13:00Z',
+      lastCompletedGameKickoffMs: Date.parse('2026-11-29T21:25:00Z'),
+      playedInCompletedGame: true,
+      hasPostKickoffInjurySignal: false
+    });
+    assert.equal(
+      deeboEspnRoll.skip,
+      false,
+      'Gerund "Prior to suffering a shoulder injury" Monday ESPN blurb must NOT falsely skip Deebo to Active'
+    );
+    assert.equal(deeboEspnRoll.effectiveStatus, 'Questionable');
+    assert.equal(deeboEspnRoll.sustainedInLastGame, true);
+
+    const freshMonShortOnlyRoll = resolveEarlyWeekRolloverInput({
+      playerName: 'Deebo Samuel Sr.',
+      rawStatus: 'Questionable',
+      injuryType: 'Shoulder',
+      shortComment:
+        'Coach Kyle Shanahan noted Monday that Samuel (shoulder), who is dealing with a shoulder issue, will be evaluated as the coming week goes on.',
+      longComment: '',
+      upcomingWeek: 13,
+      lastCompletedWeek: 12,
+      blurbDateIso: '2026-11-30T21:13:00Z',
+      lastCompletedGameKickoffMs: Date.parse('2026-11-29T21:25:00Z'),
+      playedInCompletedGame: true,
+      hasPostKickoffInjurySignal: false
+    });
+    assert.equal(
+      freshMonShortOnlyRoll.skip,
+      false,
+      'Fresh Monday post-game Questionable evaluation blurb must NOT be wiped to Active'
+    );
+    assert.equal(freshMonShortOnlyRoll.effectiveStatus, 'Questionable');
+
+    const stalePriorWeekGerundRoll = resolveEarlyWeekRolloverInput({
+      playerName: 'Jordan Mason',
+      rawStatus: 'Questionable',
+      injuryType: 'Knee',
+      shortComment: 'Mason (knee) played through soreness after suffering a knee injury back in Week 6.',
+      longComment: '',
+      upcomingWeek: 13,
+      lastCompletedWeek: 12,
+      blurbDateIso: '2026-11-28T16:00:00Z',
+      lastCompletedGameKickoffMs: Date.parse('2026-11-29T21:25:00Z'),
+      playedInCompletedGame: true,
+      hasPostKickoffInjurySignal: false
+    });
+    assert.equal(
+      stalePriorWeekGerundRoll.skip,
+      true,
+      'Stale pre-game blurb referencing a prior-week injury ("suffering a knee injury back in Week 6") must still skip to Active'
+    );
+
+    // 8. Monday 5 PM PT daily brief staleness guard must NEVER cross headline-to-bullet boundary
+    //    ("Ahead of Giants" + "\nSeahawks Offensive Surge:") or invalidate a non-postgame Monday brief.
+    const { isDailyBriefStaleForLiveState } = await import('../src/engine/breakingClassifier.js');
+    const monBriefStaleCheck = isDailyBriefStaleForLiveState(
+      {
+        id: 'daily_brief_2026-11-30_17PT',
+        cycleKey: '2026-11-30@17PT',
+        isPostGame: false,
+        source: 'live-deterministic-fallback',
+        generatedAt: '2026-12-01T02:00:00Z',
+        headline: '49ers (10-1) Week 13 Briefing: Injury Updates Ahead of Giants',
+        summary: '',
+        bullets: [
+          'Seahawks Offensive Surge: Fresh off moving to 10-1 with a 20-17 win over Seattle, San Francisco turns to Week 13.',
+          'Week 13 Giants Outlook: Installation opens for the New York Giants.'
+        ],
+        sources: [{ publishedAt: '2026-11-30T16:19:31Z' }]
+      },
+      {
+        scheduleMatchup: {
+          schedule: [
+            {
+              id: '401873091',
+              week: 12,
+              dateIso: '2026-11-29T21:25:00Z',
+              completed: true,
+              statusState: 'post',
+              statusDetail: 'Final',
+              opponent: { abbr: 'SEA', name: 'Seattle Seahawks' }
+            },
+            {
+              id: '401873105',
+              week: 13,
+              dateIso: '2026-12-06T18:00:00Z',
+              completed: false,
+              statusState: 'pre',
+              opponent: { abbr: 'NYG', name: 'New York Giants' }
+            }
+          ],
+          lastCompletedGameRecap: { week: 12, gameId: '401873091', sfTeamStats: { totalYards: 318 } }
+        },
+        health: { practiceReport: [] }
+      },
+      Date.parse('2026-12-01T02:45:00Z')
+    );
+    assert.equal(
+      monBriefStaleCheck,
+      false,
+      'Monday 5 PM PT brief ("Ahead of Giants" + "Seahawks Offensive Surge") must NOT falsely mark stale across headline/bullet boundary'
+    );
   }
 );
 

@@ -8322,6 +8322,12 @@ async function main() {
           await sleep(100);
         }
 
+        // Wait briefly for any initial post-5pm-PT Cloudflare KV brief hydration triggered on News tab click to settle,
+        // then force-render once cleanly before scrolling so step 2 isolates a pure no-op background tick.
+        await sleep(350);
+        diag.forceRender();
+        await sleep(60);
+
         const cards = Array.from(document.querySelectorAll('#mainView .brief-card[data-read-key]'));
         if (cards.length < 5) {
           return { ok: false, reason: `too few cards: ${cards.length}` };
@@ -8345,7 +8351,10 @@ async function main() {
         const exactNodeAfterGeneral = targetCard.isConnected;
         const scrollDeltaGeneral = Math.abs(window.scrollY - scrollBeforeGeneral);
         const rectDeltaGeneral = Math.abs(targetCard.getBoundingClientRect().top - rectBeforeGeneral);
-        const pillHiddenAfterGeneral = Boolean(document.getElementById('newsPendingUpdatesPill')?.hidden);
+        const pillElAfterGeneral = document.getElementById('newsPendingUpdatesPill');
+        const pillHiddenAfterGeneral = Boolean(pillElAfterGeneral?.hidden);
+        const pillTextAfterGeneral = String(pillElAfterGeneral?.textContent || '').trim();
+        const pendingAfterGeneral = diag.getPendingNewsRefresh?.() || null;
 
         // 3. New breaking tweet + new article arrive via background poll while scrolled down reading
         const origRawStream = Array.isArray(st.appData?.news?.rawStream) ? [...st.appData.news.rawStream] : [];
@@ -8445,6 +8454,8 @@ async function main() {
           scrollDeltaGeneral,
           rectDeltaGeneral,
           pillHiddenAfterGeneral,
+          pillTextAfterGeneral,
+          pendingAfterGeneral,
           exactNodeAfterNewItems,
           scrollDeltaNewItems,
           rectDeltaNewItems,
