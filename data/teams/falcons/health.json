@@ -22,15 +22,15 @@
       "thu": "-",
       "fri": "-",
       "injuryType": "Back",
-      "gameStatus": "Out",
-      "playProbabilityPct": 0,
+      "gameStatus": "Questionable",
+      "playProbabilityPct": 45,
       "priorDayPlayProbabilityPct": null,
       "hasPreReportPracticeReturnDelta": false,
       "isMidWeekAdditionDelta": false,
-      "playBadgeLabel": "0% • Out",
+      "playBadgeLabel": "45% • Long Shot",
       "archetypeNote": "Every-down starter workload (100% snaps) — 82% active conversion baseline when logging Limited Friday reps.",
       "factors": [
-        "Officially ruled Out on weekly game status report"
+        "Missed prior game without practice participation — awaiting Wednesday report"
       ],
       "beatComment": "out"
     },
@@ -47,15 +47,16 @@
       "thu": "-",
       "fri": "-",
       "injuryType": "Hamstring",
-      "gameStatus": "Out",
-      "playProbabilityPct": 0,
+      "gameStatus": "Questionable",
+      "playProbabilityPct": 40,
       "priorDayPlayProbabilityPct": null,
       "hasPreReportPracticeReturnDelta": false,
       "isMidWeekAdditionDelta": false,
-      "playBadgeLabel": "0% • Out",
+      "playBadgeLabel": "40% • Long Shot",
       "archetypeNote": "Every-down starter workload (70% snaps) — 82% active conversion baseline when logging Limited Friday reps.",
       "factors": [
-        "Officially ruled Out on weekly game status report"
+        "Missed prior game without practice participation — awaiting Wednesday report",
+        "Soft-tissue re-aggravation caution (Hamstring)"
       ],
       "beatComment": "out"
     },
@@ -72,15 +73,16 @@
       "thu": "-",
       "fri": "-",
       "injuryType": "Hamstring",
-      "gameStatus": "Out",
-      "playProbabilityPct": 0,
+      "gameStatus": "Questionable",
+      "playProbabilityPct": 42,
       "priorDayPlayProbabilityPct": null,
       "hasPreReportPracticeReturnDelta": false,
       "isMidWeekAdditionDelta": false,
-      "playBadgeLabel": "0% • Out",
+      "playBadgeLabel": "42% • Long Shot",
       "archetypeNote": "Perimeter speed/cut position (WR) — requires full deceleration/burst clearance on lower-body tags (76% Questionable baseline).",
       "factors": [
-        "Officially ruled Out on weekly game status report"
+        "Missed 3 consecutive games without practice participation — awaiting Wednesday report",
+        "Soft-tissue re-aggravation caution (Hamstring)"
       ],
       "beatComment": "out"
     },
@@ -97,15 +99,16 @@
       "thu": "-",
       "fri": "-",
       "injuryType": "Hamstring",
-      "gameStatus": "Out",
-      "playProbabilityPct": 0,
+      "gameStatus": "Questionable",
+      "playProbabilityPct": 38,
       "priorDayPlayProbabilityPct": null,
       "hasPreReportPracticeReturnDelta": false,
       "isMidWeekAdditionDelta": false,
-      "playBadgeLabel": "0% • Out",
+      "playBadgeLabel": "38% • Long Shot",
       "archetypeNote": "Perimeter speed/cut position (CB) — requires full deceleration/burst clearance on lower-body tags (76% Questionable baseline).",
       "factors": [
-        "Officially ruled Out on weekly game status report"
+        "Missed prior game without practice participation — awaiting Wednesday report",
+        "Soft-tissue re-aggravation caution (Hamstring)"
       ],
       "beatComment": "out"
     },
@@ -122,15 +125,15 @@
       "thu": "-",
       "fri": "-",
       "injuryType": "Foot",
-      "gameStatus": "Out",
-      "playProbabilityPct": 0,
+      "gameStatus": "Questionable",
+      "playProbabilityPct": 44,
       "priorDayPlayProbabilityPct": null,
       "hasPreReportPracticeReturnDelta": false,
       "isMidWeekAdditionDelta": false,
-      "playBadgeLabel": "0% • Out",
+      "playBadgeLabel": "44% • Long Shot",
       "archetypeNote": "Standard NFL positional availability baseline (78% Questionable conversion).",
       "factors": [
-        "Officially ruled Out on weekly game status report"
+        "Missed prior game without practice participation — awaiting Wednesday report"
       ],
       "beatComment": "out"
     },
@@ -142,7 +145,7 @@
       "headshotUrl": "https://a.espncdn.com/i/headshots/nfl/players/full/4360287.png",
       "rosterBucket": "active",
       "isIrReturnWindow": false,
-      "sustainedInLastGame": false,
+      "sustainedInLastGame": true,
       "wed": "-",
       "thu": "-",
       "fri": "-",
@@ -167,21 +170,20 @@
       "headshotUrl": "https://a.espncdn.com/i/headshots/nfl/players/full/3050916.png",
       "rosterBucket": "active",
       "isIrReturnWindow": false,
-      "sustainedInLastGame": false,
+      "sustainedInLastGame": true,
       "wed": "-",
       "thu": "-",
       "fri": "-",
       "injuryType": "Ribs",
-      "gameStatus": "Questionable",
-      "playProbabilityPct": 80,
+      "gameStatus": "Doubtful",
+      "playProbabilityPct": 10,
       "priorDayPlayProbabilityPct": null,
       "hasPreReportPracticeReturnDelta": false,
       "isMidWeekAdditionDelta": false,
-      "playBadgeLabel": "80% • GTD",
+      "playBadgeLabel": "10% • Doubtful",
       "archetypeNote": "Perimeter speed/cut position (CB) — requires full deceleration/burst clearance on lower-body tags (76% Questionable baseline).",
       "factors": [
-        "Questionable tag adjusted by player career prior (76%)",
-        "Manageable pain-tolerance injury profile (Ribs)"
+        "Official Doubtful tag (NFL historical base ~10–14%)"
       ],
       "beatComment": "Ford appeared to sustain both injuries on the opening kickoff. He's been carted to the locker room to undergo more tests, and his absence means the Falcons have less depth in the secondary and on special teams."
     },
@@ -193,20 +195,21 @@
       "headshotUrl": "https://a.espncdn.com/i/headshots/nfl/players/full/4037626.png",
       "rosterBucket": "active",
       "isIrReturnWindow": false,
-      "sustainedInLastGame": false,
+      "sustainedInLastGame": true,
       "wed": "-",
       "thu": "-",
       "fri": "-",
       "injuryType": "Forearm",
-      "gameStatus": "Active",
-      "playProbabilityPct": 95,
+      "gameStatus": "Questionable",
+      "playProbabilityPct": 78,
       "priorDayPlayProbabilityPct": null,
       "hasPreReportPracticeReturnDelta": false,
       "isMidWeekAdditionDelta": false,
-      "playBadgeLabel": "95% • Cleared",
+      "playBadgeLabel": "78% • GTD",
       "archetypeNote": "Every-down starter workload (76% snaps) — 82% active conversion baseline when logging Limited Friday reps.",
       "factors": [
-        "Cleared without restrictive game-day designation",
+        "Active in prior game; day-to-day evaluation ahead of Wednesday practice (base prior 82%)",
+        "In-game aggravation / recurrence of prior-week Forearm injury (-6% caution)",
         "Beat/podium consensus: on track to suit up"
       ],
       "beatComment": "Deablo aggravated a forearm injury against the Bengals in Week 9, which prevented him from playing against the Chiefs in Week 10. He's had additional time to recover courtesy of the bye, and given his absence from Wednesday's injury report, Deablo is on track to play against the Vikings on Sunday."
@@ -224,43 +227,18 @@
       "thu": "-",
       "fri": "-",
       "injuryType": "Back",
-      "gameStatus": "Active",
-      "playProbabilityPct": 95,
+      "gameStatus": "Questionable",
+      "playProbabilityPct": 81,
       "priorDayPlayProbabilityPct": null,
       "hasPreReportPracticeReturnDelta": false,
       "isMidWeekAdditionDelta": false,
-      "playBadgeLabel": "95% • Cleared",
+      "playBadgeLabel": "81% • GTD",
       "archetypeNote": "Trench/box position (LB) — historically higher active rate through braced upper-body & ankle soreness (81% baseline).",
       "factors": [
-        "Cleared without restrictive game-day designation",
+        "Questionable tag adjusted by player career prior (81%)",
         "Beat/podium consensus: on track to suit up"
       ],
       "beatComment": "Pearce was listed as a limited participant Wednesday but was able to practice without limitations one day later. As such, he should be good to go for Sunday's matchup in Minnesota."
-    },
-    {
-      "playerId": "4595343",
-      "name": "Kendal Daniels",
-      "position": "LB",
-      "jersey": 53,
-      "headshotUrl": "https://a.espncdn.com/i/headshots/nfl/players/full/4595343.png",
-      "rosterBucket": "active",
-      "isIrReturnWindow": false,
-      "sustainedInLastGame": false,
-      "wed": "-",
-      "thu": "-",
-      "fri": "-",
-      "injuryType": "Achilles",
-      "gameStatus": "Active",
-      "playProbabilityPct": 95,
-      "priorDayPlayProbabilityPct": null,
-      "hasPreReportPracticeReturnDelta": false,
-      "isMidWeekAdditionDelta": false,
-      "playBadgeLabel": "95% • Cleared",
-      "archetypeNote": "Every-down starter workload (74% snaps) — 82% active conversion baseline when logging Limited Friday reps.",
-      "factors": [
-        "Cleared without restrictive game-day designation"
-      ],
-      "beatComment": "Daniels has been working through an Achilles injury since October, but his full practice participation Friday was enough for the rookie fourth-rounder to avoid an injury tag for Week 12. He has accumulated 69 tackles (43 solo), including 1.0 sacks, two pass defenses (including an interception) and one fumble recovery across 10 games."
     }
   ],
   "irAndReserveTracker": [

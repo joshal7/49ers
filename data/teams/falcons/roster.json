@@ -64470,7 +64470,7 @@
         ]
       },
       "health": {
-        "status": "Out",
+        "status": "Questionable",
         "injuryType": "Hamstring",
         "returnDate": "2026-12-06",
         "isSeasonEnding": false,
@@ -64490,11 +64490,12 @@
         "fri": "-",
         "shortComment": "out",
         "longComment": "out",
-        "playProbabilityPct": 0,
-        "playTier": "OUT",
-        "playBadgeLabel": "0% • Out",
+        "playProbabilityPct": 38,
+        "playTier": "UNLIKELY",
+        "playBadgeLabel": "38% • Long Shot",
         "factors": [
-          "Officially ruled Out on weekly game status report"
+          "Missed prior game without practice participation — awaiting Wednesday report",
+          "Soft-tissue re-aggravation caution (Hamstring)"
         ],
         "archetypeNote": "Perimeter speed/cut position (CB) — requires full deceleration/burst clearance on lower-body tags (76% Questionable baseline).",
         "weeklyHistory2026": [
@@ -64540,7 +64541,9 @@
             "gameStatus": "Out",
             "practiceStatus": "Did Not Participate In Practice"
           }
-        ]
+        ],
+        "sustainedInLastGame": false,
+        "exitedPriorGameWithoutReturn": false
       },
       "recentNews": [],
       "statProfile2026": {
@@ -75605,7 +75608,9 @@
           "Official Doubtful tag (NFL historical base ~10–14%)"
         ],
         "archetypeNote": "Standard NFL positional availability baseline (78% Questionable conversion).",
-        "weeklyHistory2026": []
+        "weeklyHistory2026": [],
+        "sustainedInLastGame": true,
+        "exitedPriorGameWithoutReturn": false
       },
       "recentNews": [
         {
@@ -76352,7 +76357,7 @@
         ]
       },
       "health": {
-        "status": "Out",
+        "status": "Questionable",
         "injuryType": "Foot",
         "returnDate": "2026-12-06",
         "isSeasonEnding": false,
@@ -76372,11 +76377,11 @@
         "fri": "-",
         "shortComment": "out",
         "longComment": "out",
-        "playProbabilityPct": 0,
-        "playTier": "OUT",
-        "playBadgeLabel": "0% • Out",
+        "playProbabilityPct": 44,
+        "playTier": "UNLIKELY",
+        "playBadgeLabel": "44% • Long Shot",
         "factors": [
-          "Officially ruled Out on weekly game status report"
+          "Missed prior game without practice participation — awaiting Wednesday report"
         ],
         "archetypeNote": "Standard NFL positional availability baseline (78% Questionable conversion).",
         "weeklyHistory2026": [
@@ -76386,7 +76391,9 @@
             "gameStatus": "Out",
             "practiceStatus": "Did Not Participate In Practice"
           }
-        ]
+        ],
+        "sustainedInLastGame": false,
+        "exitedPriorGameWithoutReturn": false
       },
       "recentNews": [
         {
@@ -77262,7 +77269,7 @@
         ]
       },
       "health": {
-        "status": "Active",
+        "status": "Questionable",
         "injuryType": "Forearm",
         "returnDate": null,
         "isSeasonEnding": false,
@@ -77282,11 +77289,12 @@
         "fri": "-",
         "shortComment": "Deablo (forearm) was not listed on Wednesday's injury report, Will McFadden of the Falcons' official site reports.",
         "longComment": "Deablo aggravated a forearm injury against the Bengals in Week 9, which prevented him from playing against the Chiefs in Week 10. He's had additional time to recover courtesy of the bye, and given his absence from Wednesday's injury report, Deablo is on track to play against the Vikings on Sunday.",
-        "playProbabilityPct": 95,
-        "playTier": "LIKELY",
-        "playBadgeLabel": "95% • Cleared",
+        "playProbabilityPct": 78,
+        "playTier": "FIFTY_FIFTY",
+        "playBadgeLabel": "78% • GTD",
         "factors": [
-          "Cleared without restrictive game-day designation",
+          "Active in prior game; day-to-day evaluation ahead of Wednesday practice (base prior 82%)",
+          "In-game aggravation / recurrence of prior-week Forearm injury (-6% caution)",
           "Beat/podium consensus: on track to suit up"
         ],
         "archetypeNote": "Every-down starter workload (76% snaps) — 82% active conversion baseline when logging Limited Friday reps.",
@@ -77333,7 +77341,9 @@
             "gameStatus": "Doubtful",
             "practiceStatus": "Did Not Participate In Practice"
           }
-        ]
+        ],
+        "sustainedInLastGame": true,
+        "exitedPriorGameWithoutReturn": false
       },
       "recentNews": [
         {
@@ -83893,7 +83903,7 @@
         ]
       },
       "health": {
-        "status": "Out",
+        "status": "Questionable",
         "injuryType": "Hamstring",
         "returnDate": "2026-12-06",
         "isSeasonEnding": false,
@@ -83913,11 +83923,12 @@
         "fri": "-",
         "shortComment": "out",
         "longComment": "out",
-        "playProbabilityPct": 0,
-        "playTier": "OUT",
-        "playBadgeLabel": "0% • Out",
+        "playProbabilityPct": 40,
+        "playTier": "UNLIKELY",
+        "playBadgeLabel": "40% • Long Shot",
         "factors": [
-          "Officially ruled Out on weekly game status report"
+          "Missed prior game without practice participation — awaiting Wednesday report",
+          "Soft-tissue re-aggravation caution (Hamstring)"
         ],
         "archetypeNote": "Every-down starter workload (70% snaps) — 82% active conversion baseline when logging Limited Friday reps.",
         "weeklyHistory2026": [
@@ -83927,7 +83938,9 @@
             "gameStatus": "Out",
             "practiceStatus": "Did Not Participate In Practice"
           }
-        ]
+        ],
+        "sustainedInLastGame": false,
+        "exitedPriorGameWithoutReturn": false
       },
       "recentNews": [
         {
@@ -88231,7 +88244,7 @@
         ]
       },
       "health": {
-        "status": "Active",
+        "status": "Questionable",
         "injuryType": "Back",
         "returnDate": null,
         "isSeasonEnding": false,
@@ -88251,11 +88264,11 @@
         "fri": "-",
         "shortComment": "Pearce (back) practiced in full Thursday, Tori McElhaney of the Falcons' official site reports.",
         "longComment": "Pearce was listed as a limited participant Wednesday but was able to practice without limitations one day later. As such, he should be good to go for Sunday's matchup in Minnesota.",
-        "playProbabilityPct": 95,
-        "playTier": "LIKELY",
-        "playBadgeLabel": "95% • Cleared",
+        "playProbabilityPct": 81,
+        "playTier": "FIFTY_FIFTY",
+        "playBadgeLabel": "81% • GTD",
         "factors": [
-          "Cleared without restrictive game-day designation",
+          "Questionable tag adjusted by player career prior (81%)",
           "Beat/podium consensus: on track to suit up"
         ],
         "archetypeNote": "Trench/box position (LB) — historically higher active rate through braced upper-body & ankle soreness (81% baseline).",
@@ -88279,7 +88292,9 @@
             "practiceStatus": "Full Participation in Practice"
           }
         ],
-        "hasPreReportPracticeReturn": false
+        "hasPreReportPracticeReturn": false,
+        "sustainedInLastGame": false,
+        "exitedPriorGameWithoutReturn": false
       },
       "recentNews": [
         {
@@ -93075,7 +93090,7 @@
       },
       "health": {
         "status": "Active",
-        "injuryType": "Achilles",
+        "injuryType": "",
         "returnDate": null,
         "isSeasonEnding": false,
         "isPracticeWindowOpen": false,
@@ -93088,18 +93103,16 @@
         "irBeatNote": "",
         "fantasyStatusAbbr": "",
         "isIrReturnQuestionable": false,
-        "isOnPracticeReport": true,
+        "isOnPracticeReport": false,
         "wed": "-",
         "thu": "-",
         "fri": "-",
-        "shortComment": "Daniels (Achilles) does not carry an injury designation into Sunday's game against the Vikings, Will McFadden of the Falcons' official site reports.",
-        "longComment": "Daniels has been working through an Achilles injury since October, but his full practice participation Friday was enough for the rookie fourth-rounder to avoid an injury tag for Week 12. He has accumulated 69 tackles (43 solo), including 1.0 sacks, two pass defenses (including an interception) and one fumble recovery across 10 games.",
+        "shortComment": "",
+        "longComment": "",
         "playProbabilityPct": 95,
-        "playTier": "LIKELY",
-        "playBadgeLabel": "95% • Cleared",
-        "factors": [
-          "Cleared without restrictive game-day designation"
-        ],
+        "playTier": "ACTIVE",
+        "playBadgeLabel": "95% • Full Go",
+        "factors": [],
         "archetypeNote": "Every-down starter workload (74% snaps) — 82% active conversion baseline when logging Limited Friday reps.",
         "weeklyHistory2026": [
           {
@@ -93150,7 +93163,9 @@
             "gameStatus": "",
             "practiceStatus": "Full Participation in Practice"
           }
-        ]
+        ],
+        "sustainedInLastGame": false,
+        "exitedPriorGameWithoutReturn": false
       },
       "recentNews": [
         {
@@ -99231,7 +99246,7 @@
         ]
       },
       "health": {
-        "status": "Out",
+        "status": "Questionable",
         "injuryType": "Back",
         "returnDate": "2026-12-06",
         "isSeasonEnding": false,
@@ -99251,11 +99266,11 @@
         "fri": "-",
         "shortComment": "out",
         "longComment": "out",
-        "playProbabilityPct": 0,
-        "playTier": "OUT",
-        "playBadgeLabel": "0% • Out",
+        "playProbabilityPct": 45,
+        "playTier": "UNLIKELY",
+        "playBadgeLabel": "45% • Long Shot",
         "factors": [
-          "Officially ruled Out on weekly game status report"
+          "Missed prior game without practice participation — awaiting Wednesday report"
         ],
         "archetypeNote": "Every-down starter workload (100% snaps) — 82% active conversion baseline when logging Limited Friday reps.",
         "weeklyHistory2026": [
@@ -99265,7 +99280,9 @@
             "gameStatus": "Out",
             "practiceStatus": "Did Not Participate In Practice"
           }
-        ]
+        ],
+        "sustainedInLastGame": false,
+        "exitedPriorGameWithoutReturn": false
       },
       "recentNews": [
         {
@@ -101883,7 +101900,7 @@
         ]
       },
       "health": {
-        "status": "Questionable",
+        "status": "Doubtful",
         "injuryType": "Ribs",
         "returnDate": "2026-12-06",
         "isSeasonEnding": false,
@@ -101903,16 +101920,17 @@
         "fri": "-",
         "shortComment": "Ford (ribs/ankle) is questionable to return to Sunday's game against the Vikings, William McFadden of the Falcons' official site reports.",
         "longComment": "Ford appeared to sustain both injuries on the opening kickoff. He's been carted to the locker room to undergo more tests, and his absence means the Falcons have less depth in the secondary and on special teams.",
-        "playProbabilityPct": 80,
-        "playTier": "FIFTY_FIFTY",
-        "playBadgeLabel": "80% • GTD",
+        "playProbabilityPct": 10,
+        "playTier": "DOUBTFUL",
+        "playBadgeLabel": "10% • Doubtful",
         "factors": [
-          "Questionable tag adjusted by player career prior (76%)",
-          "Manageable pain-tolerance injury profile (Ribs)"
+          "Official Doubtful tag (NFL historical base ~10–14%)"
         ],
         "archetypeNote": "Perimeter speed/cut position (CB) — requires full deceleration/burst clearance on lower-body tags (76% Questionable baseline).",
         "weeklyHistory2026": [],
-        "hasPreReportPracticeReturn": false
+        "hasPreReportPracticeReturn": false,
+        "sustainedInLastGame": true,
+        "exitedPriorGameWithoutReturn": false
       },
       "recentNews": [],
       "statProfile2026": {
@@ -113751,7 +113769,7 @@
         ]
       },
       "health": {
-        "status": "Out",
+        "status": "Questionable",
         "injuryType": "Hamstring",
         "returnDate": "2026-12-06",
         "isSeasonEnding": false,
@@ -113771,11 +113789,12 @@
         "fri": "-",
         "shortComment": "out",
         "longComment": "out",
-        "playProbabilityPct": 0,
-        "playTier": "OUT",
-        "playBadgeLabel": "0% • Out",
+        "playProbabilityPct": 42,
+        "playTier": "UNLIKELY",
+        "playBadgeLabel": "42% • Long Shot",
         "factors": [
-          "Officially ruled Out on weekly game status report"
+          "Missed 3 consecutive games without practice participation — awaiting Wednesday report",
+          "Soft-tissue re-aggravation caution (Hamstring)"
         ],
         "archetypeNote": "Perimeter speed/cut position (WR) — requires full deceleration/burst clearance on lower-body tags (76% Questionable baseline).",
         "weeklyHistory2026": [
@@ -113803,7 +113822,9 @@
             "gameStatus": "Out",
             "practiceStatus": "Did Not Participate In Practice"
           }
-        ]
+        ],
+        "sustainedInLastGame": false,
+        "exitedPriorGameWithoutReturn": false
       },
       "recentNews": [
         {

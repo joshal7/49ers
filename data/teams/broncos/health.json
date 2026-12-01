@@ -22,15 +22,16 @@
       "thu": "-",
       "fri": "-",
       "injuryType": "Quadriceps",
-      "gameStatus": "Out",
-      "playProbabilityPct": 0,
+      "gameStatus": "Questionable",
+      "playProbabilityPct": 39,
       "priorDayPlayProbabilityPct": null,
       "hasPreReportPracticeReturnDelta": false,
       "isMidWeekAdditionDelta": false,
-      "playBadgeLabel": "0% • Out",
+      "playBadgeLabel": "39% • Long Shot",
       "archetypeNote": "Standard NFL positional availability baseline (78% Questionable conversion).",
       "factors": [
-        "Officially ruled Out on weekly game status report"
+        "Missed prior game without practice participation — awaiting Wednesday report",
+        "Soft-tissue re-aggravation caution (Quadriceps)"
       ],
       "beatComment": "out"
     },
@@ -73,15 +74,16 @@
       "thu": "-",
       "fri": "-",
       "injuryType": "Hamstring",
-      "gameStatus": "Active",
-      "playProbabilityPct": 95,
+      "gameStatus": "Questionable",
+      "playProbabilityPct": 45,
       "priorDayPlayProbabilityPct": null,
       "hasPreReportPracticeReturnDelta": false,
       "isMidWeekAdditionDelta": false,
-      "playBadgeLabel": "95% • Cleared",
+      "playBadgeLabel": "45% • Long Shot",
       "archetypeNote": "Veteran starter profile (7th NFL season, 89% snap share) — elevated Questionable active conversion (84%) & Wednesday maintenance tolerance.",
       "factors": [
-        "Cleared without restrictive game-day designation"
+        "Missed 2 consecutive games without practice participation — awaiting Wednesday report",
+        "Soft-tissue re-aggravation caution (Hamstring)"
       ],
       "beatComment": "Jones has missed the team's last two games while nursing a hamstring injury, but he now appears to be all set to return to action Friday against the Steelers. The 28-year-old will have a couple more chances to officially practice before potentially returning to his starting role at free safety in Week 12."
     },
@@ -98,15 +100,15 @@
       "thu": "-",
       "fri": "-",
       "injuryType": "Suspension",
-      "gameStatus": "Active",
-      "playProbabilityPct": 95,
+      "gameStatus": "Questionable",
+      "playProbabilityPct": 76,
       "priorDayPlayProbabilityPct": null,
       "hasPreReportPracticeReturnDelta": false,
       "isMidWeekAdditionDelta": false,
-      "playBadgeLabel": "95% • Cleared",
+      "playBadgeLabel": "76% • GTD",
       "archetypeNote": "Perimeter speed/cut position (RB) — requires full deceleration/burst clearance on lower-body tags (76% Questionable baseline).",
       "factors": [
-        "Cleared without restrictive game-day designation"
+        "Questionable tag adjusted by player career prior (76%)"
       ],
       "beatComment": "Dobbins was handed a one-game ban by Denver for conduct detrimental to the team this week, and he completed it upon the conclusion of Friday's 27-5 loss at Pittsburgh. Now that he's available again to the backfield, the team waived Cody Schrader on Saturday, but Dobbins will remain behind rookie fourth-rounder Jonah Coleman. RJ Harvey (knee) also is eligible to be activated from IR ahead of Week 13 action. As a result, Dobbins seemingly is an afterthought in the Broncos offense."
     }

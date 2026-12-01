@@ -22,15 +22,15 @@
       "thu": "-",
       "fri": "-",
       "injuryType": "Ankle",
-      "gameStatus": "Out",
-      "playProbabilityPct": 0,
+      "gameStatus": "Questionable",
+      "playProbabilityPct": 47,
       "priorDayPlayProbabilityPct": null,
       "hasPreReportPracticeReturnDelta": false,
       "isMidWeekAdditionDelta": false,
-      "playBadgeLabel": "0% • Out",
+      "playBadgeLabel": "47% • Long Shot",
       "archetypeNote": "Perimeter speed/cut position (WR) — requires full deceleration/burst clearance on lower-body tags (76% Questionable baseline).",
       "factors": [
-        "Officially ruled Out on weekly game status report"
+        "Missed 2 consecutive games without practice participation — awaiting Wednesday report"
       ],
       "beatComment": "inactive"
     },
@@ -72,15 +72,15 @@
       "thu": "-",
       "fri": "-",
       "injuryType": "Foot",
-      "gameStatus": "Active",
-      "playProbabilityPct": 95,
+      "gameStatus": "Questionable",
+      "playProbabilityPct": 82,
       "priorDayPlayProbabilityPct": null,
       "hasPreReportPracticeReturnDelta": false,
       "isMidWeekAdditionDelta": false,
-      "playBadgeLabel": "95% • Cleared",
+      "playBadgeLabel": "82% • GTD",
       "archetypeNote": "Every-down starter workload (95% snaps) — 82% active conversion baseline when logging Limited Friday reps.",
       "factors": [
-        "Cleared without restrictive game-day designation"
+        "Questionable tag adjusted by player career prior (82%)"
       ],
       "beatComment": "Sherwood returned to the contest late in the third quarter after being evaluated for a foot injury. Whatever the linebacker's issue is, it appears to be minor. Jaden Keller will likely revert to playing a reserve role in the game."
     },
@@ -97,15 +97,15 @@
       "thu": "-",
       "fri": "-",
       "injuryType": "Ankle",
-      "gameStatus": "Active",
-      "playProbabilityPct": 95,
+      "gameStatus": "Questionable",
+      "playProbabilityPct": 81,
       "priorDayPlayProbabilityPct": null,
       "hasPreReportPracticeReturnDelta": false,
       "isMidWeekAdditionDelta": false,
-      "playBadgeLabel": "95% • Cleared",
+      "playBadgeLabel": "81% • GTD",
       "archetypeNote": "Trench/box position (DT) — historically higher active rate through braced upper-body & ankle soreness (81% baseline).",
       "factors": [
-        "Cleared without restrictive game-day designation"
+        "Questionable tag adjusted by player career prior (81%)"
       ],
       "beatComment": "Phillips' practice reps in Week 12 were limited by an ankle injury, but the veteran defensive lineman has been cleared by medical staff to play Sunday. He has accumulated 28 tackles (12 solo), including 1.0 sacks, over his last five outings."
     }

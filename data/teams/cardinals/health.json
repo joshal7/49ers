@@ -22,15 +22,15 @@
       "thu": "-",
       "fri": "-",
       "injuryType": "Back",
-      "gameStatus": "Out",
-      "playProbabilityPct": 0,
+      "gameStatus": "Questionable",
+      "playProbabilityPct": 45,
       "priorDayPlayProbabilityPct": null,
       "hasPreReportPracticeReturnDelta": false,
       "isMidWeekAdditionDelta": false,
-      "playBadgeLabel": "0% • Out",
+      "playBadgeLabel": "45% • Long Shot",
       "archetypeNote": "Every-down starter workload (100% snaps) — 82% active conversion baseline when logging Limited Friday reps.",
       "factors": [
-        "Officially ruled Out on weekly game status report"
+        "Missed prior game without practice participation — awaiting Wednesday report"
       ],
       "beatComment": "out"
     },
@@ -47,15 +47,15 @@
       "thu": "-",
       "fri": "-",
       "injuryType": "Ankle",
-      "gameStatus": "Out",
-      "playProbabilityPct": 0,
+      "gameStatus": "Questionable",
+      "playProbabilityPct": 49,
       "priorDayPlayProbabilityPct": null,
       "hasPreReportPracticeReturnDelta": false,
       "isMidWeekAdditionDelta": false,
-      "playBadgeLabel": "0% • Out",
+      "playBadgeLabel": "49% • Long Shot",
       "archetypeNote": "Trench/box position (G) — historically higher active rate through braced upper-body & ankle soreness (81% baseline).",
       "factors": [
-        "Officially ruled Out on weekly game status report"
+        "Missed 6 consecutive games without practice participation — awaiting Wednesday report"
       ],
       "beatComment": "out"
     },
@@ -119,20 +119,20 @@
       "headshotUrl": "https://a.espncdn.com/i/headshots/nfl/players/full/4427728.png",
       "rosterBucket": "active",
       "isIrReturnWindow": false,
-      "sustainedInLastGame": false,
+      "sustainedInLastGame": true,
       "wed": "-",
       "thu": "-",
       "fri": "-",
       "injuryType": "Back",
       "gameStatus": "Questionable",
-      "playProbabilityPct": 76,
+      "playProbabilityPct": 68,
       "priorDayPlayProbabilityPct": null,
       "hasPreReportPracticeReturnDelta": false,
       "isMidWeekAdditionDelta": false,
-      "playBadgeLabel": "76% • GTD",
+      "playBadgeLabel": "68% • GTD",
       "archetypeNote": "Perimeter speed/cut position (RB) — requires full deceleration/burst clearance on lower-body tags (76% Questionable baseline).",
       "factors": [
-        "Questionable tag adjusted by player career prior (76%)"
+        "Exited prior game with injury and did not return — awaiting Wednesday practice evaluation"
       ],
       "beatComment": "Knight picked up the injury at the end of his 10-yard run late in the second quarter. The injury is severe enough for him to not return, and he will finish with eight carries for 54 yards. Evan Hull will operate as the Cardinals' RB2 behind Tyler Allgeier for the rest of Sunday's game in Knight's absence."
     },
@@ -144,7 +144,7 @@
       "headshotUrl": "https://a.espncdn.com/i/headshots/nfl/players/full/4429071.png",
       "rosterBucket": "active",
       "isIrReturnWindow": false,
-      "sustainedInLastGame": false,
+      "sustainedInLastGame": true,
       "wed": "-",
       "thu": "-",
       "fri": "-",
@@ -175,15 +175,15 @@
       "thu": "-",
       "fri": "-",
       "injuryType": "Cramps",
-      "gameStatus": "Active",
-      "playProbabilityPct": 78,
+      "gameStatus": "Questionable",
+      "playProbabilityPct": 72,
       "priorDayPlayProbabilityPct": null,
       "hasPreReportPracticeReturnDelta": false,
       "isMidWeekAdditionDelta": false,
-      "playBadgeLabel": "78% • GTD",
+      "playBadgeLabel": "72% • GTD",
       "archetypeNote": "Perimeter speed/cut position (CB) — requires full deceleration/burst clearance on lower-body tags (76% Questionable baseline).",
       "factors": [
-        "Post-game update (beat report): exited prior game with Cramps"
+        "Active in prior game; day-to-day evaluation ahead of Wednesday practice (base prior 76%)"
       ],
       "beatComment": "Melton left in the third quarter due to cramping, but he's received enough treatment to return to Sunday's contest. He's worked both on defense and special teams this season, so his return will bolster the Cardinals' depth in the secondary."
     },
@@ -225,15 +225,15 @@
       "thu": "-",
       "fri": "-",
       "injuryType": "Ankle",
-      "gameStatus": "Active",
-      "playProbabilityPct": 95,
+      "gameStatus": "Questionable",
+      "playProbabilityPct": 78,
       "priorDayPlayProbabilityPct": null,
       "hasPreReportPracticeReturnDelta": false,
       "isMidWeekAdditionDelta": false,
-      "playBadgeLabel": "95% • Cleared",
+      "playBadgeLabel": "78% • GTD",
       "archetypeNote": "Standard NFL positional availability baseline (78% Questionable conversion).",
       "factors": [
-        "Cleared without restrictive game-day designation"
+        "Questionable tag adjusted by player career prior (78%)"
       ],
       "beatComment": "Long did not participate in Friday's practice due to an ankle injury. The tight end logged just one limited practice with the new injury during Week 12 prep but will suit up anyway. Teagan Quitoriano may still see snaps as the No. 3 tight end if Long's ankle proves to be a liability during the contest."
     }

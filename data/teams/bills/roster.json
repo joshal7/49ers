@@ -62208,7 +62208,7 @@
         ]
       },
       "health": {
-        "status": "Out",
+        "status": "Questionable",
         "injuryType": "Groin",
         "returnDate": "2026-12-06",
         "isSeasonEnding": false,
@@ -62228,11 +62228,12 @@
         "fri": "-",
         "shortComment": "out",
         "longComment": "out",
-        "playProbabilityPct": 0,
-        "playTier": "OUT",
-        "playBadgeLabel": "0% • Out",
+        "playProbabilityPct": 40,
+        "playTier": "UNLIKELY",
+        "playBadgeLabel": "40% • Long Shot",
         "factors": [
-          "Officially ruled Out on weekly game status report"
+          "Missed prior game without practice participation — awaiting Wednesday report",
+          "Soft-tissue re-aggravation caution (Groin)"
         ],
         "archetypeNote": "Every-down starter workload (86% snaps) — 82% active conversion baseline when logging Limited Friday reps.",
         "weeklyHistory2026": [
@@ -62272,7 +62273,9 @@
             "gameStatus": "Questionable",
             "practiceStatus": "Limited Participation in Practice"
           }
-        ]
+        ],
+        "sustainedInLastGame": false,
+        "exitedPriorGameWithoutReturn": false
       },
       "recentNews": [
         {
@@ -74079,7 +74082,7 @@
         ]
       },
       "health": {
-        "status": "Active",
+        "status": "Questionable",
         "injuryType": "Calf",
         "returnDate": null,
         "isSeasonEnding": false,
@@ -74099,11 +74102,12 @@
         "fri": "-",
         "shortComment": "Williams (calf) is active for Thursday's game against the Chiefs.",
         "longComment": "Williams didn't play against the Dolphins in Week 11 due to a calf injury, but the fourth-year pro has been cleared by medical staff to play Thursday. He has accumulated 61 tackles (27 solo), including 1.0 sacks, four pass defenses (including two interceptions) and one fumble recovery across nine regular-season games.",
-        "playProbabilityPct": 95,
-        "playTier": "LIKELY",
-        "playBadgeLabel": "95% • Cleared",
+        "playProbabilityPct": 76,
+        "playTier": "FIFTY_FIFTY",
+        "playBadgeLabel": "76% • GTD",
         "factors": [
-          "Cleared without restrictive game-day designation"
+          "Questionable tag adjusted by player career prior (81%)",
+          "Soft-tissue re-aggravation caution (Calf)"
         ],
         "archetypeNote": "Trench/box position (LB) — historically higher active rate through braced upper-body & ankle soreness (81% baseline).",
         "weeklyHistory2026": [
@@ -74131,7 +74135,9 @@
             "gameStatus": "Questionable",
             "practiceStatus": "Limited Participation in Practice"
           }
-        ]
+        ],
+        "sustainedInLastGame": false,
+        "exitedPriorGameWithoutReturn": false
       },
       "recentNews": [],
       "statProfile2026": {
@@ -105680,7 +105686,7 @@
         ]
       },
       "health": {
-        "status": "Active",
+        "status": "Questionable",
         "injuryType": "Shoulder",
         "returnDate": null,
         "isSeasonEnding": false,
@@ -105700,11 +105706,12 @@
         "fri": "-",
         "shortComment": "Sanders (shoulder) is active for Thursday's game against Kansas City.",
         "longComment": "Sanders has been officially cleared to return from a one-game absence due to a shoulder injury, and his presence means DeWayne Carter will revert to a rotational role at defensive end for Thanksgiving Day. Sanders has 11 tackles (five solo) through five regular-season games.",
-        "playProbabilityPct": 95,
+        "playProbabilityPct": 85,
         "playTier": "LIKELY",
-        "playBadgeLabel": "95% • Cleared",
+        "playBadgeLabel": "85% • Cleared",
         "factors": [
-          "Cleared without restrictive game-day designation"
+          "Questionable tag adjusted by player career prior (81%)",
+          "Manageable pain-tolerance injury profile (Shoulder)"
         ],
         "archetypeNote": "Trench/box position (DT) — historically higher active rate through braced upper-body & ankle soreness (81% baseline).",
         "weeklyHistory2026": [
@@ -105774,7 +105781,9 @@
             "gameStatus": "Questionable",
             "practiceStatus": "Limited Participation in Practice"
           }
-        ]
+        ],
+        "sustainedInLastGame": false,
+        "exitedPriorGameWithoutReturn": false
       },
       "recentNews": [],
       "statProfile2026": {

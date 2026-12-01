@@ -60487,7 +60487,7 @@
         ]
       },
       "health": {
-        "status": "Out",
+        "status": "Questionable",
         "injuryType": "Knee",
         "returnDate": "2026-12-06",
         "isSeasonEnding": false,
@@ -60507,11 +60507,11 @@
         "fri": "-",
         "shortComment": "Richards (knee) is inactive for Sunday's game against the Bengals.",
         "longComment": "Richards will miss his second consecutive game with a knee injury he sustained in Week 10 against the Panthers. The offensive lineman has played both right and left tackle this season, leaving Easton Kilty as the only reserve option behind current starters Kelvin Banks and Mason Murphy.",
-        "playProbabilityPct": 0,
-        "playTier": "OUT",
-        "playBadgeLabel": "0% • Out",
+        "playProbabilityPct": 45,
+        "playTier": "UNLIKELY",
+        "playBadgeLabel": "45% • Long Shot",
         "factors": [
-          "Officially ruled Out on weekly game status report"
+          "Missed prior game without practice participation — awaiting Wednesday report"
         ],
         "archetypeNote": "Trench/box position (OT) — historically higher active rate through braced upper-body & ankle soreness (81% baseline).",
         "weeklyHistory2026": [
@@ -60545,7 +60545,9 @@
             "gameStatus": "Questionable",
             "practiceStatus": "Limited Participation in Practice"
           }
-        ]
+        ],
+        "sustainedInLastGame": false,
+        "exitedPriorGameWithoutReturn": false
       },
       "recentNews": [],
       "statProfile2026": {
@@ -72259,8 +72261,8 @@
         ]
       },
       "health": {
-        "status": "Out",
-        "injuryType": "Coach's Decision",
+        "status": "Active",
+        "injuryType": "",
         "returnDate": "2026-12-06",
         "isSeasonEnding": false,
         "isPracticeWindowOpen": false,
@@ -72273,18 +72275,16 @@
         "irBeatNote": "",
         "fantasyStatusAbbr": "INACTIVE",
         "isIrReturnQuestionable": false,
-        "isOnPracticeReport": true,
+        "isOnPracticeReport": false,
         "wed": "-",
         "thu": "-",
         "fri": "-",
-        "shortComment": "Donaldson (coach's decision) is inactive for Sunday's game against the Bengals.",
-        "longComment": "The Saints will go with Audric Estime as the RB3 behind Travis Etienne and Alvin Kamara for Sunday's game while Donaldson observes the contest from the sidelines. Donaldson's next opportunity to suit up is Week 13 against the Packers on Sunday, Dec. 6.",
-        "playProbabilityPct": 0,
-        "playTier": "OUT",
-        "playBadgeLabel": "0% • Out",
-        "factors": [
-          "Officially ruled Out on weekly game status report"
-        ],
+        "shortComment": "",
+        "longComment": "",
+        "playProbabilityPct": 95,
+        "playTier": "ACTIVE",
+        "playBadgeLabel": "95% • Full Go",
+        "factors": [],
         "archetypeNote": "Perimeter speed/cut position (RB) — requires full deceleration/burst clearance on lower-body tags (76% Questionable baseline).",
         "weeklyHistory2026": [
           {
@@ -72311,7 +72311,9 @@
             "gameStatus": "",
             "practiceStatus": "Full Participation in Practice"
           }
-        ]
+        ],
+        "sustainedInLastGame": false,
+        "exitedPriorGameWithoutReturn": false
       },
       "recentNews": [],
       "statProfile2026": {
@@ -79187,7 +79189,7 @@
         ]
       },
       "health": {
-        "status": "Active",
+        "status": "Questionable",
         "injuryType": "Biceps",
         "returnDate": null,
         "isSeasonEnding": false,
@@ -79207,11 +79209,11 @@
         "fri": "-",
         "shortComment": "McCoy (biceps) was listed as a full participant during New Orleans' practice estimate Thursday.",
         "longComment": "McCoy was a limited participant in Wednesday's practice but seems to be trending toward making his return after missing the last two weeks due to a biceps injury. The 29-year-old should resume his role as the team's starting center during Sunday's matchup against the Bengals.",
-        "playProbabilityPct": 95,
-        "playTier": "LIKELY",
-        "playBadgeLabel": "95% • Cleared",
+        "playProbabilityPct": 84,
+        "playTier": "FIFTY_FIFTY",
+        "playBadgeLabel": "84% • GTD",
         "factors": [
-          "Cleared without restrictive game-day designation",
+          "Questionable tag adjusted by player career prior (84%)",
           "Coaching/beat trend: trending upward / making progress ahead of game"
         ],
         "archetypeNote": "Veteran starter profile (8th NFL season, 97% snap share) — elevated Questionable active conversion (84%) & Wednesday maintenance tolerance.",
@@ -79235,7 +79237,9 @@
             "practiceStatus": "Full Participation in Practice"
           }
         ],
-        "hasPreReportPracticeReturn": false
+        "hasPreReportPracticeReturn": false,
+        "sustainedInLastGame": false,
+        "exitedPriorGameWithoutReturn": false
       },
       "recentNews": [
         {
@@ -89486,7 +89490,7 @@
         ]
       },
       "health": {
-        "status": "Out",
+        "status": "Questionable",
         "injuryType": "Hamstring",
         "returnDate": "2026-12-06",
         "isSeasonEnding": false,
@@ -89506,11 +89510,12 @@
         "fri": "-",
         "shortComment": "inactive",
         "longComment": "inactive",
-        "playProbabilityPct": 0,
-        "playTier": "OUT",
-        "playBadgeLabel": "0% • Out",
+        "playProbabilityPct": 39,
+        "playTier": "UNLIKELY",
+        "playBadgeLabel": "39% • Long Shot",
         "factors": [
-          "Officially ruled Out on weekly game status report"
+          "Missed prior game without practice participation — awaiting Wednesday report",
+          "Soft-tissue re-aggravation caution (Hamstring)"
         ],
         "archetypeNote": "Standard NFL positional availability baseline (78% Questionable conversion).",
         "weeklyHistory2026": [
@@ -89526,7 +89531,9 @@
             "gameStatus": "Out",
             "practiceStatus": "Did Not Participate In Practice"
           }
-        ]
+        ],
+        "sustainedInLastGame": false,
+        "exitedPriorGameWithoutReturn": false
       },
       "recentNews": [],
       "statProfile2026": {
@@ -95152,7 +95159,7 @@
       },
       "health": {
         "status": "Active",
-        "injuryType": "Concussion",
+        "injuryType": "",
         "returnDate": null,
         "isSeasonEnding": false,
         "isPracticeWindowOpen": false,
@@ -95165,19 +95172,16 @@
         "irBeatNote": "",
         "fantasyStatusAbbr": "",
         "isIrReturnQuestionable": false,
-        "isOnPracticeReport": true,
+        "isOnPracticeReport": false,
         "wed": "-",
         "thu": "-",
         "fri": "-",
-        "shortComment": "Emerson (concussion) does not carry an official injury designation ahead of Sunday's game at Cincinnati.",
-        "longComment": "Emerson presumably cleared concussion protocol during the week, and he'll return from a one-game absence in Week 12. He figures to start at corner against a pass-happy Bengals offense Sunday.",
+        "shortComment": "",
+        "longComment": "",
         "playProbabilityPct": 95,
-        "playTier": "LIKELY",
-        "playBadgeLabel": "95% • Cleared",
-        "factors": [
-          "Cleared without restrictive game-day designation",
-          "Beat/podium consensus: on track to suit up"
-        ],
+        "playTier": "ACTIVE",
+        "playBadgeLabel": "95% • Full Go",
+        "factors": [],
         "archetypeNote": "Perimeter speed/cut position (CB) — requires full deceleration/burst clearance on lower-body tags (76% Questionable baseline).",
         "weeklyHistory2026": [
           {
@@ -95216,7 +95220,9 @@
             "gameStatus": "",
             "practiceStatus": "Full Participation in Practice"
           }
-        ]
+        ],
+        "sustainedInLastGame": false,
+        "exitedPriorGameWithoutReturn": false
       },
       "recentNews": [
         {
@@ -98026,8 +98032,8 @@
         ]
       },
       "health": {
-        "status": "Out",
-        "injuryType": "Coach's Decision",
+        "status": "Active",
+        "injuryType": "",
         "returnDate": "2026-12-06",
         "isSeasonEnding": false,
         "isPracticeWindowOpen": false,
@@ -98040,18 +98046,16 @@
         "irBeatNote": "",
         "fantasyStatusAbbr": "INACTIVE",
         "isIrReturnQuestionable": false,
-        "isOnPracticeReport": true,
+        "isOnPracticeReport": false,
         "wed": "-",
         "thu": "-",
         "fri": "-",
-        "shortComment": "inactive",
-        "longComment": "inactive",
-        "playProbabilityPct": 0,
-        "playTier": "OUT",
-        "playBadgeLabel": "0% • Out",
-        "factors": [
-          "Officially ruled Out on weekly game status report"
-        ],
+        "shortComment": "",
+        "longComment": "",
+        "playProbabilityPct": 95,
+        "playTier": "ACTIVE",
+        "playBadgeLabel": "95% • Full Go",
+        "factors": [],
         "archetypeNote": "Trench/box position (DT) — historically higher active rate through braced upper-body & ankle soreness (81% baseline).",
         "weeklyHistory2026": [
           {
@@ -98084,7 +98088,9 @@
             "gameStatus": "",
             "practiceStatus": "Full Participation in Practice"
           }
-        ]
+        ],
+        "sustainedInLastGame": false,
+        "exitedPriorGameWithoutReturn": false
       },
       "recentNews": [],
       "statProfile2026": {
@@ -99204,7 +99210,7 @@
         ]
       },
       "health": {
-        "status": "Active",
+        "status": "Questionable",
         "injuryType": "Calf",
         "returnDate": null,
         "isSeasonEnding": false,
@@ -99224,11 +99230,12 @@
         "fri": "-",
         "shortComment": "Fant (calf) is listed as active Sunday at Cincinnati.",
         "longComment": "The Saints tacked on Fant to their final Week 12 practice report Friday as limited due to a calf injury, which left him questionable ahead of Sunday's matchup. Now that he's confirmed to be available, he'll have an opportunity to serve as the team's No. 1 tight end with Juwan Johnson (hamstring) sidelined. Considering rookie third-rounder Oscar Delp and practice-squad call-up Treyton Welch represent his competition for reps, Fant is the clear favorite for snaps among the group as he looks to add to his 14-115-3 line on 24 targets through nine contests this season.",
-        "playProbabilityPct": 95,
-        "playTier": "LIKELY",
-        "playBadgeLabel": "95% • Cleared",
+        "playProbabilityPct": 73,
+        "playTier": "FIFTY_FIFTY",
+        "playBadgeLabel": "73% • GTD",
         "factors": [
-          "Cleared without restrictive game-day designation"
+          "Questionable tag adjusted by player career prior (78%)",
+          "Soft-tissue re-aggravation caution (Calf)"
         ],
         "archetypeNote": "Standard NFL positional availability baseline (78% Questionable conversion).",
         "weeklyHistory2026": [
@@ -99256,7 +99263,9 @@
             "gameStatus": "Questionable",
             "practiceStatus": "Limited Participation in Practice"
           }
-        ]
+        ],
+        "sustainedInLastGame": false,
+        "exitedPriorGameWithoutReturn": false
       },
       "recentNews": [],
       "statProfile2026": {
@@ -101366,7 +101375,7 @@
       },
       "health": {
         "status": "Active",
-        "injuryType": "Hamstring",
+        "injuryType": "",
         "returnDate": null,
         "isSeasonEnding": false,
         "isPracticeWindowOpen": false,
@@ -101379,18 +101388,16 @@
         "irBeatNote": "",
         "fantasyStatusAbbr": "",
         "isIrReturnQuestionable": false,
-        "isOnPracticeReport": true,
+        "isOnPracticeReport": false,
         "wed": "-",
         "thu": "-",
         "fri": "-",
-        "shortComment": "Werner (hamstring) does not carry an official injury designation ahead of Sunday's game at Cincinnati.",
-        "longComment": "Werner was out Week 11 at Chicago due to a hamstring injury he sustained in Week 10 versus the Panthers, but it now looks like he has put it behind him. He projects to start at linebacker next to veteran Kaden Elliss in Week 12.",
+        "shortComment": "",
+        "longComment": "",
         "playProbabilityPct": 95,
-        "playTier": "LIKELY",
-        "playBadgeLabel": "95% • Cleared",
-        "factors": [
-          "Cleared without restrictive game-day designation"
-        ],
+        "playTier": "ACTIVE",
+        "playBadgeLabel": "95% • Full Go",
+        "factors": [],
         "archetypeNote": "Every-down starter workload (73% snaps) — 82% active conversion baseline when logging Limited Friday reps.",
         "weeklyHistory2026": [
           {
@@ -101411,7 +101418,9 @@
             "gameStatus": "",
             "practiceStatus": "Full Participation in Practice"
           }
-        ]
+        ],
+        "sustainedInLastGame": false,
+        "exitedPriorGameWithoutReturn": false
       },
       "recentNews": [
         {
@@ -102302,7 +102311,9 @@
             "practiceStatus": "Full Participation in Practice"
           }
         ],
-        "hasPreReportPracticeReturn": false
+        "hasPreReportPracticeReturn": false,
+        "sustainedInLastGame": true,
+        "exitedPriorGameWithoutReturn": true
       },
       "recentNews": [],
       "statProfile2026": {
@@ -105007,7 +105018,7 @@
         ]
       },
       "health": {
-        "status": "Out",
+        "status": "Questionable",
         "injuryType": "Knee",
         "returnDate": "2026-12-06",
         "isSeasonEnding": false,
@@ -105027,11 +105038,11 @@
         "fri": "-",
         "shortComment": "Fuaga (knee) is inactive for Sunday's game against the Bengals.",
         "longComment": "Fuaga logged three limited practices during Week 12 prep but will ultimately be unable to suit up for Sunday's contest. Week 12 marks three consecutive missed games for the starting right tackle, leaving Mason Murphy to protect Tyler Shough yet again.",
-        "playProbabilityPct": 0,
-        "playTier": "OUT",
-        "playBadgeLabel": "0% • Out",
+        "playProbabilityPct": 45,
+        "playTier": "UNLIKELY",
+        "playBadgeLabel": "45% • Long Shot",
         "factors": [
-          "Officially ruled Out on weekly game status report"
+          "Missed prior game without practice participation — awaiting Wednesday report"
         ],
         "archetypeNote": "Every-down starter workload (100% snaps) — 82% active conversion baseline when logging Limited Friday reps.",
         "weeklyHistory2026": [
@@ -105053,7 +105064,9 @@
             "gameStatus": "Questionable",
             "practiceStatus": "Limited Participation in Practice"
           }
-        ]
+        ],
+        "sustainedInLastGame": false,
+        "exitedPriorGameWithoutReturn": false
       },
       "recentNews": [],
       "statProfile2026": {
@@ -111369,8 +111382,8 @@
         ]
       },
       "health": {
-        "status": "Out",
-        "injuryType": "Coach's Decision",
+        "status": "Active",
+        "injuryType": "",
         "returnDate": "2026-12-06",
         "isSeasonEnding": false,
         "isPracticeWindowOpen": false,
@@ -111383,20 +111396,20 @@
         "irBeatNote": "",
         "fantasyStatusAbbr": "INACTIVE",
         "isIrReturnQuestionable": false,
-        "isOnPracticeReport": true,
+        "isOnPracticeReport": false,
         "wed": "-",
         "thu": "-",
         "fri": "-",
-        "shortComment": "Wilson (coach's decision) is inactive but will operate as the Saints' emergency third quarterback against the Bengals on Sunday.",
-        "longComment": "Wilson has been the Saints' emergency QB3 behind starter Tyler Shough and backup Spencer Rattler all season, and that will continue in Week 12. Wilson is not allowed to play Sunday unless both Shough and Rattler are removed from the game due to injury, illness or ejection.",
-        "playProbabilityPct": 0,
-        "playTier": "OUT",
-        "playBadgeLabel": "0% • Out",
-        "factors": [
-          "Officially ruled Out on weekly game status report"
-        ],
+        "shortComment": "",
+        "longComment": "",
+        "playProbabilityPct": 95,
+        "playTier": "ACTIVE",
+        "playBadgeLabel": "95% • Full Go",
+        "factors": [],
         "archetypeNote": "Standard NFL positional availability baseline (78% Questionable conversion).",
-        "weeklyHistory2026": []
+        "weeklyHistory2026": [],
+        "sustainedInLastGame": false,
+        "exitedPriorGameWithoutReturn": false
       },
       "recentNews": [],
       "statProfile2026": {

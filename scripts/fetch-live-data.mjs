@@ -136,7 +136,8 @@ import {
 } from '../src/engine/injuryProbabilityModel.js';
 import {
   extractCompletedGameRecapSummary,
-  isBeforeWeeklyPracticeWindow
+  isBeforeWeeklyPracticeWindow,
+  resolveEarlyWeekRolloverInput
 } from '../src/engine/gameDayRosterEngine.js';
 import {
   buildNflCalendarForSeasonYear,
@@ -2049,6 +2050,18 @@ async function buildTeamBundle(team, leagueCtx, { geminiApiKey = '', overflowApi
   const nextUnplayed = regAndPost.find(g => !g.completed) || regAndPost[regAndPost.length - 1] || schedule[0];
   const currentWeek = Number(nextUnplayed?.week || Math.min(18, teamStanding.wins + teamStanding.losses + teamStanding.ties + 1));
   const beforePracticeWindow = isBeforeWeeklyPracticeWindow(nextUnplayed?.dateIso || '');
+  const nextKickoffMsForRollover = nextUnplayed?.dateIso ? Date.parse(nextUnplayed.dateIso) : NaN;
+  const isPreGameDesignationWindow =
+    beforePracticeWindow ||
+    (Number.isFinite(nextKickoffMsForRollover) && nextKickoffMsForRollover - Date.now() > 36 * 3_600_000);
+  const latestCompletedForRollover =
+    [...schedule]
+      .filter(g => g && g.completed && !g.isByeWeek && g.dateIso)
+      .sort((a, b) => Date.parse(b.dateIso || '') - Date.parse(a.dateIso || ''))[0] || null;
+  const lastCompletedWeekForRollover = Number(latestCompletedForRollover?.week || 0) || null;
+  const lastCompletedKickoffMsForRollover = latestCompletedForRollover?.dateIso
+    ? Date.parse(latestCompletedForRollover.dateIso)
+    : null;
 
   // Fetch opponent injuries, active roster & depth chart for upcoming matchup (full 32-team parity!)
   const oppCfg = nextUnplayed?.opponent?.abbr && nextUnplayed.opponent.abbr !== 'BYE' && nextUnplayed.opponent.abbr !== 'TBD'
@@ -2626,6 +2639,37 @@ async function buildTeamBundle(team, leagueCtx, { geminiApiKey = '', overflowApi
       const downgradeProseRe =
         /\b(?:downgraded\s+to\s+(?:out|doubtful|questionable)|ruled\s+out|did\s+not\s+travel|didn['’]?t\s+travel|added\s+to\s+(?:the\s+)?injury\s+report|suffered\s+a\s+setback|setback\s+(?:at|in|during)\s+practice|illness)\b/i;
 
+      const earlyRoll =
+        isPreGameDesignationWindow &&
+        rosterBucket === 'active' &&
+        !offInjRec &&
+        wed === '-' &&
+        thu === '-' &&
+        fri === '-' &&
+        isGenuineInjuryReportEntry
+          ? resolveEarlyWeekRolloverInput({
+              playerName: fullName,
+              rawStatus,
+              injuryType,
+              shortComment,
+              longComment,
+              upcomingWeek: currentWeek,
+              lastCompletedWeek: lastCompletedWeekForRollover,
+              blurbDateIso: espnInj?.date || inlineInj?.date || null,
+              lastCompletedGameKickoffMs: lastCompletedKickoffMsForRollover
+            })
+          : null;
+      const effectiveIsGenuineInjuryReportEntry = earlyRoll?.skip ? false : isGenuineInjuryReportEntry;
+      const effectiveInjuryType = earlyRoll?.skip ? '' : injuryType;
+      const effectiveShortComment = earlyRoll?.skip ? '' : shortComment;
+      const effectiveLongComment = earlyRoll?.skip ? '' : longComment;
+      const earlySustainedInLastGame = earlyRoll && !earlyRoll.skip && !earlyRoll.missedPriorGame
+        ? Boolean(earlyRoll.sustainedInLastGame)
+        : false;
+      const earlyExitedWithoutReturn = earlyRoll && !earlyRoll.skip && !earlyRoll.missedPriorGame
+        ? Boolean(earlyRoll.exitedWithoutReturn)
+        : false;
+
       const effectiveGameStatus = isIrReturnQuestionable
         ? 'Questionable'
         : rosterBucket === 'ir' || rosterBucket === 'suspended'
@@ -2635,17 +2679,19 @@ async function buildTeamBundle(team, leagueCtx, { geminiApiKey = '', overflowApi
                 offRec: { ...offInjRec, wed, thu, fri },
                 teamHasGameDesignations: Boolean(officialInj?.hasSfGameDesignations),
                 existingStatus: rawStatus,
-                effectiveInjuryType: injuryType,
+                effectiveInjuryType,
                 hasSecondaryMedical:
-                  Boolean(injuryType) &&
-                  !isRestOrPersonalInjuryLabel(injuryType) &&
+                  Boolean(effectiveInjuryType) &&
+                  !isRestOrPersonalInjuryLabel(effectiveInjuryType) &&
                   (thu === 'LP' || thu === 'DNP' || fri === 'LP' || fri === 'DNP'),
                 isPureRest: isRestOrPersonalInjuryLabel(offInjRec.injuryType || ''),
-                espnHasDowngradeProse: downgradeProseRe.test(`${shortComment} ${longComment}`)
+                espnHasDowngradeProse: downgradeProseRe.test(`${effectiveShortComment} ${effectiveLongComment}`)
               })
-            : isGenuineInjuryReportEntry
-              ? rawStatus
-              : '';
+            : earlyRoll && !earlyRoll.skip
+              ? earlyRoll.effectiveStatus
+              : effectiveIsGenuineInjuryReportEntry
+                ? rawStatus
+                : '';
 
       const prob = computePlayerPlayProbability({
         name: fullName,
@@ -2654,6 +2700,11 @@ async function buildTeamBundle(team, leagueCtx, { geminiApiKey = '', overflowApi
         snapPct: primarySnapPct,
         gameStatus: effectiveGameStatus,
         priorWeekStatus: rawStatus,
+        missedPriorGame:
+          earlyRoll && !earlyRoll.skip && earlyRoll.missedPriorGameKnown ? earlyRoll.missedPriorGame : undefined,
+        priorWeekPracticed: earlyRoll && !earlyRoll.skip ? earlyRoll.priorWeekPracticed : undefined,
+        sustainedInLastGame: earlySustainedInLastGame,
+        exitedPriorGameWithoutReturn: earlyExitedWithoutReturn,
         weeklyHistory: weeklyHistory2026,
         earliestEligibleWeek: irClassification?.earliestEligibleWeek ?? null,
         currentWeek,
@@ -2667,16 +2718,20 @@ async function buildTeamBundle(team, leagueCtx, { geminiApiKey = '', overflowApi
         upcomingOppName: nextUnplayed?.opponent?.name || '',
         upcomingOppAbbr: nextUnplayed?.opponent?.abbr || '',
         blurbDateIso: espnInj?.date || inlineInj?.date || null,
+        lastCompletedGameKickoffMs: lastCompletedKickoffMsForRollover,
         isIrReturnQuestionable,
         isSeasonEnding: Boolean(irClassification?.isSeasonEnding),
-        injuryType,
+        injuryType: effectiveInjuryType,
         wed,
         thu,
         fri,
         rosterPlayerNames: allEspnRosterNames,
-        beatNote: isGenuineInjuryReportEntry
-          ? `${shortComment} ${longComment} ${irClassification?.beatNote || ''}`.trim()
-          : ''
+        beatNote:
+          earlyRoll && !earlyRoll.skip
+            ? earlyRoll.beatNoteForModel
+            : effectiveIsGenuineInjuryReportEntry
+              ? `${effectiveShortComment} ${effectiveLongComment} ${irClassification?.beatNote || ''}`.trim()
+              : ''
       });
 
       const resolvedHealthStatus =
@@ -2692,9 +2747,11 @@ async function buildTeamBundle(team, leagueCtx, { geminiApiKey = '', overflowApi
                     ? 'Active'
                     : 'No Designation (Cleared)'
                   : effectiveGameStatus
-                : isGenuineInjuryReportEntry && rawStatus
-                  ? rawStatus
-                  : 'Active';
+                : earlyRoll && !earlyRoll.skip
+                  ? earlyRoll.effectiveStatus
+                  : effectiveIsGenuineInjuryReportEntry && rawStatus
+                    ? rawStatus
+                    : 'Active';
 
       // Player-specific non-paywalled ESPN news mentions
       const playerRecentNews = (espnNewsRaw?.articles || [])
@@ -2775,7 +2832,7 @@ async function buildTeamBundle(team, leagueCtx, { geminiApiKey = '', overflowApi
         spiderProfile,
         health: {
           status: resolvedHealthStatus,
-          injuryType: injuryType || (rosterBucket === 'ir' ? 'Reserve / IR' : ''),
+          injuryType: effectiveInjuryType || (rosterBucket === 'ir' ? 'Reserve / IR' : ''),
           returnDate: returnDateStr,
           isSeasonEnding: Boolean(irClassification?.isSeasonEnding),
           isPracticeWindowOpen: Boolean(irClassification?.isPracticeWindowOpen),
@@ -2785,12 +2842,14 @@ async function buildTeamBundle(team, leagueCtx, { geminiApiKey = '', overflowApi
           earliestEligibleWeek: irClassification?.earliestEligibleWeek ?? null,
           projectedReturnWeek: irClassification?.projectedReturnWeek ?? null,
           byeWeekNote: irClassification?.byeWeekNote || '',
-          irBeatNote: irClassification?.beatNote || (rosterBucket === 'ir' ? longComment || shortComment : ''),
+          irBeatNote: irClassification?.beatNote || (rosterBucket === 'ir' ? effectiveLongComment || effectiveShortComment : ''),
           fantasyStatusAbbr: irFantasyAbbr,
           isIrReturnQuestionable,
+          sustainedInLastGame: earlySustainedInLastGame,
+          exitedPriorGameWithoutReturn: earlyExitedWithoutReturn,
           isOnPracticeReport:
             rosterBucket === 'active'
-              ? Boolean(isGenuineInjuryReportEntry)
+              ? Boolean(effectiveIsGenuineInjuryReportEntry)
               : Boolean(
                   isIrReturnQuestionable ||
                     irClassification?.isPracticeWindowOpen ||
@@ -2799,8 +2858,8 @@ async function buildTeamBundle(team, leagueCtx, { geminiApiKey = '', overflowApi
           wed,
           thu,
           fri,
-          shortComment,
-          longComment,
+          shortComment: effectiveShortComment,
+          longComment: effectiveLongComment,
           playProbabilityPct: prob.probabilityPct,
           playTier: prob.tier,
           playBadgeLabel: prob.badgeLabel,
@@ -2966,6 +3025,26 @@ async function buildTeamBundle(team, leagueCtx, { geminiApiKey = '', overflowApi
       (!effectiveOppInj || /^healthy$/i.test(effectiveOppInj));
     if (isOppHealthyBlurb) continue;
 
+    const oppEarlyRoll =
+      isPreGameDesignationWindow && !isOppIr && !offRec
+        ? resolveEarlyWeekRolloverInput({
+            playerName: nm,
+            rawStatus: effectiveOppStatus,
+            injuryType: effectiveOppInj,
+            shortComment: cleanSensationalistText(inj?.shortComment || ''),
+            longComment: cleanSensationalistText(inj?.longComment || ''),
+            upcomingWeek: currentWeek,
+            lastCompletedWeek: lastCompletedWeekForRollover,
+            blurbDateIso: inj?.date || null,
+            lastCompletedGameKickoffMs: lastCompletedKickoffMsForRollover
+          })
+        : null;
+    if (oppEarlyRoll?.skip) continue;
+
+    const finalOppStatus = oppEarlyRoll
+      ? oppEarlyRoll.effectiveStatus
+      : effectiveOppStatus || (isOppIr ? 'Injured Reserve' : 'Questionable');
+
     seenOppKeys.add(oppKey);
     const oppPid = extractEspnAthleteId(inj);
     const headshot =
@@ -2975,14 +3054,24 @@ async function buildTeamBundle(team, leagueCtx, { geminiApiKey = '', overflowApi
     const oppProb = computePlayerPlayProbability({
       name: nm,
       position: pos,
-      gameStatus: effectiveOppStatus || (isOppIr ? 'Injured Reserve' : 'Questionable'),
+      gameStatus: finalOppStatus,
+      priorWeekStatus: effectiveOppStatus,
+      missedPriorGame:
+        oppEarlyRoll && oppEarlyRoll.missedPriorGameKnown ? oppEarlyRoll.missedPriorGame : undefined,
+      priorWeekPracticed: oppEarlyRoll ? oppEarlyRoll.priorWeekPracticed : undefined,
+      sustainedInLastGame: oppEarlyRoll && !oppEarlyRoll.missedPriorGame ? Boolean(oppEarlyRoll.sustainedInLastGame) : false,
+      exitedPriorGameWithoutReturn:
+        oppEarlyRoll && !oppEarlyRoll.missedPriorGame ? Boolean(oppEarlyRoll.exitedWithoutReturn) : false,
+      currentWeek,
       injuryType: effectiveOppInj || (isOppIr ? 'Reserve / IR' : 'Injury'),
       rosterBucket: isOppIr ? 'ir' : 'active',
-      wed: offRec?.wed || '-',
-      thu: offRec?.thu || '-',
-      fri: offRec?.fri || '-',
+      wed: beforePracticeWindow ? '-' : offRec?.wed || '-',
+      thu: beforePracticeWindow ? '-' : offRec?.thu || '-',
+      fri: beforePracticeWindow ? '-' : offRec?.fri || '-',
       kickoffIso: nextUnplayed?.dateIso || '',
-      beatNote: oppComment
+      blurbDateIso: inj?.date || null,
+      lastCompletedGameKickoffMs: lastCompletedKickoffMsForRollover,
+      beatNote: oppEarlyRoll ? oppEarlyRoll.beatNoteForModel : oppComment
     });
 
     const oppIrCls = isOppIr
@@ -3007,8 +3096,8 @@ async function buildTeamBundle(team, leagueCtx, { geminiApiKey = '', overflowApi
       position: pos,
       headshotUrl: headshot,
       injuryType: oppIrCls?.injuryType || effectiveOppInj || (isOppIr ? 'Reserve / IR' : 'Injury'),
-      gameStatus: oppIrCls?.status || effectiveOppStatus || (isOppIr ? 'Injured Reserve' : 'Questionable'),
-      status: oppIrCls?.status || effectiveOppStatus || (isOppIr ? 'Injured Reserve' : 'Questionable'),
+      gameStatus: oppIrCls?.status || finalOppStatus,
+      status: oppIrCls?.status || finalOppStatus,
       isSeasonEnding: Boolean(oppIrCls?.isSeasonEnding),
       isPracticeWindowOpen: Boolean(oppIrCls?.isPracticeWindowOpen),
       earliestEligibleWeek: oppIrCls ? oppIrCls.earliestEligibleWeek ?? Math.max(5, currentWeek) : null,
@@ -3177,7 +3266,7 @@ async function buildTeamBundle(team, leagueCtx, { geminiApiKey = '', overflowApi
       headshotUrl: p.headshotUrl,
       rosterBucket: p.rosterBucket,
       isIrReturnWindow: Boolean(p.rosterBucket === 'ir' && (p.health.isPracticeWindowOpen || p.health.isIrReturnQuestionable)),
-      sustainedInLastGame: false,
+      sustainedInLastGame: Boolean(p.health.sustainedInLastGame),
       wed: p.health.wed || '-',
       thu: p.health.thu || '-',
       fri: p.health.fri || '-',

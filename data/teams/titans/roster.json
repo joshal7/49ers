@@ -58450,15 +58450,17 @@
         "fri": "-",
         "shortComment": "Taylor (neck) has been ruled out for the rest of Sunday's game against the Jaguars.",
         "longComment": "Taylor suffered a neck injury in the second quarter and has not been cleared by medical staff to return. Marcus Harris, Micah Robinson and Jaylon Jones will all continue to see more defensive snaps.",
-        "playProbabilityPct": 82,
+        "playProbabilityPct": 74,
         "playTier": "FIFTY_FIFTY",
-        "playBadgeLabel": "82% • GTD",
+        "playBadgeLabel": "74% • GTD",
         "factors": [
-          "Questionable tag adjusted by player career prior (82%)"
+          "Exited prior game with injury and did not return — awaiting Wednesday practice evaluation"
         ],
         "archetypeNote": "Every-down starter workload (83% snaps) — 82% active conversion baseline when logging Limited Friday reps.",
         "weeklyHistory2026": [],
-        "hasPreReportPracticeReturn": false
+        "hasPreReportPracticeReturn": false,
+        "sustainedInLastGame": true,
+        "exitedPriorGameWithoutReturn": true
       },
       "recentNews": [],
       "statProfile2026": {
@@ -61331,8 +61333,8 @@
         ]
       },
       "health": {
-        "status": "Out",
-        "injuryType": "Coach's Decision",
+        "status": "Active",
+        "injuryType": "",
         "returnDate": "2026-12-06",
         "isSeasonEnding": false,
         "isPracticeWindowOpen": false,
@@ -61345,20 +61347,20 @@
         "irBeatNote": "",
         "fantasyStatusAbbr": "INACTIVE",
         "isIrReturnQuestionable": false,
-        "isOnPracticeReport": true,
+        "isOnPracticeReport": false,
         "wed": "-",
         "thu": "-",
         "fri": "-",
-        "shortComment": "inactive",
-        "longComment": "inactive",
-        "playProbabilityPct": 0,
-        "playTier": "OUT",
-        "playBadgeLabel": "0% • Out",
-        "factors": [
-          "Officially ruled Out on weekly game status report"
-        ],
+        "shortComment": "",
+        "longComment": "",
+        "playProbabilityPct": 95,
+        "playTier": "ACTIVE",
+        "playBadgeLabel": "95% • Full Go",
+        "factors": [],
         "archetypeNote": "Trench/box position (OT) — historically higher active rate through braced upper-body & ankle soreness (81% baseline).",
-        "weeklyHistory2026": []
+        "weeklyHistory2026": [],
+        "sustainedInLastGame": false,
+        "exitedPriorGameWithoutReturn": false
       },
       "recentNews": [],
       "statProfile2026": {
@@ -66083,7 +66085,9 @@
         ],
         "archetypeNote": "Every-down starter workload (82% snaps) — 82% active conversion baseline when logging Limited Friday reps.",
         "weeklyHistory2026": [],
-        "hasPreReportPracticeReturn": false
+        "hasPreReportPracticeReturn": false,
+        "sustainedInLastGame": true,
+        "exitedPriorGameWithoutReturn": true
       },
       "recentNews": [
         {
@@ -68810,7 +68814,7 @@
         ]
       },
       "health": {
-        "status": "Out",
+        "status": "Questionable",
         "injuryType": "Neck",
         "returnDate": "2026-12-06",
         "isSeasonEnding": false,
@@ -68830,11 +68834,11 @@
         "fri": "-",
         "shortComment": "inactive",
         "longComment": "inactive",
-        "playProbabilityPct": 0,
-        "playTier": "OUT",
-        "playBadgeLabel": "0% • Out",
+        "playProbabilityPct": 45,
+        "playTier": "UNLIKELY",
+        "playBadgeLabel": "45% • Long Shot",
         "factors": [
-          "Officially ruled Out on weekly game status report"
+          "Missed prior game without practice participation — awaiting Wednesday report"
         ],
         "archetypeNote": "Every-down starter workload (89% snaps) — 82% active conversion baseline when logging Limited Friday reps.",
         "weeklyHistory2026": [
@@ -68862,7 +68866,9 @@
             "gameStatus": "Out",
             "practiceStatus": "Did Not Participate In Practice"
           }
-        ]
+        ],
+        "sustainedInLastGame": false,
+        "exitedPriorGameWithoutReturn": false
       },
       "recentNews": [
         {
@@ -69568,8 +69574,8 @@
         ]
       },
       "health": {
-        "status": "Out",
-        "injuryType": "Coach's Decision",
+        "status": "Active",
+        "injuryType": "",
         "returnDate": "2026-12-06",
         "isSeasonEnding": false,
         "isPracticeWindowOpen": false,
@@ -69582,20 +69588,20 @@
         "irBeatNote": "",
         "fantasyStatusAbbr": "INACTIVE",
         "isIrReturnQuestionable": false,
-        "isOnPracticeReport": true,
+        "isOnPracticeReport": false,
         "wed": "-",
         "thu": "-",
         "fri": "-",
-        "shortComment": "inactive",
-        "longComment": "inactive",
-        "playProbabilityPct": 0,
-        "playTier": "OUT",
-        "playBadgeLabel": "0% • Out",
-        "factors": [
-          "Officially ruled Out on weekly game status report"
-        ],
+        "shortComment": "",
+        "longComment": "",
+        "playProbabilityPct": 95,
+        "playTier": "ACTIVE",
+        "playBadgeLabel": "95% • Full Go",
+        "factors": [],
         "archetypeNote": "Every-down starter workload (76% snaps) — 82% active conversion baseline when logging Limited Friday reps.",
-        "weeklyHistory2026": []
+        "weeklyHistory2026": [],
+        "sustainedInLastGame": false,
+        "exitedPriorGameWithoutReturn": false
       },
       "recentNews": [
         {
@@ -70570,7 +70576,7 @@
         ]
       },
       "health": {
-        "status": "Active",
+        "status": "Questionable",
         "injuryType": "Knee",
         "returnDate": null,
         "isSeasonEnding": false,
@@ -70590,11 +70596,12 @@
         "fri": "-",
         "shortComment": "Moore (knee) is active for Sunday's game against the Jaguars.",
         "longComment": "Moore suffered a knee injury in Week 11 against the Cowboys and drew the questionable tag for Week 12 after back-to-back limited practices Thursday and Friday. The sixth-year pro has been cleared by medical staff to play Sunday, and he will start at left tackle while James Hudson provides depth.",
-        "playProbabilityPct": 95,
-        "playTier": "LIKELY",
-        "playBadgeLabel": "95% • Cleared",
+        "playProbabilityPct": 78,
+        "playTier": "FIFTY_FIFTY",
+        "playBadgeLabel": "78% • GTD",
         "factors": [
-          "Cleared without restrictive game-day designation",
+          "Active in prior game; day-to-day evaluation ahead of Wednesday practice (base prior 82%)",
+          "In-game aggravation / recurrence of prior-week Knee injury (-6% caution)",
           "Beat/podium consensus: on track to suit up"
         ],
         "archetypeNote": "Every-down starter workload (96% snaps) — 82% active conversion baseline when logging Limited Friday reps.",
@@ -70605,7 +70612,9 @@
             "gameStatus": "Questionable",
             "practiceStatus": "Limited Participation in Practice"
           }
-        ]
+        ],
+        "sustainedInLastGame": true,
+        "exitedPriorGameWithoutReturn": false
       },
       "recentNews": [],
       "statProfile2026": {
@@ -86755,7 +86764,7 @@
       },
       "health": {
         "status": "Active",
-        "injuryType": "Personal",
+        "injuryType": "",
         "returnDate": null,
         "isSeasonEnding": false,
         "isPracticeWindowOpen": false,
@@ -86768,20 +86777,20 @@
         "irBeatNote": "",
         "fantasyStatusAbbr": "",
         "isIrReturnQuestionable": false,
-        "isOnPracticeReport": true,
+        "isOnPracticeReport": false,
         "wed": "-",
         "thu": "-",
         "fri": "-",
-        "shortComment": "Slye (personal) is active for Sunday's game against the Jaguars.",
-        "longComment": "Though he was never given an official designation for Sunday's contest, Slye's availability for the contest was in question while he anticipated the birth of his child. The Titans signed veteran kicker Matthew Wright to the practice squad and elevated him to the roster Saturday, but since Wright is inactive Sunday, Slye looks like he'll be able to handle kicking duties.",
+        "shortComment": "",
+        "longComment": "",
         "playProbabilityPct": 95,
-        "playTier": "LIKELY",
-        "playBadgeLabel": "95% • Cleared",
-        "factors": [
-          "Cleared without restrictive game-day designation"
-        ],
+        "playTier": "ACTIVE",
+        "playBadgeLabel": "95% • Full Go",
+        "factors": [],
         "archetypeNote": "Standard NFL positional availability baseline (78% Questionable conversion).",
-        "weeklyHistory2026": []
+        "weeklyHistory2026": [],
+        "sustainedInLastGame": false,
+        "exitedPriorGameWithoutReturn": false
       },
       "recentNews": [
         {
@@ -87699,7 +87708,7 @@
         ]
       },
       "health": {
-        "status": "Active",
+        "status": "Questionable",
         "injuryType": "Back",
         "returnDate": null,
         "isSeasonEnding": false,
@@ -87719,11 +87728,11 @@
         "fri": "-",
         "shortComment": "Franklin-Myers (back) was a full participant in Thursday's practice.",
         "longComment": "Franklin-Myers' practice reps were limited Wednesday due to a lingering back issue, but his full session Thursday puts the veteran defensive lineman on track to play in Sunday's AFC South tilt against the Jaguars. Franklin-Myers is off to a disappointing start to his Titans tenure, with the 2018 fourth-rounder accumulating 18 tackles (seven solo), including 1.5 sacks, and one pass defense through 10 regular-season games.",
-        "playProbabilityPct": 95,
-        "playTier": "LIKELY",
-        "playBadgeLabel": "95% • Cleared",
+        "playProbabilityPct": 78,
+        "playTier": "FIFTY_FIFTY",
+        "playBadgeLabel": "78% • GTD",
         "factors": [
-          "Cleared without restrictive game-day designation",
+          "Questionable tag adjusted by player career prior (78%)",
           "Beat/podium consensus: on track to suit up"
         ],
         "archetypeNote": "Standard NFL positional availability baseline (78% Questionable conversion).",
@@ -87777,7 +87786,9 @@
             "practiceStatus": "Full Participation in Practice"
           }
         ],
-        "hasPreReportPracticeReturn": false
+        "hasPreReportPracticeReturn": false,
+        "sustainedInLastGame": false,
+        "exitedPriorGameWithoutReturn": false
       },
       "recentNews": [],
       "statProfile2026": {
@@ -98720,8 +98731,8 @@
         ]
       },
       "health": {
-        "status": "Out",
-        "injuryType": "Coach's Decision",
+        "status": "Active",
+        "injuryType": "",
         "returnDate": "2026-12-06",
         "isSeasonEnding": false,
         "isPracticeWindowOpen": false,
@@ -98734,20 +98745,20 @@
         "irBeatNote": "",
         "fantasyStatusAbbr": "INACTIVE",
         "isIrReturnQuestionable": false,
-        "isOnPracticeReport": true,
+        "isOnPracticeReport": false,
         "wed": "-",
         "thu": "-",
         "fri": "-",
-        "shortComment": "inactive",
-        "longComment": "inactive",
-        "playProbabilityPct": 0,
-        "playTier": "OUT",
-        "playBadgeLabel": "0% • Out",
-        "factors": [
-          "Officially ruled Out on weekly game status report"
-        ],
+        "shortComment": "",
+        "longComment": "",
+        "playProbabilityPct": 95,
+        "playTier": "ACTIVE",
+        "playBadgeLabel": "95% • Full Go",
+        "factors": [],
         "archetypeNote": "Trench/box position (LB) — historically higher active rate through braced upper-body & ankle soreness (81% baseline).",
-        "weeklyHistory2026": []
+        "weeklyHistory2026": [],
+        "sustainedInLastGame": false,
+        "exitedPriorGameWithoutReturn": false
       },
       "recentNews": [
         {
@@ -100023,8 +100034,8 @@
         ]
       },
       "health": {
-        "status": "Out",
-        "injuryType": "Coach's Decision",
+        "status": "Active",
+        "injuryType": "",
         "returnDate": "2026-12-06",
         "isSeasonEnding": false,
         "isPracticeWindowOpen": false,
@@ -100037,20 +100048,20 @@
         "irBeatNote": "",
         "fantasyStatusAbbr": "INACTIVE",
         "isIrReturnQuestionable": false,
-        "isOnPracticeReport": true,
+        "isOnPracticeReport": false,
         "wed": "-",
         "thu": "-",
         "fri": "-",
-        "shortComment": "inactive",
-        "longComment": "inactive",
-        "playProbabilityPct": 0,
-        "playTier": "OUT",
-        "playBadgeLabel": "0% • Out",
-        "factors": [
-          "Officially ruled Out on weekly game status report"
-        ],
+        "shortComment": "",
+        "longComment": "",
+        "playProbabilityPct": 95,
+        "playTier": "ACTIVE",
+        "playBadgeLabel": "95% • Full Go",
+        "factors": [],
         "archetypeNote": "Trench/box position (DT) — historically higher active rate through braced upper-body & ankle soreness (81% baseline).",
-        "weeklyHistory2026": []
+        "weeklyHistory2026": [],
+        "sustainedInLastGame": false,
+        "exitedPriorGameWithoutReturn": false
       },
       "recentNews": [],
       "statProfile2026": {
@@ -104907,7 +104918,7 @@
         ]
       },
       "health": {
-        "status": "Out",
+        "status": "Questionable",
         "injuryType": "Knee",
         "returnDate": "2026-12-06",
         "isSeasonEnding": false,
@@ -104927,11 +104938,11 @@
         "fri": "-",
         "shortComment": "inactive",
         "longComment": "inactive",
-        "playProbabilityPct": 0,
-        "playTier": "OUT",
-        "playBadgeLabel": "0% • Out",
+        "playProbabilityPct": 44,
+        "playTier": "UNLIKELY",
+        "playBadgeLabel": "44% • Long Shot",
         "factors": [
-          "Officially ruled Out on weekly game status report"
+          "Missed prior game without practice participation — awaiting Wednesday report"
         ],
         "archetypeNote": "Standard NFL positional availability baseline (78% Questionable conversion).",
         "weeklyHistory2026": [
@@ -104941,7 +104952,9 @@
             "gameStatus": "Out",
             "practiceStatus": "Did Not Participate In Practice"
           }
-        ]
+        ],
+        "sustainedInLastGame": false,
+        "exitedPriorGameWithoutReturn": false
       },
       "recentNews": [],
       "statProfile2026": {
@@ -108074,7 +108087,7 @@
       },
       "health": {
         "status": "Active",
-        "injuryType": "Illness",
+        "injuryType": "",
         "returnDate": null,
         "isSeasonEnding": false,
         "isPracticeWindowOpen": false,
@@ -108087,18 +108100,16 @@
         "irBeatNote": "",
         "fantasyStatusAbbr": "",
         "isIrReturnQuestionable": false,
-        "isOnPracticeReport": true,
+        "isOnPracticeReport": false,
         "wed": "-",
         "thu": "-",
         "fri": "-",
-        "shortComment": "Adams (illness) does not carry an injury designation into Sunday's game against the Jaguars, Jim Wyatt of the Titans' official site reports.",
-        "longComment": "An illness prevented Adams from playing against the Cowboys in Week 11. He's been cleared to play in Week 12 after stringing together three full practices, and he will return to a starting role at safety alongside Kevin Winston while Isaiah Oliver provides depth at the position in the absence of Terrell Burgess (knee). Adams has logged 35 tackles (20 solo), including 1.0 sacks, three pass defenses and one fumble recovery across nine games this season.",
+        "shortComment": "",
+        "longComment": "",
         "playProbabilityPct": 95,
-        "playTier": "LIKELY",
-        "playBadgeLabel": "95% • Cleared",
-        "factors": [
-          "Cleared without restrictive game-day designation"
-        ],
+        "playTier": "ACTIVE",
+        "playBadgeLabel": "95% • Full Go",
+        "factors": [],
         "archetypeNote": "Standard NFL positional availability baseline (78% Questionable conversion).",
         "weeklyHistory2026": [
           {
@@ -108119,7 +108130,9 @@
             "gameStatus": "",
             "practiceStatus": "Full Participation in Practice"
           }
-        ]
+        ],
+        "sustainedInLastGame": false,
+        "exitedPriorGameWithoutReturn": false
       },
       "recentNews": [
         {

@@ -22,15 +22,15 @@
       "thu": "-",
       "fri": "-",
       "injuryType": "Ankle",
-      "gameStatus": "Out",
-      "playProbabilityPct": 0,
+      "gameStatus": "Questionable",
+      "playProbabilityPct": 45,
       "priorDayPlayProbabilityPct": null,
       "hasPreReportPracticeReturnDelta": false,
       "isMidWeekAdditionDelta": false,
-      "playBadgeLabel": "0% • Out",
+      "playBadgeLabel": "45% • Long Shot",
       "archetypeNote": "Every-down starter workload (92% snaps) — 82% active conversion baseline when logging Limited Friday reps.",
       "factors": [
-        "Officially ruled Out on weekly game status report"
+        "Missed prior game without practice participation — awaiting Wednesday report"
       ],
       "beatComment": "inactive"
     },
@@ -47,15 +47,15 @@
       "thu": "-",
       "fri": "-",
       "injuryType": "Knee",
-      "gameStatus": "Out",
-      "playProbabilityPct": 0,
+      "gameStatus": "Questionable",
+      "playProbabilityPct": 50,
       "priorDayPlayProbabilityPct": null,
       "hasPreReportPracticeReturnDelta": false,
       "isMidWeekAdditionDelta": false,
-      "playBadgeLabel": "0% • Out",
+      "playBadgeLabel": "50% • GTD",
       "archetypeNote": "Veteran starter profile (9th NFL season, 99% snap share) — elevated Questionable active conversion (84%) & Wednesday maintenance tolerance.",
       "factors": [
-        "Officially ruled Out on weekly game status report"
+        "Missed 3 consecutive games without practice participation — awaiting Wednesday report"
       ],
       "beatComment": "inactive"
     },
@@ -72,42 +72,17 @@
       "thu": "-",
       "fri": "-",
       "injuryType": "Toe",
-      "gameStatus": "Out",
-      "playProbabilityPct": 0,
+      "gameStatus": "Questionable",
+      "playProbabilityPct": 45,
       "priorDayPlayProbabilityPct": null,
       "hasPreReportPracticeReturnDelta": false,
       "isMidWeekAdditionDelta": false,
-      "playBadgeLabel": "0% • Out",
+      "playBadgeLabel": "45% • Long Shot",
       "archetypeNote": "Trench/box position (DT) — historically higher active rate through braced upper-body & ankle soreness (81% baseline).",
       "factors": [
-        "Officially ruled Out on weekly game status report"
+        "Missed prior game without practice participation — awaiting Wednesday report"
       ],
       "beatComment": "inactive"
-    },
-    {
-      "playerId": "4592837",
-      "name": "Terrion Arnold",
-      "position": "CB",
-      "jersey": 17,
-      "headshotUrl": "https://a.espncdn.com/i/headshots/nfl/players/full/4592837.png",
-      "rosterBucket": "active",
-      "isIrReturnWindow": false,
-      "sustainedInLastGame": false,
-      "wed": "-",
-      "thu": "-",
-      "fri": "-",
-      "injuryType": "Personal",
-      "gameStatus": "Out",
-      "playProbabilityPct": 0,
-      "priorDayPlayProbabilityPct": null,
-      "hasPreReportPracticeReturnDelta": false,
-      "isMidWeekAdditionDelta": false,
-      "playBadgeLabel": "0% • Out",
-      "archetypeNote": "Perimeter speed/cut position (CB) — requires full deceleration/burst clearance on lower-body tags (76% Questionable baseline).",
-      "factors": [
-        "Officially ruled Out on weekly game status report"
-      ],
-      "beatComment": "It was reported earlier this month that Arnold would be joining the Seahawks, and the move became official Saturday. Per Ian Rapoport of ESPN and NFL Network, Arnold will be placed on the commissioner's exempt list while he works through legal issues stemming from an incident in June, so it's unclear when he will be ready to see action with his new team."
     },
     {
       "playerId": "2971622",
@@ -122,7 +97,7 @@
       "thu": "-",
       "fri": "-",
       "injuryType": "Stinger",
-      "gameStatus": "Active",
+      "gameStatus": "Questionable",
       "playProbabilityPct": 68,
       "priorDayPlayProbabilityPct": null,
       "hasPreReportPracticeReturnDelta": false,
@@ -130,8 +105,8 @@
       "playBadgeLabel": "68% • GTD",
       "archetypeNote": "Veteran starter profile (12th NFL season, 70% snap share) — elevated Questionable active conversion (84%) & Wednesday maintenance tolerance.",
       "factors": [
-        "In-game aggravation / recurrence of prior-week Stinger injury (-6% caution)",
-        "Post-game update (beat report): exited prior game with Stinger"
+        "Exited prior game with injury and did not return — awaiting Wednesday practice evaluation",
+        "In-game aggravation / recurrence of prior-week Stinger injury (-6% caution)"
       ],
       "beatComment": "Williams exited the third quarter with a stinger injury. The issue appears to be under control, meaning Williams will likely reclaim most of his snaps on the defensive line from Mike Morris."
     },
@@ -143,21 +118,21 @@
       "headshotUrl": "https://a.espncdn.com/i/headshots/nfl/players/full/4429211.png",
       "rosterBucket": "active",
       "isIrReturnWindow": false,
-      "sustainedInLastGame": false,
+      "sustainedInLastGame": true,
       "wed": "-",
       "thu": "-",
       "fri": "-",
       "injuryType": "Knee",
-      "gameStatus": "Active",
-      "playProbabilityPct": 68,
+      "gameStatus": "Questionable",
+      "playProbabilityPct": 72,
       "priorDayPlayProbabilityPct": null,
       "hasPreReportPracticeReturnDelta": false,
       "isMidWeekAdditionDelta": false,
-      "playBadgeLabel": "68% • GTD",
+      "playBadgeLabel": "72% • GTD",
       "archetypeNote": "Every-down starter workload (78% snaps) — 82% active conversion baseline when logging Limited Friday reps.",
       "factors": [
-        "In-game aggravation / recurrence of prior-week Knee injury (-6% caution)",
-        "Post-game update (beat report): exited prior game with Knee"
+        "Active in prior game; day-to-day evaluation ahead of Wednesday practice (base prior 82%)",
+        "In-game aggravation / recurrence of prior-week Knee injury (-6% caution)"
       ],
       "beatComment": "Bradford exited the second quarter of Sunday's game due to a knee injury. The reserve guard has returned to the Seahawks' offensive lineup to start the second half, filling in for Quenton Nelson (knee, inactive) at left guard."
     },
@@ -199,67 +174,17 @@
       "thu": "-",
       "fri": "-",
       "injuryType": "Ankle",
-      "gameStatus": "Active",
-      "playProbabilityPct": 95,
+      "gameStatus": "Questionable",
+      "playProbabilityPct": 49,
       "priorDayPlayProbabilityPct": null,
       "hasPreReportPracticeReturnDelta": false,
       "isMidWeekAdditionDelta": false,
-      "playBadgeLabel": "95% • Cleared",
+      "playBadgeLabel": "49% • Long Shot",
       "archetypeNote": "Every-down starter workload (98% snaps) — 82% active conversion baseline when logging Limited Friday reps.",
       "factors": [
-        "Cleared without restrictive game-day designation"
+        "Missed 3 consecutive games without practice participation — awaiting Wednesday report"
       ],
       "beatComment": "Cross is seemingly healthy again after having missed the team's last three games due to an ankle injury. The 2022 first-round pick should resume his role as Seattle's starting left tackle during Sunday's matchup against the 49ers."
-    },
-    {
-      "playerId": "4362851",
-      "name": "Ernest Jones IV",
-      "position": "LB",
-      "jersey": 13,
-      "headshotUrl": "https://a.espncdn.com/i/headshots/nfl/players/full/4362851.png",
-      "rosterBucket": "active",
-      "isIrReturnWindow": false,
-      "sustainedInLastGame": false,
-      "wed": "-",
-      "thu": "-",
-      "fri": "-",
-      "injuryType": "Knee",
-      "gameStatus": "Active",
-      "playProbabilityPct": 95,
-      "priorDayPlayProbabilityPct": null,
-      "hasPreReportPracticeReturnDelta": false,
-      "isMidWeekAdditionDelta": false,
-      "playBadgeLabel": "95% • Cleared",
-      "archetypeNote": "Every-down starter workload (100% snaps) — 82% active conversion baseline when logging Limited Friday reps.",
-      "factors": [
-        "Cleared without restrictive game-day designation"
-      ],
-      "beatComment": "Jones was limited in practice earlier in the week but is fine for the divisional showdown with San Francisco. The linebacker has piled up 98 tackles (49 solo), including 3.0 sacks, and five pass breakups, including an interception, across 10 starts this season."
-    },
-    {
-      "playerId": "3924327",
-      "name": "Drew Lock",
-      "position": "QB",
-      "jersey": 2,
-      "headshotUrl": "https://a.espncdn.com/i/headshots/nfl/players/full/3924327.png",
-      "rosterBucket": "active",
-      "isIrReturnWindow": false,
-      "sustainedInLastGame": false,
-      "wed": "-",
-      "thu": "-",
-      "fri": "-",
-      "injuryType": "Elbow",
-      "gameStatus": "Active",
-      "playProbabilityPct": 95,
-      "priorDayPlayProbabilityPct": null,
-      "hasPreReportPracticeReturnDelta": false,
-      "isMidWeekAdditionDelta": false,
-      "playBadgeLabel": "95% • Cleared",
-      "archetypeNote": "Veteran starter profile (8th NFL season, 98% snap share) — elevated Questionable active conversion (84%) & Wednesday maintenance tolerance.",
-      "factors": [
-        "Cleared without restrictive game-day designation"
-      ],
-      "beatComment": "Lock started in each of the Seahawks' two games prior to the Week 11 bye in the absence of Sam Darnold (quadriceps/ribs), and the former has been working through a right elbow injury over the past month. However, Lock's lack of an injury tag for Week 12 means he'll be available to serve as the Seahawks' backup to Darnold on Sunday while Jalen Milroe (illness) serves as the emergency third quarterback."
     }
   ],
   "irAndReserveTracker": [

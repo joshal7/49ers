@@ -60996,11 +60996,11 @@
         "fri": "-",
         "shortComment": "Sorrell (thumb) is questionable to return to Wednesday night's game against the Rams.",
         "longComment": "Prior to leaving, the linebacker recorded four tackles (two solo). Dani Dennis-Sutton and Brenton Cox will see an uptick in snaps off the edge for Green Bay.",
-        "playProbabilityPct": 82,
+        "playProbabilityPct": 78,
         "playTier": "FIFTY_FIFTY",
-        "playBadgeLabel": "82% • GTD",
+        "playBadgeLabel": "78% • GTD",
         "factors": [
-          "Questionable tag adjusted by player career prior (78%)",
+          "Active in prior game; day-to-day evaluation ahead of Wednesday practice (base prior 78%)",
           "Manageable pain-tolerance injury profile (Thumb)"
         ],
         "archetypeNote": "Standard NFL positional availability baseline (78% Questionable conversion).",
@@ -61018,7 +61018,9 @@
             "practiceStatus": "Limited Participation in Practice"
           }
         ],
-        "hasPreReportPracticeReturn": false
+        "hasPreReportPracticeReturn": false,
+        "sustainedInLastGame": true,
+        "exitedPriorGameWithoutReturn": false
       },
       "recentNews": [
         {
@@ -63747,7 +63749,7 @@
         ]
       },
       "health": {
-        "status": "Active",
+        "status": "Questionable",
         "injuryType": "Ribs",
         "returnDate": null,
         "isSeasonEnding": false,
@@ -63767,11 +63769,13 @@
         "fri": "-",
         "shortComment": "Cisse (ribs) practiced fully Monday.",
         "longComment": "The Packers' rookie cornerback is ready to go for Wednesday's game against the Rams after he exited Week 10 early against the Vikings. Cisse has started all 10 games this season, recording 38 tackles (26 solo), including 1.5 sacks, and nine pass breakups, including an interception, on 83 percent of the defensive snaps.",
-        "playProbabilityPct": 95,
-        "playTier": "LIKELY",
-        "playBadgeLabel": "95% • Cleared",
+        "playProbabilityPct": 84,
+        "playTier": "FIFTY_FIFTY",
+        "playBadgeLabel": "84% • GTD",
         "factors": [
-          "Cleared without restrictive game-day designation"
+          "Questionable tag adjusted by player career prior (82%)",
+          "Manageable pain-tolerance injury profile (Ribs)",
+          "Beat/podium consensus: on track to suit up"
         ],
         "archetypeNote": "Every-down starter workload (84% snaps) — 82% active conversion baseline when logging Limited Friday reps.",
         "weeklyHistory2026": [
@@ -63812,7 +63816,9 @@
             "practiceStatus": "Full Participation in Practice"
           }
         ],
-        "hasPreReportPracticeReturn": false
+        "hasPreReportPracticeReturn": false,
+        "sustainedInLastGame": false,
+        "exitedPriorGameWithoutReturn": false
       },
       "recentNews": [
         {
@@ -73765,8 +73771,8 @@
         ]
       },
       "health": {
-        "status": "Out",
-        "injuryType": "Coach's Decision",
+        "status": "Active",
+        "injuryType": "",
         "returnDate": "2026-12-06",
         "isSeasonEnding": false,
         "isPracticeWindowOpen": false,
@@ -73779,18 +73785,16 @@
         "irBeatNote": "",
         "fantasyStatusAbbr": "INACTIVE",
         "isIrReturnQuestionable": false,
-        "isOnPracticeReport": true,
+        "isOnPracticeReport": false,
         "wed": "-",
         "thu": "-",
         "fri": "-",
-        "shortComment": "inactive",
-        "longComment": "inactive",
-        "playProbabilityPct": 0,
-        "playTier": "OUT",
-        "playBadgeLabel": "0% • Out",
-        "factors": [
-          "Officially ruled Out on weekly game status report"
-        ],
+        "shortComment": "",
+        "longComment": "",
+        "playProbabilityPct": 95,
+        "playTier": "ACTIVE",
+        "playBadgeLabel": "95% • Full Go",
+        "factors": [],
         "archetypeNote": "Trench/box position (G) — historically higher active rate through braced upper-body & ankle soreness (81% baseline).",
         "weeklyHistory2026": [
           {
@@ -73799,7 +73803,9 @@
             "gameStatus": "",
             "practiceStatus": "Limited Participation in Practice"
           }
-        ]
+        ],
+        "sustainedInLastGame": false,
+        "exitedPriorGameWithoutReturn": false
       },
       "recentNews": [
         {
@@ -79515,8 +79521,8 @@
         ]
       },
       "health": {
-        "status": "Out",
-        "injuryType": "Coach's Decision",
+        "status": "Active",
+        "injuryType": "",
         "returnDate": "2026-12-06",
         "isSeasonEnding": false,
         "isPracticeWindowOpen": false,
@@ -79529,18 +79535,16 @@
         "irBeatNote": "",
         "fantasyStatusAbbr": "INACTIVE",
         "isIrReturnQuestionable": false,
-        "isOnPracticeReport": true,
+        "isOnPracticeReport": false,
         "wed": "-",
         "thu": "-",
         "fri": "-",
-        "shortComment": "inactive",
-        "longComment": "inactive",
-        "playProbabilityPct": 0,
-        "playTier": "OUT",
-        "playBadgeLabel": "0% • Out",
-        "factors": [
-          "Officially ruled Out on weekly game status report"
-        ],
+        "shortComment": "",
+        "longComment": "",
+        "playProbabilityPct": 95,
+        "playTier": "ACTIVE",
+        "playBadgeLabel": "95% • Full Go",
+        "factors": [],
         "archetypeNote": "Trench/box position (C) — historically higher active rate through braced upper-body & ankle soreness (81% baseline).",
         "weeklyHistory2026": [
           {
@@ -79555,7 +79559,9 @@
             "gameStatus": "Questionable",
             "practiceStatus": "Limited Participation in Practice"
           }
-        ]
+        ],
+        "sustainedInLastGame": false,
+        "exitedPriorGameWithoutReturn": false
       },
       "recentNews": [],
       "statProfile2026": {
@@ -88680,7 +88686,7 @@
         ]
       },
       "health": {
-        "status": "Out",
+        "status": "Doubtful",
         "injuryType": "Finger",
         "returnDate": "2026-12-06",
         "isSeasonEnding": false,
@@ -88700,11 +88706,12 @@
         "fri": "-",
         "shortComment": "Jacobs (finger) \"is expected to play\" next Sunday in New Orleans, Ian Rapoport of NFL Network reports.",
         "longComment": "Jacobs suffered a broken right ring finger during a Week 9 win at New England that required surgery. While he's missed the last two games as a result, he practiced in a limited fashion this past week before being inactive Wednesday against the Rams. The Packers resume practicing this Wednesday, at which point Jacobs' activity level is worth monitoring to see if he's trending in the right direction to return in Week 13.",
-        "playProbabilityPct": 0,
-        "playTier": "OUT",
-        "playBadgeLabel": "0% • Out",
+        "playProbabilityPct": 84,
+        "playTier": "FIFTY_FIFTY",
+        "playBadgeLabel": "84% • GTD",
         "factors": [
-          "Officially ruled Out on weekly game status report"
+          "Official Doubtful tag (NFL historical base ~10–14%)",
+          "Beat/podium consensus: on track to suit up"
         ],
         "archetypeNote": "Perimeter speed/cut position (RB) — requires full deceleration/burst clearance on lower-body tags (76% Questionable baseline).",
         "weeklyHistory2026": [
@@ -88721,7 +88728,9 @@
             "practiceStatus": "Limited Participation in Practice"
           }
         ],
-        "hasPreReportPracticeReturn": false
+        "hasPreReportPracticeReturn": false,
+        "sustainedInLastGame": false,
+        "exitedPriorGameWithoutReturn": false
       },
       "recentNews": [
         {
@@ -94167,7 +94176,7 @@
         ]
       },
       "health": {
-        "status": "Active",
+        "status": "Questionable",
         "injuryType": "Triceps/ankle",
         "returnDate": null,
         "isSeasonEnding": false,
@@ -94187,11 +94196,11 @@
         "fri": "-",
         "shortComment": "Zeitler (triceps/ankle) is active for Wednesday's game against the Rams, Mike Spofford of the Packers' official site reports.",
         "longComment": "Zeitler was unable to play against the Vikings in Week 10 due to triceps and ankle injuries, but the veteran offensive lineman has been cleared to play Wednesday. He should start at right guard while Travis Glover provides depth at the position.",
-        "playProbabilityPct": 95,
-        "playTier": "LIKELY",
-        "playBadgeLabel": "95% • Cleared",
+        "playProbabilityPct": 81,
+        "playTier": "FIFTY_FIFTY",
+        "playBadgeLabel": "81% • GTD",
         "factors": [
-          "Cleared without restrictive game-day designation"
+          "Questionable tag adjusted by player career prior (81%)"
         ],
         "archetypeNote": "Trench/box position (G) — historically higher active rate through braced upper-body & ankle soreness (81% baseline).",
         "weeklyHistory2026": [
@@ -94207,7 +94216,9 @@
             "gameStatus": "Questionable",
             "practiceStatus": "Limited Participation in Practice"
           }
-        ]
+        ],
+        "sustainedInLastGame": false,
+        "exitedPriorGameWithoutReturn": false
       },
       "recentNews": [],
       "statProfile2026": {
@@ -102422,8 +102433,8 @@
         ]
       },
       "health": {
-        "status": "Out",
-        "injuryType": "Coach's Decision",
+        "status": "Active",
+        "injuryType": "",
         "returnDate": "2026-12-06",
         "isSeasonEnding": false,
         "isPracticeWindowOpen": false,
@@ -102436,20 +102447,20 @@
         "irBeatNote": "",
         "fantasyStatusAbbr": "INACTIVE",
         "isIrReturnQuestionable": false,
-        "isOnPracticeReport": true,
+        "isOnPracticeReport": false,
         "wed": "-",
         "thu": "-",
         "fri": "-",
-        "shortComment": "inactive",
-        "longComment": "inactive",
-        "playProbabilityPct": 0,
-        "playTier": "OUT",
-        "playBadgeLabel": "0% • Out",
-        "factors": [
-          "Officially ruled Out on weekly game status report"
-        ],
+        "shortComment": "",
+        "longComment": "",
+        "playProbabilityPct": 95,
+        "playTier": "ACTIVE",
+        "playBadgeLabel": "95% • Full Go",
+        "factors": [],
         "archetypeNote": "Trench/box position (G) — historically higher active rate through braced upper-body & ankle soreness (81% baseline).",
-        "weeklyHistory2026": []
+        "weeklyHistory2026": [],
+        "sustainedInLastGame": false,
+        "exitedPriorGameWithoutReturn": false
       },
       "recentNews": [],
       "statProfile2026": {
@@ -103258,7 +103269,7 @@
         ]
       },
       "health": {
-        "status": "Active",
+        "status": "Questionable",
         "injuryType": "Knee",
         "returnDate": null,
         "isSeasonEnding": false,
@@ -103278,11 +103289,11 @@
         "fri": "-",
         "shortComment": "Parsons (knee) is active for Wednesday's game at the Rams, Mike Spofford of the Packers' official site reports.",
         "longComment": "Ian Rapoport of NFL Network reported Monday that Parsons gained clearance to return to action, but first the Packers needed to activate him from the reserve/PUP list, which came to pass Tuesday. Parsons was listed as questionable ahead of Wednesday's matchup, and he's now ready for his first game since Dec. 14, 2025, when he tore the ACL and meniscus in his left knee. Tom Pelissero of Netflix reported Wednesday that Parsons will play approximately 50 percent of the defensive snaps in his season debut.",
-        "playProbabilityPct": 95,
-        "playTier": "LIKELY",
-        "playBadgeLabel": "95% • Cleared",
+        "playProbabilityPct": 84,
+        "playTier": "FIFTY_FIFTY",
+        "playBadgeLabel": "84% • GTD",
         "factors": [
-          "Cleared without restrictive game-day designation"
+          "Questionable tag adjusted by player career prior (91%)"
         ],
         "archetypeNote": "Explosive pass rusher who regularly manages mid-week reps and plays high-leverage third-down snaps.",
         "weeklyHistory2026": [
@@ -103304,7 +103315,9 @@
             "gameStatus": "Questionable",
             "practiceStatus": "Limited Participation in Practice"
           }
-        ]
+        ],
+        "sustainedInLastGame": false,
+        "exitedPriorGameWithoutReturn": false
       },
       "recentNews": [
         {
@@ -107338,7 +107351,7 @@
         ]
       },
       "health": {
-        "status": "Active",
+        "status": "Questionable",
         "injuryType": "Ankle",
         "returnDate": null,
         "isSeasonEnding": false,
@@ -107358,11 +107371,12 @@
         "fri": "-",
         "shortComment": "Rhyan (ankle) is active for Wednesday's game against the Rams, Mike Spofford of the Packers' official site reports.",
         "longComment": "Rhyan suffered a high ankle sprain against the Lions in Week 7, which sidelined him for the Packers' following three games. He's been cleared by medical staff to play Wednesday, and Rhyan will reclaim his starting spot at center while John Williams reverts to a depth role.",
-        "playProbabilityPct": 95,
-        "playTier": "LIKELY",
-        "playBadgeLabel": "95% • Cleared",
+        "playProbabilityPct": 72,
+        "playTier": "FIFTY_FIFTY",
+        "playBadgeLabel": "72% • GTD",
         "factors": [
-          "Cleared without restrictive game-day designation"
+          "Active in prior game; day-to-day evaluation ahead of Wednesday practice (base prior 82%)",
+          "In-game aggravation / recurrence of prior-week Ankle injury (-6% caution)"
         ],
         "archetypeNote": "Every-down starter workload (88% snaps) — 82% active conversion baseline when logging Limited Friday reps.",
         "weeklyHistory2026": [
@@ -107390,7 +107404,9 @@
             "gameStatus": "Questionable",
             "practiceStatus": "Limited Participation in Practice"
           }
-        ]
+        ],
+        "sustainedInLastGame": true,
+        "exitedPriorGameWithoutReturn": false
       },
       "recentNews": [
         {
@@ -109134,7 +109150,7 @@
         ]
       },
       "health": {
-        "status": "Active",
+        "status": "Questionable",
         "injuryType": "Shoulder",
         "returnDate": null,
         "isSeasonEnding": false,
@@ -109154,11 +109170,12 @@
         "fri": "-",
         "shortComment": "Glover (shoulder) is active for Wednesday's game against the Rams, Mike Spofford of the Packers' official site reports.",
         "longComment": "Glover's practice reps were limited due to a shoulder injury, but the third-year pro was given the green light by medical staff to play Wednesday. He's started in five regular-season games, most recently in Week 10 against the Vikings, but he'll likely operate in a depth role at right guard behind starter Kevin Zeitler.",
-        "playProbabilityPct": 95,
+        "playProbabilityPct": 86,
         "playTier": "LIKELY",
-        "playBadgeLabel": "95% • Cleared",
+        "playBadgeLabel": "86% • Cleared",
         "factors": [
-          "Cleared without restrictive game-day designation"
+          "Questionable tag adjusted by player career prior (82%)",
+          "Manageable pain-tolerance injury profile (Shoulder)"
         ],
         "archetypeNote": "Every-down starter workload (83% snaps) — 82% active conversion baseline when logging Limited Friday reps.",
         "weeklyHistory2026": [
@@ -109186,7 +109203,9 @@
             "gameStatus": "Questionable",
             "practiceStatus": "Limited Participation in Practice"
           }
-        ]
+        ],
+        "sustainedInLastGame": false,
+        "exitedPriorGameWithoutReturn": false
       },
       "recentNews": [],
       "statProfile2026": {
@@ -115913,7 +115932,7 @@
         ]
       },
       "health": {
-        "status": "Out",
+        "status": "Doubtful",
         "injuryType": "Shin",
         "returnDate": "2026-12-06",
         "isSeasonEnding": false,
@@ -115933,11 +115952,11 @@
         "fri": "-",
         "shortComment": "Franklin (shin) is inactive for Wednesday's game against the Rams, Mike Spofford of the Packers' official site reports.",
         "longComment": "Franklin drew the questionable tag for Wednesday's game following three consecutive limited practices. However, the veteran linebacker will end up missing a fifth consecutive game due to a hairline fracture in his shin that he suffered during a practice session in late October, so Ty'Ron Hopper will continue to operate in an elevated role on defense. Franklin's next opportunity to play is Week 13 against the Saints on Sunday, Dec. 6.",
-        "playProbabilityPct": 0,
-        "playTier": "OUT",
-        "playBadgeLabel": "0% • Out",
+        "playProbabilityPct": 12,
+        "playTier": "DOUBTFUL",
+        "playBadgeLabel": "12% • Doubtful",
         "factors": [
-          "Officially ruled Out on weekly game status report"
+          "Official Doubtful tag (NFL historical base ~10–14%)"
         ],
         "archetypeNote": "Veteran starter profile (9th NFL season, 99% snap share) — elevated Questionable active conversion (84%) & Wednesday maintenance tolerance.",
         "weeklyHistory2026": [
@@ -115971,7 +115990,9 @@
             "gameStatus": "Questionable",
             "practiceStatus": "Limited Participation in Practice"
           }
-        ]
+        ],
+        "sustainedInLastGame": false,
+        "exitedPriorGameWithoutReturn": false
       },
       "recentNews": [
         {

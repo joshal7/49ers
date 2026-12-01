@@ -5534,7 +5534,7 @@ async function main() {
       );
       await cdp.assertNoOverflow('Game-Day Roster Lifecycle & Narrow Health Tables (360px)');
 
-      // 2b. Post-Game Injury Report Card (24-Hour Post-Final Top-of-Health Lifecycle & Mobile Fit Audit)
+      // 2b. Post-Game Injury Report Card (48-Hour Post-Final Top-of-Health Lifecycle & Mobile Fit Audit)
       const postGameInjuryAudit = await cdp.eval(() => {
         const st = window.__49ersDiagnostics.getState();
         const sm = st.appData.scheduleMatchup;
@@ -5633,12 +5633,19 @@ async function main() {
           const earlierExpandedOk = Boolean(earlierDetails && earlierDetails.open);
           const overflowActive = document.documentElement.scrollWidth - document.documentElement.clientWidth;
 
-          // Move completedAt to 25 hours ago -> card MUST disappear cleanly!
-          targetGame.completedAt = new Date(now - 25 * 3_600_000).toISOString();
-          targetGame.dateIso = new Date(now - 28.25 * 3_600_000).toISOString();
+          // Move completedAt to 30 hours ago -> card MUST still remain visible inside 48h window!
+          targetGame.completedAt = new Date(now - 30 * 3_600_000).toISOString();
+          targetGame.dateIso = new Date(now - 33.25 * 3_600_000).toISOString();
           sm.upcomingMatchup.completedAt = targetGame.completedAt;
           window.__49ersDiagnostics.forceRender();
-          const goneAfter24h = !document.getElementById('postGameInjuryReportCard');
+          const stillActiveAt30h = Boolean(document.getElementById('postGameInjuryReportCard'));
+
+          // Move completedAt to 49 hours ago -> card MUST disappear cleanly!
+          targetGame.completedAt = new Date(now - 49 * 3_600_000).toISOString();
+          targetGame.dateIso = new Date(now - 52.25 * 3_600_000).toISOString();
+          sm.upcomingMatchup.completedAt = targetGame.completedAt;
+          window.__49ersDiagnostics.forceRender();
+          const goneAfter48h = !document.getElementById('postGameInjuryReportCard');
 
           return {
             cardExists: Boolean(pgCard),
@@ -5651,7 +5658,8 @@ async function main() {
             earlierStartedCollapsed,
             earlierExpandedOk,
             overflowActive,
-            goneAfter24h
+            stillActiveAt30h,
+            goneAfter48h
           };
         } finally {
           sm.schedule = savedSched;
@@ -5678,7 +5686,8 @@ async function main() {
           postGameInjuryAudit.earlierStartedCollapsed &&
           postGameInjuryAudit.earlierExpandedOk &&
           postGameInjuryAudit.overflowActive <= 1 &&
-          postGameInjuryAudit.goneAfter24h,
+          postGameInjuryAudit.stillActiveAt30h &&
+          postGameInjuryAudit.goneAfter48h,
         `Post-Game Injury Report mobile E2E lifecycle failed: ${JSON.stringify(postGameInjuryAudit)}`
       );
 

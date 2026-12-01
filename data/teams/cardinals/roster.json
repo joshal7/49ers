@@ -59805,11 +59805,11 @@
         "fri": "-",
         "shortComment": "Knight (back) has been ruled out for the rest of Sunday's game against the Commanders.",
         "longComment": "Knight picked up the injury at the end of his 10-yard run late in the second quarter. The injury is severe enough for him to not return, and he will finish with eight carries for 54 yards. Evan Hull will operate as the Cardinals' RB2 behind Tyler Allgeier for the rest of Sunday's game in Knight's absence.",
-        "playProbabilityPct": 76,
+        "playProbabilityPct": 68,
         "playTier": "FIFTY_FIFTY",
-        "playBadgeLabel": "76% • GTD",
+        "playBadgeLabel": "68% • GTD",
         "factors": [
-          "Questionable tag adjusted by player career prior (76%)"
+          "Exited prior game with injury and did not return — awaiting Wednesday practice evaluation"
         ],
         "archetypeNote": "Perimeter speed/cut position (RB) — requires full deceleration/burst clearance on lower-body tags (76% Questionable baseline).",
         "weeklyHistory2026": [
@@ -59826,7 +59826,9 @@
             "practiceStatus": "Full Participation in Practice"
           }
         ],
-        "hasPreReportPracticeReturn": false
+        "hasPreReportPracticeReturn": false,
+        "sustainedInLastGame": true,
+        "exitedPriorGameWithoutReturn": true
       },
       "recentNews": [
         {
@@ -64258,7 +64260,7 @@
         ]
       },
       "health": {
-        "status": "Out",
+        "status": "Questionable",
         "injuryType": "Back",
         "returnDate": "2026-12-06",
         "isSeasonEnding": false,
@@ -64278,11 +64280,11 @@
         "fri": "-",
         "shortComment": "out",
         "longComment": "out",
-        "playProbabilityPct": 0,
-        "playTier": "OUT",
-        "playBadgeLabel": "0% • Out",
+        "playProbabilityPct": 45,
+        "playTier": "UNLIKELY",
+        "playBadgeLabel": "45% • Long Shot",
         "factors": [
-          "Officially ruled Out on weekly game status report"
+          "Missed prior game without practice participation — awaiting Wednesday report"
         ],
         "archetypeNote": "Every-down starter workload (100% snaps) — 82% active conversion baseline when logging Limited Friday reps.",
         "weeklyHistory2026": [
@@ -64316,7 +64318,9 @@
             "gameStatus": "Out",
             "practiceStatus": "Did Not Participate In Practice"
           }
-        ]
+        ],
+        "sustainedInLastGame": false,
+        "exitedPriorGameWithoutReturn": false
       },
       "recentNews": [
         {
@@ -67310,7 +67314,9 @@
             "practiceStatus": "Limited Participation in Practice"
           }
         ],
-        "hasPreReportPracticeReturn": false
+        "hasPreReportPracticeReturn": false,
+        "sustainedInLastGame": true,
+        "exitedPriorGameWithoutReturn": true
       },
       "recentNews": [
         {
@@ -80883,7 +80889,7 @@
         ]
       },
       "health": {
-        "status": "Active",
+        "status": "Questionable",
         "injuryType": "Ankle",
         "returnDate": null,
         "isSeasonEnding": false,
@@ -80903,11 +80909,11 @@
         "fri": "-",
         "shortComment": "Long (ankle) is active for Sunday's game against the Commanders, Darren Urban of the Cardinals' official site reports.",
         "longComment": "Long did not participate in Friday's practice due to an ankle injury. The tight end logged just one limited practice with the new injury during Week 12 prep but will suit up anyway. Teagan Quitoriano may still see snaps as the No. 3 tight end if Long's ankle proves to be a liability during the contest.",
-        "playProbabilityPct": 95,
-        "playTier": "LIKELY",
-        "playBadgeLabel": "95% • Cleared",
+        "playProbabilityPct": 78,
+        "playTier": "FIFTY_FIFTY",
+        "playBadgeLabel": "78% • GTD",
         "factors": [
-          "Cleared without restrictive game-day designation"
+          "Questionable tag adjusted by player career prior (78%)"
         ],
         "archetypeNote": "Standard NFL positional availability baseline (78% Questionable conversion).",
         "weeklyHistory2026": [
@@ -80923,7 +80929,9 @@
             "gameStatus": "Questionable",
             "practiceStatus": "Did Not Participate In Practice"
           }
-        ]
+        ],
+        "sustainedInLastGame": false,
+        "exitedPriorGameWithoutReturn": false
       },
       "recentNews": [
         {
@@ -90097,7 +90105,7 @@
         ]
       },
       "health": {
-        "status": "Out",
+        "status": "Questionable",
         "injuryType": "Ankle",
         "returnDate": "2026-12-06",
         "isSeasonEnding": false,
@@ -90117,11 +90125,11 @@
         "fri": "-",
         "shortComment": "out",
         "longComment": "out",
-        "playProbabilityPct": 0,
-        "playTier": "OUT",
-        "playBadgeLabel": "0% • Out",
+        "playProbabilityPct": 49,
+        "playTier": "UNLIKELY",
+        "playBadgeLabel": "49% • Long Shot",
         "factors": [
-          "Officially ruled Out on weekly game status report"
+          "Missed 6 consecutive games without practice participation — awaiting Wednesday report"
         ],
         "archetypeNote": "Trench/box position (G) — historically higher active rate through braced upper-body & ankle soreness (81% baseline).",
         "weeklyHistory2026": [
@@ -90161,7 +90169,9 @@
             "gameStatus": "Out",
             "practiceStatus": "Did Not Participate In Practice"
           }
-        ]
+        ],
+        "sustainedInLastGame": false,
+        "exitedPriorGameWithoutReturn": false
       },
       "recentNews": [],
       "statProfile2026": {
@@ -102968,7 +102978,7 @@
         ]
       },
       "health": {
-        "status": "Active",
+        "status": "Questionable",
         "injuryType": "Cramps",
         "returnDate": null,
         "isSeasonEnding": false,
@@ -102988,11 +102998,11 @@
         "fri": "-",
         "shortComment": "Melton (cramps) was cleared to return to Sunday's game against the Commanders, Theo Mackie of The Arizona Republic reports.",
         "longComment": "Melton left in the third quarter due to cramping, but he's received enough treatment to return to Sunday's contest. He's worked both on defense and special teams this season, so his return will bolster the Cardinals' depth in the secondary.",
-        "playProbabilityPct": 78,
+        "playProbabilityPct": 72,
         "playTier": "FIFTY_FIFTY",
-        "playBadgeLabel": "78% • GTD",
+        "playBadgeLabel": "72% • GTD",
         "factors": [
-          "Post-game update (beat report): exited prior game with Cramps"
+          "Active in prior game; day-to-day evaluation ahead of Wednesday practice (base prior 76%)"
         ],
         "archetypeNote": "Perimeter speed/cut position (CB) — requires full deceleration/burst clearance on lower-body tags (76% Questionable baseline).",
         "weeklyHistory2026": [
@@ -103040,7 +103050,8 @@
           }
         ],
         "sustainedInLastGame": true,
-        "hasPreReportPracticeReturn": false
+        "hasPreReportPracticeReturn": false,
+        "exitedPriorGameWithoutReturn": false
       },
       "recentNews": [
         {

@@ -22,15 +22,16 @@
       "thu": "-",
       "fri": "-",
       "injuryType": "Hamstring",
-      "gameStatus": "Out",
-      "playProbabilityPct": 0,
+      "gameStatus": "Questionable",
+      "playProbabilityPct": 45,
       "priorDayPlayProbabilityPct": null,
       "hasPreReportPracticeReturnDelta": false,
       "isMidWeekAdditionDelta": false,
-      "playBadgeLabel": "0% • Out",
+      "playBadgeLabel": "45% • Long Shot",
       "archetypeNote": "Veteran starter profile (7th NFL season, 70% snap share) — elevated Questionable active conversion (84%) & Wednesday maintenance tolerance.",
       "factors": [
-        "Officially ruled Out on weekly game status report"
+        "Missed 2 consecutive games without practice participation — awaiting Wednesday report",
+        "Soft-tissue re-aggravation caution (Hamstring)"
       ],
       "beatComment": "out"
     },
@@ -47,15 +48,15 @@
       "thu": "-",
       "fri": "-",
       "injuryType": "Hand",
-      "gameStatus": "Out",
-      "playProbabilityPct": 0,
+      "gameStatus": "Questionable",
+      "playProbabilityPct": 45,
       "priorDayPlayProbabilityPct": null,
       "hasPreReportPracticeReturnDelta": false,
       "isMidWeekAdditionDelta": false,
-      "playBadgeLabel": "0% • Out",
+      "playBadgeLabel": "45% • Long Shot",
       "archetypeNote": "Every-down starter workload (88% snaps) — 82% active conversion baseline when logging Limited Friday reps.",
       "factors": [
-        "Officially ruled Out on weekly game status report"
+        "Missed prior game without practice participation — awaiting Wednesday report"
       ],
       "beatComment": "out"
     },
@@ -72,15 +73,15 @@
       "thu": "-",
       "fri": "-",
       "injuryType": "Knee",
-      "gameStatus": "Out",
-      "playProbabilityPct": 0,
+      "gameStatus": "Questionable",
+      "playProbabilityPct": 75,
       "priorDayPlayProbabilityPct": null,
       "hasPreReportPracticeReturnDelta": false,
       "isMidWeekAdditionDelta": false,
-      "playBadgeLabel": "0% • Out",
+      "playBadgeLabel": "75% • GTD",
       "archetypeNote": "Veteran starter profile (7th NFL season, 81% snap share) — elevated Questionable active conversion (84%) & Wednesday maintenance tolerance.",
       "factors": [
-        "Officially ruled Out on weekly game status report"
+        "Missed prior game after logging Limited/Full practices — positive recovery ramp"
       ],
       "beatComment": "out"
     },
@@ -92,20 +93,20 @@
       "headshotUrl": "https://a.espncdn.com/i/headshots/nfl/players/full/4360939.png",
       "rosterBucket": "active",
       "isIrReturnWindow": false,
-      "sustainedInLastGame": false,
+      "sustainedInLastGame": true,
       "wed": "-",
       "thu": "-",
       "fri": "-",
       "injuryType": "Head/stinger",
-      "gameStatus": "Active",
-      "playProbabilityPct": 95,
+      "gameStatus": "Questionable",
+      "playProbabilityPct": 78,
       "priorDayPlayProbabilityPct": null,
       "hasPreReportPracticeReturnDelta": false,
       "isMidWeekAdditionDelta": false,
-      "playBadgeLabel": "95% • Cleared",
+      "playBadgeLabel": "78% • GTD",
       "archetypeNote": "Every-down starter workload (73% snaps) — 82% active conversion baseline when logging Limited Friday reps.",
       "factors": [
-        "Cleared without restrictive game-day designation"
+        "Active in prior game; day-to-day evaluation ahead of Wednesday practice (base prior 82%)"
       ],
       "beatComment": "Bateman was evaluated for a concussion after also sustaining a stinger during the contest, but he was subsequently cleared to return to action. Before his exit, the wideout didn't haul in his only target."
     },
@@ -117,20 +118,20 @@
       "headshotUrl": "https://a.espncdn.com/i/headshots/nfl/players/full/4683188.png",
       "rosterBucket": "active",
       "isIrReturnWindow": false,
-      "sustainedInLastGame": false,
+      "sustainedInLastGame": true,
       "wed": "-",
       "thu": "-",
       "fri": "-",
       "injuryType": "Stinger",
-      "gameStatus": "Active",
-      "playProbabilityPct": 95,
+      "gameStatus": "Questionable",
+      "playProbabilityPct": 77,
       "priorDayPlayProbabilityPct": null,
       "hasPreReportPracticeReturnDelta": false,
       "isMidWeekAdditionDelta": false,
-      "playBadgeLabel": "95% • Cleared",
+      "playBadgeLabel": "77% • GTD",
       "archetypeNote": "Trench/box position (LB) — historically higher active rate through braced upper-body & ankle soreness (81% baseline).",
       "factors": [
-        "Cleared without restrictive game-day designation"
+        "Active in prior game; day-to-day evaluation ahead of Wednesday practice (base prior 81%)"
       ],
       "beatComment": "Green was evaluated by medical staff for a possible concussion and for a stinger injury that he sustained in the second half. The second-year pro has been given the green light to return to Sunday's contest."
     }

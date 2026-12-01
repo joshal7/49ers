@@ -1522,14 +1522,29 @@ function hasAffirmativeStarterSignal(beatNote = '') {
   );
 }
 
-function hasAffirmativePlayOrActivationSignal(beatNote = '') {
+function hasAffirmativePlayOrActivationSignal(beatNote = '', currentWeek = null) {
   if (!beatNote || hasNegativePlayConsensusSignal(beatNote) || hasTrendingDownwardSignal(beatNote) || hasDefiniteIrNonActivationOrWindowClosedSignal(beatNote)) return false;
   if (/\b(?:if|whether|unless|assuming)\s+(?:he|they)\s+(?:is|are|were)\s+(?:good to go|ready to go|able to play)\b/i.test(beatNote)) {
     return false;
   }
-  if (hasAffirmativeStarterSignal(beatNote)) return true;
+  // Guard future-week fallback projections (e.g. "should be ready to go by Week 14 if the 49ers don't feel he's ready to play this coming Sunday")
+  const cleanedForCurrentWeek = String(beatNote).replace(
+    /\b(?:should\s+be\s+|expected\s+to\s+be\s+|could\s+be\s+|may\s+be\s+)?(?:good|ready)\s+to\s+go\s+(?:by|for|in)\s+week\s*(\d{1,2})\b/gi,
+    (m, wkStr) => {
+      const refWk = Number(wkStr);
+      if (
+        Number.isFinite(refWk) &&
+        ((Number.isFinite(Number(currentWeek)) && Number(currentWeek) > 0 && refWk > Number(currentWeek)) ||
+          /\bif\s+(?:the\s+)?[\w'. -]{1,28}\s+(?:don['’]?t|do\s+not|doesn['’]?t|does\s+not)\s+(?:feel|think|believe)\s+he['’]?s\s+ready\s+to\s+play\b/i.test(beatNote))
+      ) {
+        return 'future-week fallback';
+      }
+      return m;
+    }
+  );
+  if (hasAffirmativeStarterSignal(cleanedForCurrentWeek)) return true;
   return /\b(?:expected to play|on track to play|expected to suit up|plan(?:s|ning)? to play|set to play|will play\s+(?:sunday|monday|thursday|saturday|today|in\s+week|against|versus|vs\.?)|(?:good|ready)\s+to\s+go(?:\s+(?:for|on|sunday|monday|thursday|saturday|today|against|vs\.?))?|likely will be activated|expected to be activated|on track to be activated|good chance to be activated|plan(?:s|ning)? to activate)\b/i.test(
-    beatNote
+    cleanedForCurrentWeek
   );
 }
 
@@ -2401,7 +2416,7 @@ export function derivePriorWeekAbsenceProfile({
     if (/\b(?:trio of limited practices|limited practices during the week|limited all week|practiced on a limited basis)\b/i.test(noteLower)) {
       priorWeekPracticed = true;
     } else if (
-      /\b(?:hasn't been able to practice|has not been able to practice|trio of '?dnps?'?|logging '?dnps?'? last week|did not practice all week|not practicing in any capacity|hasn't practiced|has not practiced|without practicing)\b/i.test(
+      /\b(?:hasn't been able to practice|has not been able to practice|wasn't able to practice|was not able to practice|trio of '?dnps?'?|logging '?dnps?'? last week|did not practice all week|not practicing in any capacity|hasn't practiced|has not practiced|without practicing)\b/i.test(
         noteLower
       )
     ) {
@@ -4720,7 +4735,7 @@ export function computePlayerPlayProbability(input = {}) {
       const targetCap = statusRaw === 'questionable' ? (corroboratedHighConf ? 0.88 : 0.84) : 0.88;
       const blend = Math.min(0.88, conf * 0.92);
       prob = Math.max(prob, prob * (1 - blend) + targetCap * blend);
-      if (statusRaw === 'questionable' && hasAffirmativePlayOrActivationSignal(beatNote)) {
+      if (statusRaw === 'questionable' && hasAffirmativePlayOrActivationSignal(beatNote, input.currentWeek)) {
         prob = Math.max(prob, 0.78);
       }
       if (statusRaw === 'questionable') prob = Math.min(prob, corroboratedHighConf ? 0.88 : 0.84);
@@ -4785,7 +4800,7 @@ export function computePlayerPlayProbability(input = {}) {
   } else if (beatNote.includes('game-time decision') || beatNote.includes('50-50')) {
     prob = Math.max(0.42, Math.min(0.64, prob));
     factors.push('Coaching/beat note: true pre-game warmup decision');
-  } else if (hasAffirmativePlayOrActivationSignal(beatNote)) {
+  } else if (hasAffirmativePlayOrActivationSignal(beatNote, input.currentWeek)) {
     prob = statusRaw === 'questionable' ? Math.min(0.84, Math.max(prob, 0.78)) : Math.max(prob, 0.84);
     factors.push('Beat/podium consensus: on track to suit up');
   } else if (

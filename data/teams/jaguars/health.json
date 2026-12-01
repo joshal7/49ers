@@ -17,7 +17,7 @@
       "headshotUrl": "https://a.espncdn.com/i/headshots/nfl/players/full/4242554.png",
       "rosterBucket": "active",
       "isIrReturnWindow": false,
-      "sustainedInLastGame": true,
+      "sustainedInLastGame": false,
       "wed": "-",
       "thu": "-",
       "fri": "-",
@@ -72,15 +72,15 @@
       "thu": "-",
       "fri": "-",
       "injuryType": "Shoulder",
-      "gameStatus": "Out",
-      "playProbabilityPct": 0,
+      "gameStatus": "Questionable",
+      "playProbabilityPct": 45,
       "priorDayPlayProbabilityPct": null,
       "hasPreReportPracticeReturnDelta": false,
       "isMidWeekAdditionDelta": false,
-      "playBadgeLabel": "0% • Out",
+      "playBadgeLabel": "45% • Long Shot",
       "archetypeNote": "Every-down starter workload (75% snaps) — 82% active conversion baseline when logging Limited Friday reps.",
       "factors": [
-        "Officially ruled Out on weekly game status report"
+        "Missed prior game without practice participation — awaiting Wednesday report"
       ],
       "beatComment": "inactive"
     },
@@ -97,15 +97,15 @@
       "thu": "-",
       "fri": "-",
       "injuryType": "Ankle",
-      "gameStatus": "Out",
-      "playProbabilityPct": 0,
+      "gameStatus": "Questionable",
+      "playProbabilityPct": 43,
       "priorDayPlayProbabilityPct": null,
       "hasPreReportPracticeReturnDelta": false,
       "isMidWeekAdditionDelta": false,
-      "playBadgeLabel": "0% • Out",
+      "playBadgeLabel": "43% • Long Shot",
       "archetypeNote": "Perimeter speed/cut position (RB) — requires full deceleration/burst clearance on lower-body tags (76% Questionable baseline).",
       "factors": [
-        "Officially ruled Out on weekly game status report"
+        "Missed prior game without practice participation — awaiting Wednesday report"
       ],
       "beatComment": "inactive"
     },
@@ -117,7 +117,7 @@
       "headshotUrl": "https://a.espncdn.com/i/headshots/nfl/players/full/4430539.png",
       "rosterBucket": "active",
       "isIrReturnWindow": false,
-      "sustainedInLastGame": false,
+      "sustainedInLastGame": true,
       "wed": "-",
       "thu": "-",
       "fri": "-",
@@ -142,7 +142,7 @@
       "headshotUrl": "https://a.espncdn.com/i/headshots/nfl/players/full/4431463.png",
       "rosterBucket": "active",
       "isIrReturnWindow": false,
-      "sustainedInLastGame": false,
+      "sustainedInLastGame": true,
       "wed": "-",
       "thu": "-",
       "fri": "-",
@@ -193,20 +193,20 @@
       "headshotUrl": "https://a.espncdn.com/i/headshots/nfl/players/full/4426448.png",
       "rosterBucket": "active",
       "isIrReturnWindow": false,
-      "sustainedInLastGame": false,
+      "sustainedInLastGame": true,
       "wed": "-",
       "thu": "-",
       "fri": "-",
       "injuryType": "Knee",
       "gameStatus": "Questionable",
-      "playProbabilityPct": 76,
+      "playProbabilityPct": 68,
       "priorDayPlayProbabilityPct": null,
       "hasPreReportPracticeReturnDelta": false,
       "isMidWeekAdditionDelta": false,
-      "playBadgeLabel": "76% • GTD",
+      "playBadgeLabel": "68% • GTD",
       "archetypeNote": "Perimeter speed/cut position (CB) — requires full deceleration/burst clearance on lower-body tags (76% Questionable baseline).",
       "factors": [
-        "Questionable tag adjusted by player career prior (76%)"
+        "Exited prior game with injury and did not return — awaiting Wednesday practice evaluation"
       ],
       "beatComment": "Jones exited the fourth quarter of Sunday's contest with a knee injury. The cornerback was promptly ruled out due to the injury, leaving Jaylon Jones and Jourdan Lewis more opportunities at slot cornerback for the remainder of the game."
     },
@@ -218,20 +218,20 @@
       "headshotUrl": "https://a.espncdn.com/i/headshots/nfl/players/full/4360502.png",
       "rosterBucket": "active",
       "isIrReturnWindow": false,
-      "sustainedInLastGame": false,
+      "sustainedInLastGame": true,
       "wed": "-",
       "thu": "-",
       "fri": "-",
       "injuryType": "Foot",
       "gameStatus": "Questionable",
-      "playProbabilityPct": 78,
+      "playProbabilityPct": 70,
       "priorDayPlayProbabilityPct": null,
       "hasPreReportPracticeReturnDelta": false,
       "isMidWeekAdditionDelta": false,
-      "playBadgeLabel": "78% • GTD",
+      "playBadgeLabel": "70% • GTD",
       "archetypeNote": "Standard NFL positional availability baseline (78% Questionable conversion).",
       "factors": [
-        "Questionable tag adjusted by player career prior (78%)"
+        "Exited prior game with injury and did not return — awaiting Wednesday practice evaluation"
       ],
       "beatComment": "Merriweather suffered a foot injury in the first quarter and has not been cleared to return to Sunday's contest. Rayuan Lane will be the lone depth option at safety behind Jessie Bates and Antonio Johnson in Merriweather's absence."
     },
@@ -248,15 +248,15 @@
       "thu": "-",
       "fri": "-",
       "injuryType": "Knee",
-      "gameStatus": "Active",
-      "playProbabilityPct": 95,
+      "gameStatus": "Questionable",
+      "playProbabilityPct": 82,
       "priorDayPlayProbabilityPct": null,
       "hasPreReportPracticeReturnDelta": false,
       "isMidWeekAdditionDelta": false,
-      "playBadgeLabel": "95% • Cleared",
+      "playBadgeLabel": "82% • GTD",
       "archetypeNote": "Every-down starter workload (82% snaps) — 82% active conversion baseline when logging Limited Friday reps.",
       "factors": [
-        "Cleared without restrictive game-day designation"
+        "Questionable tag adjusted by player career prior (82%)"
       ],
       "beatComment": "Hainsey is set to suit up after logging three consecutive limited practices during Week 12 prep. The center has overcome his knee issue in time for Sunday's divisional clash with the Titans, leaving Jonah Monheim to revert to a reserve role."
     },
@@ -273,15 +273,15 @@
       "thu": "-",
       "fri": "-",
       "injuryType": "Illness",
-      "gameStatus": "Active",
-      "playProbabilityPct": 95,
+      "gameStatus": "Questionable",
+      "playProbabilityPct": 84,
       "priorDayPlayProbabilityPct": null,
       "hasPreReportPracticeReturnDelta": false,
       "isMidWeekAdditionDelta": false,
-      "playBadgeLabel": "95% • Cleared",
+      "playBadgeLabel": "84% • GTD",
       "archetypeNote": "Standard NFL positional availability baseline (78% Questionable conversion).",
       "factors": [
-        "Cleared without restrictive game-day designation"
+        "Listed with illness ahead of practice week; strong historical NFL active rate"
       ],
       "beatComment": "Little developed an illness over the weekend, but as expected, the third-year kicker is active for Sunday's home game. He has connected on 22 of 24 field-goal attempts (91.7 percent) and all but one of his 30 extra-point tries across 10 regular-season games."
     }

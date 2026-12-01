@@ -22,15 +22,15 @@
       "thu": "-",
       "fri": "-",
       "injuryType": "Back",
-      "gameStatus": "Out",
-      "playProbabilityPct": 0,
+      "gameStatus": "Questionable",
+      "playProbabilityPct": 45,
       "priorDayPlayProbabilityPct": null,
       "hasPreReportPracticeReturnDelta": false,
       "isMidWeekAdditionDelta": false,
-      "playBadgeLabel": "0% • Out",
+      "playBadgeLabel": "45% • Long Shot",
       "archetypeNote": "Trench/box position (LB) — historically higher active rate through braced upper-body & ankle soreness (81% baseline).",
       "factors": [
-        "Officially ruled Out on weekly game status report"
+        "Missed prior game without practice participation — awaiting Wednesday report"
       ],
       "beatComment": "Wonnum was able to practice in a limited capacity Wednesday, but that didn't end up being enough for him to suit up Thursday. He leads the Lions with 7.0 sacks this season, so the veteran defensive end's absence is a big deal for Detroit. Tyler Lacy, Ahmed Hassanein, Eric O'Neill and Anthony Lucas could all be involved in trying to fill the void left by Wonnum's absence Thursday."
     },
@@ -47,15 +47,15 @@
       "thu": "-",
       "fri": "-",
       "injuryType": "Shoulder",
-      "gameStatus": "Out",
-      "playProbabilityPct": 0,
+      "gameStatus": "Questionable",
+      "playProbabilityPct": 43,
       "priorDayPlayProbabilityPct": null,
       "hasPreReportPracticeReturnDelta": false,
       "isMidWeekAdditionDelta": false,
-      "playBadgeLabel": "0% • Out",
+      "playBadgeLabel": "43% • Long Shot",
       "archetypeNote": "Perimeter speed/cut position (CB) — requires full deceleration/burst clearance on lower-body tags (76% Questionable baseline).",
       "factors": [
-        "Officially ruled Out on weekly game status report"
+        "Missed prior game without practice participation — awaiting Wednesday report"
       ],
       "beatComment": "inactive"
     },
@@ -72,15 +72,17 @@
       "thu": "-",
       "fri": "-",
       "injuryType": "Hamstring",
-      "gameStatus": "Out",
-      "playProbabilityPct": 0,
+      "gameStatus": "Questionable",
+      "playProbabilityPct": 78,
       "priorDayPlayProbabilityPct": null,
       "hasPreReportPracticeReturnDelta": false,
       "isMidWeekAdditionDelta": false,
-      "playBadgeLabel": "0% • Out",
+      "playBadgeLabel": "78% • GTD",
       "archetypeNote": "Veteran starter profile (10th NFL season, 91% snap share) — elevated Questionable active conversion (84%) & Wednesday maintenance tolerance.",
       "factors": [
-        "Officially ruled Out on weekly game status report"
+        "Missed 4 consecutive games without practice participation — awaiting Wednesday report",
+        "Soft-tissue re-aggravation caution (Hamstring)",
+        "Beat/podium consensus: on track to suit up"
       ],
       "beatComment": "Clark dealt with a hamstring issue during Week 12 prep and is going to miss his first game of the campaign as a result. He's been a starter at safety for the Lions all season and played every defensive snap in three of Detroit's past four games. Kerby Joseph and Brian Branch will start at safety Thursday, with Andre Cisco working in reserve."
     },
@@ -97,15 +99,15 @@
       "thu": "-",
       "fri": "-",
       "injuryType": "Undisclosed",
-      "gameStatus": "Out",
-      "playProbabilityPct": 0,
+      "gameStatus": "Questionable",
+      "playProbabilityPct": 45,
       "priorDayPlayProbabilityPct": null,
       "hasPreReportPracticeReturnDelta": false,
       "isMidWeekAdditionDelta": false,
-      "playBadgeLabel": "0% • Out",
+      "playBadgeLabel": "45% • Long Shot",
       "archetypeNote": "Trench/box position (LB) — historically higher active rate through braced upper-body & ankle soreness (81% baseline).",
       "factors": [
-        "Officially ruled Out on weekly game status report"
+        "Missed prior game without practice participation — awaiting Wednesday report"
       ],
       "beatComment": "inactive"
     },
@@ -122,15 +124,15 @@
       "thu": "-",
       "fri": "-",
       "injuryType": "Hip",
-      "gameStatus": "Active",
-      "playProbabilityPct": 95,
+      "gameStatus": "Questionable",
+      "playProbabilityPct": 84,
       "priorDayPlayProbabilityPct": null,
       "hasPreReportPracticeReturnDelta": false,
       "isMidWeekAdditionDelta": false,
-      "playBadgeLabel": "95% • Cleared",
+      "playBadgeLabel": "84% • GTD",
       "archetypeNote": "Veteran starter profile (9th NFL season, 87% snap share) — elevated Questionable active conversion (84%) & Wednesday maintenance tolerance.",
       "factors": [
-        "Cleared without restrictive game-day designation"
+        "Questionable tag adjusted by player career prior (84%)"
       ],
       "beatComment": "Reed appears to be on track to return to action Thursday against the Bears after missing three straight games with a hip injury. The cornerback will have two more chances to officially practice ahead of Week 12."
     },
@@ -147,15 +149,15 @@
       "thu": "-",
       "fri": "-",
       "injuryType": "Ankle/knee",
-      "gameStatus": "Active",
-      "playProbabilityPct": 95,
+      "gameStatus": "Questionable",
+      "playProbabilityPct": 82,
       "priorDayPlayProbabilityPct": null,
       "hasPreReportPracticeReturnDelta": false,
       "isMidWeekAdditionDelta": false,
-      "playBadgeLabel": "95% • Cleared",
+      "playBadgeLabel": "82% • GTD",
       "archetypeNote": "Every-down starter workload (97% snaps) — 82% active conversion baseline when logging Limited Friday reps.",
       "factors": [
-        "Cleared without restrictive game-day designation"
+        "Questionable tag adjusted by player career prior (82%)"
       ],
       "beatComment": "Ratledge had his lower leg rolled up on in the first quarter but was able to rejoin the lineup as the Lions' right guard one possession later."
     }

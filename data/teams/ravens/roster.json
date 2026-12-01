@@ -78724,7 +78724,7 @@
         ]
       },
       "health": {
-        "status": "Out",
+        "status": "Questionable",
         "injuryType": "Knee",
         "returnDate": "2026-12-13",
         "isSeasonEnding": false,
@@ -78744,11 +78744,11 @@
         "fri": "-",
         "shortComment": "out",
         "longComment": "out",
-        "playProbabilityPct": 0,
-        "playTier": "OUT",
-        "playBadgeLabel": "0% • Out",
+        "playProbabilityPct": 75,
+        "playTier": "FIFTY_FIFTY",
+        "playBadgeLabel": "75% • GTD",
         "factors": [
-          "Officially ruled Out on weekly game status report"
+          "Missed prior game after logging Limited/Full practices — positive recovery ramp"
         ],
         "archetypeNote": "Veteran starter profile (7th NFL season, 81% snap share) — elevated Questionable active conversion (84%) & Wednesday maintenance tolerance.",
         "weeklyHistory2026": [
@@ -78794,7 +78794,9 @@
             "gameStatus": "Out",
             "practiceStatus": "Limited Participation in Practice"
           }
-        ]
+        ],
+        "sustainedInLastGame": false,
+        "exitedPriorGameWithoutReturn": false
       },
       "recentNews": [
         {
@@ -94493,7 +94495,7 @@
         ]
       },
       "health": {
-        "status": "Active",
+        "status": "Questionable",
         "injuryType": "Stinger",
         "returnDate": null,
         "isSeasonEnding": false,
@@ -94513,11 +94515,11 @@
         "fri": "-",
         "shortComment": "Green (stinger) has been cleared to return to Sunday's game against the Texans, Jeff Zrebiec of The Athletic reports.",
         "longComment": "Green was evaluated by medical staff for a possible concussion and for a stinger injury that he sustained in the second half. The second-year pro has been given the green light to return to Sunday's contest.",
-        "playProbabilityPct": 95,
-        "playTier": "LIKELY",
-        "playBadgeLabel": "95% • Cleared",
+        "playProbabilityPct": 77,
+        "playTier": "FIFTY_FIFTY",
+        "playBadgeLabel": "77% • GTD",
         "factors": [
-          "Cleared without restrictive game-day designation"
+          "Active in prior game; day-to-day evaluation ahead of Wednesday practice (base prior 81%)"
         ],
         "archetypeNote": "Trench/box position (LB) — historically higher active rate through braced upper-body & ankle soreness (81% baseline).",
         "weeklyHistory2026": [
@@ -94539,7 +94541,9 @@
             "gameStatus": "",
             "practiceStatus": "Full Participation in Practice"
           }
-        ]
+        ],
+        "sustainedInLastGame": true,
+        "exitedPriorGameWithoutReturn": false
       },
       "recentNews": [
         {
@@ -97832,7 +97836,7 @@
         ]
       },
       "health": {
-        "status": "Out",
+        "status": "Questionable",
         "injuryType": "Hamstring",
         "returnDate": "2026-12-13",
         "isSeasonEnding": false,
@@ -97852,11 +97856,12 @@
         "fri": "-",
         "shortComment": "out",
         "longComment": "out",
-        "playProbabilityPct": 0,
-        "playTier": "OUT",
-        "playBadgeLabel": "0% • Out",
+        "playProbabilityPct": 45,
+        "playTier": "UNLIKELY",
+        "playBadgeLabel": "45% • Long Shot",
         "factors": [
-          "Officially ruled Out on weekly game status report"
+          "Missed 2 consecutive games without practice participation — awaiting Wednesday report",
+          "Soft-tissue re-aggravation caution (Hamstring)"
         ],
         "archetypeNote": "Veteran starter profile (7th NFL season, 70% snap share) — elevated Questionable active conversion (84%) & Wednesday maintenance tolerance.",
         "weeklyHistory2026": [
@@ -97890,7 +97895,9 @@
             "gameStatus": "Out",
             "practiceStatus": "Did Not Participate In Practice"
           }
-        ]
+        ],
+        "sustainedInLastGame": false,
+        "exitedPriorGameWithoutReturn": false
       },
       "recentNews": [
         {
@@ -98723,7 +98730,7 @@
         ]
       },
       "health": {
-        "status": "Out",
+        "status": "Questionable",
         "injuryType": "Hand",
         "returnDate": "2026-12-13",
         "isSeasonEnding": false,
@@ -98743,11 +98750,11 @@
         "fri": "-",
         "shortComment": "out",
         "longComment": "out",
-        "playProbabilityPct": 0,
-        "playTier": "OUT",
-        "playBadgeLabel": "0% • Out",
+        "playProbabilityPct": 45,
+        "playTier": "UNLIKELY",
+        "playBadgeLabel": "45% • Long Shot",
         "factors": [
-          "Officially ruled Out on weekly game status report"
+          "Missed prior game without practice participation — awaiting Wednesday report"
         ],
         "archetypeNote": "Every-down starter workload (88% snaps) — 82% active conversion baseline when logging Limited Friday reps.",
         "weeklyHistory2026": [
@@ -98787,7 +98794,9 @@
             "gameStatus": "Out",
             "practiceStatus": "Did Not Participate In Practice"
           }
-        ]
+        ],
+        "sustainedInLastGame": false,
+        "exitedPriorGameWithoutReturn": false
       },
       "recentNews": [],
       "statProfile2026": {
@@ -100576,7 +100585,7 @@
         ]
       },
       "health": {
-        "status": "Active",
+        "status": "Questionable",
         "injuryType": "Head/stinger",
         "returnDate": null,
         "isSeasonEnding": false,
@@ -100596,11 +100605,11 @@
         "fri": "-",
         "shortComment": "Bateman (head/stinger) returned to Sunday's game against the Texans following his prior exit from the contest, Jeff Zrebiec of The Athletic reports.",
         "longComment": "Bateman was evaluated for a concussion after also sustaining a stinger during the contest, but he was subsequently cleared to return to action. Before his exit, the wideout didn't haul in his only target.",
-        "playProbabilityPct": 95,
-        "playTier": "LIKELY",
-        "playBadgeLabel": "95% • Cleared",
+        "playProbabilityPct": 78,
+        "playTier": "FIFTY_FIFTY",
+        "playBadgeLabel": "78% • GTD",
         "factors": [
-          "Cleared without restrictive game-day designation"
+          "Active in prior game; day-to-day evaluation ahead of Wednesday practice (base prior 82%)"
         ],
         "archetypeNote": "Every-down starter workload (73% snaps) — 82% active conversion baseline when logging Limited Friday reps.",
         "weeklyHistory2026": [
@@ -100634,7 +100643,9 @@
             "gameStatus": "",
             "practiceStatus": "Full Participation in Practice"
           }
-        ]
+        ],
+        "sustainedInLastGame": true,
+        "exitedPriorGameWithoutReturn": false
       },
       "recentNews": [
         {

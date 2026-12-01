@@ -22,15 +22,15 @@
       "thu": "-",
       "fri": "-",
       "injuryType": "Concussion",
-      "gameStatus": "Out",
-      "playProbabilityPct": 0,
+      "gameStatus": "Questionable",
+      "playProbabilityPct": 18,
       "priorDayPlayProbabilityPct": null,
       "hasPreReportPracticeReturnDelta": false,
       "isMidWeekAdditionDelta": false,
-      "playBadgeLabel": "0% • Out",
+      "playBadgeLabel": "18% • Doubtful",
       "archetypeNote": "Veteran starter profile (7th NFL season, 98% snap share) — elevated Questionable active conversion (84%) & Wednesday maintenance tolerance.",
       "factors": [
-        "Officially ruled Out on weekly game status report"
+        "Remains in early stages of NFL 5-Step Concussion Protocol"
       ],
       "beatComment": "inactive"
     },
@@ -47,15 +47,15 @@
       "thu": "-",
       "fri": "-",
       "injuryType": "Knee",
-      "gameStatus": "Out",
-      "playProbabilityPct": 0,
+      "gameStatus": "Questionable",
+      "playProbabilityPct": 49,
       "priorDayPlayProbabilityPct": null,
       "hasPreReportPracticeReturnDelta": false,
       "isMidWeekAdditionDelta": false,
-      "playBadgeLabel": "0% • Out",
+      "playBadgeLabel": "49% • Long Shot",
       "archetypeNote": "Every-down starter workload (87% snaps) — 82% active conversion baseline when logging Limited Friday reps.",
       "factors": [
-        "Officially ruled Out on weekly game status report"
+        "Missed 2 consecutive games without practice participation — awaiting Wednesday report"
       ],
       "beatComment": "inactive"
     },
@@ -72,15 +72,15 @@
       "thu": "-",
       "fri": "-",
       "injuryType": "Ankle",
-      "gameStatus": "Out",
-      "playProbabilityPct": 0,
+      "gameStatus": "Questionable",
+      "playProbabilityPct": 45,
       "priorDayPlayProbabilityPct": null,
       "hasPreReportPracticeReturnDelta": false,
       "isMidWeekAdditionDelta": false,
-      "playBadgeLabel": "0% • Out",
+      "playBadgeLabel": "45% • Long Shot",
       "archetypeNote": "Trench/box position (LB) — historically higher active rate through braced upper-body & ankle soreness (81% baseline).",
       "factors": [
-        "Officially ruled Out on weekly game status report"
+        "Missed prior game without practice participation — awaiting Wednesday report"
       ],
       "beatComment": "Mesidor will miss his first contest of the season due to an ankle injury he sustained in Week 11 against the Jets. The rotational linebacker did not participate in any Week 12 prep, leading to an unsurprising inactive status ahead of Sunday's contest. Caleb Murphy is set to see more reps on the edge in Mesidor's absence."
     },
@@ -97,15 +97,15 @@
       "thu": "-",
       "fri": "-",
       "injuryType": "Knee",
-      "gameStatus": "Out",
-      "playProbabilityPct": 0,
+      "gameStatus": "Questionable",
+      "playProbabilityPct": 43,
       "priorDayPlayProbabilityPct": null,
       "hasPreReportPracticeReturnDelta": false,
       "isMidWeekAdditionDelta": false,
-      "playBadgeLabel": "0% • Out",
+      "playBadgeLabel": "43% • Long Shot",
       "archetypeNote": "Perimeter speed/cut position (RB) — requires full deceleration/burst clearance on lower-body tags (76% Questionable baseline).",
       "factors": [
-        "Officially ruled Out on weekly game status report"
+        "Missed prior game without practice participation — awaiting Wednesday report"
       ],
       "beatComment": "inactive"
     },
@@ -122,15 +122,16 @@
       "thu": "-",
       "fri": "-",
       "injuryType": "Hamstring",
-      "gameStatus": "Out",
-      "playProbabilityPct": 0,
+      "gameStatus": "Questionable",
+      "playProbabilityPct": 42,
       "priorDayPlayProbabilityPct": null,
       "hasPreReportPracticeReturnDelta": false,
       "isMidWeekAdditionDelta": false,
-      "playBadgeLabel": "0% • Out",
+      "playBadgeLabel": "42% • Long Shot",
       "archetypeNote": "Perimeter speed/cut position (WR) — requires full deceleration/burst clearance on lower-body tags (76% Questionable baseline).",
       "factors": [
-        "Officially ruled Out on weekly game status report"
+        "Missed 5 consecutive games without practice participation — awaiting Wednesday report",
+        "Soft-tissue re-aggravation caution (Hamstring)"
       ],
       "beatComment": "Thompson's absence doesn't come as a surprise, seeing as he was tagged as doubtful for Sunday's contest after missing all three practices of Week 12 prep due to a hamstring injury. He hasn't played since Week 2 against the Raiders, and his next opportunity to suit up is Week 13 against the Buccaneers on Sunday, Dec. 6."
     },
@@ -147,42 +148,17 @@
       "thu": "-",
       "fri": "-",
       "injuryType": "Ankle",
-      "gameStatus": "Out",
-      "playProbabilityPct": 0,
+      "gameStatus": "Questionable",
+      "playProbabilityPct": 45,
       "priorDayPlayProbabilityPct": null,
       "hasPreReportPracticeReturnDelta": false,
       "isMidWeekAdditionDelta": false,
-      "playBadgeLabel": "0% • Out",
+      "playBadgeLabel": "45% • Long Shot",
       "archetypeNote": "Every-down starter workload (95% snaps) — 82% active conversion baseline when logging Limited Friday reps.",
       "factors": [
-        "Officially ruled Out on weekly game status report"
+        "Missed prior game without practice participation — awaiting Wednesday report"
       ],
       "beatComment": "Still did not practice at all during Week 12 prep due to an ankle injury. The cornerback will now miss consecutive contests due to the injury, leaving Kyu Blu Kelly to fill in at slot cornerback for the Chargers alongside Donte Jackson and Cam Hart."
-    },
-    {
-      "playerId": "4574105",
-      "name": "Isas Waxter",
-      "position": "CB",
-      "jersey": 37,
-      "headshotUrl": "https://a.espncdn.com/i/headshots/nfl/players/full/4574105.png",
-      "rosterBucket": "active",
-      "isIrReturnWindow": false,
-      "sustainedInLastGame": false,
-      "wed": "-",
-      "thu": "-",
-      "fri": "-",
-      "injuryType": "Personal",
-      "gameStatus": "Out",
-      "playProbabilityPct": 0,
-      "priorDayPlayProbabilityPct": null,
-      "hasPreReportPracticeReturnDelta": false,
-      "isMidWeekAdditionDelta": false,
-      "playBadgeLabel": "0% • Out",
-      "archetypeNote": "Perimeter speed/cut position (CB) — requires full deceleration/burst clearance on lower-body tags (76% Questionable baseline).",
-      "factors": [
-        "Officially ruled Out on weekly game status report"
-      ],
-      "beatComment": "Waxter will not suit up for Sunday's game while attending to a personal matter. His absence means the Chargers will have less depth in the secondary and one fewer contributor on special teams."
     },
     {
       "playerId": "4362477",
@@ -192,7 +168,7 @@
       "headshotUrl": "https://a.espncdn.com/i/headshots/nfl/players/full/4362477.png",
       "rosterBucket": "active",
       "isIrReturnWindow": false,
-      "sustainedInLastGame": false,
+      "sustainedInLastGame": true,
       "wed": "-",
       "thu": "-",
       "fri": "-",
@@ -217,7 +193,7 @@
       "headshotUrl": "https://a.espncdn.com/i/headshots/nfl/players/full/4682789.png",
       "rosterBucket": "active",
       "isIrReturnWindow": false,
-      "sustainedInLastGame": false,
+      "sustainedInLastGame": true,
       "wed": "-",
       "thu": "-",
       "fri": "-",
@@ -268,20 +244,20 @@
       "headshotUrl": "https://a.espncdn.com/i/headshots/nfl/players/full/4430968.png",
       "rosterBucket": "active",
       "isIrReturnWindow": false,
-      "sustainedInLastGame": false,
+      "sustainedInLastGame": true,
       "wed": "-",
       "thu": "-",
       "fri": "-",
       "injuryType": "Knee",
       "gameStatus": "Questionable",
-      "playProbabilityPct": 76,
+      "playProbabilityPct": 72,
       "priorDayPlayProbabilityPct": null,
       "hasPreReportPracticeReturnDelta": false,
       "isMidWeekAdditionDelta": false,
-      "playBadgeLabel": "76% • GTD",
+      "playBadgeLabel": "72% • GTD",
       "archetypeNote": "Perimeter speed/cut position (RB) — requires full deceleration/burst clearance on lower-body tags (76% Questionable baseline).",
       "factors": [
-        "Questionable tag adjusted by player career prior (76%)"
+        "Active in prior game; day-to-day evaluation ahead of Wednesday practice (base prior 76%)"
       ],
       "beatComment": "Vidal appeared to injure his knee while being tackled by Christian Gonzalez on an eight-yard catch early in the fourth quarter. He's being checked on by medical staff, but with Keaton Mitchell (knee) inactive, Vidal's absence means Omarion Hampton is currently the only healthy running back on the Chargers' active roster."
     },
@@ -298,15 +274,15 @@
       "thu": "-",
       "fri": "-",
       "injuryType": "Knee",
-      "gameStatus": "Active",
-      "playProbabilityPct": 95,
+      "gameStatus": "Questionable",
+      "playProbabilityPct": 81,
       "priorDayPlayProbabilityPct": null,
       "hasPreReportPracticeReturnDelta": false,
       "isMidWeekAdditionDelta": false,
-      "playBadgeLabel": "95% • Cleared",
+      "playBadgeLabel": "81% • GTD",
       "archetypeNote": "Trench/box position (DT) — historically higher active rate through braced upper-body & ankle soreness (81% baseline).",
       "factors": [
-        "Cleared without restrictive game-day designation"
+        "Questionable tag adjusted by player career prior (81%)"
       ],
       "beatComment": "Tomlinson had his practice reps limited due to a knee injury, but the veteran defensive lineman was given the green light to play Sunday. He has 18 tackles (seven solo), including 2.5 sacks, through eight regular-season games."
     },
@@ -323,15 +299,15 @@
       "thu": "-",
       "fri": "-",
       "injuryType": "Ankle",
-      "gameStatus": "Active",
-      "playProbabilityPct": 95,
+      "gameStatus": "Questionable",
+      "playProbabilityPct": 82,
       "priorDayPlayProbabilityPct": null,
       "hasPreReportPracticeReturnDelta": false,
       "isMidWeekAdditionDelta": false,
-      "playBadgeLabel": "95% • Cleared",
+      "playBadgeLabel": "82% • GTD",
       "archetypeNote": "Every-down starter workload (77% snaps) — 82% active conversion baseline when logging Limited Friday reps.",
       "factors": [
-        "Cleared without restrictive game-day designation"
+        "Questionable tag adjusted by player career prior (82%)"
       ],
       "beatComment": "Tuipulotu did not participate in any Week 12 practice sessions due to an ankle injury. Despite logging no practice, Tuipulotu is set to suit up for Sunday's contest after overcoming his injury."
     },
@@ -348,15 +324,16 @@
       "thu": "-",
       "fri": "-",
       "injuryType": "Shoulder",
-      "gameStatus": "Active",
-      "playProbabilityPct": 95,
+      "gameStatus": "Questionable",
+      "playProbabilityPct": 82,
       "priorDayPlayProbabilityPct": null,
       "hasPreReportPracticeReturnDelta": false,
       "isMidWeekAdditionDelta": false,
-      "playBadgeLabel": "95% • Cleared",
+      "playBadgeLabel": "82% • GTD",
       "archetypeNote": "Standard NFL positional availability baseline (78% Questionable conversion).",
       "factors": [
-        "Cleared without restrictive game-day designation"
+        "Questionable tag adjusted by player career prior (78%)",
+        "Manageable pain-tolerance injury profile (Shoulder)"
       ],
       "beatComment": "Njoku, who was deemed a 'DNP' Wednesday and Thursday before practicing in a limited capacity Friday, headed into the weekend with an official 'questionable' designation for Sunday's contest. Now that his availability is confirmed, Njoku profiles as a hit-or-miss fantasy option while working in a Chargers' tight-end corps that also includes Charlie Kolar and Oronde Gadsden. Meanwhile, with Justin Herbert (concussion) out, DJ Uiagalelei is set to make his first career regular-season NFL start at QB, a context that makes Los Angeles' pass catchers, in general, a roll of the dice in Week 12 versus New England."
     },
@@ -373,15 +350,15 @@
       "thu": "-",
       "fri": "-",
       "injuryType": "Head",
-      "gameStatus": "Active",
-      "playProbabilityPct": 95,
+      "gameStatus": "Questionable",
+      "playProbabilityPct": 78,
       "priorDayPlayProbabilityPct": null,
       "hasPreReportPracticeReturnDelta": false,
       "isMidWeekAdditionDelta": false,
-      "playBadgeLabel": "95% • Cleared",
+      "playBadgeLabel": "78% • GTD",
       "archetypeNote": "Standard NFL positional availability baseline (78% Questionable conversion).",
       "factors": [
-        "Cleared without restrictive game-day designation"
+        "Questionable tag adjusted by player career prior (78%)"
       ],
       "beatComment": "Jefferson was quickly evaluated for a head injury after exiting the first quarter of Sunday's contest. The strong safety returned to the game after just a one-drive break."
     },
@@ -393,20 +370,20 @@
       "headshotUrl": "https://a.espncdn.com/i/headshots/nfl/players/full/4876658.png",
       "rosterBucket": "active",
       "isIrReturnWindow": false,
-      "sustainedInLastGame": false,
+      "sustainedInLastGame": true,
       "wed": "-",
       "thu": "-",
       "fri": "-",
       "injuryType": "Head",
-      "gameStatus": "Active",
-      "playProbabilityPct": 95,
+      "gameStatus": "Questionable",
+      "playProbabilityPct": 74,
       "priorDayPlayProbabilityPct": null,
       "hasPreReportPracticeReturnDelta": false,
       "isMidWeekAdditionDelta": false,
-      "playBadgeLabel": "95% • Cleared",
+      "playBadgeLabel": "74% • GTD",
       "archetypeNote": "Every-down starter workload (71% snaps) — 82% active conversion baseline when logging Limited Friday reps.",
       "factors": [
-        "Cleared without restrictive game-day designation"
+        "Exited prior game with injury and did not return — awaiting Wednesday practice evaluation"
       ],
       "beatComment": "Burke exited the first quarter with a potential head injury. An independent neurologist has cleared the right tackle, and he is set to reclaim his role on the Chargers' offense."
     },
@@ -418,20 +395,22 @@
       "headshotUrl": "https://a.espncdn.com/i/headshots/nfl/players/full/4360745.png",
       "rosterBucket": "active",
       "isIrReturnWindow": false,
-      "sustainedInLastGame": false,
+      "sustainedInLastGame": true,
       "wed": "-",
       "thu": "-",
       "fri": "-",
       "injuryType": "Calf",
-      "gameStatus": "Active",
-      "playProbabilityPct": 95,
+      "gameStatus": "Questionable",
+      "playProbabilityPct": 66,
       "priorDayPlayProbabilityPct": null,
       "hasPreReportPracticeReturnDelta": false,
       "isMidWeekAdditionDelta": false,
-      "playBadgeLabel": "95% • Cleared",
+      "playBadgeLabel": "66% • GTD",
       "archetypeNote": "Standard NFL positional availability baseline (78% Questionable conversion).",
       "factors": [
-        "Cleared without restrictive game-day designation"
+        "Active in prior game; day-to-day evaluation ahead of Wednesday practice (base prior 78%)",
+        "In-game aggravation / recurrence of prior-week Calf injury (-6% caution)",
+        "Soft-tissue re-aggravation caution (Calf)"
       ],
       "beatComment": "Williamson injured his calf against the Jets in Week 11, but the fourth-year defensive back has been cleared by medical staff to play Sunday. He's operated solely on special teams in 2026 and has five tackles (three solo) across seven regular-season contests."
     }

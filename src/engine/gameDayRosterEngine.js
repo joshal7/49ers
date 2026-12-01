@@ -2960,6 +2960,28 @@ export function resolveEarlyWeekRolloverInput({
         ? Number(upcomingWeek) - 1
         : null;
   const sanitizedCombinedForAcuteCheck = combined
+    // Strip teammate background injury sub-clauses in the same sentence
+    // (e.g. "With Cole Kmet (knee) out for the rest of the year...", "after Deshaun Watson (knee) sustained a season-ending injury",
+    // "after losing Anton Harrison (knee) to a season-ending ACL tear in Week 5") when the named player is NOT this player.
+    .replace(
+      /\b(?:[Ww]ith|[Aa]fter(?:\s+losing)?|[Ss]ince\s+losing|[Ff]ollowing)\s+([A-Z][A-Za-z'.-]+\s+[A-Z][A-Za-z'.-]+)(?:\s*\([^)]{1,32}\))?[^.;,]{0,110}/g,
+      (match, otherPlayerName) => {
+        if (
+          inferredTargetName &&
+          normalizeLookupName(otherPlayerName) === normalizeLookupName(inferredTargetName)
+        ) {
+          return match;
+        }
+        if (
+          /\b(season-ending|out for the (?:rest of the )?(?:season|year)|miss the rest of the|acl|achilles|torn|broken|fracture|surgery|injured reserve|ir\b|sustained|suffered)\b/i.test(
+            match
+          )
+        ) {
+          return 'teammate injury context';
+        }
+        return match;
+      }
+    )
     .replace(/\b(?:sustained|suffered|picked up|injured[\s\S]{0,24}?)\s+(?:back\s+)?in\s+week\s*(\d{1,2})\b/gi, (m, wkStr) => {
       const refWk = Number(wkStr);
       if (completedWkNum && Number.isFinite(refWk) && refWk < completedWkNum) {
@@ -3065,7 +3087,7 @@ export function resolveEarlyWeekRolloverInput({
 
   const isSeasonEndingAcute =
     /\b(miss the rest of the [a-z0-9 ]*(?:season|campaign)|out for the (?:rest of the )?(?:season|year)|season-ending)\b/i.test(
-      combined
+      sanitizedCombinedForAcuteCheck
     );
 
   const explicitUpcomingWeekOut =
@@ -3076,7 +3098,7 @@ export function resolveEarlyWeekRolloverInput({
           new RegExp(
             `\\b(ruled out for week\\s*${Number(upcomingWeek)}|is out for week\\s*${Number(upcomingWeek)}|will miss week\\s*${Number(upcomingWeek)}|already ruled out for week\\s*${Number(upcomingWeek)})\\b`,
             'i'
-          ).test(combined)
+          ).test(sanitizedCombinedForAcuteCheck)
       ));
 
   const isSevereInGameMechanism =
@@ -3086,14 +3108,14 @@ export function resolveEarlyWeekRolloverInput({
 
   const requiresSurgeryOrIrCandidate =
     /\b(requires?\s+surgery|undergo(?:ing)?\s+surgery|scheduled\s+for\s+surgery|candidate\s+for\s+(?:injured\s+reserve|ir\b)|likely\s+headed\s+to\s+(?:injured\s+reserve|ir\b)|expected\s+to\s+land\s+on\s+(?:injured\s+reserve|ir\b))\b/i.test(
-      combined
-    ) && !/\b(?:doesn['’]?t|does\s+not|will\s+not|won['’]?t|avoided)\s+(?:require\s+|need\s+)?surgery\b/i.test(combined);
+      sanitizedCombinedForAcuteCheck
+    ) && !/\b(?:doesn['’]?t|does\s+not|will\s+not|won['’]?t|avoided)\s+(?:require\s+|need\s+)?surgery\b/i.test(sanitizedCombinedForAcuteCheck);
 
   const isMultiWeekAbsence =
     isSevereInGameMechanism ||
     requiresSurgeryOrIrCandidate ||
     /\b(out (?:multiple|several|[2-9]|two|three|four) weeks|miss (?:multiple|several|[2-9]|two|three|four) weeks|expected to miss (?:at least )?(?:[2-9]|two|three|four|several|multiple) weeks|high-ankle sprain.*miss)\b/i.test(
-      combined
+      sanitizedCombinedForAcuteCheck
     );
 
   let effectiveStatus = 'Questionable';
@@ -3148,7 +3170,7 @@ export function resolveEarlyWeekRolloverInput({
     if (/\b(trio of limited practices|limited practices during the week|limited all week|practiced on a limited basis)\b/i.test(combined)) {
       priorWeekPracticed = true;
     } else if (
-      /\b(hasn't been able to practice|has not been able to practice|trio of '?dnps?'?|logging '?dnps?'? last week|did not practice all week|not practicing in any capacity|hasn't practiced|has not practiced|without practicing)\b/i.test(
+      /\b(hasn't been able to practice|has not been able to practice|wasn't able to practice|was not able to practice|trio of '?dnps?'?|logging '?dnps?'? last week|did not practice all week|not practicing in any capacity|hasn't practiced|has not practiced|without practicing)\b/i.test(
         combined
       )
     ) {
@@ -3163,7 +3185,7 @@ export function resolveEarlyWeekRolloverInput({
   let beatNoteForModel =
     hasPostKickoffInjurySignal && postKickoffInjuryNote && (hasStalePregameClearance || !combined)
       ? String(postKickoffInjuryNote).trim()
-      : combined;
+      : sanitizedCombinedForAcuteCheck;
   if (effectiveStatus !== 'Out') {
     // Strip prior-game availability & in-game remainder rulings so computePlayerPlayProbability models Week N+1 severity rather than clamping to 0%
     beatNoteForModel = beatNoteForModel
@@ -3747,15 +3769,15 @@ export function formatCompletedGameRecapForPrompt(recap, teamInput = null) {
 }
 
 /* ============================================================================
- * POST-GAME INJURY REPORT ENGINE (24-HOUR POST-FINAL LIVE TRACKER)
- * Activates immediately after Final whistle for 24 hours across all 32 teams:
+ * POST-GAME INJURY REPORT ENGINE (48-HOUR POST-FINAL LIVE TRACKER)
+ * Activates immediately after Final whistle for 48 hours across all 32 teams:
  *  - Tracks every in-game injury, including whether the player returned or did not return
- *  - Continuously enriches players with key post-game & next-morning medical/diagnostic
+ *  - Continuously enriches players with key post-game & next-day medical/diagnostic
  *    updates (e.g. "MRI Negative • No ACL Tear", "Awaiting MRI", "Concussion Protocol")
- *  - Auto-retires cleanly at 24h post-Final so players revert to normal Health tracking
+ *  - Auto-retires cleanly at 48h post-Final so players revert to normal Health tracking
  * ============================================================================ */
 
-export const POST_GAME_INJURY_WINDOW_MS = 24 * 3_600_000; // 24 hours after game ends
+export const POST_GAME_INJURY_WINDOW_MS = 48 * 3_600_000; // 48 hours after game ends
 const STANDARD_GAME_DURATION_FALLBACK_MS = 3.25 * 3_600_000;
 
 function formatPostGameRemainingLabel(remainingMs = 0) {

@@ -62217,7 +62217,7 @@
         ]
       },
       "health": {
-        "status": "Out",
+        "status": "Questionable",
         "injuryType": "Ankle",
         "returnDate": "2026-12-06",
         "isSeasonEnding": false,
@@ -62237,11 +62237,11 @@
         "fri": "-",
         "shortComment": "Adam Schefter of ESPN reported on Sunday NFL Countdown that Purdy (ankle) \"is not guaranteed to make it back\" for a Week 13 road matchup with the Giants on Sunday, Dec. 6.",
         "longComment": "Purdy wasn't able to practice during Week 12 prep due to an ankle injury and as a result was ruled out for Sunday's showdown with the Seahawks. Schefter noted that Purdy developed a \"mid-ankle sprain that swelled up on him\" this week, which is threatening a multi-game absence. For as long as Purdy is sidelined, Mac Jones will step in and direct the 49ers offense.",
-        "playProbabilityPct": 0,
-        "playTier": "OUT",
-        "playBadgeLabel": "0% • Out",
+        "playProbabilityPct": 48,
+        "playTier": "UNLIKELY",
+        "playBadgeLabel": "48% • Long Shot",
         "factors": [
-          "Officially ruled Out on weekly game status report"
+          "Missed prior game without practice participation — awaiting Wednesday report"
         ],
         "archetypeNote": "High availability prior; rarely misses starts if throwing full velocity by Thursday.",
         "weeklyHistory2026": [
@@ -62251,7 +62251,9 @@
             "gameStatus": "Out",
             "practiceStatus": "Did Not Participate In Practice"
           }
-        ]
+        ],
+        "sustainedInLastGame": false,
+        "exitedPriorGameWithoutReturn": false
       },
       "recentNews": [
         {
@@ -70088,11 +70090,11 @@
         "fri": "-",
         "shortComment": "Samuel secured six of eight targets for 87 yards and rushed five times for 22 yards in the 49ers' 20-17 win over the Seahawks on Sunday. However, he suffered a shoulder injury late in the contest and didn't return, Harrison Rich and Eric Branch of the San Francisco Chronicle report.",
         "longComment": "Samuel set the pace for the 49ers in receptions and receiving yards while tying for the team lead in targets. The versatile veteran garnered the second-most touches for San Francisco behind Christian McCaffrey, and Samuel displayed solid chemistry with Week 12 starter Mac Jones despite the former having been in Washington last season when Jones had a successful eight-game starting run. However, Samuel seemed to be in significant pain after hurting his shoulder at the end of an eight-yard carry with just over five minutes left in the fourth quarter and didn't return. He \"was in obvious discomfort\" while leaving the field after the victory, and head coach Kyle Shanahan said after the contest the Samuel is \"going to be in pain for a few days\" before adding that the team hopes the wideout will \"heal up for next week,\" per Rich and Branch. With that in mind, it's unclear if Samuel is going to be available for the Week 13 matchup against the Giants next Sunday.",
-        "playProbabilityPct": 77,
+        "playProbabilityPct": 69,
         "playTier": "FIFTY_FIFTY",
-        "playBadgeLabel": "77% • GTD",
+        "playBadgeLabel": "69% • GTD",
         "factors": [
-          "Questionable tag adjusted by player career prior (79%)",
+          "Exited prior game with injury and did not return — awaiting Wednesday practice evaluation",
           "Matches player's documented chronic history (Shoulder)",
           "Manageable pain-tolerance injury profile (Shoulder)"
         ],
@@ -70123,7 +70125,9 @@
             "practiceStatus": "Full Participation in Practice"
           }
         ],
-        "hasPreReportPracticeReturn": false
+        "hasPreReportPracticeReturn": false,
+        "sustainedInLastGame": true,
+        "exitedPriorGameWithoutReturn": true
       },
       "recentNews": [
         {
@@ -71411,7 +71415,7 @@
         ]
       },
       "health": {
-        "status": "Active",
+        "status": "Questionable",
         "injuryType": "Stinger",
         "returnDate": null,
         "isSeasonEnding": false,
@@ -71431,16 +71435,17 @@
         "fri": "-",
         "shortComment": "Buckner (stinger) has returned to Sunday's game against the Seahawks, Cam Inman of The San Jose Mercury News reports.",
         "longComment": "Buckner sustained a stinger in the first half of Sunday's game and enterted the half listed as questionable to return. The defensive tackle was in on the first play of the second half and should be all set to finish the divisional bout.",
-        "playProbabilityPct": 78,
+        "playProbabilityPct": 82,
         "playTier": "FIFTY_FIFTY",
-        "playBadgeLabel": "78% • GTD",
+        "playBadgeLabel": "82% • GTD",
         "factors": [
-          "Post-game update (beat report): exited prior game with Stinger"
+          "Active in prior game; day-to-day evaluation ahead of Wednesday practice (base prior 91%)"
         ],
         "archetypeNote": "Veteran interior ironman; routinely logs Wednesday veteran rest and plays heavy snap shares on Sunday.",
         "weeklyHistory2026": [],
         "sustainedInLastGame": true,
-        "hasPreReportPracticeReturn": false
+        "hasPreReportPracticeReturn": false,
+        "exitedPriorGameWithoutReturn": false
       },
       "recentNews": [
         {
@@ -74546,15 +74551,17 @@
         "fri": "-",
         "shortComment": "Puni (knee) is questionable to return to Sunday's game against the Seahawks, Eric Branch of the San Francisco Chronicle reports.",
         "longComment": "With Puni on the sidelines, Carver Willis has entered the game at right guard for the 49ers. Puni has started all 11 games this season.",
-        "playProbabilityPct": 82,
+        "playProbabilityPct": 78,
         "playTier": "FIFTY_FIFTY",
-        "playBadgeLabel": "82% • GTD",
+        "playBadgeLabel": "78% • GTD",
         "factors": [
-          "Questionable tag adjusted by player career prior (82%)"
+          "Active in prior game; day-to-day evaluation ahead of Wednesday practice (base prior 82%)"
         ],
         "archetypeNote": "Every-down starter workload (96% snaps) — 82% active conversion baseline when logging Limited Friday reps.",
         "weeklyHistory2026": [],
-        "hasPreReportPracticeReturn": false
+        "hasPreReportPracticeReturn": false,
+        "sustainedInLastGame": true,
+        "exitedPriorGameWithoutReturn": false
       },
       "recentNews": [
         {
@@ -75703,7 +75710,7 @@
         ]
       },
       "health": {
-        "status": "Active",
+        "status": "Questionable",
         "injuryType": "Neck",
         "returnDate": null,
         "isSeasonEnding": false,
@@ -75723,11 +75730,11 @@
         "fri": "-",
         "shortComment": "Greenlaw (neck) is active for Sunday's game against the Seahawks, Brooke Evans of the 49ers' official site reports.",
         "longComment": "Greenlaw logged three consecutive limited practices in Week 12 prep as he battled a neck injury. The linebacker has overcome the injury in time to suit up for Sunday's contest, leaving Garret Wallow to revert to his role as a reserve option.",
-        "playProbabilityPct": 95,
-        "playTier": "LIKELY",
-        "playBadgeLabel": "95% • Cleared",
+        "playProbabilityPct": 84,
+        "playTier": "FIFTY_FIFTY",
+        "playBadgeLabel": "84% • GTD",
         "factors": [
-          "Cleared without restrictive game-day designation"
+          "Questionable tag adjusted by player career prior (84%)"
         ],
         "archetypeNote": "Veteran starter profile (8th NFL season, 77% snap share) — elevated Questionable active conversion (84%) & Wednesday maintenance tolerance.",
         "weeklyHistory2026": [
@@ -75779,7 +75786,9 @@
             "gameStatus": "Questionable",
             "practiceStatus": "Limited Participation in Practice"
           }
-        ]
+        ],
+        "sustainedInLastGame": false,
+        "exitedPriorGameWithoutReturn": false
       },
       "recentNews": [
         {
@@ -77365,8 +77374,8 @@
         ]
       },
       "health": {
-        "status": "Out",
-        "injuryType": "Coach's Decision",
+        "status": "Active",
+        "injuryType": "",
         "returnDate": "2026-12-06",
         "isSeasonEnding": false,
         "isPracticeWindowOpen": false,
@@ -77379,20 +77388,20 @@
         "irBeatNote": "",
         "fantasyStatusAbbr": "INACTIVE",
         "isIrReturnQuestionable": false,
-        "isOnPracticeReport": true,
+        "isOnPracticeReport": false,
         "wed": "-",
         "thu": "-",
         "fri": "-",
-        "shortComment": "inactive",
-        "longComment": "inactive",
-        "playProbabilityPct": 0,
-        "playTier": "OUT",
-        "playBadgeLabel": "0% • Out",
-        "factors": [
-          "Officially ruled Out on weekly game status report"
-        ],
+        "shortComment": "",
+        "longComment": "",
+        "playProbabilityPct": 95,
+        "playTier": "ACTIVE",
+        "playBadgeLabel": "95% • Full Go",
+        "factors": [],
         "archetypeNote": "Trench/box position (OT) — historically higher active rate through braced upper-body & ankle soreness (81% baseline).",
-        "weeklyHistory2026": []
+        "weeklyHistory2026": [],
+        "sustainedInLastGame": false,
+        "exitedPriorGameWithoutReturn": false
       },
       "recentNews": [],
       "statProfile2026": {
@@ -77952,8 +77961,8 @@
         ]
       },
       "health": {
-        "status": "Out",
-        "injuryType": "Coach's Decision",
+        "status": "Active",
+        "injuryType": "",
         "returnDate": "2026-12-06",
         "isSeasonEnding": false,
         "isPracticeWindowOpen": false,
@@ -77966,20 +77975,20 @@
         "irBeatNote": "",
         "fantasyStatusAbbr": "INACTIVE",
         "isIrReturnQuestionable": false,
-        "isOnPracticeReport": true,
+        "isOnPracticeReport": false,
         "wed": "-",
         "thu": "-",
         "fri": "-",
-        "shortComment": "inactive",
-        "longComment": "inactive",
-        "playProbabilityPct": 0,
-        "playTier": "OUT",
-        "playBadgeLabel": "0% • Out",
-        "factors": [
-          "Officially ruled Out on weekly game status report"
-        ],
+        "shortComment": "",
+        "longComment": "",
+        "playProbabilityPct": 95,
+        "playTier": "ACTIVE",
+        "playBadgeLabel": "95% • Full Go",
+        "factors": [],
         "archetypeNote": "Perimeter speed/cut position (CB) — requires full deceleration/burst clearance on lower-body tags (76% Questionable baseline).",
-        "weeklyHistory2026": []
+        "weeklyHistory2026": [],
+        "sustainedInLastGame": false,
+        "exitedPriorGameWithoutReturn": false
       },
       "recentNews": [],
       "statProfile2026": {
@@ -92433,7 +92442,7 @@
         ]
       },
       "health": {
-        "status": "Out",
+        "status": "Questionable",
         "injuryType": "Groin",
         "returnDate": "2026-12-06",
         "isSeasonEnding": false,
@@ -92453,11 +92462,12 @@
         "fri": "-",
         "shortComment": "inactive",
         "longComment": "inactive",
-        "playProbabilityPct": 0,
-        "playTier": "OUT",
-        "playBadgeLabel": "0% • Out",
+        "playProbabilityPct": 38,
+        "playTier": "UNLIKELY",
+        "playBadgeLabel": "38% • Long Shot",
         "factors": [
-          "Officially ruled Out on weekly game status report"
+          "Missed prior game without practice participation — awaiting Wednesday report",
+          "Soft-tissue re-aggravation caution (Groin)"
         ],
         "archetypeNote": "Perimeter speed/cut position (WR) — requires full deceleration/burst clearance on lower-body tags (76% Questionable baseline).",
         "weeklyHistory2026": [
@@ -92467,7 +92477,9 @@
             "gameStatus": "Out",
             "practiceStatus": "Did Not Participate In Practice"
           }
-        ]
+        ],
+        "sustainedInLastGame": false,
+        "exitedPriorGameWithoutReturn": false
       },
       "recentNews": [
         {
@@ -97032,8 +97044,8 @@
         ]
       },
       "health": {
-        "status": "Out",
-        "injuryType": "Coach's Decision",
+        "status": "Active",
+        "injuryType": "",
         "returnDate": "2026-12-06",
         "isSeasonEnding": false,
         "isPracticeWindowOpen": false,
@@ -97046,18 +97058,16 @@
         "irBeatNote": "",
         "fantasyStatusAbbr": "INACTIVE",
         "isIrReturnQuestionable": false,
-        "isOnPracticeReport": true,
+        "isOnPracticeReport": false,
         "wed": "-",
         "thu": "-",
         "fri": "-",
-        "shortComment": "inactive",
-        "longComment": "inactive",
-        "playProbabilityPct": 0,
-        "playTier": "OUT",
-        "playBadgeLabel": "0% • Out",
-        "factors": [
-          "Officially ruled Out on weekly game status report"
-        ],
+        "shortComment": "",
+        "longComment": "",
+        "playProbabilityPct": 95,
+        "playTier": "ACTIVE",
+        "playBadgeLabel": "95% • Full Go",
+        "factors": [],
         "archetypeNote": "Standard NFL positional availability baseline (78% Questionable conversion).",
         "weeklyHistory2026": [
           {
@@ -97078,7 +97088,9 @@
             "gameStatus": "",
             "practiceStatus": "Full Participation in Practice"
           }
-        ]
+        ],
+        "sustainedInLastGame": false,
+        "exitedPriorGameWithoutReturn": false
       },
       "recentNews": [],
       "statProfile2026": {
@@ -112152,11 +112164,11 @@
         "fri": "-",
         "shortComment": "Green (knee) is questionable to return to Sunday's game against the Seahawks, Nick Wagoner of ESPN.com reports.",
         "longComment": "Green exited the second half of Sunday's game with a knee issue. The cornerback logged six tackles before departing. Nate Hobbs will take over at outside cornerback opposite Deommodore Lenoir while Green undergoes further evaluation.",
-        "playProbabilityPct": 78,
+        "playProbabilityPct": 74,
         "playTier": "FIFTY_FIFTY",
-        "playBadgeLabel": "78% • GTD",
+        "playBadgeLabel": "74% • GTD",
         "factors": [
-          "Active in prior game; day-to-day evaluation ahead of Wednesday practice (base prior 82%)"
+          "Exited prior game with injury and did not return — awaiting Wednesday practice evaluation"
         ],
         "archetypeNote": "Every-down starter workload (91% snaps) — 82% active conversion baseline when logging Limited Friday reps.",
         "weeklyHistory2026": [
@@ -112180,7 +112192,8 @@
           }
         ],
         "sustainedInLastGame": true,
-        "hasPreReportPracticeReturn": false
+        "hasPreReportPracticeReturn": false,
+        "exitedPriorGameWithoutReturn": true
       },
       "recentNews": [
         {

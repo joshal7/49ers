@@ -22,15 +22,15 @@
       "thu": "-",
       "fri": "-",
       "injuryType": "Ankle",
-      "gameStatus": "Out",
-      "playProbabilityPct": 0,
+      "gameStatus": "Questionable",
+      "playProbabilityPct": 48,
       "priorDayPlayProbabilityPct": null,
       "hasPreReportPracticeReturnDelta": false,
       "isMidWeekAdditionDelta": false,
-      "playBadgeLabel": "0% • Out",
+      "playBadgeLabel": "48% • Long Shot",
       "archetypeNote": "High availability prior; rarely misses starts if throwing full velocity by Thursday.",
       "factors": [
-        "Officially ruled Out on weekly game status report"
+        "Missed prior game without practice participation — awaiting Wednesday report"
       ],
       "beatComment": "Purdy wasn't able to practice during Week 12 prep due to an ankle injury and as a result was ruled out for Sunday's showdown with the Seahawks. Schefter noted that Purdy developed a \"mid-ankle sprain that swelled up on him\" this week, which is threatening a multi-game absence. For as long as Purdy is sidelined, Mac Jones will step in and direct the 49ers offense."
     },
@@ -47,15 +47,16 @@
       "thu": "-",
       "fri": "-",
       "injuryType": "Groin",
-      "gameStatus": "Out",
-      "playProbabilityPct": 0,
+      "gameStatus": "Questionable",
+      "playProbabilityPct": 38,
       "priorDayPlayProbabilityPct": null,
       "hasPreReportPracticeReturnDelta": false,
       "isMidWeekAdditionDelta": false,
-      "playBadgeLabel": "0% • Out",
+      "playBadgeLabel": "38% • Long Shot",
       "archetypeNote": "Perimeter speed/cut position (WR) — requires full deceleration/burst clearance on lower-body tags (76% Questionable baseline).",
       "factors": [
-        "Officially ruled Out on weekly game status report"
+        "Missed prior game without practice participation — awaiting Wednesday report",
+        "Soft-tissue re-aggravation caution (Groin)"
       ],
       "beatComment": "inactive"
     },
@@ -67,20 +68,20 @@
       "headshotUrl": "https://a.espncdn.com/i/headshots/nfl/players/full/3126486.png",
       "rosterBucket": "active",
       "isIrReturnWindow": false,
-      "sustainedInLastGame": false,
+      "sustainedInLastGame": true,
       "wed": "-",
       "thu": "-",
       "fri": "-",
       "injuryType": "Shoulder",
       "gameStatus": "Questionable",
-      "playProbabilityPct": 77,
+      "playProbabilityPct": 69,
       "priorDayPlayProbabilityPct": null,
       "hasPreReportPracticeReturnDelta": false,
       "isMidWeekAdditionDelta": false,
-      "playBadgeLabel": "77% • GTD",
+      "playBadgeLabel": "69% • GTD",
       "archetypeNote": "High-contact YAC style; plays through upper-body pain tags (~86%) with extra caution on lower-body soft tissue.",
       "factors": [
-        "Questionable tag adjusted by player career prior (79%)",
+        "Exited prior game with injury and did not return — awaiting Wednesday practice evaluation",
         "Matches player's documented chronic history (Shoulder)",
         "Manageable pain-tolerance injury profile (Shoulder)"
       ],
@@ -99,15 +100,15 @@
       "thu": "-",
       "fri": "-",
       "injuryType": "Stinger",
-      "gameStatus": "Active",
-      "playProbabilityPct": 78,
+      "gameStatus": "Questionable",
+      "playProbabilityPct": 82,
       "priorDayPlayProbabilityPct": null,
       "hasPreReportPracticeReturnDelta": false,
       "isMidWeekAdditionDelta": false,
-      "playBadgeLabel": "78% • GTD",
+      "playBadgeLabel": "82% • GTD",
       "archetypeNote": "Veteran interior ironman; routinely logs Wednesday veteran rest and plays heavy snap shares on Sunday.",
       "factors": [
-        "Post-game update (beat report): exited prior game with Stinger"
+        "Active in prior game; day-to-day evaluation ahead of Wednesday practice (base prior 91%)"
       ],
       "beatComment": "Buckner sustained a stinger in the first half of Sunday's game and enterted the half listed as questionable to return. The defensive tackle was in on the first play of the second half and should be all set to finish the divisional bout."
     },
@@ -125,14 +126,14 @@
       "fri": "-",
       "injuryType": "Knee",
       "gameStatus": "Questionable",
-      "playProbabilityPct": 78,
+      "playProbabilityPct": 74,
       "priorDayPlayProbabilityPct": null,
       "hasPreReportPracticeReturnDelta": false,
       "isMidWeekAdditionDelta": false,
-      "playBadgeLabel": "78% • GTD",
+      "playBadgeLabel": "74% • GTD",
       "archetypeNote": "Every-down starter workload (91% snaps) — 82% active conversion baseline when logging Limited Friday reps.",
       "factors": [
-        "Active in prior game; day-to-day evaluation ahead of Wednesday practice (base prior 82%)"
+        "Exited prior game with injury and did not return — awaiting Wednesday practice evaluation"
       ],
       "beatComment": "Green exited the second half of Sunday's game with a knee issue. The cornerback logged six tackles before departing. Nate Hobbs will take over at outside cornerback opposite Deommodore Lenoir while Green undergoes further evaluation."
     },
@@ -144,20 +145,20 @@
       "headshotUrl": "https://a.espncdn.com/i/headshots/nfl/players/full/5092959.png",
       "rosterBucket": "active",
       "isIrReturnWindow": false,
-      "sustainedInLastGame": false,
+      "sustainedInLastGame": true,
       "wed": "-",
       "thu": "-",
       "fri": "-",
       "injuryType": "Knee",
       "gameStatus": "Questionable",
-      "playProbabilityPct": 82,
+      "playProbabilityPct": 78,
       "priorDayPlayProbabilityPct": null,
       "hasPreReportPracticeReturnDelta": false,
       "isMidWeekAdditionDelta": false,
-      "playBadgeLabel": "82% • GTD",
+      "playBadgeLabel": "78% • GTD",
       "archetypeNote": "Every-down starter workload (96% snaps) — 82% active conversion baseline when logging Limited Friday reps.",
       "factors": [
-        "Questionable tag adjusted by player career prior (82%)"
+        "Active in prior game; day-to-day evaluation ahead of Wednesday practice (base prior 82%)"
       ],
       "beatComment": "With Puni on the sidelines, Carver Willis has entered the game at right guard for the 49ers. Puni has started all 11 games this season."
     },
@@ -174,15 +175,15 @@
       "thu": "-",
       "fri": "-",
       "injuryType": "Neck",
-      "gameStatus": "Active",
-      "playProbabilityPct": 95,
+      "gameStatus": "Questionable",
+      "playProbabilityPct": 84,
       "priorDayPlayProbabilityPct": null,
       "hasPreReportPracticeReturnDelta": false,
       "isMidWeekAdditionDelta": false,
-      "playBadgeLabel": "95% • Cleared",
+      "playBadgeLabel": "84% • GTD",
       "archetypeNote": "Veteran starter profile (8th NFL season, 77% snap share) — elevated Questionable active conversion (84%) & Wednesday maintenance tolerance.",
       "factors": [
-        "Cleared without restrictive game-day designation"
+        "Questionable tag adjusted by player career prior (84%)"
       ],
       "beatComment": "Greenlaw logged three consecutive limited practices in Week 12 prep as he battled a neck injury. The linebacker has overcome the injury in time to suit up for Sunday's contest, leaving Garret Wallow to revert to his role as a reserve option."
     }

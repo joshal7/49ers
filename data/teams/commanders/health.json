@@ -22,15 +22,15 @@
       "thu": "-",
       "fri": "-",
       "injuryType": "Ankle",
-      "gameStatus": "Out",
-      "playProbabilityPct": 0,
+      "gameStatus": "Questionable",
+      "playProbabilityPct": 46,
       "priorDayPlayProbabilityPct": null,
       "hasPreReportPracticeReturnDelta": false,
       "isMidWeekAdditionDelta": false,
-      "playBadgeLabel": "0% • Out",
+      "playBadgeLabel": "46% • Long Shot",
       "archetypeNote": "Veteran starter profile (7th NFL season, 98% snap share) — elevated Questionable active conversion (84%) & Wednesday maintenance tolerance.",
       "factors": [
-        "Officially ruled Out on weekly game status report"
+        "Missed prior game without practice participation — awaiting Wednesday report"
       ],
       "beatComment": "inactive"
     },
@@ -42,7 +42,7 @@
       "headshotUrl": "https://a.espncdn.com/i/headshots/nfl/players/full/4426948.png",
       "rosterBucket": "active",
       "isIrReturnWindow": false,
-      "sustainedInLastGame": false,
+      "sustainedInLastGame": true,
       "wed": "-",
       "thu": "-",
       "fri": "-",
@@ -111,31 +111,6 @@
       "beatComment": "Kaho had just one tackle in the Week 12 meeting with the Cardinals. However, he at least forced a fumble midway through the fourth quarter that was scooped up by Jordan Magee for a 24-yard touchdown to nearly put the game out of reach. Kaho presumably will undergo further testing to determine the severity of the injury, so for now, he should be considered questionable for Week 13 at Tennessee."
     },
     {
-      "playerId": "4360378",
-      "name": "Quan Martin",
-      "position": "S",
-      "jersey": 20,
-      "headshotUrl": "https://a.espncdn.com/i/headshots/nfl/players/full/4360378.png",
-      "rosterBucket": "active",
-      "isIrReturnWindow": false,
-      "sustainedInLastGame": false,
-      "wed": "-",
-      "thu": "-",
-      "fri": "-",
-      "injuryType": "Shoulder",
-      "gameStatus": "Active",
-      "playProbabilityPct": 95,
-      "priorDayPlayProbabilityPct": null,
-      "hasPreReportPracticeReturnDelta": false,
-      "isMidWeekAdditionDelta": false,
-      "playBadgeLabel": "95% • Cleared",
-      "archetypeNote": "Standard NFL positional availability baseline (78% Questionable conversion).",
-      "factors": [
-        "Cleared without restrictive game-day designation"
-      ],
-      "beatComment": "Martin's practice reps were limited both Thursday and Friday due to a shoulder issue, but his full session Saturday was enough for him to avoid an injury tag for Monday night's game. Martin could see an uptick in defensive snaps if defensive back Amik Robertson (ankle) is not cleared to play against Cincinnati."
-    },
-    {
       "playerId": "4567156",
       "name": "Treylon Burks",
       "position": "WR",
@@ -148,15 +123,15 @@
       "thu": "-",
       "fri": "-",
       "injuryType": "Hip",
-      "gameStatus": "Active",
-      "playProbabilityPct": 95,
+      "gameStatus": "Doubtful",
+      "playProbabilityPct": 10,
       "priorDayPlayProbabilityPct": null,
       "hasPreReportPracticeReturnDelta": false,
       "isMidWeekAdditionDelta": false,
-      "playBadgeLabel": "95% • Cleared",
+      "playBadgeLabel": "10% • Doubtful",
       "archetypeNote": "Perimeter speed/cut position (WR) — requires full deceleration/burst clearance on lower-body tags (76% Questionable baseline).",
       "factors": [
-        "Cleared without restrictive game-day designation"
+        "Official Doubtful tag (NFL historical base ~10–14%)"
       ],
       "beatComment": "It appeared as though the fifth-year wide receiver was done for the day after he was carted to the locker room. However, he's been cleared by medical staff to return after being evaluated for a hip injury. Burks should return to his WR3 role behind Stefon Diggs and Antonio Williams."
     },
@@ -173,15 +148,15 @@
       "thu": "-",
       "fri": "-",
       "injuryType": "Knee",
-      "gameStatus": "Active",
-      "playProbabilityPct": 95,
+      "gameStatus": "Questionable",
+      "playProbabilityPct": 78,
       "priorDayPlayProbabilityPct": null,
       "hasPreReportPracticeReturnDelta": false,
       "isMidWeekAdditionDelta": false,
-      "playBadgeLabel": "95% • Cleared",
+      "playBadgeLabel": "78% • GTD",
       "archetypeNote": "Standard NFL positional availability baseline (78% Questionable conversion).",
       "factors": [
-        "Cleared without restrictive game-day designation"
+        "Questionable tag adjusted by player career prior (78%)"
       ],
       "beatComment": "Yankoff sat out the Commanders' contest against the Giants in Week 10 because of a knee injury, but it now looks like he's put it behind him. He figures to resume a depth role at tight end in Week 11 against the Bengals."
     },
@@ -198,15 +173,15 @@
       "thu": "-",
       "fri": "-",
       "injuryType": "Back",
-      "gameStatus": "Active",
-      "playProbabilityPct": 95,
+      "gameStatus": "Questionable",
+      "playProbabilityPct": 84,
       "priorDayPlayProbabilityPct": null,
       "hasPreReportPracticeReturnDelta": false,
       "isMidWeekAdditionDelta": false,
-      "playBadgeLabel": "95% • Cleared",
+      "playBadgeLabel": "84% • GTD",
       "archetypeNote": "Veteran starter profile (10th NFL season, 81% snap share) — elevated Questionable active conversion (84%) & Wednesday maintenance tolerance.",
       "factors": [
-        "Cleared without restrictive game-day designation"
+        "Questionable tag adjusted by player career prior (84%)"
       ],
       "beatComment": "Patrick was added to the Commanders' injury report Sunday morning with a back injury. Despite the recent injury, the starting center is set to suit up for Sunday's contest."
     }

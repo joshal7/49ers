@@ -22,15 +22,16 @@
       "thu": "-",
       "fri": "-",
       "injuryType": "Hamstring",
-      "gameStatus": "Out",
-      "playProbabilityPct": 0,
+      "gameStatus": "Questionable",
+      "playProbabilityPct": 39,
       "priorDayPlayProbabilityPct": null,
       "hasPreReportPracticeReturnDelta": false,
       "isMidWeekAdditionDelta": false,
-      "playBadgeLabel": "0% • Out",
+      "playBadgeLabel": "39% • Long Shot",
       "archetypeNote": "Standard NFL positional availability baseline (78% Questionable conversion).",
       "factors": [
-        "Officially ruled Out on weekly game status report"
+        "Missed prior game without practice participation — awaiting Wednesday report",
+        "Soft-tissue re-aggravation caution (Hamstring)"
       ],
       "beatComment": "inactive"
     },
@@ -47,15 +48,15 @@
       "thu": "-",
       "fri": "-",
       "injuryType": "Knee",
-      "gameStatus": "Out",
-      "playProbabilityPct": 0,
+      "gameStatus": "Questionable",
+      "playProbabilityPct": 45,
       "priorDayPlayProbabilityPct": null,
       "hasPreReportPracticeReturnDelta": false,
       "isMidWeekAdditionDelta": false,
-      "playBadgeLabel": "0% • Out",
+      "playBadgeLabel": "45% • Long Shot",
       "archetypeNote": "Every-down starter workload (100% snaps) — 82% active conversion baseline when logging Limited Friday reps.",
       "factors": [
-        "Officially ruled Out on weekly game status report"
+        "Missed prior game without practice participation — awaiting Wednesday report"
       ],
       "beatComment": "Fuaga logged three limited practices during Week 12 prep but will ultimately be unable to suit up for Sunday's contest. Week 12 marks three consecutive missed games for the starting right tackle, leaving Mason Murphy to protect Tyler Shough yet again."
     },
@@ -72,15 +73,15 @@
       "thu": "-",
       "fri": "-",
       "injuryType": "Knee",
-      "gameStatus": "Out",
-      "playProbabilityPct": 0,
+      "gameStatus": "Questionable",
+      "playProbabilityPct": 45,
       "priorDayPlayProbabilityPct": null,
       "hasPreReportPracticeReturnDelta": false,
       "isMidWeekAdditionDelta": false,
-      "playBadgeLabel": "0% • Out",
+      "playBadgeLabel": "45% • Long Shot",
       "archetypeNote": "Trench/box position (OT) — historically higher active rate through braced upper-body & ankle soreness (81% baseline).",
       "factors": [
-        "Officially ruled Out on weekly game status report"
+        "Missed prior game without practice participation — awaiting Wednesday report"
       ],
       "beatComment": "Richards will miss his second consecutive game with a knee injury he sustained in Week 10 against the Panthers. The offensive lineman has played both right and left tackle this season, leaving Easton Kilty as the only reserve option behind current starters Kelvin Banks and Mason Murphy."
     },
@@ -92,7 +93,7 @@
       "headshotUrl": "https://a.espncdn.com/i/headshots/nfl/players/full/4428350.png",
       "rosterBucket": "active",
       "isIrReturnWindow": false,
-      "sustainedInLastGame": false,
+      "sustainedInLastGame": true,
       "wed": "-",
       "thu": "-",
       "fri": "-",
@@ -122,43 +123,18 @@
       "thu": "-",
       "fri": "-",
       "injuryType": "Biceps",
-      "gameStatus": "Active",
-      "playProbabilityPct": 95,
+      "gameStatus": "Questionable",
+      "playProbabilityPct": 84,
       "priorDayPlayProbabilityPct": null,
       "hasPreReportPracticeReturnDelta": false,
       "isMidWeekAdditionDelta": false,
-      "playBadgeLabel": "95% • Cleared",
+      "playBadgeLabel": "84% • GTD",
       "archetypeNote": "Veteran starter profile (8th NFL season, 97% snap share) — elevated Questionable active conversion (84%) & Wednesday maintenance tolerance.",
       "factors": [
-        "Cleared without restrictive game-day designation",
+        "Questionable tag adjusted by player career prior (84%)",
         "Coaching/beat trend: trending upward / making progress ahead of game"
       ],
       "beatComment": "McCoy was a limited participant in Wednesday's practice but seems to be trending toward making his return after missing the last two weeks due to a biceps injury. The 29-year-old should resume his role as the team's starting center during Sunday's matchup against the Bengals."
-    },
-    {
-      "playerId": "4241993",
-      "name": "Pete Werner",
-      "position": "LB",
-      "jersey": 20,
-      "headshotUrl": "https://a.espncdn.com/i/headshots/nfl/players/full/4241993.png",
-      "rosterBucket": "active",
-      "isIrReturnWindow": false,
-      "sustainedInLastGame": false,
-      "wed": "-",
-      "thu": "-",
-      "fri": "-",
-      "injuryType": "Hamstring",
-      "gameStatus": "Active",
-      "playProbabilityPct": 95,
-      "priorDayPlayProbabilityPct": null,
-      "hasPreReportPracticeReturnDelta": false,
-      "isMidWeekAdditionDelta": false,
-      "playBadgeLabel": "95% • Cleared",
-      "archetypeNote": "Every-down starter workload (73% snaps) — 82% active conversion baseline when logging Limited Friday reps.",
-      "factors": [
-        "Cleared without restrictive game-day designation"
-      ],
-      "beatComment": "Werner was out Week 11 at Chicago due to a hamstring injury he sustained in Week 10 versus the Panthers, but it now looks like he has put it behind him. He projects to start at linebacker next to veteran Kaden Elliss in Week 12."
     },
     {
       "playerId": "4036131",
@@ -173,43 +149,18 @@
       "thu": "-",
       "fri": "-",
       "injuryType": "Calf",
-      "gameStatus": "Active",
-      "playProbabilityPct": 95,
+      "gameStatus": "Questionable",
+      "playProbabilityPct": 73,
       "priorDayPlayProbabilityPct": null,
       "hasPreReportPracticeReturnDelta": false,
       "isMidWeekAdditionDelta": false,
-      "playBadgeLabel": "95% • Cleared",
+      "playBadgeLabel": "73% • GTD",
       "archetypeNote": "Standard NFL positional availability baseline (78% Questionable conversion).",
       "factors": [
-        "Cleared without restrictive game-day designation"
+        "Questionable tag adjusted by player career prior (78%)",
+        "Soft-tissue re-aggravation caution (Calf)"
       ],
       "beatComment": "The Saints tacked on Fant to their final Week 12 practice report Friday as limited due to a calf injury, which left him questionable ahead of Sunday's matchup. Now that he's confirmed to be available, he'll have an opportunity to serve as the team's No. 1 tight end with Juwan Johnson (hamstring) sidelined. Considering rookie third-rounder Oscar Delp and practice-squad call-up Treyton Welch represent his competition for reps, Fant is the clear favorite for snaps among the group as he looks to add to his 14-115-3 line on 24 targets through nine contests this season."
-    },
-    {
-      "playerId": "4429568",
-      "name": "Martin Emerson Jr.",
-      "position": "CB",
-      "jersey": 22,
-      "headshotUrl": "https://a.espncdn.com/i/headshots/nfl/players/full/4429568.png",
-      "rosterBucket": "active",
-      "isIrReturnWindow": false,
-      "sustainedInLastGame": false,
-      "wed": "-",
-      "thu": "-",
-      "fri": "-",
-      "injuryType": "Concussion",
-      "gameStatus": "Active",
-      "playProbabilityPct": 95,
-      "priorDayPlayProbabilityPct": null,
-      "hasPreReportPracticeReturnDelta": false,
-      "isMidWeekAdditionDelta": false,
-      "playBadgeLabel": "95% • Cleared",
-      "archetypeNote": "Perimeter speed/cut position (CB) — requires full deceleration/burst clearance on lower-body tags (76% Questionable baseline).",
-      "factors": [
-        "Cleared without restrictive game-day designation",
-        "Beat/podium consensus: on track to suit up"
-      ],
-      "beatComment": "Emerson presumably cleared concussion protocol during the week, and he'll return from a one-game absence in Week 12. He figures to start at corner against a pass-happy Bengals offense Sunday."
     }
   ],
   "irAndReserveTracker": [

@@ -22,15 +22,16 @@
       "thu": "-",
       "fri": "-",
       "injuryType": "Finger",
-      "gameStatus": "Out",
-      "playProbabilityPct": 0,
+      "gameStatus": "Doubtful",
+      "playProbabilityPct": 84,
       "priorDayPlayProbabilityPct": null,
       "hasPreReportPracticeReturnDelta": false,
       "isMidWeekAdditionDelta": false,
-      "playBadgeLabel": "0% • Out",
+      "playBadgeLabel": "84% • GTD",
       "archetypeNote": "Perimeter speed/cut position (RB) — requires full deceleration/burst clearance on lower-body tags (76% Questionable baseline).",
       "factors": [
-        "Officially ruled Out on weekly game status report"
+        "Official Doubtful tag (NFL historical base ~10–14%)",
+        "Beat/podium consensus: on track to suit up"
       ],
       "beatComment": "Jacobs suffered a broken right ring finger during a Week 9 win at New England that required surgery. While he's missed the last two games as a result, he practiced in a limited fashion this past week before being inactive Wednesday against the Rams. The Packers resume practicing this Wednesday, at which point Jacobs' activity level is worth monitoring to see if he's trending in the right direction to return in Week 13."
     },
@@ -47,15 +48,15 @@
       "thu": "-",
       "fri": "-",
       "injuryType": "Shin",
-      "gameStatus": "Out",
-      "playProbabilityPct": 0,
+      "gameStatus": "Doubtful",
+      "playProbabilityPct": 12,
       "priorDayPlayProbabilityPct": null,
       "hasPreReportPracticeReturnDelta": false,
       "isMidWeekAdditionDelta": false,
-      "playBadgeLabel": "0% • Out",
+      "playBadgeLabel": "12% • Doubtful",
       "archetypeNote": "Veteran starter profile (9th NFL season, 99% snap share) — elevated Questionable active conversion (84%) & Wednesday maintenance tolerance.",
       "factors": [
-        "Officially ruled Out on weekly game status report"
+        "Official Doubtful tag (NFL historical base ~10–14%)"
       ],
       "beatComment": "Franklin drew the questionable tag for Wednesday's game following three consecutive limited practices. However, the veteran linebacker will end up missing a fifth consecutive game due to a hairline fracture in his shin that he suffered during a practice session in late October, so Ty'Ron Hopper will continue to operate in an elevated role on defense. Franklin's next opportunity to play is Week 13 against the Saints on Sunday, Dec. 6."
     },
@@ -92,20 +93,20 @@
       "headshotUrl": "https://a.espncdn.com/i/headshots/nfl/players/full/4683643.png",
       "rosterBucket": "active",
       "isIrReturnWindow": false,
-      "sustainedInLastGame": false,
+      "sustainedInLastGame": true,
       "wed": "-",
       "thu": "-",
       "fri": "-",
       "injuryType": "Thumb",
       "gameStatus": "Questionable",
-      "playProbabilityPct": 82,
+      "playProbabilityPct": 78,
       "priorDayPlayProbabilityPct": null,
       "hasPreReportPracticeReturnDelta": false,
       "isMidWeekAdditionDelta": false,
-      "playBadgeLabel": "82% • GTD",
+      "playBadgeLabel": "78% • GTD",
       "archetypeNote": "Standard NFL positional availability baseline (78% Questionable conversion).",
       "factors": [
-        "Questionable tag adjusted by player career prior (78%)",
+        "Active in prior game; day-to-day evaluation ahead of Wednesday practice (base prior 78%)",
         "Manageable pain-tolerance injury profile (Thumb)"
       ],
       "beatComment": "Prior to leaving, the linebacker recorded four tackles (two solo). Dani Dennis-Sutton and Brenton Cox will see an uptick in snaps off the edge for Green Bay."
@@ -123,15 +124,15 @@
       "thu": "-",
       "fri": "-",
       "injuryType": "Knee",
-      "gameStatus": "Active",
-      "playProbabilityPct": 95,
+      "gameStatus": "Questionable",
+      "playProbabilityPct": 84,
       "priorDayPlayProbabilityPct": null,
       "hasPreReportPracticeReturnDelta": false,
       "isMidWeekAdditionDelta": false,
-      "playBadgeLabel": "95% • Cleared",
+      "playBadgeLabel": "84% • GTD",
       "archetypeNote": "Explosive pass rusher who regularly manages mid-week reps and plays high-leverage third-down snaps.",
       "factors": [
-        "Cleared without restrictive game-day designation"
+        "Questionable tag adjusted by player career prior (91%)"
       ],
       "beatComment": "Ian Rapoport of NFL Network reported Monday that Parsons gained clearance to return to action, but first the Packers needed to activate him from the reserve/PUP list, which came to pass Tuesday. Parsons was listed as questionable ahead of Wednesday's matchup, and he's now ready for his first game since Dec. 14, 2025, when he tore the ACL and meniscus in his left knee. Tom Pelissero of Netflix reported Wednesday that Parsons will play approximately 50 percent of the defensive snaps in his season debut."
     },
@@ -143,20 +144,21 @@
       "headshotUrl": "https://a.espncdn.com/i/headshots/nfl/players/full/4426411.png",
       "rosterBucket": "active",
       "isIrReturnWindow": false,
-      "sustainedInLastGame": false,
+      "sustainedInLastGame": true,
       "wed": "-",
       "thu": "-",
       "fri": "-",
       "injuryType": "Ankle",
-      "gameStatus": "Active",
-      "playProbabilityPct": 95,
+      "gameStatus": "Questionable",
+      "playProbabilityPct": 72,
       "priorDayPlayProbabilityPct": null,
       "hasPreReportPracticeReturnDelta": false,
       "isMidWeekAdditionDelta": false,
-      "playBadgeLabel": "95% • Cleared",
+      "playBadgeLabel": "72% • GTD",
       "archetypeNote": "Every-down starter workload (88% snaps) — 82% active conversion baseline when logging Limited Friday reps.",
       "factors": [
-        "Cleared without restrictive game-day designation"
+        "Active in prior game; day-to-day evaluation ahead of Wednesday practice (base prior 82%)",
+        "In-game aggravation / recurrence of prior-week Ankle injury (-6% caution)"
       ],
       "beatComment": "Rhyan suffered a high ankle sprain against the Lions in Week 7, which sidelined him for the Packers' following three games. He's been cleared by medical staff to play Wednesday, and Rhyan will reclaim his starting spot at center while John Williams reverts to a depth role."
     },
@@ -173,15 +175,17 @@
       "thu": "-",
       "fri": "-",
       "injuryType": "Ribs",
-      "gameStatus": "Active",
-      "playProbabilityPct": 95,
+      "gameStatus": "Questionable",
+      "playProbabilityPct": 84,
       "priorDayPlayProbabilityPct": null,
       "hasPreReportPracticeReturnDelta": false,
       "isMidWeekAdditionDelta": false,
-      "playBadgeLabel": "95% • Cleared",
+      "playBadgeLabel": "84% • GTD",
       "archetypeNote": "Every-down starter workload (84% snaps) — 82% active conversion baseline when logging Limited Friday reps.",
       "factors": [
-        "Cleared without restrictive game-day designation"
+        "Questionable tag adjusted by player career prior (82%)",
+        "Manageable pain-tolerance injury profile (Ribs)",
+        "Beat/podium consensus: on track to suit up"
       ],
       "beatComment": "The Packers' rookie cornerback is ready to go for Wednesday's game against the Rams after he exited Week 10 early against the Vikings. Cisse has started all 10 games this season, recording 38 tackles (26 solo), including 1.5 sacks, and nine pass breakups, including an interception, on 83 percent of the defensive snaps."
     },
@@ -198,15 +202,15 @@
       "thu": "-",
       "fri": "-",
       "injuryType": "Triceps/ankle",
-      "gameStatus": "Active",
-      "playProbabilityPct": 95,
+      "gameStatus": "Questionable",
+      "playProbabilityPct": 81,
       "priorDayPlayProbabilityPct": null,
       "hasPreReportPracticeReturnDelta": false,
       "isMidWeekAdditionDelta": false,
-      "playBadgeLabel": "95% • Cleared",
+      "playBadgeLabel": "81% • GTD",
       "archetypeNote": "Trench/box position (G) — historically higher active rate through braced upper-body & ankle soreness (81% baseline).",
       "factors": [
-        "Cleared without restrictive game-day designation"
+        "Questionable tag adjusted by player career prior (81%)"
       ],
       "beatComment": "Zeitler was unable to play against the Vikings in Week 10 due to triceps and ankle injuries, but the veteran offensive lineman has been cleared to play Wednesday. He should start at right guard while Travis Glover provides depth at the position."
     },
@@ -223,15 +227,16 @@
       "thu": "-",
       "fri": "-",
       "injuryType": "Shoulder",
-      "gameStatus": "Active",
-      "playProbabilityPct": 95,
+      "gameStatus": "Questionable",
+      "playProbabilityPct": 86,
       "priorDayPlayProbabilityPct": null,
       "hasPreReportPracticeReturnDelta": false,
       "isMidWeekAdditionDelta": false,
-      "playBadgeLabel": "95% • Cleared",
+      "playBadgeLabel": "86% • Cleared",
       "archetypeNote": "Every-down starter workload (83% snaps) — 82% active conversion baseline when logging Limited Friday reps.",
       "factors": [
-        "Cleared without restrictive game-day designation"
+        "Questionable tag adjusted by player career prior (82%)",
+        "Manageable pain-tolerance injury profile (Shoulder)"
       ],
       "beatComment": "Glover's practice reps were limited due to a shoulder injury, but the third-year pro was given the green light by medical staff to play Wednesday. He's started in five regular-season games, most recently in Week 10 against the Vikings, but he'll likely operate in a depth role at right guard behind starter Kevin Zeitler."
     }

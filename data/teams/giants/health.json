@@ -22,15 +22,16 @@
       "thu": "-",
       "fri": "-",
       "injuryType": "Illness",
-      "gameStatus": "Out",
-      "playProbabilityPct": 0,
+      "gameStatus": "Questionable",
+      "playProbabilityPct": 66,
       "priorDayPlayProbabilityPct": null,
       "hasPreReportPracticeReturnDelta": false,
       "isMidWeekAdditionDelta": false,
-      "playBadgeLabel": "0% • Out",
+      "playBadgeLabel": "66% • GTD",
       "archetypeNote": "Trench/box position (DT) — historically higher active rate through braced upper-body & ankle soreness (81% baseline).",
       "factors": [
-        "Officially ruled Out on weekly game status report"
+        "Listed with illness ahead of practice week; strong historical NFL active rate",
+        "Multi-week illness absence (missed prior game); elevated systemic recovery caution"
       ],
       "beatComment": "inactive"
     },
@@ -47,15 +48,16 @@
       "thu": "-",
       "fri": "-",
       "injuryType": "Neck",
-      "gameStatus": "Out",
-      "playProbabilityPct": 0,
+      "gameStatus": "Questionable",
+      "playProbabilityPct": 78,
       "priorDayPlayProbabilityPct": null,
       "hasPreReportPracticeReturnDelta": false,
       "isMidWeekAdditionDelta": false,
-      "playBadgeLabel": "0% • Out",
+      "playBadgeLabel": "78% • GTD",
       "archetypeNote": "Every-down starter workload (74% snaps) — 82% active conversion baseline when logging Limited Friday reps.",
       "factors": [
-        "Officially ruled Out on weekly game status report"
+        "Missed prior game without practice participation — awaiting Wednesday report",
+        "Beat/podium consensus: on track to suit up"
       ],
       "beatComment": "Phillips started Week 12 prep with consecutive DNPs before upgrading to a limited participant in Friday's practice. Despite a late-week push to play in Sunday's contest, the cornerback traded out an illness for a surprise neck injury. The new neck issue will ensure Phillips doesn't suit up for the game, leaving Colton Hood likely to start at slot cornerback against the Colts."
     },
@@ -72,15 +74,16 @@
       "thu": "-",
       "fri": "-",
       "injuryType": "Hamstring",
-      "gameStatus": "Out",
-      "playProbabilityPct": 0,
+      "gameStatus": "Questionable",
+      "playProbabilityPct": 39,
       "priorDayPlayProbabilityPct": null,
       "hasPreReportPracticeReturnDelta": false,
       "isMidWeekAdditionDelta": false,
-      "playBadgeLabel": "0% • Out",
+      "playBadgeLabel": "39% • Long Shot",
       "archetypeNote": "Standard NFL positional availability baseline (78% Questionable conversion).",
       "factors": [
-        "Officially ruled Out on weekly game status report"
+        "Missed prior game without practice participation — awaiting Wednesday report",
+        "Soft-tissue re-aggravation caution (Hamstring)"
       ],
       "beatComment": "inactive"
     },
@@ -105,8 +108,7 @@
       "playBadgeLabel": "18% • Doubtful",
       "archetypeNote": "Standard NFL positional availability baseline (78% Questionable conversion).",
       "factors": [
-        "Remains in early stages of NFL 5-Step Concussion Protocol",
-        "Post-game update (beat report): exited prior game with Concussion"
+        "Remains in early stages of NFL 5-Step Concussion Protocol"
       ],
       "beatComment": "Nubin exited the fourth quarter of Sunday's contest with an apparent head injury he sustained on a kickoff return. If Nubin is deemed to have a concussion, he will be ruled out for the remainder of the contest and enter the NFL's five-step concussion protocol."
     },
@@ -160,56 +162,6 @@
         "Active in prior game; day-to-day evaluation ahead of Wednesday practice (base prior 76%)"
       ],
       "beatComment": "Hood injured his ankle in the second half, and he is being evaluated by medical staff to determine whether he can return. Xavier Gipson will be the Giants' primary returner on kickoffs for as long as Hood is out of the game."
-    },
-    {
-      "playerId": "4725996",
-      "name": "Abdul Carter",
-      "position": "LB",
-      "jersey": 3,
-      "headshotUrl": "https://a.espncdn.com/i/headshots/nfl/players/full/4725996.png",
-      "rosterBucket": "active",
-      "isIrReturnWindow": false,
-      "sustainedInLastGame": false,
-      "wed": "-",
-      "thu": "-",
-      "fri": "-",
-      "injuryType": "Calf/illness",
-      "gameStatus": "Active",
-      "playProbabilityPct": 95,
-      "priorDayPlayProbabilityPct": null,
-      "hasPreReportPracticeReturnDelta": false,
-      "isMidWeekAdditionDelta": false,
-      "playBadgeLabel": "95% • Cleared",
-      "archetypeNote": "Every-down starter workload (86% snaps) — 82% active conversion baseline when logging Limited Friday reps.",
-      "factors": [
-        "Cleared without restrictive game-day designation"
-      ],
-      "beatComment": "Carter was held out of the first two practices of Week 12 prep due to a calf injury and an illness. He was back on the field Friday in a limited capacity, but that was enough for the second-year edge rusher to avoid an injury designation ahead of Sunday's road game. Carter has 26 tackles (10 solo), including 4.0 sacks, and one forced fumble through 10 games."
-    },
-    {
-      "playerId": "4950400",
-      "name": "Arvell Reese",
-      "position": "LB",
-      "jersey": 52,
-      "headshotUrl": "https://a.espncdn.com/i/headshots/nfl/players/full/4950400.png",
-      "rosterBucket": "active",
-      "isIrReturnWindow": false,
-      "sustainedInLastGame": false,
-      "wed": "-",
-      "thu": "-",
-      "fri": "-",
-      "injuryType": "Back",
-      "gameStatus": "Active",
-      "playProbabilityPct": 95,
-      "priorDayPlayProbabilityPct": null,
-      "hasPreReportPracticeReturnDelta": false,
-      "isMidWeekAdditionDelta": false,
-      "playBadgeLabel": "95% • Cleared",
-      "archetypeNote": "Every-down starter workload (100% snaps) — 82% active conversion baseline when logging Limited Friday reps.",
-      "factors": [
-        "Cleared without restrictive game-day designation"
-      ],
-      "beatComment": "Reese opened Week 12 prep with back-to-back limited practices due to a back issue, but his full session Friday was enough for him to avoid an injury tag ahead of Sunday's road tilt. The rookie fifth-overall pick is up to 88 tackles (57 solo), including 4.5 sacks, four pass defenses (including one interception), one forced fumble and one fumble recovery across 10 games this season."
     }
   ],
   "irAndReserveTracker": [

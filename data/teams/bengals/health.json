@@ -22,15 +22,17 @@
       "thu": "-",
       "fri": "-",
       "injuryType": "Hamstring",
-      "gameStatus": "Out",
-      "playProbabilityPct": 0,
+      "gameStatus": "Questionable",
+      "playProbabilityPct": 49,
       "priorDayPlayProbabilityPct": null,
       "hasPreReportPracticeReturnDelta": false,
       "isMidWeekAdditionDelta": false,
-      "playBadgeLabel": "0% • Out",
+      "playBadgeLabel": "49% • Long Shot",
       "archetypeNote": "Veteran starter profile (7th NFL season, 80% snap share) — elevated Questionable active conversion (84%) & Wednesday maintenance tolerance.",
       "factors": [
-        "Officially ruled Out on weekly game status report"
+        "Missed prior game without practice participation — awaiting Wednesday report",
+        "Soft-tissue re-aggravation caution (Hamstring)",
+        "Coaching/beat trend: trending upward / making progress ahead of game"
       ],
       "beatComment": "Higgins had missed multiple games in each of the previous three seasons, but he was inactive for the first time in 2026 on Sunday after taking a questionable tag into the weekend. Though the Bengals were previously optimistic that Higgins would play even after he failed to practice Friday, the rainy weather prompted the team to take a more cautious approach. Assuming he's able to increase his practice activity in Week 13 and incurs no setbacks with his hamstring, Higgins should have a good chance at playing and taking on his normal workload in next Sunday's matchup with the Browns."
     },
@@ -47,15 +49,15 @@
       "thu": "-",
       "fri": "-",
       "injuryType": "Knee",
-      "gameStatus": "Out",
-      "playProbabilityPct": 0,
+      "gameStatus": "Questionable",
+      "playProbabilityPct": 50,
       "priorDayPlayProbabilityPct": null,
       "hasPreReportPracticeReturnDelta": false,
       "isMidWeekAdditionDelta": false,
-      "playBadgeLabel": "0% • Out",
+      "playBadgeLabel": "50% • GTD",
       "archetypeNote": "Veteran starter profile (8th NFL season, 94% snap share) — elevated Questionable active conversion (84%) & Wednesday maintenance tolerance.",
       "factors": [
-        "Officially ruled Out on weekly game status report"
+        "Missed 2 consecutive games without practice participation — awaiting Wednesday report"
       ],
       "beatComment": "out"
     },
@@ -125,15 +127,15 @@
       "thu": "-",
       "fri": "-",
       "injuryType": "Illness",
-      "gameStatus": "Active",
-      "playProbabilityPct": 95,
+      "gameStatus": "Questionable",
+      "playProbabilityPct": 84,
       "priorDayPlayProbabilityPct": null,
       "hasPreReportPracticeReturnDelta": false,
       "isMidWeekAdditionDelta": false,
-      "playBadgeLabel": "95% • Cleared",
+      "playBadgeLabel": "84% • GTD",
       "archetypeNote": "Every-down starter workload (94% snaps) — 82% active conversion baseline when logging Limited Friday reps.",
       "factors": [
-        "Cleared without restrictive game-day designation",
+        "Listed with illness ahead of practice week; strong historical NFL active rate",
         "Beat/podium consensus: on track to suit up"
       ],
       "beatComment": "Hill was absent from practice for the entire week due to an illness, but he is now good to go for Monday Night Football. The 26-year-old will operate in his starting role at slot cornerback versus Washington."
@@ -146,20 +148,21 @@
       "headshotUrl": "https://a.espncdn.com/i/headshots/nfl/players/full/4247726.png",
       "rosterBucket": "active",
       "isIrReturnWindow": false,
-      "sustainedInLastGame": false,
+      "sustainedInLastGame": true,
       "wed": "-",
       "thu": "-",
       "fri": "-",
       "injuryType": "Ankle",
-      "gameStatus": "Active",
-      "playProbabilityPct": 95,
+      "gameStatus": "Questionable",
+      "playProbabilityPct": 72,
       "priorDayPlayProbabilityPct": null,
       "hasPreReportPracticeReturnDelta": false,
       "isMidWeekAdditionDelta": false,
-      "playBadgeLabel": "95% • Cleared",
+      "playBadgeLabel": "72% • GTD",
       "archetypeNote": "Every-down starter workload (91% snaps) — 82% active conversion baseline when logging Limited Friday reps.",
       "factors": [
-        "Cleared without restrictive game-day designation"
+        "Active in prior game; day-to-day evaluation ahead of Wednesday practice (base prior 82%)",
+        "In-game aggravation / recurrence of prior-week Ankle injury (-6% caution)"
       ],
       "beatComment": "The safety suffered a right ankle injury late in the first half and was questionable to return. Now that he's back, he should be able to resume his role in the lineup at free safety."
     },
@@ -176,15 +179,16 @@
       "thu": "-",
       "fri": "-",
       "injuryType": "Quadriceps",
-      "gameStatus": "Active",
-      "playProbabilityPct": 95,
+      "gameStatus": "Questionable",
+      "playProbabilityPct": 65,
       "priorDayPlayProbabilityPct": null,
       "hasPreReportPracticeReturnDelta": false,
       "isMidWeekAdditionDelta": false,
-      "playBadgeLabel": "95% • Cleared",
+      "playBadgeLabel": "65% • GTD",
       "archetypeNote": "Standard NFL positional availability baseline (78% Questionable conversion).",
       "factors": [
-        "Cleared without restrictive game-day designation"
+        "Exited prior game with injury and did not return — awaiting Wednesday practice evaluation",
+        "Soft-tissue re-aggravation caution (Quadriceps)"
       ],
       "beatComment": "Dugger has apparently overcome his quadriceps injury after being declared inactive for Monday night's loss to the Commanders. The reserve safety is set to practice in full capacity through Week 12 prep ahead of Sunday's game against the Saints."
     }

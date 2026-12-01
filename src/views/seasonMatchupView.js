@@ -449,7 +449,7 @@ function renderPostGameInjuryReportCard(
   const oppLabel = postGameModel.oppAbbr || postGameModel.oppShortName || 'OPP';
   const scorePart = postGameModel.scoreDisplay ? ` (${postGameModel.scoreDisplay})` : '';
   const eyebrow = `${teamAbbr} ${wkPrefix} ${loc} ${oppLabel}${scorePart}`;
-  const remainingBadge = postGameModel.remainingLabel ? `Live • ${postGameModel.remainingLabel}` : 'Live • 24h';
+  const remainingBadge = postGameModel.remainingLabel ? `Live • ${postGameModel.remainingLabel}` : 'Live • 48h';
   const lastUpdatedAge = postGameModel.lastUpdatedAt ? formatRelativeAge(postGameModel.lastUpdatedAt) : '';
 
   const splitParts = [];
@@ -619,7 +619,7 @@ function renderPostGameInjuryReportCard(
       `
           : `
         <div class="postgame-clean-note" data-postgame-clean-note>
-          <span>No in-game injuries reported yet — monitoring post-game pressers &amp; next-day medical updates live for 24h.</span>
+          <span>No in-game injuries reported yet — monitoring post-game pressers &amp; next-day medical updates live for 48h.</span>
           ${syncBtnHtml}
         </div>
       `

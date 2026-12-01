@@ -22,15 +22,15 @@
       "thu": "-",
       "fri": "-",
       "injuryType": "Concussion",
-      "gameStatus": "Out",
-      "playProbabilityPct": 0,
+      "gameStatus": "Questionable",
+      "playProbabilityPct": 18,
       "priorDayPlayProbabilityPct": null,
       "hasPreReportPracticeReturnDelta": false,
       "isMidWeekAdditionDelta": false,
-      "playBadgeLabel": "0% • Out",
+      "playBadgeLabel": "18% • Doubtful",
       "archetypeNote": "Trench/box position (DT) — historically higher active rate through braced upper-body & ankle soreness (81% baseline).",
       "factors": [
-        "Officially ruled Out on weekly game status report"
+        "Remains in early stages of NFL 5-Step Concussion Protocol"
       ],
       "beatComment": "inactive"
     },
@@ -47,15 +47,15 @@
       "thu": "-",
       "fri": "-",
       "injuryType": "Ankle",
-      "gameStatus": "Out",
-      "playProbabilityPct": 0,
+      "gameStatus": "Questionable",
+      "playProbabilityPct": 52,
       "priorDayPlayProbabilityPct": null,
       "hasPreReportPracticeReturnDelta": false,
       "isMidWeekAdditionDelta": false,
-      "playBadgeLabel": "0% • Out",
+      "playBadgeLabel": "52% • GTD",
       "archetypeNote": "High-snap focal-point tight end with high active conversion on minor mid-week tags.",
       "factors": [
-        "Officially ruled Out on weekly game status report"
+        "Missed 2 consecutive games without practice participation — awaiting Wednesday report"
       ],
       "beatComment": "\"We expect to get Brock healthy and have him ready for the Chargers,\" Kubiak said of the star tight end, who was able to get in limited practices this past Wednesday and Thursday before missing Friday's session and being listed as questionable to face Cleveland. While Bowers managers will need to find a replacement for him once again this coming week, they can at least tentatively pencil in him for Las Vegas' Dec. 13 home game against the Chargers. In his absence Sunday, fellow TE Michael Mayer logged a 5/73/1 receiving line on a team-high five targets."
     },
@@ -72,15 +72,15 @@
       "thu": "-",
       "fri": "-",
       "injuryType": "Upper Body",
-      "gameStatus": "Out",
-      "playProbabilityPct": 0,
+      "gameStatus": "Questionable",
+      "playProbabilityPct": 49,
       "priorDayPlayProbabilityPct": null,
       "hasPreReportPracticeReturnDelta": false,
       "isMidWeekAdditionDelta": false,
-      "playBadgeLabel": "0% • Out",
+      "playBadgeLabel": "49% • Long Shot",
       "archetypeNote": "Trench/box position (DT) — historically higher active rate through braced upper-body & ankle soreness (81% baseline).",
       "factors": [
-        "Officially ruled Out on weekly game status report"
+        "Missed 2 consecutive games without practice participation — awaiting Wednesday report"
       ],
       "beatComment": "inactive"
     },
@@ -97,15 +97,15 @@
       "thu": "-",
       "fri": "-",
       "injuryType": "Knee",
-      "gameStatus": "Out",
-      "playProbabilityPct": 0,
+      "gameStatus": "Questionable",
+      "playProbabilityPct": 43,
       "priorDayPlayProbabilityPct": null,
       "hasPreReportPracticeReturnDelta": false,
       "isMidWeekAdditionDelta": false,
-      "playBadgeLabel": "0% • Out",
+      "playBadgeLabel": "43% • Long Shot",
       "archetypeNote": "Perimeter speed/cut position (CB) — requires full deceleration/burst clearance on lower-body tags (76% Questionable baseline).",
       "factors": [
-        "Officially ruled Out on weekly game status report"
+        "Missed prior game without practice participation — awaiting Wednesday report"
       ],
       "beatComment": "Luter has appeared in eight games this season but has yet to play a single defensive snap, as he's been glued to special teams for Las Vegas. He has four tackles (two solo) in kick coverage."
     },
@@ -122,15 +122,15 @@
       "thu": "-",
       "fri": "-",
       "injuryType": "Elbow",
-      "gameStatus": "Out",
-      "playProbabilityPct": 0,
+      "gameStatus": "Questionable",
+      "playProbabilityPct": 45,
       "priorDayPlayProbabilityPct": null,
       "hasPreReportPracticeReturnDelta": false,
       "isMidWeekAdditionDelta": false,
-      "playBadgeLabel": "0% • Out",
+      "playBadgeLabel": "45% • Long Shot",
       "archetypeNote": "Trench/box position (DT) — historically higher active rate through braced upper-body & ankle soreness (81% baseline).",
       "factors": [
-        "Officially ruled Out on weekly game status report"
+        "Missed prior game without practice participation — awaiting Wednesday report"
       ],
       "beatComment": "Pegues practiced in full throughout the week but was still tagged as questionable for the Week 12 meeting with Cleveland. The 25-year-old won't be active Sunday night, meaning his next opportunity to play will come in Week 14 versus the Chargers, after the Raiders' bye."
     },
@@ -142,12 +142,12 @@
       "headshotUrl": "https://a.espncdn.com/i/headshots/nfl/players/full/4243916.png",
       "rosterBucket": "active",
       "isIrReturnWindow": false,
-      "sustainedInLastGame": false,
+      "sustainedInLastGame": true,
       "wed": "-",
       "thu": "-",
       "fri": "-",
       "injuryType": "Neck",
-      "gameStatus": "Active",
+      "gameStatus": "Questionable",
       "playProbabilityPct": 0,
       "priorDayPlayProbabilityPct": null,
       "hasPreReportPracticeReturnDelta": false,
@@ -167,20 +167,20 @@
       "headshotUrl": "https://a.espncdn.com/i/headshots/nfl/players/full/5157289.png",
       "rosterBucket": "active",
       "isIrReturnWindow": false,
-      "sustainedInLastGame": false,
+      "sustainedInLastGame": true,
       "wed": "-",
       "thu": "-",
       "fri": "-",
       "injuryType": "Knee",
       "gameStatus": "Questionable",
-      "playProbabilityPct": 76,
+      "playProbabilityPct": 72,
       "priorDayPlayProbabilityPct": null,
       "hasPreReportPracticeReturnDelta": false,
       "isMidWeekAdditionDelta": false,
-      "playBadgeLabel": "76% • GTD",
+      "playBadgeLabel": "72% • GTD",
       "archetypeNote": "Perimeter speed/cut position (CB) — requires full deceleration/burst clearance on lower-body tags (76% Questionable baseline).",
       "factors": [
-        "Questionable tag adjusted by player career prior (76%)"
+        "Active in prior game; day-to-day evaluation ahead of Wednesday practice (base prior 76%)"
       ],
       "beatComment": "McCoy tore the ACL in his right knee in January 2025 while playing college ball at Tennessee. Although it's unclear if it's the same knee, he might not be able to finish Sunday's game regardless."
     },
@@ -192,20 +192,20 @@
       "headshotUrl": "https://a.espncdn.com/i/headshots/nfl/players/full/4045305.png",
       "rosterBucket": "active",
       "isIrReturnWindow": false,
-      "sustainedInLastGame": false,
+      "sustainedInLastGame": true,
       "wed": "-",
       "thu": "-",
       "fri": "-",
       "injuryType": "Ankle",
       "gameStatus": "Questionable",
-      "playProbabilityPct": 78,
+      "playProbabilityPct": 74,
       "priorDayPlayProbabilityPct": null,
       "hasPreReportPracticeReturnDelta": false,
       "isMidWeekAdditionDelta": false,
-      "playBadgeLabel": "78% • GTD",
+      "playBadgeLabel": "74% • GTD",
       "archetypeNote": "Standard NFL positional availability baseline (78% Questionable conversion).",
       "factors": [
-        "Questionable tag adjusted by player career prior (78%)"
+        "Active in prior game; day-to-day evaluation ahead of Wednesday practice (base prior 78%)"
       ],
       "beatComment": "It's unclear how Thomas picked up the injury, though it may be severe enough to keep him off the field for the remainder of Sunday's contest. With Brock Bowers (ankle) ruled out ahead of the meeting with the Browns, Michael Mayer and Carter Runyon would be the only available tight ends if Thomas can't return."
     },
@@ -217,20 +217,21 @@
       "headshotUrl": "https://a.espncdn.com/i/headshots/nfl/players/full/4401805.png",
       "rosterBucket": "active",
       "isIrReturnWindow": false,
-      "sustainedInLastGame": false,
+      "sustainedInLastGame": true,
       "wed": "-",
       "thu": "-",
       "fri": "-",
       "injuryType": "Stinger",
-      "gameStatus": "Active",
-      "playProbabilityPct": 95,
+      "gameStatus": "Questionable",
+      "playProbabilityPct": 62,
       "priorDayPlayProbabilityPct": null,
       "hasPreReportPracticeReturnDelta": false,
       "isMidWeekAdditionDelta": false,
-      "playBadgeLabel": "95% • Cleared",
+      "playBadgeLabel": "62% • GTD",
       "archetypeNote": "Perimeter speed/cut position (WR) — requires full deceleration/burst clearance on lower-body tags (76% Questionable baseline).",
       "factors": [
-        "Cleared without restrictive game-day designation"
+        "Exited prior game with injury and did not return — awaiting Wednesday practice evaluation",
+        "In-game aggravation / recurrence of prior-week Stinger injury (-6% caution)"
       ],
       "beatComment": "Young was diagnosed with a stinger in the first half of the Raiders' 38-24 loss to the Broncos and did not return. However, his ability to practice in full Wednesday indicates that the fifth-year wide receiver will be available for Sunday's road game against the Browns. Young has mostly operated on special teams this season and has not been targeted in the passing game since Week 4 against the Chiefs."
     }

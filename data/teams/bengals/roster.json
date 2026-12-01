@@ -63510,7 +63510,7 @@
         ]
       },
       "health": {
-        "status": "Active",
+        "status": "Questionable",
         "injuryType": "Ankle",
         "returnDate": null,
         "isSeasonEnding": false,
@@ -63530,11 +63530,12 @@
         "fri": "-",
         "shortComment": "Cook (ankle) has returned to Monday night's matchup with the Commanders, Mike Petraglia of CLNSCincy.com reports.",
         "longComment": "The safety suffered a right ankle injury late in the first half and was questionable to return. Now that he's back, he should be able to resume his role in the lineup at free safety.",
-        "playProbabilityPct": 95,
-        "playTier": "LIKELY",
-        "playBadgeLabel": "95% • Cleared",
+        "playProbabilityPct": 72,
+        "playTier": "FIFTY_FIFTY",
+        "playBadgeLabel": "72% • GTD",
         "factors": [
-          "Cleared without restrictive game-day designation"
+          "Active in prior game; day-to-day evaluation ahead of Wednesday practice (base prior 82%)",
+          "In-game aggravation / recurrence of prior-week Ankle injury (-6% caution)"
         ],
         "archetypeNote": "Every-down starter workload (91% snaps) — 82% active conversion baseline when logging Limited Friday reps.",
         "weeklyHistory2026": [
@@ -63556,7 +63557,9 @@
             "gameStatus": "",
             "practiceStatus": "Full Participation in Practice"
           }
-        ]
+        ],
+        "sustainedInLastGame": true,
+        "exitedPriorGameWithoutReturn": false
       },
       "recentNews": [
         {
@@ -68992,7 +68995,7 @@
         ]
       },
       "health": {
-        "status": "Out",
+        "status": "Questionable",
         "injuryType": "Knee",
         "returnDate": "2026-12-06",
         "isSeasonEnding": false,
@@ -69012,11 +69015,11 @@
         "fri": "-",
         "shortComment": "out",
         "longComment": "out",
-        "playProbabilityPct": 0,
-        "playTier": "OUT",
-        "playBadgeLabel": "0% • Out",
+        "playProbabilityPct": 50,
+        "playTier": "FIFTY_FIFTY",
+        "playBadgeLabel": "50% • GTD",
         "factors": [
-          "Officially ruled Out on weekly game status report"
+          "Missed 2 consecutive games without practice participation — awaiting Wednesday report"
         ],
         "archetypeNote": "Veteran starter profile (8th NFL season, 94% snap share) — elevated Questionable active conversion (84%) & Wednesday maintenance tolerance.",
         "weeklyHistory2026": [
@@ -69044,7 +69047,9 @@
             "gameStatus": "Out",
             "practiceStatus": "Did Not Participate In Practice"
           }
-        ]
+        ],
+        "sustainedInLastGame": false,
+        "exitedPriorGameWithoutReturn": false
       },
       "recentNews": [
         {
@@ -69856,7 +69861,7 @@
         ]
       },
       "health": {
-        "status": "Active",
+        "status": "Questionable",
         "injuryType": "Illness",
         "returnDate": null,
         "isSeasonEnding": false,
@@ -69876,15 +69881,17 @@
         "fri": "-",
         "shortComment": "Hill (illness) is active for Monday night's contest against the Commanders.",
         "longComment": "Hill was absent from practice for the entire week due to an illness, but he is now good to go for Monday Night Football. The 26-year-old will operate in his starting role at slot cornerback versus Washington.",
-        "playProbabilityPct": 95,
-        "playTier": "LIKELY",
-        "playBadgeLabel": "95% • Cleared",
+        "playProbabilityPct": 84,
+        "playTier": "FIFTY_FIFTY",
+        "playBadgeLabel": "84% • GTD",
         "factors": [
-          "Cleared without restrictive game-day designation",
+          "Listed with illness ahead of practice week; strong historical NFL active rate",
           "Beat/podium consensus: on track to suit up"
         ],
         "archetypeNote": "Every-down starter workload (94% snaps) — 82% active conversion baseline when logging Limited Friday reps.",
-        "weeklyHistory2026": []
+        "weeklyHistory2026": [],
+        "sustainedInLastGame": false,
+        "exitedPriorGameWithoutReturn": false
       },
       "recentNews": [
         {
@@ -93023,7 +93030,7 @@
         ]
       },
       "health": {
-        "status": "Active",
+        "status": "Questionable",
         "injuryType": "Quadriceps",
         "returnDate": null,
         "isSeasonEnding": false,
@@ -93043,11 +93050,12 @@
         "fri": "-",
         "shortComment": "Dugger (quadriceps) was not listed on the Bengals' injury report Wednesday.",
         "longComment": "Dugger has apparently overcome his quadriceps injury after being declared inactive for Monday night's loss to the Commanders. The reserve safety is set to practice in full capacity through Week 12 prep ahead of Sunday's game against the Saints.",
-        "playProbabilityPct": 95,
-        "playTier": "LIKELY",
-        "playBadgeLabel": "95% • Cleared",
+        "playProbabilityPct": 65,
+        "playTier": "FIFTY_FIFTY",
+        "playBadgeLabel": "65% • GTD",
         "factors": [
-          "Cleared without restrictive game-day designation"
+          "Exited prior game with injury and did not return — awaiting Wednesday practice evaluation",
+          "Soft-tissue re-aggravation caution (Quadriceps)"
         ],
         "archetypeNote": "Standard NFL positional availability baseline (78% Questionable conversion).",
         "weeklyHistory2026": [
@@ -93093,7 +93101,9 @@
             "gameStatus": "Questionable",
             "practiceStatus": "Full Participation in Practice"
           }
-        ]
+        ],
+        "sustainedInLastGame": false,
+        "exitedPriorGameWithoutReturn": false
       },
       "recentNews": [],
       "statProfile2026": {
@@ -108045,7 +108055,7 @@
         ]
       },
       "health": {
-        "status": "Out",
+        "status": "Questionable",
         "injuryType": "Hamstring",
         "returnDate": "2026-12-06",
         "isSeasonEnding": false,
@@ -108065,11 +108075,13 @@
         "fri": "-",
         "shortComment": "Head coach Zac Taylor said after Sunday's 19-9 win over the Saints that the Bengals opted to make Higgins (hamstring) inactive for the contest in part due to the rainy conditions in Cincinnati, Ben Baby of ESPN.com reports. \"The smart thing to do was to sit him down,\" Taylor said.",
         "longComment": "Higgins had missed multiple games in each of the previous three seasons, but he was inactive for the first time in 2026 on Sunday after taking a questionable tag into the weekend. Though the Bengals were previously optimistic that Higgins would play even after he failed to practice Friday, the rainy weather prompted the team to take a more cautious approach. Assuming he's able to increase his practice activity in Week 13 and incurs no setbacks with his hamstring, Higgins should have a good chance at playing and taking on his normal workload in next Sunday's matchup with the Browns.",
-        "playProbabilityPct": 0,
-        "playTier": "OUT",
-        "playBadgeLabel": "0% • Out",
+        "playProbabilityPct": 49,
+        "playTier": "UNLIKELY",
+        "playBadgeLabel": "49% • Long Shot",
         "factors": [
-          "Officially ruled Out on weekly game status report"
+          "Missed prior game without practice participation — awaiting Wednesday report",
+          "Soft-tissue re-aggravation caution (Hamstring)",
+          "Coaching/beat trend: trending upward / making progress ahead of game"
         ],
         "archetypeNote": "Veteran starter profile (7th NFL season, 80% snap share) — elevated Questionable active conversion (84%) & Wednesday maintenance tolerance.",
         "weeklyHistory2026": [
@@ -108097,7 +108109,9 @@
             "gameStatus": "Questionable",
             "practiceStatus": "Did Not Participate In Practice"
           }
-        ]
+        ],
+        "sustainedInLastGame": false,
+        "exitedPriorGameWithoutReturn": false
       },
       "recentNews": [
         {

@@ -255,9 +255,9 @@
               "jersey": 73,
               "headshotUrl": "https://a.espncdn.com/i/headshots/nfl/players/full/4362474.png",
               "baselineRank": 1,
-              "playProbabilityPct": 0,
-              "statusBadge": "0% • Out",
-              "isAvailable": false
+              "playProbabilityPct": 60,
+              "statusBadge": "60% • GTD",
+              "isAvailable": true
             },
             {
               "playerId": "4360859",
@@ -266,7 +266,7 @@
               "headshotUrl": "https://a.espncdn.com/i/headshots/nfl/players/full/4360859.png",
               "baselineRank": 2,
               "playProbabilityPct": 95,
-              "statusBadge": "95% • Cleared",
+              "statusBadge": "95% • Full Go",
               "isAvailable": true
             },
             {
@@ -292,13 +292,23 @@
           ],
           "projectedActiveChain": [
             {
+              "playerId": "4362474",
+              "name": "Steve Avila",
+              "jersey": 73,
+              "headshotUrl": "https://a.espncdn.com/i/headshots/nfl/players/full/4362474.png",
+              "baselineRank": 1,
+              "playProbabilityPct": 60,
+              "statusBadge": "60% • GTD",
+              "isAvailable": true
+            },
+            {
               "playerId": "4360859",
               "name": "Justin Dedich",
               "jersey": 67,
               "headshotUrl": "https://a.espncdn.com/i/headshots/nfl/players/full/4360859.png",
               "baselineRank": 2,
               "playProbabilityPct": 95,
-              "statusBadge": "95% • Cleared",
+              "statusBadge": "95% • Full Go",
               "isAvailable": true
             },
             {
@@ -312,17 +322,6 @@
               "isAvailable": true
             },
             {
-              "playerId": "4362474",
-              "name": "Steve Avila",
-              "jersey": 73,
-              "headshotUrl": "https://a.espncdn.com/i/headshots/nfl/players/full/4362474.png",
-              "baselineRank": 1,
-              "playProbabilityPct": 0,
-              "statusBadge": "0% • Out",
-              "isAvailable": false,
-              "demotedDueToInjury": true
-            },
-            {
               "playerId": "3912189",
               "name": "Bill Murray",
               "jersey": 66,
@@ -334,7 +333,7 @@
               "demotedDueToInjury": true
             }
           ],
-          "starterPromoted": true
+          "starterPromoted": false
         },
         {
           "slotKey": "c",
@@ -356,9 +355,9 @@
               "jersey": 65,
               "headshotUrl": "https://a.espncdn.com/i/headshots/nfl/players/full/3052180.png",
               "baselineRank": 2,
-              "playProbabilityPct": 0,
-              "statusBadge": "0% • Out",
-              "isAvailable": false
+              "playProbabilityPct": 41,
+              "statusBadge": "41% • Long Shot",
+              "isAvailable": true
             },
             {
               "playerId": "4430155",
@@ -388,10 +387,9 @@
               "jersey": 65,
               "headshotUrl": "https://a.espncdn.com/i/headshots/nfl/players/full/3052180.png",
               "baselineRank": 2,
-              "playProbabilityPct": 0,
-              "statusBadge": "0% • Out",
-              "isAvailable": false,
-              "demotedDueToInjury": true
+              "playProbabilityPct": 41,
+              "statusBadge": "41% • Long Shot",
+              "isAvailable": true
             },
             {
               "playerId": "4430155",
@@ -438,7 +436,7 @@
               "headshotUrl": "https://a.espncdn.com/i/headshots/nfl/players/full/4360859.png",
               "baselineRank": 3,
               "playProbabilityPct": 95,
-              "statusBadge": "95% • Cleared",
+              "statusBadge": "95% • Full Go",
               "isAvailable": true
             }
           ],
@@ -470,7 +468,7 @@
               "headshotUrl": "https://a.espncdn.com/i/headshots/nfl/players/full/4360859.png",
               "baselineRank": 3,
               "playProbabilityPct": 95,
-              "statusBadge": "95% • Cleared",
+              "statusBadge": "95% • Full Go",
               "isAvailable": true
             }
           ],
@@ -555,9 +553,9 @@
               "jersey": 15,
               "headshotUrl": "https://a.espncdn.com/i/headshots/nfl/players/full/4685522.png",
               "baselineRank": 3,
-              "playProbabilityPct": 0,
-              "statusBadge": "0% • Out",
-              "isAvailable": false
+              "playProbabilityPct": 95,
+              "statusBadge": "95% • Full Go",
+              "isAvailable": true
             },
             {
               "playerId": "4877717",
@@ -597,10 +595,9 @@
               "jersey": 15,
               "headshotUrl": "https://a.espncdn.com/i/headshots/nfl/players/full/4685522.png",
               "baselineRank": 3,
-              "playProbabilityPct": 0,
-              "statusBadge": "0% • Out",
-              "isAvailable": false,
-              "demotedDueToInjury": true
+              "playProbabilityPct": 95,
+              "statusBadge": "95% • Full Go",
+              "isAvailable": true
             },
             {
               "playerId": "4877717",
@@ -626,8 +623,8 @@
               "jersey": 89,
               "headshotUrl": "https://a.espncdn.com/i/headshots/nfl/players/full/2573401.png",
               "baselineRank": 1,
-              "playProbabilityPct": 78,
-              "statusBadge": "78% • GTD",
+              "playProbabilityPct": 74,
+              "statusBadge": "74% • GTD",
               "isAvailable": true
             },
             {
@@ -688,8 +685,8 @@
               "jersey": 89,
               "headshotUrl": "https://a.espncdn.com/i/headshots/nfl/players/full/2573401.png",
               "baselineRank": 1,
-              "playProbabilityPct": 78,
-              "statusBadge": "78% • GTD",
+              "playProbabilityPct": 74,
+              "statusBadge": "74% • GTD",
               "isAvailable": true
             },
             {
@@ -873,9 +870,9 @@
               "jersey": 52,
               "headshotUrl": "https://a.espncdn.com/i/headshots/nfl/players/full/4240123.png",
               "baselineRank": 3,
-              "playProbabilityPct": 0,
-              "statusBadge": "0% • Out",
-              "isAvailable": false
+              "playProbabilityPct": 95,
+              "statusBadge": "95% • Full Go",
+              "isAvailable": true
             }
           ],
           "projectedActiveChain": [
@@ -905,10 +902,9 @@
               "jersey": 52,
               "headshotUrl": "https://a.espncdn.com/i/headshots/nfl/players/full/4240123.png",
               "baselineRank": 3,
-              "playProbabilityPct": 0,
-              "statusBadge": "0% • Out",
-              "isAvailable": false,
-              "demotedDueToInjury": true
+              "playProbabilityPct": 95,
+              "statusBadge": "95% • Full Go",
+              "isAvailable": true
             }
           ],
           "starterPromoted": false
@@ -983,9 +979,9 @@
               "jersey": 90,
               "headshotUrl": "https://a.espncdn.com/i/headshots/nfl/players/full/4568217.png",
               "baselineRank": 2,
-              "playProbabilityPct": 2,
-              "statusBadge": "2% • Doubtful",
-              "isAvailable": false
+              "playProbabilityPct": 66,
+              "statusBadge": "66% • GTD",
+              "isAvailable": true
             }
           ],
           "projectedActiveChain": [
@@ -1005,10 +1001,9 @@
               "jersey": 90,
               "headshotUrl": "https://a.espncdn.com/i/headshots/nfl/players/full/4568217.png",
               "baselineRank": 2,
-              "playProbabilityPct": 2,
-              "statusBadge": "2% • Doubtful",
-              "isAvailable": false,
-              "demotedDueToInjury": true
+              "playProbabilityPct": 66,
+              "statusBadge": "66% • GTD",
+              "isAvailable": true
             }
           ],
           "starterPromoted": false
@@ -1222,9 +1217,9 @@
               "jersey": 94,
               "headshotUrl": "https://a.espncdn.com/i/headshots/nfl/players/full/4362294.png",
               "baselineRank": 2,
-              "playProbabilityPct": 0,
-              "statusBadge": "0% • Out",
-              "isAvailable": false
+              "playProbabilityPct": 95,
+              "statusBadge": "95% • Full Go",
+              "isAvailable": true
             },
             {
               "playerId": "4430919",
@@ -1242,9 +1237,9 @@
               "jersey": 59,
               "headshotUrl": "https://a.espncdn.com/i/headshots/nfl/players/full/4598574.png",
               "baselineRank": 4,
-              "playProbabilityPct": 0,
-              "statusBadge": "0% • Out",
-              "isAvailable": false
+              "playProbabilityPct": 95,
+              "statusBadge": "95% • Full Go",
+              "isAvailable": true
             }
           ],
           "projectedActiveChain": [
@@ -1259,6 +1254,16 @@
               "isAvailable": true
             },
             {
+              "playerId": "4362294",
+              "name": "Desjuan Johnson",
+              "jersey": 94,
+              "headshotUrl": "https://a.espncdn.com/i/headshots/nfl/players/full/4362294.png",
+              "baselineRank": 2,
+              "playProbabilityPct": 95,
+              "statusBadge": "95% • Full Go",
+              "isAvailable": true
+            },
+            {
               "playerId": "4430919",
               "name": "Wesley Bailey",
               "jersey": 47,
@@ -1269,26 +1274,14 @@
               "isAvailable": true
             },
             {
-              "playerId": "4362294",
-              "name": "Desjuan Johnson",
-              "jersey": 94,
-              "headshotUrl": "https://a.espncdn.com/i/headshots/nfl/players/full/4362294.png",
-              "baselineRank": 2,
-              "playProbabilityPct": 0,
-              "statusBadge": "0% • Out",
-              "isAvailable": false,
-              "demotedDueToInjury": true
-            },
-            {
               "playerId": "4598574",
               "name": "Darryl Peterson III",
               "jersey": 59,
               "headshotUrl": "https://a.espncdn.com/i/headshots/nfl/players/full/4598574.png",
               "baselineRank": 4,
-              "playProbabilityPct": 0,
-              "statusBadge": "0% • Out",
-              "isAvailable": false,
-              "demotedDueToInjury": true
+              "playProbabilityPct": 95,
+              "statusBadge": "95% • Full Go",
+              "isAvailable": true
             }
           ],
           "starterPromoted": false

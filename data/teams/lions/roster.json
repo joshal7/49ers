@@ -70816,7 +70816,7 @@
         ]
       },
       "health": {
-        "status": "Out",
+        "status": "Questionable",
         "injuryType": "Hamstring",
         "returnDate": "2026-12-06",
         "isSeasonEnding": false,
@@ -70836,11 +70836,13 @@
         "fri": "-",
         "shortComment": "Clark (hamstring) is inactive for Thursday's clash against Chicago.",
         "longComment": "Clark dealt with a hamstring issue during Week 12 prep and is going to miss his first game of the campaign as a result. He's been a starter at safety for the Lions all season and played every defensive snap in three of Detroit's past four games. Kerby Joseph and Brian Branch will start at safety Thursday, with Andre Cisco working in reserve.",
-        "playProbabilityPct": 0,
-        "playTier": "OUT",
-        "playBadgeLabel": "0% • Out",
+        "playProbabilityPct": 78,
+        "playTier": "FIFTY_FIFTY",
+        "playBadgeLabel": "78% • GTD",
         "factors": [
-          "Officially ruled Out on weekly game status report"
+          "Missed 4 consecutive games without practice participation — awaiting Wednesday report",
+          "Soft-tissue re-aggravation caution (Hamstring)",
+          "Beat/podium consensus: on track to suit up"
         ],
         "archetypeNote": "Veteran starter profile (10th NFL season, 91% snap share) — elevated Questionable active conversion (84%) & Wednesday maintenance tolerance.",
         "weeklyHistory2026": [
@@ -70850,7 +70852,9 @@
             "gameStatus": "Questionable",
             "practiceStatus": "Limited Participation in Practice"
           }
-        ]
+        ],
+        "sustainedInLastGame": false,
+        "exitedPriorGameWithoutReturn": false
       },
       "recentNews": [
         {
@@ -71876,7 +71880,7 @@
         ]
       },
       "health": {
-        "status": "Active",
+        "status": "Questionable",
         "injuryType": "Hip",
         "returnDate": null,
         "isSeasonEnding": false,
@@ -71896,11 +71900,11 @@
         "fri": "-",
         "shortComment": "Reed (hip) was considered to be a full participant at the Lions' walkthrough practice Monday.",
         "longComment": "Reed appears to be on track to return to action Thursday against the Bears after missing three straight games with a hip injury. The cornerback will have two more chances to officially practice ahead of Week 12.",
-        "playProbabilityPct": 95,
-        "playTier": "LIKELY",
-        "playBadgeLabel": "95% • Cleared",
+        "playProbabilityPct": 84,
+        "playTier": "FIFTY_FIFTY",
+        "playBadgeLabel": "84% • GTD",
         "factors": [
-          "Cleared without restrictive game-day designation"
+          "Questionable tag adjusted by player career prior (84%)"
         ],
         "archetypeNote": "Veteran starter profile (9th NFL season, 87% snap share) — elevated Questionable active conversion (84%) & Wednesday maintenance tolerance.",
         "weeklyHistory2026": [
@@ -71941,7 +71945,9 @@
             "practiceStatus": "Full Participation in Practice"
           }
         ],
-        "hasPreReportPracticeReturn": false
+        "hasPreReportPracticeReturn": false,
+        "sustainedInLastGame": false,
+        "exitedPriorGameWithoutReturn": false
       },
       "recentNews": [
         {
@@ -77249,7 +77255,7 @@
         ]
       },
       "health": {
-        "status": "Out",
+        "status": "Questionable",
         "injuryType": "Back",
         "returnDate": "2026-12-06",
         "isSeasonEnding": false,
@@ -77269,11 +77275,11 @@
         "fri": "-",
         "shortComment": "Wonnum (back) is inactive for Thursday's Week 12 battle against the Bears.",
         "longComment": "Wonnum was able to practice in a limited capacity Wednesday, but that didn't end up being enough for him to suit up Thursday. He leads the Lions with 7.0 sacks this season, so the veteran defensive end's absence is a big deal for Detroit. Tyler Lacy, Ahmed Hassanein, Eric O'Neill and Anthony Lucas could all be involved in trying to fill the void left by Wonnum's absence Thursday.",
-        "playProbabilityPct": 0,
-        "playTier": "OUT",
-        "playBadgeLabel": "0% • Out",
+        "playProbabilityPct": 45,
+        "playTier": "UNLIKELY",
+        "playBadgeLabel": "45% • Long Shot",
         "factors": [
-          "Officially ruled Out on weekly game status report"
+          "Missed prior game without practice participation — awaiting Wednesday report"
         ],
         "archetypeNote": "Trench/box position (LB) — historically higher active rate through braced upper-body & ankle soreness (81% baseline).",
         "weeklyHistory2026": [
@@ -77313,7 +77319,9 @@
             "gameStatus": "Questionable",
             "practiceStatus": "Limited Participation in Practice"
           }
-        ]
+        ],
+        "sustainedInLastGame": false,
+        "exitedPriorGameWithoutReturn": false
       },
       "recentNews": [
         {
@@ -78608,7 +78616,7 @@
         ]
       },
       "health": {
-        "status": "Out",
+        "status": "Questionable",
         "injuryType": "Shoulder",
         "returnDate": "2026-12-06",
         "isSeasonEnding": false,
@@ -78628,11 +78636,11 @@
         "fri": "-",
         "shortComment": "inactive",
         "longComment": "inactive",
-        "playProbabilityPct": 0,
-        "playTier": "OUT",
-        "playBadgeLabel": "0% • Out",
+        "playProbabilityPct": 43,
+        "playTier": "UNLIKELY",
+        "playBadgeLabel": "43% • Long Shot",
         "factors": [
-          "Officially ruled Out on weekly game status report"
+          "Missed prior game without practice participation — awaiting Wednesday report"
         ],
         "archetypeNote": "Perimeter speed/cut position (CB) — requires full deceleration/burst clearance on lower-body tags (76% Questionable baseline).",
         "weeklyHistory2026": [
@@ -78660,7 +78668,9 @@
             "gameStatus": "Out",
             "practiceStatus": "Did Not Participate In Practice"
           }
-        ]
+        ],
+        "sustainedInLastGame": false,
+        "exitedPriorGameWithoutReturn": false
       },
       "recentNews": [],
       "statProfile2026": {
@@ -94915,8 +94925,8 @@
         ]
       },
       "health": {
-        "status": "Out",
-        "injuryType": "Coach's Decision",
+        "status": "Active",
+        "injuryType": "",
         "returnDate": "2026-12-06T00:00:00.000+00:00",
         "isSeasonEnding": false,
         "isPracticeWindowOpen": false,
@@ -94929,18 +94939,16 @@
         "irBeatNote": "",
         "fantasyStatusAbbr": "INACTIVE",
         "isIrReturnQuestionable": false,
-        "isOnPracticeReport": true,
+        "isOnPracticeReport": false,
         "wed": "-",
         "thu": "-",
         "fri": "-",
-        "shortComment": "inactive",
-        "longComment": "inactive",
-        "playProbabilityPct": 0,
-        "playTier": "OUT",
-        "playBadgeLabel": "0% • Out",
-        "factors": [
-          "Officially ruled Out on weekly game status report"
-        ],
+        "shortComment": "",
+        "longComment": "",
+        "playProbabilityPct": 95,
+        "playTier": "ACTIVE",
+        "playBadgeLabel": "95% • Full Go",
+        "factors": [],
         "archetypeNote": "Perimeter speed/cut position (CB) — requires full deceleration/burst clearance on lower-body tags (76% Questionable baseline).",
         "weeklyHistory2026": [
           {
@@ -94949,7 +94957,9 @@
             "gameStatus": "",
             "practiceStatus": "Full Participation in Practice"
           }
-        ]
+        ],
+        "sustainedInLastGame": false,
+        "exitedPriorGameWithoutReturn": false
       },
       "recentNews": [],
       "statProfile2026": {
@@ -110927,7 +110937,7 @@
         ]
       },
       "health": {
-        "status": "Active",
+        "status": "Questionable",
         "injuryType": "Ankle/knee",
         "returnDate": null,
         "isSeasonEnding": false,
@@ -110947,11 +110957,11 @@
         "fri": "-",
         "shortComment": "Ratledge (ankle/knee) returned to Thursday's contest against the Bears, Nolan Bianchi of The Detroit News reports.",
         "longComment": "Ratledge had his lower leg rolled up on in the first quarter but was able to rejoin the lineup as the Lions' right guard one possession later.",
-        "playProbabilityPct": 95,
-        "playTier": "LIKELY",
-        "playBadgeLabel": "95% • Cleared",
+        "playProbabilityPct": 82,
+        "playTier": "FIFTY_FIFTY",
+        "playBadgeLabel": "82% • GTD",
         "factors": [
-          "Cleared without restrictive game-day designation"
+          "Questionable tag adjusted by player career prior (82%)"
         ],
         "archetypeNote": "Every-down starter workload (97% snaps) — 82% active conversion baseline when logging Limited Friday reps.",
         "weeklyHistory2026": [
@@ -110961,7 +110971,9 @@
             "gameStatus": "",
             "practiceStatus": "Full Participation in Practice"
           }
-        ]
+        ],
+        "sustainedInLastGame": false,
+        "exitedPriorGameWithoutReturn": false
       },
       "recentNews": [
         {
@@ -117690,7 +117702,7 @@
         ]
       },
       "health": {
-        "status": "Out",
+        "status": "Questionable",
         "injuryType": "",
         "returnDate": null,
         "isSeasonEnding": false,
@@ -117710,14 +117722,16 @@
         "fri": "-",
         "shortComment": "inactive",
         "longComment": "inactive",
-        "playProbabilityPct": 0,
-        "playTier": "OUT",
-        "playBadgeLabel": "0% • Out",
+        "playProbabilityPct": 45,
+        "playTier": "UNLIKELY",
+        "playBadgeLabel": "45% • Long Shot",
         "factors": [
-          "Officially ruled Out on weekly game status report"
+          "Missed prior game without practice participation — awaiting Wednesday report"
         ],
         "archetypeNote": "Trench/box position (LB) — historically higher active rate through braced upper-body & ankle soreness (81% baseline).",
-        "weeklyHistory2026": []
+        "weeklyHistory2026": [],
+        "sustainedInLastGame": false,
+        "exitedPriorGameWithoutReturn": false
       },
       "recentNews": [
         {

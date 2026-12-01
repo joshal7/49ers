@@ -63887,7 +63887,7 @@
         ]
       },
       "health": {
-        "status": "Active",
+        "status": "Questionable",
         "injuryType": "Hamstring",
         "returnDate": null,
         "isSeasonEnding": false,
@@ -63907,11 +63907,12 @@
         "fri": "-",
         "shortComment": "Jones (hamstring) was listed as a full participant at the Broncos' walkthrough practice Tuesday, Aric DiLalla of the team's official practice reports.",
         "longComment": "Jones has missed the team's last two games while nursing a hamstring injury, but he now appears to be all set to return to action Friday against the Steelers. The 28-year-old will have a couple more chances to officially practice before potentially returning to his starting role at free safety in Week 12.",
-        "playProbabilityPct": 95,
-        "playTier": "LIKELY",
-        "playBadgeLabel": "95% • Cleared",
+        "playProbabilityPct": 45,
+        "playTier": "UNLIKELY",
+        "playBadgeLabel": "45% • Long Shot",
         "factors": [
-          "Cleared without restrictive game-day designation"
+          "Missed 2 consecutive games without practice participation — awaiting Wednesday report",
+          "Soft-tissue re-aggravation caution (Hamstring)"
         ],
         "archetypeNote": "Veteran starter profile (7th NFL season, 89% snap share) — elevated Questionable active conversion (84%) & Wednesday maintenance tolerance.",
         "weeklyHistory2026": [
@@ -63946,7 +63947,9 @@
             "practiceStatus": "Full Participation in Practice"
           }
         ],
-        "hasPreReportPracticeReturn": false
+        "hasPreReportPracticeReturn": false,
+        "sustainedInLastGame": false,
+        "exitedPriorGameWithoutReturn": false
       },
       "recentNews": [
         {
@@ -73321,7 +73324,7 @@
         ]
       },
       "health": {
-        "status": "Active",
+        "status": "Questionable",
         "injuryType": "Suspension",
         "returnDate": null,
         "isSeasonEnding": false,
@@ -73341,11 +73344,11 @@
         "fri": "-",
         "shortComment": "The Broncos lifted Dobbins' (personal) suspension Saturday, Parker Gabriel of The Denver Postl reports.",
         "longComment": "Dobbins was handed a one-game ban by Denver for conduct detrimental to the team this week, and he completed it upon the conclusion of Friday's 27-5 loss at Pittsburgh. Now that he's available again to the backfield, the team waived Cody Schrader on Saturday, but Dobbins will remain behind rookie fourth-rounder Jonah Coleman. RJ Harvey (knee) also is eligible to be activated from IR ahead of Week 13 action. As a result, Dobbins seemingly is an afterthought in the Broncos offense.",
-        "playProbabilityPct": 95,
-        "playTier": "LIKELY",
-        "playBadgeLabel": "95% • Cleared",
+        "playProbabilityPct": 76,
+        "playTier": "FIFTY_FIFTY",
+        "playBadgeLabel": "76% • GTD",
         "factors": [
-          "Cleared without restrictive game-day designation"
+          "Questionable tag adjusted by player career prior (76%)"
         ],
         "archetypeNote": "Perimeter speed/cut position (RB) — requires full deceleration/burst clearance on lower-body tags (76% Questionable baseline).",
         "weeklyHistory2026": [
@@ -73367,7 +73370,9 @@
             "gameStatus": "",
             "practiceStatus": "Did Not Participate In Practice"
           }
-        ]
+        ],
+        "sustainedInLastGame": false,
+        "exitedPriorGameWithoutReturn": false
       },
       "recentNews": [
         {
@@ -85311,7 +85316,7 @@
       },
       "health": {
         "status": "Active",
-        "injuryType": "Coach's Decision",
+        "injuryType": "",
         "returnDate": "2026-12-06T00:00:00.000+00:00",
         "isSeasonEnding": false,
         "isPracticeWindowOpen": false,
@@ -85324,20 +85329,20 @@
         "irBeatNote": "",
         "fantasyStatusAbbr": "INACTIVE",
         "isIrReturnQuestionable": false,
-        "isOnPracticeReport": true,
+        "isOnPracticeReport": false,
         "wed": "-",
         "thu": "-",
         "fri": "-",
-        "shortComment": "inactive",
-        "longComment": "inactive",
+        "shortComment": "",
+        "longComment": "",
         "playProbabilityPct": 95,
-        "playTier": "LIKELY",
-        "playBadgeLabel": "95% • Cleared",
-        "factors": [
-          "Cleared without restrictive game-day designation"
-        ],
+        "playTier": "ACTIVE",
+        "playBadgeLabel": "95% • Full Go",
+        "factors": [],
         "archetypeNote": "Trench/box position (OT) — historically higher active rate through braced upper-body & ankle soreness (81% baseline).",
-        "weeklyHistory2026": []
+        "weeklyHistory2026": [],
+        "sustainedInLastGame": false,
+        "exitedPriorGameWithoutReturn": false
       },
       "recentNews": [],
       "statProfile2026": {
@@ -105083,7 +105088,7 @@
       },
       "health": {
         "status": "Active",
-        "injuryType": "Coach's Decision",
+        "injuryType": "",
         "returnDate": "2026-12-06T00:00:00.000+00:00",
         "isSeasonEnding": false,
         "isPracticeWindowOpen": false,
@@ -105096,20 +105101,20 @@
         "irBeatNote": "",
         "fantasyStatusAbbr": "INACTIVE",
         "isIrReturnQuestionable": false,
-        "isOnPracticeReport": true,
+        "isOnPracticeReport": false,
         "wed": "-",
         "thu": "-",
         "fri": "-",
-        "shortComment": "Ehlinger (coach's decision) is inactive for Friday's game against the Steelers but will work as Denver's emergency third QB.",
-        "longComment": "Ehlinger won't get into any Black Friday action unless both Bo Nix and Jarrett Stidham have to exit due to injury, illness or ejection in Denver's Week 12 tilt against the Steelers.",
+        "shortComment": "",
+        "longComment": "",
         "playProbabilityPct": 95,
-        "playTier": "LIKELY",
-        "playBadgeLabel": "95% • Cleared",
-        "factors": [
-          "Cleared without restrictive game-day designation"
-        ],
+        "playTier": "ACTIVE",
+        "playBadgeLabel": "95% • Full Go",
+        "factors": [],
         "archetypeNote": "Standard NFL positional availability baseline (78% Questionable conversion).",
-        "weeklyHistory2026": []
+        "weeklyHistory2026": [],
+        "sustainedInLastGame": false,
+        "exitedPriorGameWithoutReturn": false
       },
       "recentNews": [
         {
@@ -107286,7 +107291,7 @@
         ]
       },
       "health": {
-        "status": "Out",
+        "status": "Questionable",
         "injuryType": "Quadriceps",
         "returnDate": "2026-12-06",
         "isSeasonEnding": false,
@@ -107306,11 +107311,12 @@
         "fri": "-",
         "shortComment": "out",
         "longComment": "out",
-        "playProbabilityPct": 0,
-        "playTier": "OUT",
-        "playBadgeLabel": "0% • Out",
+        "playProbabilityPct": 39,
+        "playTier": "UNLIKELY",
+        "playBadgeLabel": "39% • Long Shot",
         "factors": [
-          "Officially ruled Out on weekly game status report"
+          "Missed prior game without practice participation — awaiting Wednesday report",
+          "Soft-tissue re-aggravation caution (Quadriceps)"
         ],
         "archetypeNote": "Standard NFL positional availability baseline (78% Questionable conversion).",
         "weeklyHistory2026": [
@@ -107320,7 +107326,9 @@
             "gameStatus": "Out",
             "practiceStatus": "Did Not Participate In Practice"
           }
-        ]
+        ],
+        "sustainedInLastGame": false,
+        "exitedPriorGameWithoutReturn": false
       },
       "recentNews": [
         {

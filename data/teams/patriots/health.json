@@ -22,15 +22,15 @@
       "thu": "-",
       "fri": "-",
       "injuryType": "Knee",
-      "gameStatus": "Out",
-      "playProbabilityPct": 0,
+      "gameStatus": "Questionable",
+      "playProbabilityPct": 50,
       "priorDayPlayProbabilityPct": null,
       "hasPreReportPracticeReturnDelta": false,
       "isMidWeekAdditionDelta": false,
-      "playBadgeLabel": "0% • Out",
+      "playBadgeLabel": "50% • GTD",
       "archetypeNote": "Veteran starter profile (8th NFL season, 87% snap share) — elevated Questionable active conversion (84%) & Wednesday maintenance tolerance.",
       "factors": [
-        "Officially ruled Out on weekly game status report"
+        "Missed 2 consecutive games without practice participation — awaiting Wednesday report"
       ],
       "beatComment": "inactive"
     },
@@ -47,15 +47,15 @@
       "thu": "-",
       "fri": "-",
       "injuryType": "Lower Leg",
-      "gameStatus": "Out",
-      "playProbabilityPct": 0,
+      "gameStatus": "Questionable",
+      "playProbabilityPct": 45,
       "priorDayPlayProbabilityPct": null,
       "hasPreReportPracticeReturnDelta": false,
       "isMidWeekAdditionDelta": false,
-      "playBadgeLabel": "0% • Out",
+      "playBadgeLabel": "45% • Long Shot",
       "archetypeNote": "Every-down starter workload (88% snaps) — 82% active conversion baseline when logging Limited Friday reps.",
       "factors": [
-        "Officially ruled Out on weekly game status report"
+        "Missed prior game without practice participation — awaiting Wednesday report"
       ],
       "beatComment": "inactive"
     },
@@ -72,15 +72,15 @@
       "thu": "-",
       "fri": "-",
       "injuryType": "Concussion",
-      "gameStatus": "Out",
-      "playProbabilityPct": 0,
+      "gameStatus": "Questionable",
+      "playProbabilityPct": 18,
       "priorDayPlayProbabilityPct": null,
       "hasPreReportPracticeReturnDelta": false,
       "isMidWeekAdditionDelta": false,
-      "playBadgeLabel": "0% • Out",
+      "playBadgeLabel": "18% • Doubtful",
       "archetypeNote": "Trench/box position (OL) — historically higher active rate through braced upper-body & ankle soreness (81% baseline).",
       "factors": [
-        "Officially ruled Out on weekly game status report"
+        "Remains in early stages of NFL 5-Step Concussion Protocol"
       ],
       "beatComment": "Rouse has not cleared the league's concussion protocol and will thus not be available for Sunday's game. His next opportunity to play is Week 13 against the Chargers on Sunday, Dec. 6."
     },
@@ -120,20 +120,20 @@
       "headshotUrl": "https://a.espncdn.com/i/headshots/nfl/players/full/2991662.png",
       "rosterBucket": "active",
       "isIrReturnWindow": false,
-      "sustainedInLastGame": false,
+      "sustainedInLastGame": true,
       "wed": "-",
       "thu": "-",
       "fri": "-",
       "injuryType": "Ankle",
       "gameStatus": "Questionable",
-      "playProbabilityPct": 84,
+      "playProbabilityPct": 80,
       "priorDayPlayProbabilityPct": null,
       "hasPreReportPracticeReturnDelta": false,
       "isMidWeekAdditionDelta": false,
-      "playBadgeLabel": "84% • GTD",
+      "playBadgeLabel": "80% • GTD",
       "archetypeNote": "Veteran starter profile (10th NFL season, 71% snap share) — elevated Questionable active conversion (84%) & Wednesday maintenance tolerance.",
       "factors": [
-        "Questionable tag adjusted by player career prior (84%)"
+        "Active in prior game; day-to-day evaluation ahead of Wednesday practice (base prior 84%)"
       ],
       "beatComment": "Hollins couldn't put any weight on his left leg as he was helped off the field in the fourth quarter of this Week 12 matchup. He finished the contest with three catches (on three targets) for 32 yards and one touchdown."
     },
@@ -150,42 +150,17 @@
       "thu": "-",
       "fri": "-",
       "injuryType": "Knee",
-      "gameStatus": "Active",
-      "playProbabilityPct": 95,
+      "gameStatus": "Questionable",
+      "playProbabilityPct": 81,
       "priorDayPlayProbabilityPct": null,
       "hasPreReportPracticeReturnDelta": false,
       "isMidWeekAdditionDelta": false,
-      "playBadgeLabel": "95% • Cleared",
+      "playBadgeLabel": "81% • GTD",
       "archetypeNote": "Trench/box position (DT) — historically higher active rate through braced upper-body & ankle soreness (81% baseline).",
       "factors": [
-        "Cleared without restrictive game-day designation"
+        "Questionable tag adjusted by player career prior (81%)"
       ],
       "beatComment": "Barmore was a late addition to the Patriots' injury report due to a knee issue, but the sixth-year defensive end has been cleared by medical staff to suit up for Sunday's contest. He has accumulated 11 tackles (seven solo), including 4.5 sacks, and one forced fumble across nine regular-season games."
-    },
-    {
-      "playerId": "3129446",
-      "name": "Robert Spillane",
-      "position": "LB",
-      "jersey": 14,
-      "headshotUrl": "https://a.espncdn.com/i/headshots/nfl/players/full/3129446.png",
-      "rosterBucket": "active",
-      "isIrReturnWindow": false,
-      "sustainedInLastGame": false,
-      "wed": "-",
-      "thu": "-",
-      "fri": "-",
-      "injuryType": "Illness",
-      "gameStatus": "Active",
-      "playProbabilityPct": 95,
-      "priorDayPlayProbabilityPct": null,
-      "hasPreReportPracticeReturnDelta": false,
-      "isMidWeekAdditionDelta": false,
-      "playBadgeLabel": "95% • Cleared",
-      "archetypeNote": "Veteran starter profile (8th NFL season, 93% snap share) — elevated Questionable active conversion (84%) & Wednesday maintenance tolerance.",
-      "factors": [
-        "Cleared without restrictive game-day designation"
-      ],
-      "beatComment": "The veteran linebacker exited the Patriots' Week 10 game against the Lions in Germany with an illness but is fine coming out of the team's Week 11 bye. Across 10 starts this season, Spillane has recorded 58 tackles (25 solo), including 0.5 sacks, two pass breakups and a forced fumble."
     },
     {
       "playerId": "4259646",
@@ -200,15 +175,16 @@
       "thu": "-",
       "fri": "-",
       "injuryType": "Hamstring",
-      "gameStatus": "Active",
-      "playProbabilityPct": 95,
+      "gameStatus": "Questionable",
+      "playProbabilityPct": 77,
       "priorDayPlayProbabilityPct": null,
       "hasPreReportPracticeReturnDelta": false,
       "isMidWeekAdditionDelta": false,
-      "playBadgeLabel": "95% • Cleared",
+      "playBadgeLabel": "77% • GTD",
       "archetypeNote": "Every-down starter workload (89% snaps) — 82% active conversion baseline when logging Limited Friday reps.",
       "factors": [
-        "Cleared without restrictive game-day designation"
+        "Questionable tag adjusted by player career prior (82%)",
+        "Soft-tissue re-aggravation caution (Hamstring)"
       ],
       "beatComment": "Vera-Tucker was activated from injured reserve Saturday and will suit up Sunday for the first time since injuring his hamstring against the Jets in Week 6. He should reclaim his starting role at left guard."
     },
@@ -225,15 +201,16 @@
       "thu": "-",
       "fri": "-",
       "injuryType": "Hamstring",
-      "gameStatus": "Active",
-      "playProbabilityPct": 95,
+      "gameStatus": "Questionable",
+      "playProbabilityPct": 73,
       "priorDayPlayProbabilityPct": null,
       "hasPreReportPracticeReturnDelta": false,
       "isMidWeekAdditionDelta": false,
-      "playBadgeLabel": "95% • Cleared",
+      "playBadgeLabel": "73% • GTD",
       "archetypeNote": "Standard NFL positional availability baseline (78% Questionable conversion).",
       "factors": [
-        "Cleared without restrictive game-day designation"
+        "Questionable tag adjusted by player career prior (78%)",
+        "Soft-tissue re-aggravation caution (Hamstring)"
       ],
       "beatComment": "Schooler did not play in Week 10 against the Lions due to hamstring injury, and he missed the Patriots' four prior games while recovering from a back issue. His absence from Wednesday's report indicates that Schooler will be available for Sunday's game against the Chargers. He has four tackles (two solo) across five regular-season games while mostly contributing on special teams."
     },
@@ -250,15 +227,15 @@
       "thu": "-",
       "fri": "-",
       "injuryType": "Knee",
-      "gameStatus": "Active",
-      "playProbabilityPct": 95,
+      "gameStatus": "Questionable",
+      "playProbabilityPct": 78,
       "priorDayPlayProbabilityPct": null,
       "hasPreReportPracticeReturnDelta": false,
       "isMidWeekAdditionDelta": false,
-      "playBadgeLabel": "95% • Cleared",
+      "playBadgeLabel": "78% • GTD",
       "archetypeNote": "Standard NFL positional availability baseline (78% Questionable conversion).",
       "factors": [
-        "Cleared without restrictive game-day designation"
+        "Questionable tag adjusted by player career prior (78%)"
       ],
       "beatComment": "Gilliam started Week 12 prep as a limited participant due to a knee injury that landed him on IR in October. The fullback played through the lingering injury in Week 10 and will continue to do so Sunday after resting up during the Patriots' Week 11 bye."
     },
@@ -270,20 +247,22 @@
       "headshotUrl": "https://a.espncdn.com/i/headshots/nfl/players/full/4362890.png",
       "rosterBucket": "active",
       "isIrReturnWindow": false,
-      "sustainedInLastGame": false,
+      "sustainedInLastGame": true,
       "wed": "-",
       "thu": "-",
       "fri": "-",
       "injuryType": "Knee",
-      "gameStatus": "Active",
-      "playProbabilityPct": 95,
+      "gameStatus": "Questionable",
+      "playProbabilityPct": 78,
       "priorDayPlayProbabilityPct": null,
       "hasPreReportPracticeReturnDelta": false,
       "isMidWeekAdditionDelta": false,
-      "playBadgeLabel": "95% • Cleared",
+      "playBadgeLabel": "78% • GTD",
       "archetypeNote": "Trench/box position (C) — historically higher active rate through braced upper-body & ankle soreness (81% baseline).",
       "factors": [
-        "Cleared without restrictive game-day designation"
+        "Active in prior game; day-to-day evaluation ahead of Wednesday practice (base prior 81%)",
+        "In-game aggravation / recurrence of prior-week Knee injury (-6% caution)",
+        "Beat/podium consensus: on track to suit up"
       ],
       "beatComment": "Brown did not play in the Patriots' Week 10 loss to the Lions in Munich due to a knee injury that he sustained against the Packers in Week 9. With a full practice under his belt, Brown is on track to play against the Chargers on Sunday and should reclaim his starting spot at left guard while Walter Rouse reverts to a depth role on the offensive line."
     }

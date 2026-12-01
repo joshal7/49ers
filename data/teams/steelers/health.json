@@ -22,15 +22,15 @@
       "thu": "-",
       "fri": "-",
       "injuryType": "Ankle",
-      "gameStatus": "Out",
-      "playProbabilityPct": 0,
+      "gameStatus": "Questionable",
+      "playProbabilityPct": 45,
       "priorDayPlayProbabilityPct": null,
       "hasPreReportPracticeReturnDelta": false,
       "isMidWeekAdditionDelta": false,
-      "playBadgeLabel": "0% • Out",
+      "playBadgeLabel": "45% • Long Shot",
       "archetypeNote": "Trench/box position (LB) — historically higher active rate through braced upper-body & ankle soreness (81% baseline).",
       "factors": [
-        "Officially ruled Out on weekly game status report"
+        "Missed prior game without practice participation — awaiting Wednesday report"
       ],
       "beatComment": "Highsmith was held out of practice all week due to an ankle injury that he picked up during the Steelers' 19-16 loss to the Eagles this past Sunday, when he logged 2.0 sacks and forced a fumble before his exit. Nick Herbig and Jack Sawyer are the top candidates to start opposite T.J. Watt at the edge rusher position in the absence of Highsmith, whose next opportunity to play is Week 13 against the Texans on Sunday, Dec. 6."
     },
@@ -47,15 +47,15 @@
       "thu": "-",
       "fri": "-",
       "injuryType": "Heel",
-      "gameStatus": "Out",
-      "playProbabilityPct": 0,
+      "gameStatus": "Questionable",
+      "playProbabilityPct": 45,
       "priorDayPlayProbabilityPct": null,
       "hasPreReportPracticeReturnDelta": false,
       "isMidWeekAdditionDelta": false,
-      "playBadgeLabel": "0% • Out",
+      "playBadgeLabel": "45% • Long Shot",
       "archetypeNote": "Trench/box position (LB) — historically higher active rate through braced upper-body & ankle soreness (81% baseline).",
       "factors": [
-        "Officially ruled Out on weekly game status report"
+        "Missed prior game without practice participation — awaiting Wednesday report"
       ],
       "beatComment": "Holcomb will sit out Friday's game after popping up on Thursday's injury report with a heel injury. His next chance to suit up will come Dec. 6 against the Texans. Carson Bruener and Jacoby Windmon could get more run as rotational inside linebackers in Holcomb's absence."
     },
@@ -93,20 +93,20 @@
       "headshotUrl": "https://a.espncdn.com/i/headshots/nfl/players/full/4567979.png",
       "rosterBucket": "active",
       "isIrReturnWindow": false,
-      "sustainedInLastGame": false,
+      "sustainedInLastGame": true,
       "wed": "-",
       "thu": "-",
       "fri": "-",
       "injuryType": "Quadriceps",
       "gameStatus": "Questionable",
-      "playProbabilityPct": 71,
+      "playProbabilityPct": 63,
       "priorDayPlayProbabilityPct": null,
       "hasPreReportPracticeReturnDelta": false,
       "isMidWeekAdditionDelta": false,
-      "playBadgeLabel": "71% • GTD",
+      "playBadgeLabel": "63% • GTD",
       "archetypeNote": "Perimeter speed/cut position (CB) — requires full deceleration/burst clearance on lower-body tags (76% Questionable baseline).",
       "factors": [
-        "Questionable tag adjusted by player career prior (76%)",
+        "Exited prior game with injury and did not return — awaiting Wednesday practice evaluation",
         "Soft-tissue re-aggravation caution (Quadriceps)"
       ],
       "beatComment": "Echols recorded one assisted tackle before leaving the game due to a quad injury that is severe enough for him to not return to Friday's contest. His absence means the Steelers will have less depth both on special teams and in the secondary the rest of the way."
@@ -119,20 +119,20 @@
       "headshotUrl": "https://a.espncdn.com/i/headshots/nfl/players/full/4431590.png",
       "rosterBucket": "active",
       "isIrReturnWindow": false,
-      "sustainedInLastGame": false,
+      "sustainedInLastGame": true,
       "wed": "-",
       "thu": "-",
       "fri": "-",
       "injuryType": "Knee",
       "gameStatus": "Questionable",
-      "playProbabilityPct": 81,
+      "playProbabilityPct": 73,
       "priorDayPlayProbabilityPct": null,
       "hasPreReportPracticeReturnDelta": false,
       "isMidWeekAdditionDelta": false,
-      "playBadgeLabel": "81% • GTD",
+      "playBadgeLabel": "73% • GTD",
       "archetypeNote": "Trench/box position (LB) — historically higher active rate through braced upper-body & ankle soreness (81% baseline).",
       "factors": [
-        "Questionable tag adjusted by player career prior (81%)"
+        "Exited prior game with injury and did not return — awaiting Wednesday practice evaluation"
       ],
       "beatComment": "Sawyer tweaked his knee on the final play of the first quarter, and medical staff have determined that the second-year edge rusher's injury is severe enough for him to not return to Friday's contest. With Sawyer done for the day and Alex Highsmith (ankle) inactive, more defensive snaps are available for Nick Herbig and KJ Henry."
     },
@@ -149,15 +149,15 @@
       "thu": "-",
       "fri": "-",
       "injuryType": "Hip",
-      "gameStatus": "Active",
-      "playProbabilityPct": 95,
+      "gameStatus": "Questionable",
+      "playProbabilityPct": 81,
       "priorDayPlayProbabilityPct": null,
       "hasPreReportPracticeReturnDelta": false,
       "isMidWeekAdditionDelta": false,
-      "playBadgeLabel": "95% • Cleared",
+      "playBadgeLabel": "81% • GTD",
       "archetypeNote": "Trench/box position (LB) — historically higher active rate through braced upper-body & ankle soreness (81% baseline).",
       "factors": [
-        "Cleared without restrictive game-day designation"
+        "Questionable tag adjusted by player career prior (81%)"
       ],
       "beatComment": "Herbig is set to make his return after missing the Week 11 loss to the Eagles due to a hip injury. The 2023 fourth-round pick will likely start at outside linebacker alongside T.J. Watt against the Broncos, as Alex Highsmith has been ruled out with an ankle injury."
     }

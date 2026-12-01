@@ -1882,11 +1882,15 @@ export function hydrateCachedPostGameInjurySnapshot(appData, nowMs = Date.now())
       appData.scheduleMatchup?.upcomingMatchup || null,
       ts
     );
+    const effectiveExpiresAtMs =
+      Number.isFinite(Number(parsed?.completedAtMs)) && Number(parsed.completedAtMs) > 0
+        ? Number(parsed.completedAtMs) + POST_GAME_INJURY_WINDOW_MS
+        : Number(parsed?.expiresAtMs || 0);
     const isExpired =
       !parsed ||
       Number(parsed.snapshotVersion || 0) < POST_GAME_SNAPSHOT_VERSION ||
       Number(parsed.seasonYear) !== seasonYear ||
-      (Number.isFinite(Number(parsed.expiresAtMs)) && Number(parsed.expiresAtMs) > 0 && ts > Number(parsed.expiresAtMs)) ||
+      (effectiveExpiresAtMs > 0 && ts > effectiveExpiresAtMs) ||
       ts - Number(parsed.savedAtMs || 0) > POST_GAME_INJURY_WINDOW_MS + 3_600_000;
     if (isExpired || !winState.isActive) {
       if (isExpired) {
@@ -2679,9 +2683,432 @@ function hydrateBundlePostLoad(rawFiles) {
   };
   hydrateLiveBootSnapshotOnBoot(loadedBundle);
   hydrateCachedWeeklyPracticeAndInactives(loadedBundle);
+  selfHealEarlyWeekStaleOutRowsOnBoot(loadedBundle);
   reconcileRosterAndHealthWithNews(loadedBundle);
   applyCachedGameDayRostersOnBoot(loadedBundle);
   return loadedBundle;
+}
+
+/**
+ * Self-heals stale prior-week `0% • Out` / `Inactive` active-roster & opponent injury rows
+ * on cold boot / PWA wake / cached JSON load during the early-week rollover window
+ * (`isBeforeWeeklyPracticeWindow === true`, before Wednesday's first official practice report).
+ * Runs synchronously across all 32 teams so stale ESPN carryover statuses never flash `0% • Out`
+ * while waiting for live ESPN telemetry (or while offline).
+ */
+export function selfHealEarlyWeekStaleOutRowsOnBoot(appData, nowMs = Date.now()) {
+  if (!appData?.scheduleMatchup || !appData?.health) return false;
+  const ts = Number.isFinite(nowMs) ? nowMs : Date.now();
+  const sched = Array.isArray(appData.scheduleMatchup.schedule) ? appData.scheduleMatchup.schedule : [];
+  const upcoming = appData.scheduleMatchup.upcomingMatchup || null;
+  const nextUnplayed =
+    sched.find(g => g && !g.completed && !g.isByeWeek && g.dateIso) || null;
+  const nextKickoffIso = upcoming?.dateIso || nextUnplayed?.dateIso || '';
+  if (!nextKickoffIso) return false;
+  const nextKickoffMs = Date.parse(nextKickoffIso);
+  // Allow early-week rollover before Wednesday practice OR for any game >36h out whose rows still have blank W/T/F
+  // (e.g., Thursday Night Football teams on Monday/Tuesday before their official practice report is issued).
+  const isBeforePractice = isBeforeWeeklyPracticeWindow(nextKickoffIso, ts);
+  const isPreDesignationWindow = Number.isFinite(nextKickoffMs) && nextKickoffMs - ts > 36 * 3_600_000;
+  if (!isBeforePractice && !isPreDesignationWindow) return false;
+  if (evaluateGameDayWindow(nextKickoffIso, upcoming, ts)?.isActive) return false;
+
+  const latestCompletedGame =
+    [...sched]
+      .filter(g => g && g.completed && !g.isByeWeek && g.dateIso)
+      .sort((a, b) => Date.parse(b.dateIso || '') - Date.parse(a.dateIso || ''))[0] || null;
+  const lastCompletedWeek = Number(latestCompletedGame?.week || 0) || null;
+  const lastCompletedGameKickoffMs = latestCompletedGame?.dateIso
+    ? Date.parse(latestCompletedGame.dateIso)
+    : null;
+  const upcomingWeek = Number(upcoming?.week || nextUnplayed?.week || appData.health?.week || 0) || null;
+  const isBlankPractice = v => {
+    const s = String(v || '').trim();
+    return !s || s === '-' || s === '—';
+  };
+
+  let mutated = false;
+  const practiceReport = Array.isArray(appData.health.practiceReport) ? appData.health.practiceReport : [];
+  const prById = new Map();
+  const prByKey = new Map();
+  for (const pr of practiceReport) {
+    if (!pr) continue;
+    if (pr.playerId) prById.set(String(pr.playerId), pr);
+    if (pr.name) prByKey.set(canonicalInjuryPlayerKey(pr.name), pr);
+  }
+
+  const skippedKeys = new Set();
+  const updatedByKey = new Map();
+  const touchedPlayerKeys = new Set();
+  const players = Array.isArray(appData.roster?.players) ? appData.roster.players : [];
+
+  for (const rp of players) {
+    if (!rp || rp.rosterBucket !== 'active' || !rp.health || rp.health.isSeasonEnding) continue;
+    if (!isBlankPractice(rp.health.wed) || !isBlankPractice(rp.health.thu) || !isBlankPractice(rp.health.fri)) {
+      continue;
+    }
+    const ck = canonicalInjuryPlayerKey(rp.name || '');
+    const prRow = (rp.id && prById.get(String(rp.id))) || (ck ? prByKey.get(ck) : null) || null;
+    const rawStatus = String(rp.health.status || prRow?.gameStatus || '').trim();
+    const rawLower = rawStatus.toLowerCase();
+    const needsRolloverCheck =
+      rp.health.isOnPracticeReport ||
+      rawLower === 'out' ||
+      rawLower === 'inactive' ||
+      rawLower === 'doubtful' ||
+      rawLower === 'questionable' ||
+      rp.health.playProbabilityPct === 0;
+    if (!needsRolloverCheck) continue;
+
+    touchedPlayerKeys.add(ck);
+    const injuryType = rp.health.injuryType || prRow?.injuryType || '';
+    const shortComment = rp.health.shortComment || '';
+    const longComment = rp.health.longComment || prRow?.beatComment || '';
+    const earlyRoll = resolveEarlyWeekRolloverInput({
+      playerName: rp.name,
+      rawStatus,
+      injuryType,
+      shortComment,
+      longComment,
+      upcomingWeek,
+      lastCompletedWeek,
+      blurbDateIso: rp.health.blurbDateIso || null,
+      lastCompletedGameKickoffMs
+    });
+
+    if (earlyRoll?.skip) {
+      rp.health.isOnPracticeReport = false;
+      rp.health.status = 'Active';
+      rp.health.injuryType = '';
+      rp.health.shortComment = '';
+      rp.health.longComment = '';
+      rp.health.wed = '-';
+      rp.health.thu = '-';
+      rp.health.fri = '-';
+      rp.health.playProbabilityPct = 95;
+      rp.health.playTier = 'ACTIVE';
+      rp.health.playBadgeLabel = '95% • Full Go';
+      rp.health.factors = [];
+      rp.health.sustainedInLastGame = false;
+      rp.health.exitedPriorGameWithoutReturn = false;
+      if (ck) skippedKeys.add(ck);
+      mutated = true;
+      continue;
+    }
+
+    const nextSustained = earlyRoll.missedPriorGame
+      ? false
+      : Boolean(earlyRoll.sustainedInLastGame || rp.health.sustainedInLastGame);
+    const nextExitedNoReturn = earlyRoll.missedPriorGame
+      ? false
+      : Boolean(earlyRoll.exitedWithoutReturn || rp.health.exitedPriorGameWithoutReturn);
+
+    const playProb = computePlayerPlayProbability({
+      name: rp.name,
+      position: rp.position,
+      experienceYears: rp.experienceYears ?? null,
+      snapPct: rp.primarySnapPct ?? null,
+      rosterBucket: 'active',
+      isSeasonEnding: false,
+      isPracticeWindowOpen: false,
+      kickoffIso: nextKickoffIso,
+      schedule: sched,
+      upcomingOppName: upcoming?.oppName || upcoming?.opponent?.name || '',
+      upcomingOppAbbr: upcoming?.oppAbbr || upcoming?.opponent?.abbr || '',
+      blurbDateIso: rp.health.blurbDateIso || null,
+      lastCompletedGameKickoffMs,
+      fantasyStatusAbbr: rp.health.fantasyStatusAbbr || '',
+      gameStatus: earlyRoll.effectiveStatus,
+      priorWeekStatus: rawStatus,
+      missedPriorGame: earlyRoll.missedPriorGameKnown ? earlyRoll.missedPriorGame : undefined,
+      priorWeekPracticed: earlyRoll.priorWeekPracticed,
+      sustainedInLastGame: nextSustained,
+      exitedPriorGameWithoutReturn: nextExitedNoReturn,
+      weeklyHistory: rp.health.weeklyHistory2026 || [],
+      currentWeek: upcomingWeek,
+      byeWeek: appData.health?.byeWeek ?? null,
+      injuryType,
+      wed: '-',
+      thu: '-',
+      fri: '-',
+      beatNote: earlyRoll.beatNoteForModel
+    });
+
+    const changed =
+      rp.health.status !== earlyRoll.effectiveStatus ||
+      rp.health.playProbabilityPct !== playProb.probabilityPct ||
+      rp.health.playBadgeLabel !== playProb.badgeLabel ||
+      Boolean(rp.health.sustainedInLastGame) !== nextSustained ||
+      Boolean(rp.health.exitedPriorGameWithoutReturn) !== nextExitedNoReturn;
+
+    if (changed || (prRow && (prRow.gameStatus !== earlyRoll.effectiveStatus || prRow.playProbabilityPct !== playProb.probabilityPct))) {
+      rp.health.status = earlyRoll.effectiveStatus;
+      rp.health.wed = '-';
+      rp.health.thu = '-';
+      rp.health.fri = '-';
+      rp.health.playProbabilityPct = playProb.probabilityPct;
+      rp.health.playTier = playProb.tier;
+      rp.health.playBadgeLabel = playProb.badgeLabel;
+      rp.health.factors = playProb.factors || [];
+      rp.health.sustainedInLastGame = nextSustained;
+      rp.health.exitedPriorGameWithoutReturn = nextExitedNoReturn;
+      if (ck) {
+        updatedByKey.set(ck, {
+          gameStatus: earlyRoll.effectiveStatus,
+          playProbabilityPct: playProb.probabilityPct,
+          playBadgeLabel: playProb.badgeLabel,
+          factors: playProb.factors || [],
+          sustainedInLastGame: nextSustained,
+          wed: '-',
+          thu: '-',
+          fri: '-'
+        });
+      }
+      mutated = true;
+    }
+  }
+
+  // Sync health.practiceReport rows (including any standalone rows not present in roster.players)
+  if (practiceReport.length > 0) {
+    const nextPr = [];
+    for (const pr of practiceReport) {
+      if (!pr) continue;
+      const ck = canonicalInjuryPlayerKey(pr.name || '');
+      if (ck && skippedKeys.has(ck)) {
+        mutated = true;
+        continue;
+      }
+      if (ck && updatedByKey.has(ck)) {
+        const upd = updatedByKey.get(ck);
+        nextPr.push({
+          ...pr,
+          gameStatus: upd.gameStatus,
+          playProbabilityPct: upd.playProbabilityPct,
+          playBadgeLabel: upd.playBadgeLabel,
+          factors: upd.factors,
+          sustainedInLastGame: upd.sustainedInLastGame,
+          wed: '-',
+          thu: '-',
+          fri: '-'
+        });
+        continue;
+      }
+      const isIrRow =
+        pr.rosterBucket === 'ir' ||
+        pr.isIrReturnWindow ||
+        /injured reserve|reserve|pup|nfi|ir\b/i.test(String(pr.gameStatus || ''));
+      if (
+        !isIrRow &&
+        (!ck || !touchedPlayerKeys.has(ck)) &&
+        isBlankPractice(pr.wed) &&
+        isBlankPractice(pr.thu) &&
+        isBlankPractice(pr.fri)
+      ) {
+        const rawStatus = String(pr.gameStatus || '').trim();
+        const rawLower = rawStatus.toLowerCase();
+        if (
+          rawLower === 'out' ||
+          rawLower === 'inactive' ||
+          rawLower === 'doubtful' ||
+          rawLower === 'questionable' ||
+          pr.playProbabilityPct === 0
+        ) {
+          const earlyRoll = resolveEarlyWeekRolloverInput({
+            playerName: pr.name,
+            rawStatus,
+            injuryType: pr.injuryType || '',
+            shortComment: pr.beatComment || '',
+            longComment: '',
+            upcomingWeek,
+            lastCompletedWeek,
+            lastCompletedGameKickoffMs
+          });
+          if (earlyRoll?.skip) {
+            mutated = true;
+            continue;
+          }
+          const nextSustained = earlyRoll.missedPriorGame
+            ? false
+            : Boolean(earlyRoll.sustainedInLastGame || pr.sustainedInLastGame);
+          const playProb = computePlayerPlayProbability({
+            name: pr.name,
+            position: pr.position || 'ATH',
+            rosterBucket: 'active',
+            kickoffIso: nextKickoffIso,
+            schedule: sched,
+            upcomingOppName: upcoming?.oppName || upcoming?.opponent?.name || '',
+            upcomingOppAbbr: upcoming?.oppAbbr || upcoming?.opponent?.abbr || '',
+            lastCompletedGameKickoffMs,
+            gameStatus: earlyRoll.effectiveStatus,
+            priorWeekStatus: rawStatus,
+            missedPriorGame: earlyRoll.missedPriorGameKnown ? earlyRoll.missedPriorGame : undefined,
+            priorWeekPracticed: earlyRoll.priorWeekPracticed,
+            sustainedInLastGame: nextSustained,
+            exitedPriorGameWithoutReturn: earlyRoll.missedPriorGame ? false : Boolean(earlyRoll.exitedWithoutReturn),
+            currentWeek: upcomingWeek,
+            byeWeek: appData.health?.byeWeek ?? null,
+            injuryType: pr.injuryType || '',
+            wed: '-',
+            thu: '-',
+            fri: '-',
+            beatNote: earlyRoll.beatNoteForModel
+          });
+          if (
+            pr.gameStatus !== earlyRoll.effectiveStatus ||
+            pr.playProbabilityPct !== playProb.probabilityPct ||
+            Boolean(pr.sustainedInLastGame) !== nextSustained
+          ) {
+            mutated = true;
+            nextPr.push({
+              ...pr,
+              gameStatus: earlyRoll.effectiveStatus,
+              playProbabilityPct: playProb.probabilityPct,
+              playBadgeLabel: playProb.badgeLabel,
+              factors: playProb.factors || [],
+              sustainedInLastGame: nextSustained,
+              wed: '-',
+              thu: '-',
+              fri: '-'
+            });
+            continue;
+          }
+        }
+      }
+      nextPr.push(pr);
+    }
+    if (mutated) {
+      appData.health.practiceReport = nextPr;
+    }
+  }
+
+  // Sync depthChart availability & starter promotions when any active player's probability healed
+  if (mutated && Array.isArray(appData.depthChart?.units) && players.length > 0) {
+    const byId = new Map(players.map(p => [String(p.id || ''), p]));
+    const byKey = new Map(players.map(p => [canonicalInjuryPlayerKey(p.name || ''), p]));
+    for (const unit of appData.depthChart.units) {
+      for (const row of unit?.rows || []) {
+        if (!Array.isArray(row?.baselineChain) || row.baselineChain.length === 0) continue;
+        row.baselineChain = row.baselineChain.map(slot => {
+          const matched =
+            (slot.playerId && byId.get(String(slot.playerId))) ||
+            (slot.name && byKey.get(canonicalInjuryPlayerKey(slot.name))) ||
+            null;
+          if (!matched || matched.rosterBucket !== 'active') return slot;
+          const probVal = matched.health?.playProbabilityPct ?? slot.playProbabilityPct ?? 95;
+          return {
+            ...slot,
+            playProbabilityPct: probVal,
+            statusBadge: matched.health?.playBadgeLabel || `${probVal}% • Full Go`,
+            isAvailable: probVal >= 40
+          };
+        });
+        row.projectedActiveChain = [
+          ...row.baselineChain.filter(x => x.isAvailable),
+          ...row.baselineChain.filter(x => !x.isAvailable).map(x => ({ ...x, demotedDueToInjury: true }))
+        ];
+        row.starterPromoted =
+          row.baselineChain.length > 1 &&
+          row.projectedActiveChain[0]?.playerId !== row.baselineChain[0]?.playerId;
+      }
+    }
+  }
+
+  // Heal upcoming opponent injury report rows too (all 32 teams)
+  const oppHealth = appData.scheduleMatchup?.opponentHealth;
+  if (oppHealth && Array.isArray(oppHealth.injuryReport) && oppHealth.injuryReport.length > 0) {
+    let oppMutated = false;
+    const nextOpp = [];
+    for (const row of oppHealth.injuryReport) {
+      if (!row) continue;
+      const rawStatus = String(row.gameStatus || row.status || '').trim();
+      const rawLower = rawStatus.toLowerCase();
+      const isOppIr =
+        row.isSeasonEnding || /injured reserve|reserve|pup|nfi/i.test(rawStatus);
+      if (
+        isOppIr ||
+        !isBlankPractice(row.wed) ||
+        !isBlankPractice(row.thu) ||
+        !isBlankPractice(row.fri)
+      ) {
+        nextOpp.push(row);
+        continue;
+      }
+      if (
+        rawLower === 'out' ||
+        rawLower === 'inactive' ||
+        rawLower === 'doubtful' ||
+        rawLower === 'questionable' ||
+        row.playProbabilityPct === 0
+      ) {
+        const oppRoll = resolveEarlyWeekRolloverInput({
+          playerName: row.name,
+          rawStatus,
+          injuryType: row.injuryType || '',
+          shortComment: row.beatComment || '',
+          longComment: '',
+          upcomingWeek,
+          lastCompletedWeek,
+          lastCompletedGameKickoffMs
+        });
+        if (oppRoll?.skip) {
+          oppMutated = true;
+          continue;
+        }
+        const oppProb = computePlayerPlayProbability({
+          name: row.name,
+          position: row.position || 'ATH',
+          rosterBucket: 'active',
+          kickoffIso: nextKickoffIso,
+          lastCompletedGameKickoffMs,
+          gameStatus: oppRoll.effectiveStatus,
+          priorWeekStatus: rawStatus,
+          missedPriorGame: oppRoll.missedPriorGameKnown ? oppRoll.missedPriorGame : undefined,
+          priorWeekPracticed: oppRoll.priorWeekPracticed,
+          sustainedInLastGame: oppRoll.missedPriorGame ? false : Boolean(oppRoll.sustainedInLastGame),
+          exitedPriorGameWithoutReturn: oppRoll.missedPriorGame ? false : Boolean(oppRoll.exitedWithoutReturn),
+          currentWeek: upcomingWeek,
+          injuryType: row.injuryType || 'Injury',
+          wed: '-',
+          thu: '-',
+          fri: '-',
+          beatNote: oppRoll.beatNoteForModel
+        });
+        if (
+          rawStatus !== oppRoll.effectiveStatus ||
+          row.playProbabilityPct !== oppProb.probabilityPct
+        ) {
+          oppMutated = true;
+          nextOpp.push({
+            ...row,
+            gameStatus: oppRoll.effectiveStatus,
+            status: oppRoll.effectiveStatus,
+            wed: '-',
+            thu: '-',
+            fri: '-',
+            playProbabilityPct: oppProb.probabilityPct,
+            playBadgeLabel: oppProb.badgeLabel,
+            factors:
+              Array.isArray(oppProb.factors) && oppProb.factors.length > 0
+                ? oppProb.factors
+                : [oppRoll.effectiveStatus || 'Monitor weekly practice progression']
+          });
+          continue;
+        }
+      }
+      nextOpp.push(row);
+    }
+    if (oppMutated) {
+      oppHealth.injuryReport = nextOpp;
+      if (oppHealth.summary && typeof oppHealth.summary === 'object') {
+        const irCnt = Array.isArray(oppHealth.irReserve) ? oppHealth.irReserve.length : oppHealth.summary.irCount || 0;
+        oppHealth.summary.injuredCount = nextOpp.length;
+        oppHealth.summary.text = `${nextOpp.length} on injury report, ${irCnt} on IR/Reserve`;
+      }
+      mutated = true;
+    }
+  }
+
+  return mutated;
 }
 
 export async function loadAll49ersData(basePrefix = null) {

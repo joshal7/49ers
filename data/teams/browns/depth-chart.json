@@ -16,9 +16,9 @@
               "jersey": 12,
               "headshotUrl": "https://a.espncdn.com/i/headshots/nfl/players/full/4832800.png",
               "baselineRank": 1,
-              "playProbabilityPct": 0,
-              "statusBadge": "0% • Out",
-              "isAvailable": false
+              "playProbabilityPct": 40,
+              "statusBadge": "40% • Long Shot",
+              "isAvailable": true
             },
             {
               "playerId": "4613104",
@@ -33,6 +33,16 @@
           ],
           "projectedActiveChain": [
             {
+              "playerId": "4832800",
+              "name": "Denzel Boston",
+              "jersey": 12,
+              "headshotUrl": "https://a.espncdn.com/i/headshots/nfl/players/full/4832800.png",
+              "baselineRank": 1,
+              "playProbabilityPct": 40,
+              "statusBadge": "40% • Long Shot",
+              "isAvailable": true
+            },
+            {
               "playerId": "4613104",
               "name": "Malachi Corley",
               "jersey": 11,
@@ -41,20 +51,9 @@
               "playProbabilityPct": 72,
               "statusBadge": "72% • GTD",
               "isAvailable": true
-            },
-            {
-              "playerId": "4832800",
-              "name": "Denzel Boston",
-              "jersey": 12,
-              "headshotUrl": "https://a.espncdn.com/i/headshots/nfl/players/full/4832800.png",
-              "baselineRank": 1,
-              "playProbabilityPct": 0,
-              "statusBadge": "0% • Out",
-              "isAvailable": false,
-              "demotedDueToInjury": true
             }
           ],
-          "starterPromoted": true
+          "starterPromoted": false
         },
         {
           "slotKey": "wr2",
@@ -331,8 +330,8 @@
               "jersey": 58,
               "headshotUrl": "https://a.espncdn.com/i/headshots/nfl/players/full/4597310.png",
               "baselineRank": 1,
-              "playProbabilityPct": 95,
-              "statusBadge": "95% • Cleared",
+              "playProbabilityPct": 82,
+              "statusBadge": "82% • GTD",
               "isAvailable": true
             },
             {
@@ -363,8 +362,8 @@
               "jersey": 58,
               "headshotUrl": "https://a.espncdn.com/i/headshots/nfl/players/full/4597310.png",
               "baselineRank": 1,
-              "playProbabilityPct": 95,
-              "statusBadge": "95% • Cleared",
+              "playProbabilityPct": 82,
+              "statusBadge": "82% • GTD",
               "isAvailable": true
             },
             {
@@ -421,8 +420,8 @@
               "jersey": 58,
               "headshotUrl": "https://a.espncdn.com/i/headshots/nfl/players/full/4597310.png",
               "baselineRank": 3,
-              "playProbabilityPct": 95,
-              "statusBadge": "95% • Cleared",
+              "playProbabilityPct": 82,
+              "statusBadge": "82% • GTD",
               "isAvailable": true
             }
           ],
@@ -453,8 +452,8 @@
               "jersey": 58,
               "headshotUrl": "https://a.espncdn.com/i/headshots/nfl/players/full/4597310.png",
               "baselineRank": 3,
-              "playProbabilityPct": 95,
-              "statusBadge": "95% • Cleared",
+              "playProbabilityPct": 82,
+              "statusBadge": "82% • GTD",
               "isAvailable": true
             }
           ],
@@ -692,8 +691,8 @@
               "jersey": 23,
               "headshotUrl": "https://a.espncdn.com/i/headshots/nfl/players/full/4601080.png",
               "baselineRank": 3,
-              "playProbabilityPct": 95,
-              "statusBadge": "95% • Cleared",
+              "playProbabilityPct": 47,
+              "statusBadge": "47% • Long Shot",
               "isAvailable": true
             }
           ],
@@ -724,8 +723,8 @@
               "jersey": 23,
               "headshotUrl": "https://a.espncdn.com/i/headshots/nfl/players/full/4601080.png",
               "baselineRank": 3,
-              "playProbabilityPct": 95,
-              "statusBadge": "95% • Cleared",
+              "playProbabilityPct": 47,
+              "statusBadge": "47% • Long Shot",
               "isAvailable": true
             }
           ],
@@ -778,7 +777,7 @@
               "headshotUrl": "https://a.espncdn.com/i/headshots/nfl/players/full/4427963.png",
               "baselineRank": 1,
               "playProbabilityPct": 95,
-              "statusBadge": "95% • Cleared",
+              "statusBadge": "95% • Full Go",
               "isAvailable": true
             },
             {
@@ -787,8 +786,8 @@
               "jersey": 97,
               "headshotUrl": "https://a.espncdn.com/i/headshots/nfl/players/full/3115336.png",
               "baselineRank": 2,
-              "playProbabilityPct": 0,
-              "statusBadge": "0% • Out",
+              "playProbabilityPct": 39,
+              "statusBadge": "39% • Long Shot",
               "isAvailable": false
             },
             {
@@ -810,7 +809,7 @@
               "headshotUrl": "https://a.espncdn.com/i/headshots/nfl/players/full/4427963.png",
               "baselineRank": 1,
               "playProbabilityPct": 95,
-              "statusBadge": "95% • Cleared",
+              "statusBadge": "95% • Full Go",
               "isAvailable": true
             },
             {
@@ -819,8 +818,8 @@
               "jersey": 97,
               "headshotUrl": "https://a.espncdn.com/i/headshots/nfl/players/full/3115336.png",
               "baselineRank": 2,
-              "playProbabilityPct": 0,
-              "statusBadge": "0% • Out",
+              "playProbabilityPct": 39,
+              "statusBadge": "39% • Long Shot",
               "isAvailable": false,
               "demotedDueToInjury": true
             },
@@ -1177,7 +1176,7 @@
               "headshotUrl": "https://a.espncdn.com/i/headshots/nfl/players/full/3110565.png",
               "baselineRank": 1,
               "playProbabilityPct": 95,
-              "statusBadge": "95% • Cleared",
+              "statusBadge": "95% • Full Go",
               "isAvailable": true
             },
             {
@@ -1199,7 +1198,7 @@
               "headshotUrl": "https://a.espncdn.com/i/headshots/nfl/players/full/3110565.png",
               "baselineRank": 1,
               "playProbabilityPct": 95,
-              "statusBadge": "95% • Cleared",
+              "statusBadge": "95% • Full Go",
               "isAvailable": true
             },
             {
@@ -1345,7 +1344,7 @@
               "headshotUrl": "https://a.espncdn.com/i/headshots/nfl/players/full/4569620.png",
               "baselineRank": 1,
               "playProbabilityPct": 95,
-              "statusBadge": "95% • Cleared",
+              "statusBadge": "95% • Full Go",
               "isAvailable": true
             },
             {
@@ -1377,7 +1376,7 @@
               "headshotUrl": "https://a.espncdn.com/i/headshots/nfl/players/full/4569620.png",
               "baselineRank": 1,
               "playProbabilityPct": 95,
-              "statusBadge": "95% • Cleared",
+              "statusBadge": "95% • Full Go",
               "isAvailable": true
             },
             {
@@ -1614,9 +1613,9 @@
               "jersey": 12,
               "headshotUrl": "https://a.espncdn.com/i/headshots/nfl/players/full/4832800.png",
               "baselineRank": 2,
-              "playProbabilityPct": 0,
-              "statusBadge": "0% • Out",
-              "isAvailable": false
+              "playProbabilityPct": 40,
+              "statusBadge": "40% • Long Shot",
+              "isAvailable": true
             },
             {
               "playerId": "4808839",
@@ -1651,6 +1650,16 @@
               "isAvailable": true
             },
             {
+              "playerId": "4832800",
+              "name": "Denzel Boston",
+              "jersey": 12,
+              "headshotUrl": "https://a.espncdn.com/i/headshots/nfl/players/full/4832800.png",
+              "baselineRank": 2,
+              "playProbabilityPct": 40,
+              "statusBadge": "40% • Long Shot",
+              "isAvailable": true
+            },
+            {
               "playerId": "4808839",
               "name": "Isaiah Bond",
               "jersey": 0,
@@ -1669,17 +1678,6 @@
               "playProbabilityPct": 99,
               "statusBadge": "99% • Full Go",
               "isAvailable": true
-            },
-            {
-              "playerId": "4832800",
-              "name": "Denzel Boston",
-              "jersey": 12,
-              "headshotUrl": "https://a.espncdn.com/i/headshots/nfl/players/full/4832800.png",
-              "baselineRank": 2,
-              "playProbabilityPct": 0,
-              "statusBadge": "0% • Out",
-              "isAvailable": false,
-              "demotedDueToInjury": true
             }
           ],
           "starterPromoted": false
@@ -1694,8 +1692,8 @@
               "jersey": 23,
               "headshotUrl": "https://a.espncdn.com/i/headshots/nfl/players/full/4601080.png",
               "baselineRank": 1,
-              "playProbabilityPct": 95,
-              "statusBadge": "95% • Cleared",
+              "playProbabilityPct": 47,
+              "statusBadge": "47% • Long Shot",
               "isAvailable": true
             },
             {
@@ -1736,8 +1734,8 @@
               "jersey": 23,
               "headshotUrl": "https://a.espncdn.com/i/headshots/nfl/players/full/4601080.png",
               "baselineRank": 1,
-              "playProbabilityPct": 95,
-              "statusBadge": "95% • Cleared",
+              "playProbabilityPct": 47,
+              "statusBadge": "47% • Long Shot",
               "isAvailable": true
             },
             {

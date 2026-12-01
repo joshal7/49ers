@@ -22,15 +22,16 @@
       "thu": "-",
       "fri": "-",
       "injuryType": "Quadriceps",
-      "gameStatus": "Out",
-      "playProbabilityPct": 0,
+      "gameStatus": "Questionable",
+      "playProbabilityPct": 40,
       "priorDayPlayProbabilityPct": null,
       "hasPreReportPracticeReturnDelta": false,
       "isMidWeekAdditionDelta": false,
-      "playBadgeLabel": "0% • Out",
+      "playBadgeLabel": "40% • Long Shot",
       "archetypeNote": "Every-down starter workload (90% snaps) — 82% active conversion baseline when logging Limited Friday reps.",
       "factors": [
-        "Officially ruled Out on weekly game status report"
+        "Missed prior game without practice participation — awaiting Wednesday report",
+        "Soft-tissue re-aggravation caution (Quadriceps)"
       ],
       "beatComment": "out"
     },
@@ -47,15 +48,16 @@
       "thu": "-",
       "fri": "-",
       "injuryType": "Hamstring",
-      "gameStatus": "Out",
-      "playProbabilityPct": 0,
+      "gameStatus": "Questionable",
+      "playProbabilityPct": 39,
       "priorDayPlayProbabilityPct": null,
       "hasPreReportPracticeReturnDelta": false,
       "isMidWeekAdditionDelta": false,
-      "playBadgeLabel": "0% • Out",
+      "playBadgeLabel": "39% • Long Shot",
       "archetypeNote": "Standard NFL positional availability baseline (78% Questionable conversion).",
       "factors": [
-        "Officially ruled Out on weekly game status report"
+        "Missed prior game without practice participation — awaiting Wednesday report",
+        "Soft-tissue re-aggravation caution (Hamstring)"
       ],
       "beatComment": "out"
     },
@@ -67,7 +69,7 @@
       "headshotUrl": "https://a.espncdn.com/i/headshots/nfl/players/full/3122840.png",
       "rosterBucket": "active",
       "isIrReturnWindow": false,
-      "sustainedInLastGame": false,
+      "sustainedInLastGame": true,
       "wed": "-",
       "thu": "-",
       "fri": "-",
@@ -81,7 +83,7 @@
       "archetypeNote": "Veteran starter profile (10th NFL season, 99% snap share) — elevated Questionable active conversion (84%) & Wednesday maintenance tolerance.",
       "factors": [
         "Official Doubtful tag (NFL historical base ~10–14%)",
-        "Coaching/beat consensus (14 corroborated reports): not expected to play this week"
+        "Beat trend: trending downward / setback caution ahead of game"
       ],
       "beatComment": "Per Daniel Oyefusi of ESPN, Watson -- who was carted off the field with 1:15 left in Sunday's contest -- was seen leaving the locker room on crutches with a brace on his left knee, and while Monken is waiting until the QB is tested further to provide a concrete update, he acknowledged that \"(it) does not look good.\" With that in mind, both Mary Kay Cabot of The Cleveland Plain Dealer and Ian Rapoport of NFL Network note that Watson is feared to have torn his ACL. If that's the case, Shedeur Sanders will be installed as 6-5 Cleveland's starting signal caller, beginning next Sunday when the team faces 8-3 Cincinnati in a key Week 13 AFC North matchup."
     },
@@ -136,81 +138,6 @@
       "beatComment": "Corley was deemed questionable to return to Sunday night's game but was unable to make his way back into the contest. Prior to exiting, he fumbled while returning the opening kickoff of the second half. Corley finished the game with 32 yards on two kickoff returns, along with the lost fumble."
     },
     {
-      "playerId": "4427963",
-      "name": "Isaiah McGuire",
-      "position": "DE",
-      "jersey": 57,
-      "headshotUrl": "https://a.espncdn.com/i/headshots/nfl/players/full/4427963.png",
-      "rosterBucket": "active",
-      "isIrReturnWindow": false,
-      "sustainedInLastGame": false,
-      "wed": "-",
-      "thu": "-",
-      "fri": "-",
-      "injuryType": "Calf",
-      "gameStatus": "Active",
-      "playProbabilityPct": 95,
-      "priorDayPlayProbabilityPct": null,
-      "hasPreReportPracticeReturnDelta": false,
-      "isMidWeekAdditionDelta": false,
-      "playBadgeLabel": "95% • Cleared",
-      "archetypeNote": "Standard NFL positional availability baseline (78% Questionable conversion).",
-      "factors": [
-        "Cleared without restrictive game-day designation"
-      ],
-      "beatComment": "After back-to-back DNPs to begin the practice week, McGuire was limited Friday. It was apparently enough to avoid an injury designation altogether for Sunday night. McGuire has started all 10 games this season, producing 27 tackles (13 solo), including 4.0 sacks, on a career-high 63 percent of the defensive snaps."
-    },
-    {
-      "playerId": "4569620",
-      "name": "Ronnie Hickman",
-      "position": "S",
-      "jersey": 33,
-      "headshotUrl": "https://a.espncdn.com/i/headshots/nfl/players/full/4569620.png",
-      "rosterBucket": "active",
-      "isIrReturnWindow": false,
-      "sustainedInLastGame": false,
-      "wed": "-",
-      "thu": "-",
-      "fri": "-",
-      "injuryType": "Concussion",
-      "gameStatus": "Active",
-      "playProbabilityPct": 95,
-      "priorDayPlayProbabilityPct": null,
-      "hasPreReportPracticeReturnDelta": false,
-      "isMidWeekAdditionDelta": false,
-      "playBadgeLabel": "95% • Cleared",
-      "archetypeNote": "Every-down starter workload (97% snaps) — 82% active conversion baseline when logging Limited Friday reps.",
-      "factors": [
-        "Cleared without restrictive game-day designation"
-      ],
-      "beatComment": "Hickman missed the Browns' last game before their Week 11 bye, but he's apparently cleared concussion protocol since and will be available in Week 12. He figures to start at safety next to Grant Delpit on Sunday."
-    },
-    {
-      "playerId": "3110565",
-      "name": "Quincy Williams",
-      "position": "LB",
-      "jersey": 5,
-      "headshotUrl": "https://a.espncdn.com/i/headshots/nfl/players/full/3110565.png",
-      "rosterBucket": "active",
-      "isIrReturnWindow": false,
-      "sustainedInLastGame": false,
-      "wed": "-",
-      "thu": "-",
-      "fri": "-",
-      "injuryType": "Knee",
-      "gameStatus": "Active",
-      "playProbabilityPct": 95,
-      "priorDayPlayProbabilityPct": null,
-      "hasPreReportPracticeReturnDelta": false,
-      "isMidWeekAdditionDelta": false,
-      "playBadgeLabel": "95% • Cleared",
-      "archetypeNote": "Veteran starter profile (8th NFL season, 96% snap share) — elevated Questionable active conversion (84%) & Wednesday maintenance tolerance.",
-      "factors": [
-        "Cleared without restrictive game-day designation"
-      ],
-      "beatComment": "The linebacker was limited Wednesday and Thursday before logging a full practice Friday. Williams has started all 10 games this season, producing 71 tackles (42 solo), including 1.0 sacks, four pass breakups and four forced fumbles across 95 percent of the defensive snaps."
-    },
-    {
       "playerId": "4597310",
       "name": "Austin Barber",
       "position": "OT",
@@ -223,15 +150,15 @@
       "thu": "-",
       "fri": "-",
       "injuryType": "Knee",
-      "gameStatus": "Active",
-      "playProbabilityPct": 95,
+      "gameStatus": "Questionable",
+      "playProbabilityPct": 82,
       "priorDayPlayProbabilityPct": null,
       "hasPreReportPracticeReturnDelta": false,
       "isMidWeekAdditionDelta": false,
-      "playBadgeLabel": "95% • Cleared",
+      "playBadgeLabel": "82% • GTD",
       "archetypeNote": "Every-down starter workload (100% snaps) — 82% active conversion baseline when logging Limited Friday reps.",
       "factors": [
-        "Cleared without restrictive game-day designation"
+        "Questionable tag adjusted by player career prior (82%)"
       ],
       "beatComment": "Barber didn't practice Wednesday because of a knee issue, but despite logging limited sessions Thursday and Friday, he still couldn't avoid a questionable designation for Week 12. However, the rookie is cleared to suit up Sunday night, dodging his first absence of the 2026 campaign."
     },
@@ -248,15 +175,15 @@
       "thu": "-",
       "fri": "-",
       "injuryType": "Hip",
-      "gameStatus": "Active",
-      "playProbabilityPct": 95,
+      "gameStatus": "Questionable",
+      "playProbabilityPct": 47,
       "priorDayPlayProbabilityPct": null,
       "hasPreReportPracticeReturnDelta": false,
       "isMidWeekAdditionDelta": false,
-      "playBadgeLabel": "95% • Cleared",
+      "playBadgeLabel": "47% • Long Shot",
       "archetypeNote": "Perimeter speed/cut position (RB) — requires full deceleration/burst clearance on lower-body tags (76% Questionable baseline).",
       "factors": [
-        "Cleared without restrictive game-day designation"
+        "Missed 5 consecutive games without practice participation — awaiting Wednesday report"
       ],
       "beatComment": "Sanders drew the questionable tag after stringing together three-straight limited practices during Week 12 prep. Now that he's off IR and cleared to play Sunday, Sanders will operate as the Browns' RB3 behind Quinshon Judkins and Dylan Sampson, with Jaleel McLaughlin being waived by the team in a corresponding move. Sanders missed the Browns' last five games while on IR due to a hip injury."
     }

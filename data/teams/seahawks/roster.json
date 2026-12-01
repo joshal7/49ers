@@ -57845,7 +57845,7 @@
         ]
       },
       "health": {
-        "status": "Out",
+        "status": "Questionable",
         "injuryType": "Ankle",
         "returnDate": "2026-12-07",
         "isSeasonEnding": false,
@@ -57865,11 +57865,11 @@
         "fri": "-",
         "shortComment": "inactive",
         "longComment": "inactive",
-        "playProbabilityPct": 0,
-        "playTier": "OUT",
-        "playBadgeLabel": "0% • Out",
+        "playProbabilityPct": 45,
+        "playTier": "UNLIKELY",
+        "playBadgeLabel": "45% • Long Shot",
         "factors": [
-          "Officially ruled Out on weekly game status report"
+          "Missed prior game without practice participation — awaiting Wednesday report"
         ],
         "archetypeNote": "Every-down starter workload (92% snaps) — 82% active conversion baseline when logging Limited Friday reps.",
         "weeklyHistory2026": [
@@ -57879,7 +57879,9 @@
             "gameStatus": "Out",
             "practiceStatus": "Did Not Participate In Practice"
           }
-        ]
+        ],
+        "sustainedInLastGame": false,
+        "exitedPriorGameWithoutReturn": false
       },
       "recentNews": [
         {
@@ -60197,7 +60199,7 @@
         ]
       },
       "health": {
-        "status": "Active",
+        "status": "Questionable",
         "injuryType": "Knee",
         "returnDate": null,
         "isSeasonEnding": false,
@@ -60217,12 +60219,12 @@
         "fri": "-",
         "shortComment": "Bradford (knee) has returned to Sunday's game against the 49ers, Brady Henderson of ESPN.com reports.",
         "longComment": "Bradford exited the second quarter of Sunday's game due to a knee injury. The reserve guard has returned to the Seahawks' offensive lineup to start the second half, filling in for Quenton Nelson (knee, inactive) at left guard.",
-        "playProbabilityPct": 68,
+        "playProbabilityPct": 72,
         "playTier": "FIFTY_FIFTY",
-        "playBadgeLabel": "68% • GTD",
+        "playBadgeLabel": "72% • GTD",
         "factors": [
-          "In-game aggravation / recurrence of prior-week Knee injury (-6% caution)",
-          "Post-game update (beat report): exited prior game with Knee"
+          "Active in prior game; day-to-day evaluation ahead of Wednesday practice (base prior 82%)",
+          "In-game aggravation / recurrence of prior-week Knee injury (-6% caution)"
         ],
         "archetypeNote": "Every-down starter workload (78% snaps) — 82% active conversion baseline when logging Limited Friday reps.",
         "weeklyHistory2026": [
@@ -60269,7 +60271,9 @@
             "practiceStatus": "Full Participation in Practice"
           }
         ],
-        "hasPreReportPracticeReturn": false
+        "hasPreReportPracticeReturn": false,
+        "sustainedInLastGame": true,
+        "exitedPriorGameWithoutReturn": false
       },
       "recentNews": [
         {
@@ -65597,7 +65601,7 @@
         ]
       },
       "health": {
-        "status": "Active",
+        "status": "Questionable",
         "injuryType": "Ankle",
         "returnDate": null,
         "isSeasonEnding": false,
@@ -65617,11 +65621,11 @@
         "fri": "-",
         "shortComment": "Cross (ankle) was listed as a full participant in Seattle's practice estimate Thursday, Bob Condotta of The Seattle Times reports.",
         "longComment": "Cross is seemingly healthy again after having missed the team's last three games due to an ankle injury. The 2022 first-round pick should resume his role as Seattle's starting left tackle during Sunday's matchup against the 49ers.",
-        "playProbabilityPct": 95,
-        "playTier": "LIKELY",
-        "playBadgeLabel": "95% • Cleared",
+        "playProbabilityPct": 49,
+        "playTier": "UNLIKELY",
+        "playBadgeLabel": "49% • Long Shot",
         "factors": [
-          "Cleared without restrictive game-day designation"
+          "Missed 3 consecutive games without practice participation — awaiting Wednesday report"
         ],
         "archetypeNote": "Every-down starter workload (98% snaps) — 82% active conversion baseline when logging Limited Friday reps.",
         "weeklyHistory2026": [
@@ -65650,7 +65654,9 @@
             "practiceStatus": "Full Participation in Practice"
           }
         ],
-        "hasPreReportPracticeReturn": false
+        "hasPreReportPracticeReturn": false,
+        "sustainedInLastGame": false,
+        "exitedPriorGameWithoutReturn": false
       },
       "recentNews": [],
       "statProfile2026": {
@@ -65988,8 +65994,8 @@
         ]
       },
       "health": {
-        "status": "Out",
-        "injuryType": "Coach's Decision",
+        "status": "Active",
+        "injuryType": "",
         "returnDate": "2026-12-07",
         "isSeasonEnding": false,
         "isPracticeWindowOpen": false,
@@ -66002,20 +66008,20 @@
         "irBeatNote": "",
         "fantasyStatusAbbr": "INACTIVE",
         "isIrReturnQuestionable": false,
-        "isOnPracticeReport": true,
+        "isOnPracticeReport": false,
         "wed": "-",
         "thu": "-",
         "fri": "-",
-        "shortComment": "inactive",
-        "longComment": "inactive",
-        "playProbabilityPct": 0,
-        "playTier": "OUT",
-        "playBadgeLabel": "0% • Out",
-        "factors": [
-          "Officially ruled Out on weekly game status report"
-        ],
+        "shortComment": "",
+        "longComment": "",
+        "playProbabilityPct": 95,
+        "playTier": "ACTIVE",
+        "playBadgeLabel": "95% • Full Go",
+        "factors": [],
         "archetypeNote": "Trench/box position (OT) — historically higher active rate through braced upper-body & ankle soreness (81% baseline).",
-        "weeklyHistory2026": []
+        "weeklyHistory2026": [],
+        "sustainedInLastGame": false,
+        "exitedPriorGameWithoutReturn": false
       },
       "recentNews": [
         {
@@ -75782,7 +75788,7 @@
       },
       "health": {
         "status": "Active",
-        "injuryType": "Elbow",
+        "injuryType": "",
         "returnDate": null,
         "isSeasonEnding": false,
         "isPracticeWindowOpen": false,
@@ -75795,18 +75801,16 @@
         "irBeatNote": "",
         "fantasyStatusAbbr": "",
         "isIrReturnQuestionable": false,
-        "isOnPracticeReport": true,
+        "isOnPracticeReport": false,
         "wed": "-",
         "thu": "-",
         "fri": "-",
-        "shortComment": "Lock (elbow) does not carry an injury designation into Sunday's game against the 49ers.",
-        "longComment": "Lock started in each of the Seahawks' two games prior to the Week 11 bye in the absence of Sam Darnold (quadriceps/ribs), and the former has been working through a right elbow injury over the past month. However, Lock's lack of an injury tag for Week 12 means he'll be available to serve as the Seahawks' backup to Darnold on Sunday while Jalen Milroe (illness) serves as the emergency third quarterback.",
+        "shortComment": "",
+        "longComment": "",
         "playProbabilityPct": 95,
-        "playTier": "LIKELY",
-        "playBadgeLabel": "95% • Cleared",
-        "factors": [
-          "Cleared without restrictive game-day designation"
-        ],
+        "playTier": "ACTIVE",
+        "playBadgeLabel": "95% • Full Go",
+        "factors": [],
         "archetypeNote": "Veteran starter profile (8th NFL season, 98% snap share) — elevated Questionable active conversion (84%) & Wednesday maintenance tolerance.",
         "weeklyHistory2026": [
           {
@@ -75845,7 +75849,9 @@
             "gameStatus": "",
             "practiceStatus": "Limited Participation in Practice"
           }
-        ]
+        ],
+        "sustainedInLastGame": false,
+        "exitedPriorGameWithoutReturn": false
       },
       "recentNews": [
         {
@@ -77610,8 +77616,8 @@
         ]
       },
       "health": {
-        "status": "Out",
-        "injuryType": "Coach's Decision",
+        "status": "Active",
+        "injuryType": "",
         "returnDate": "2026-12-07",
         "isSeasonEnding": false,
         "isPracticeWindowOpen": false,
@@ -77624,18 +77630,16 @@
         "irBeatNote": "",
         "fantasyStatusAbbr": "INACTIVE",
         "isIrReturnQuestionable": false,
-        "isOnPracticeReport": true,
+        "isOnPracticeReport": false,
         "wed": "-",
         "thu": "-",
         "fri": "-",
-        "shortComment": "Wilson (coach's decision) is inactive for Sunday's Week 12 matchup against the 49ers, Brady Henderson of ESPN.com reports.",
-        "longComment": "Wilson's slide into obscurity continues Sunday, as he'll qualify as a healthy scratch for the second consecutive game. The journeyman back's inactive status isn't surprising considering the availability of both Zach Charbonnet and Jadarian Price, and with Wilson out of uniform for the divisional clash, Velus Jones will serve as Seattle's No. 3 back.",
-        "playProbabilityPct": 0,
-        "playTier": "OUT",
-        "playBadgeLabel": "0% • Out",
-        "factors": [
-          "Officially ruled Out on weekly game status report"
-        ],
+        "shortComment": "",
+        "longComment": "",
+        "playProbabilityPct": 95,
+        "playTier": "ACTIVE",
+        "playBadgeLabel": "95% • Full Go",
+        "factors": [],
         "archetypeNote": "Perimeter speed/cut position (RB) — requires full deceleration/burst clearance on lower-body tags (76% Questionable baseline).",
         "weeklyHistory2026": [
           {
@@ -77644,7 +77648,9 @@
             "gameStatus": "",
             "practiceStatus": "Full Participation in Practice"
           }
-        ]
+        ],
+        "sustainedInLastGame": false,
+        "exitedPriorGameWithoutReturn": false
       },
       "recentNews": [
         {
@@ -79865,7 +79871,7 @@
       },
       "health": {
         "status": "Active",
-        "injuryType": "Knee",
+        "injuryType": "",
         "returnDate": null,
         "isSeasonEnding": false,
         "isPracticeWindowOpen": false,
@@ -79878,18 +79884,16 @@
         "irBeatNote": "",
         "fantasyStatusAbbr": "",
         "isIrReturnQuestionable": false,
-        "isOnPracticeReport": true,
+        "isOnPracticeReport": false,
         "wed": "-",
         "thu": "-",
         "fri": "-",
-        "shortComment": "Jones (knee) doesn't have an injury designation for Sunday's game against the 49ers.",
-        "longComment": "Jones was limited in practice earlier in the week but is fine for the divisional showdown with San Francisco. The linebacker has piled up 98 tackles (49 solo), including 3.0 sacks, and five pass breakups, including an interception, across 10 starts this season.",
+        "shortComment": "",
+        "longComment": "",
         "playProbabilityPct": 95,
-        "playTier": "LIKELY",
-        "playBadgeLabel": "95% • Cleared",
-        "factors": [
-          "Cleared without restrictive game-day designation"
-        ],
+        "playTier": "ACTIVE",
+        "playBadgeLabel": "95% • Full Go",
+        "factors": [],
         "archetypeNote": "Every-down starter workload (100% snaps) — 82% active conversion baseline when logging Limited Friday reps.",
         "weeklyHistory2026": [
           {
@@ -79917,7 +79921,9 @@
             "practiceStatus": "Full Participation in Practice"
           }
         ],
-        "hasPreReportPracticeReturn": false
+        "hasPreReportPracticeReturn": false,
+        "sustainedInLastGame": false,
+        "exitedPriorGameWithoutReturn": false
       },
       "recentNews": [
         {
@@ -84486,8 +84492,8 @@
         ]
       },
       "health": {
-        "status": "Out",
-        "injuryType": "Coach's Decision",
+        "status": "Active",
+        "injuryType": "",
         "returnDate": "2026-12-07",
         "isSeasonEnding": false,
         "isPracticeWindowOpen": false,
@@ -84500,18 +84506,16 @@
         "irBeatNote": "",
         "fantasyStatusAbbr": "INACTIVE",
         "isIrReturnQuestionable": false,
-        "isOnPracticeReport": true,
+        "isOnPracticeReport": false,
         "wed": "-",
         "thu": "-",
         "fri": "-",
-        "shortComment": "Milroe (coach's decision) is inactive but will operate as the emergency third quarterback against the 49ers on Sunday, Brady reports.",
-        "longComment": "Both Sam Darnold (quadriceps) and Drew Lock (elbow) have been cleared to play Sunday, which leaves Milroe in his usual role as the Seahawks' emergency QB3. As such, Milroe is not allowed to play unless both Darnold and Lock leave the game due to injury, illness or ejection.",
-        "playProbabilityPct": 0,
-        "playTier": "OUT",
-        "playBadgeLabel": "0% • Out",
-        "factors": [
-          "Officially ruled Out on weekly game status report"
-        ],
+        "shortComment": "",
+        "longComment": "",
+        "playProbabilityPct": 95,
+        "playTier": "ACTIVE",
+        "playBadgeLabel": "95% • Full Go",
+        "factors": [],
         "archetypeNote": "Standard NFL positional availability baseline (78% Questionable conversion).",
         "weeklyHistory2026": [
           {
@@ -84520,7 +84524,9 @@
             "gameStatus": "",
             "practiceStatus": "Full Participation in Practice"
           }
-        ]
+        ],
+        "sustainedInLastGame": false,
+        "exitedPriorGameWithoutReturn": false
       },
       "recentNews": [],
       "statProfile2026": {
@@ -86178,7 +86184,7 @@
         ]
       },
       "health": {
-        "status": "Out",
+        "status": "Questionable",
         "injuryType": "Toe",
         "returnDate": "2026-12-07",
         "isSeasonEnding": false,
@@ -86198,11 +86204,11 @@
         "fri": "-",
         "shortComment": "inactive",
         "longComment": "inactive",
-        "playProbabilityPct": 0,
-        "playTier": "OUT",
-        "playBadgeLabel": "0% • Out",
+        "playProbabilityPct": 45,
+        "playTier": "UNLIKELY",
+        "playBadgeLabel": "45% • Long Shot",
         "factors": [
-          "Officially ruled Out on weekly game status report"
+          "Missed prior game without practice participation — awaiting Wednesday report"
         ],
         "archetypeNote": "Trench/box position (DT) — historically higher active rate through braced upper-body & ankle soreness (81% baseline).",
         "weeklyHistory2026": [
@@ -86224,7 +86230,9 @@
             "gameStatus": "Out",
             "practiceStatus": "Did Not Participate In Practice"
           }
-        ]
+        ],
+        "sustainedInLastGame": false,
+        "exitedPriorGameWithoutReturn": false
       },
       "recentNews": [
         {
@@ -92902,7 +92910,7 @@
         ]
       },
       "health": {
-        "status": "Active",
+        "status": "Questionable",
         "injuryType": "Stinger",
         "returnDate": null,
         "isSeasonEnding": false,
@@ -92926,8 +92934,8 @@
         "playTier": "FIFTY_FIFTY",
         "playBadgeLabel": "68% • GTD",
         "factors": [
-          "In-game aggravation / recurrence of prior-week Stinger injury (-6% caution)",
-          "Post-game update (beat report): exited prior game with Stinger"
+          "Exited prior game with injury and did not return — awaiting Wednesday practice evaluation",
+          "In-game aggravation / recurrence of prior-week Stinger injury (-6% caution)"
         ],
         "archetypeNote": "Veteran starter profile (12th NFL season, 70% snap share) — elevated Questionable active conversion (84%) & Wednesday maintenance tolerance.",
         "weeklyHistory2026": [
@@ -92975,7 +92983,8 @@
           }
         ],
         "sustainedInLastGame": true,
-        "hasPreReportPracticeReturn": false
+        "hasPreReportPracticeReturn": false,
+        "exitedPriorGameWithoutReturn": true
       },
       "recentNews": [
         {
@@ -100975,7 +100984,7 @@
         ]
       },
       "health": {
-        "status": "Out",
+        "status": "Questionable",
         "injuryType": "Knee",
         "returnDate": "2026-12-07",
         "isSeasonEnding": false,
@@ -100995,11 +101004,11 @@
         "fri": "-",
         "shortComment": "inactive",
         "longComment": "inactive",
-        "playProbabilityPct": 0,
-        "playTier": "OUT",
-        "playBadgeLabel": "0% • Out",
+        "playProbabilityPct": 50,
+        "playTier": "FIFTY_FIFTY",
+        "playBadgeLabel": "50% • GTD",
         "factors": [
-          "Officially ruled Out on weekly game status report"
+          "Missed 3 consecutive games without practice participation — awaiting Wednesday report"
         ],
         "archetypeNote": "Veteran starter profile (9th NFL season, 99% snap share) — elevated Questionable active conversion (84%) & Wednesday maintenance tolerance.",
         "weeklyHistory2026": [
@@ -101027,7 +101036,9 @@
             "gameStatus": "Out",
             "practiceStatus": "Did Not Participate In Practice"
           }
-        ]
+        ],
+        "sustainedInLastGame": false,
+        "exitedPriorGameWithoutReturn": false
       },
       "recentNews": [
         {
@@ -106321,8 +106332,8 @@
         ]
       },
       "health": {
-        "status": "Out",
-        "injuryType": "Personal",
+        "status": "Active",
+        "injuryType": "",
         "returnDate": "2026-12-13T00:00:00.000+00:00",
         "isSeasonEnding": false,
         "isPracticeWindowOpen": false,
@@ -106335,20 +106346,20 @@
         "irBeatNote": "",
         "fantasyStatusAbbr": "RESERVE-CEL",
         "isIrReturnQuestionable": false,
-        "isOnPracticeReport": true,
+        "isOnPracticeReport": false,
         "wed": "-",
         "thu": "-",
         "fri": "-",
-        "shortComment": "Arnold signed a contract with the Seahawks on Saturday.",
-        "longComment": "It was reported earlier this month that Arnold would be joining the Seahawks, and the move became official Saturday. Per Ian Rapoport of ESPN and NFL Network, Arnold will be placed on the commissioner's exempt list while he works through legal issues stemming from an incident in June, so it's unclear when he will be ready to see action with his new team.",
-        "playProbabilityPct": 0,
-        "playTier": "OUT",
-        "playBadgeLabel": "0% • Out",
-        "factors": [
-          "Officially ruled Out on weekly game status report"
-        ],
+        "shortComment": "",
+        "longComment": "",
+        "playProbabilityPct": 95,
+        "playTier": "ACTIVE",
+        "playBadgeLabel": "95% • Full Go",
+        "factors": [],
         "archetypeNote": "Perimeter speed/cut position (CB) — requires full deceleration/burst clearance on lower-body tags (76% Questionable baseline).",
-        "weeklyHistory2026": []
+        "weeklyHistory2026": [],
+        "sustainedInLastGame": false,
+        "exitedPriorGameWithoutReturn": false
       },
       "recentNews": [],
       "statProfile2026": {

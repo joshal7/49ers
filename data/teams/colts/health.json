@@ -22,15 +22,15 @@
       "thu": "-",
       "fri": "-",
       "injuryType": "Knee",
-      "gameStatus": "Out",
-      "playProbabilityPct": 0,
+      "gameStatus": "Questionable",
+      "playProbabilityPct": 50,
       "priorDayPlayProbabilityPct": null,
       "hasPreReportPracticeReturnDelta": false,
       "isMidWeekAdditionDelta": false,
-      "playBadgeLabel": "0% • Out",
+      "playBadgeLabel": "50% • GTD",
       "archetypeNote": "Veteran starter profile (9th NFL season, 87% snap share) — elevated Questionable active conversion (84%) & Wednesday maintenance tolerance.",
       "factors": [
-        "Officially ruled Out on weekly game status report"
+        "Missed 2 consecutive games without practice participation — awaiting Wednesday report"
       ],
       "beatComment": "inactive"
     },
@@ -47,15 +47,16 @@
       "thu": "-",
       "fri": "-",
       "injuryType": "Calf",
-      "gameStatus": "Out",
-      "playProbabilityPct": 0,
+      "gameStatus": "Questionable",
+      "playProbabilityPct": 44,
       "priorDayPlayProbabilityPct": null,
       "hasPreReportPracticeReturnDelta": false,
       "isMidWeekAdditionDelta": false,
-      "playBadgeLabel": "0% • Out",
+      "playBadgeLabel": "44% • Long Shot",
       "archetypeNote": "Trench/box position (DT) — historically higher active rate through braced upper-body & ankle soreness (81% baseline).",
       "factors": [
-        "Officially ruled Out on weekly game status report"
+        "Missed 3 consecutive games without practice participation — awaiting Wednesday report",
+        "Soft-tissue re-aggravation caution (Calf)"
       ],
       "beatComment": "inactive"
     },
@@ -72,15 +73,15 @@
       "thu": "-",
       "fri": "-",
       "injuryType": "Knee",
-      "gameStatus": "Out",
-      "playProbabilityPct": 0,
+      "gameStatus": "Questionable",
+      "playProbabilityPct": 49,
       "priorDayPlayProbabilityPct": null,
       "hasPreReportPracticeReturnDelta": false,
       "isMidWeekAdditionDelta": false,
-      "playBadgeLabel": "0% • Out",
+      "playBadgeLabel": "49% • Long Shot",
       "archetypeNote": "Every-down starter workload (93% snaps) — 82% active conversion baseline when logging Limited Friday reps.",
       "factors": [
-        "Officially ruled Out on weekly game status report"
+        "Missed 3 consecutive games without practice participation — awaiting Wednesday report"
       ],
       "beatComment": "inactive"
     },
@@ -97,15 +98,16 @@
       "thu": "-",
       "fri": "-",
       "injuryType": "Hamstring",
-      "gameStatus": "Out",
-      "playProbabilityPct": 0,
+      "gameStatus": "Questionable",
+      "playProbabilityPct": 43,
       "priorDayPlayProbabilityPct": null,
       "hasPreReportPracticeReturnDelta": false,
       "isMidWeekAdditionDelta": false,
-      "playBadgeLabel": "0% • Out",
+      "playBadgeLabel": "43% • Long Shot",
       "archetypeNote": "Standard NFL positional availability baseline (78% Questionable conversion).",
       "factors": [
-        "Officially ruled Out on weekly game status report"
+        "Missed 2 consecutive games without practice participation — awaiting Wednesday report",
+        "Soft-tissue re-aggravation caution (Hamstring)"
       ],
       "beatComment": "inactive"
     },
@@ -122,15 +124,16 @@
       "thu": "-",
       "fri": "-",
       "injuryType": "Hamstring",
-      "gameStatus": "Out",
-      "playProbabilityPct": 0,
+      "gameStatus": "Questionable",
+      "playProbabilityPct": 38,
       "priorDayPlayProbabilityPct": null,
       "hasPreReportPracticeReturnDelta": false,
       "isMidWeekAdditionDelta": false,
-      "playBadgeLabel": "0% • Out",
+      "playBadgeLabel": "38% • Long Shot",
       "archetypeNote": "Perimeter speed/cut position (RB) — requires full deceleration/burst clearance on lower-body tags (76% Questionable baseline).",
       "factors": [
-        "Officially ruled Out on weekly game status report"
+        "Missed prior game without practice participation — awaiting Wednesday report",
+        "Soft-tissue re-aggravation caution (Hamstring)"
       ],
       "beatComment": "inactive"
     },
@@ -142,20 +145,20 @@
       "headshotUrl": "https://a.espncdn.com/i/headshots/nfl/players/full/3843843.png",
       "rosterBucket": "active",
       "isIrReturnWindow": false,
-      "sustainedInLastGame": false,
+      "sustainedInLastGame": true,
       "wed": "-",
       "thu": "-",
       "fri": "-",
       "injuryType": "Calf",
       "gameStatus": "Questionable",
-      "playProbabilityPct": 73,
+      "playProbabilityPct": 69,
       "priorDayPlayProbabilityPct": null,
       "hasPreReportPracticeReturnDelta": false,
       "isMidWeekAdditionDelta": false,
-      "playBadgeLabel": "73% • GTD",
+      "playBadgeLabel": "69% • GTD",
       "archetypeNote": "Standard NFL positional availability baseline (78% Questionable conversion).",
       "factors": [
-        "Questionable tag adjusted by player career prior (78%)",
+        "Active in prior game; day-to-day evaluation ahead of Wednesday practice (base prior 78%)",
         "Soft-tissue re-aggravation caution (Calf)"
       ],
       "beatComment": "Key exited the fourth quarter of Sunday's contest with a calf injury. Key logged two tackles (one solo), including 0.5 sacks, before exiting the game. Carl Lawson or Jaylahn Tuimoloau should see more defensive snaps while Key undergoes further evaluation."
@@ -173,42 +176,18 @@
       "thu": "-",
       "fri": "-",
       "injuryType": "Calf",
-      "gameStatus": "Active",
-      "playProbabilityPct": 95,
+      "gameStatus": "Questionable",
+      "playProbabilityPct": 40,
       "priorDayPlayProbabilityPct": null,
       "hasPreReportPracticeReturnDelta": false,
       "isMidWeekAdditionDelta": false,
-      "playBadgeLabel": "95% • Cleared",
+      "playBadgeLabel": "40% • Long Shot",
       "archetypeNote": "Every-down starter workload (88% snaps) — 82% active conversion baseline when logging Limited Friday reps.",
       "factors": [
-        "Cleared without restrictive game-day designation"
+        "Missed prior game without practice participation — awaiting Wednesday report",
+        "Soft-tissue re-aggravation caution (Calf)"
       ],
       "beatComment": "Gardner did not play in the Colts' Week 11 loss to the Texans due to a calf injury. The cornerback has recovered since Thursday's contest and is all set to practice in full throughout Week 12 prep. Gardner's fellow starting cornerback Charvarius Ward (knee) also missed Week 11 and was a limited participant Wednesday, meaning the Colts could get both corners back for Sunday against the Giants."
-    },
-    {
-      "playerId": "4362580",
-      "name": "Bernhard Raimann",
-      "position": "OT",
-      "jersey": 79,
-      "headshotUrl": "https://a.espncdn.com/i/headshots/nfl/players/full/4362580.png",
-      "rosterBucket": "active",
-      "isIrReturnWindow": false,
-      "sustainedInLastGame": false,
-      "wed": "-",
-      "thu": "-",
-      "fri": "-",
-      "injuryType": "Concussion",
-      "gameStatus": "Active",
-      "playProbabilityPct": 95,
-      "priorDayPlayProbabilityPct": null,
-      "hasPreReportPracticeReturnDelta": false,
-      "isMidWeekAdditionDelta": false,
-      "playBadgeLabel": "95% • Cleared",
-      "archetypeNote": "Every-down starter workload (90% snaps) — 82% active conversion baseline when logging Limited Friday reps.",
-      "factors": [
-        "Cleared without restrictive game-day designation"
-      ],
-      "beatComment": "Raimann was injured in the Colts' Week 10 win over the Dolphins and missed the team's Week 11 loss to the Texans. He's started 10 games at left tackle this season."
     },
     {
       "playerId": "4722908",
@@ -223,15 +202,15 @@
       "thu": "-",
       "fri": "-",
       "injuryType": "Knee",
-      "gameStatus": "Active",
-      "playProbabilityPct": 95,
+      "gameStatus": "Questionable",
+      "playProbabilityPct": 78,
       "priorDayPlayProbabilityPct": null,
       "hasPreReportPracticeReturnDelta": false,
       "isMidWeekAdditionDelta": false,
-      "playBadgeLabel": "95% • Cleared",
+      "playBadgeLabel": "78% • GTD",
       "archetypeNote": "Standard NFL positional availability baseline (78% Questionable conversion).",
       "factors": [
-        "Cleared without restrictive game-day designation"
+        "Questionable tag adjusted by player career prior (78%)"
       ],
       "beatComment": "After sandwiching a full practice in between two missed practices during Week 12 prep, Ogletree took a questionable tag into Sunday but has received the green light to play. He'll be one of three tight ends active for the Colts, joining Tyler Warren and Pharaoh Brown in uniform while Will Mallory (hamstring) is sidelined."
     },
@@ -248,15 +227,16 @@
       "thu": "-",
       "fri": "-",
       "injuryType": "Groin",
-      "gameStatus": "Active",
-      "playProbabilityPct": 95,
+      "gameStatus": "Questionable",
+      "playProbabilityPct": 71,
       "priorDayPlayProbabilityPct": null,
       "hasPreReportPracticeReturnDelta": false,
       "isMidWeekAdditionDelta": false,
-      "playBadgeLabel": "95% • Cleared",
+      "playBadgeLabel": "71% • GTD",
       "archetypeNote": "Perimeter speed/cut position (CB) — requires full deceleration/burst clearance on lower-body tags (76% Questionable baseline).",
       "factors": [
-        "Cleared without restrictive game-day designation"
+        "Questionable tag adjusted by player career prior (76%)",
+        "Soft-tissue re-aggravation caution (Groin)"
       ],
       "beatComment": "Taylor-Britt was activated from injured reserve Saturday, and his absence from the Colts' inactive list confirms that the fifth-year defensive back will be available for Sunday's contest. He's missed the Colts' last four games while recovering from a groin injury, and he could see a fair amount of work in the secondary, given that starting outside cornerback Charvarius Ward (knee) is inactive."
     }

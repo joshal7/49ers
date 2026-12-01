@@ -22,15 +22,15 @@
       "thu": "-",
       "fri": "-",
       "injuryType": "Shoulder",
-      "gameStatus": "Out",
-      "playProbabilityPct": 0,
+      "gameStatus": "Questionable",
+      "playProbabilityPct": 45,
       "priorDayPlayProbabilityPct": null,
       "hasPreReportPracticeReturnDelta": false,
       "isMidWeekAdditionDelta": false,
-      "playBadgeLabel": "0% • Out",
+      "playBadgeLabel": "45% • Long Shot",
       "archetypeNote": "Every-down starter workload (91% snaps) — 82% active conversion baseline when logging Limited Friday reps.",
       "factors": [
-        "Officially ruled Out on weekly game status report"
+        "Missed prior game without practice participation — awaiting Wednesday report"
       ],
       "beatComment": "inactive"
     },
@@ -47,15 +47,15 @@
       "thu": "-",
       "fri": "-",
       "injuryType": "Back",
-      "gameStatus": "Out",
-      "playProbabilityPct": 0,
+      "gameStatus": "Questionable",
+      "playProbabilityPct": 46,
       "priorDayPlayProbabilityPct": null,
       "hasPreReportPracticeReturnDelta": false,
       "isMidWeekAdditionDelta": false,
-      "playBadgeLabel": "0% • Out",
+      "playBadgeLabel": "46% • Long Shot",
       "archetypeNote": "Veteran starter profile (8th NFL season, 95% snap share) — elevated Questionable active conversion (84%) & Wednesday maintenance tolerance.",
       "factors": [
-        "Officially ruled Out on weekly game status report"
+        "Missed prior game without practice participation — awaiting Wednesday report"
       ],
       "beatComment": "Cashman sustained a back injury Saturday after logging three consecutive full practices in Week 12 prep. The inside linebacker has had no time to recover from the recent injury and will not be able to play in Sunday's game. Ivan Pace is set to step into a starting role next to Eric Wilson against the Falcons."
     },
@@ -72,15 +72,15 @@
       "thu": "-",
       "fri": "-",
       "injuryType": "Thigh",
-      "gameStatus": "Out",
-      "playProbabilityPct": 0,
+      "gameStatus": "Questionable",
+      "playProbabilityPct": 45,
       "priorDayPlayProbabilityPct": null,
       "hasPreReportPracticeReturnDelta": false,
       "isMidWeekAdditionDelta": false,
-      "playBadgeLabel": "0% • Out",
+      "playBadgeLabel": "45% • Long Shot",
       "archetypeNote": "Every-down starter workload (83% snaps) — 82% active conversion baseline when logging Limited Friday reps.",
       "factors": [
-        "Officially ruled Out on weekly game status report"
+        "Missed prior game without practice participation — awaiting Wednesday report"
       ],
       "beatComment": "inactive"
     },
@@ -97,42 +97,17 @@
       "thu": "-",
       "fri": "-",
       "injuryType": "Thumb",
-      "gameStatus": "Out",
-      "playProbabilityPct": 0,
+      "gameStatus": "Questionable",
+      "playProbabilityPct": 49,
       "priorDayPlayProbabilityPct": null,
       "hasPreReportPracticeReturnDelta": false,
       "isMidWeekAdditionDelta": false,
-      "playBadgeLabel": "0% • Out",
+      "playBadgeLabel": "49% • Long Shot",
       "archetypeNote": "Every-down starter workload (92% snaps) — 82% active conversion baseline when logging Limited Friday reps.",
       "factors": [
-        "Officially ruled Out on weekly game status report"
+        "Missed 2 consecutive games without practice participation — awaiting Wednesday report"
       ],
       "beatComment": "inactive"
-    },
-    {
-      "playerId": "14945",
-      "name": "Harrison Smith",
-      "position": "S",
-      "jersey": 22,
-      "headshotUrl": "https://a.espncdn.com/i/headshots/nfl/players/full/14945.png",
-      "rosterBucket": "active",
-      "isIrReturnWindow": false,
-      "sustainedInLastGame": false,
-      "wed": "-",
-      "thu": "-",
-      "fri": "-",
-      "injuryType": "Thigh",
-      "gameStatus": "Active",
-      "playProbabilityPct": 95,
-      "priorDayPlayProbabilityPct": null,
-      "hasPreReportPracticeReturnDelta": false,
-      "isMidWeekAdditionDelta": false,
-      "playBadgeLabel": "95% • Cleared",
-      "archetypeNote": "Standard NFL positional availability baseline (78% Questionable conversion).",
-      "factors": [
-        "Cleared without restrictive game-day designation"
-      ],
-      "beatComment": "Smith was listed as questionable Friday after ending Week 12 prep with consecutive limited practice sessions due to a thigh injury. The veteran free safety has overcome the limiting injury in time for Sunday's game and is all set to suit up opposite Josh Metellus for the Vikings' secondary."
     },
     {
       "playerId": "3917315",
@@ -147,67 +122,19 @@
       "thu": "-",
       "fri": "-",
       "injuryType": "Hamstring",
-      "gameStatus": "Active",
-      "playProbabilityPct": 95,
+      "gameStatus": "Questionable",
+      "playProbabilityPct": 38,
       "priorDayPlayProbabilityPct": null,
       "hasPreReportPracticeReturnDelta": false,
       "isMidWeekAdditionDelta": false,
-      "playBadgeLabel": "95% • Cleared",
+      "playBadgeLabel": "38% • Long Shot",
       "archetypeNote": "Dual-threat QB; rushing workload can be scaled when managing lower-extremity tags.",
       "factors": [
-        "Cleared without restrictive game-day designation"
+        "Missed prior game without practice participation — awaiting Wednesday report",
+        "Matches player's documented chronic history (Hamstring)",
+        "Soft-tissue re-aggravation caution (Hamstring)"
       ],
       "beatComment": "Murray has been cleared to suit up for the first time since Week 8 after practicing without limitations Friday. He's set to back up Kirk Cousins, who is entrenched as Minnesota's starting QB after being reacquired in a trade with the Raiders."
-    },
-    {
-      "playerId": "4430656",
-      "name": "Myles Price",
-      "position": "WR",
-      "jersey": 4,
-      "headshotUrl": "https://a.espncdn.com/i/headshots/nfl/players/full/4430656.png",
-      "rosterBucket": "active",
-      "isIrReturnWindow": false,
-      "sustainedInLastGame": false,
-      "wed": "-",
-      "thu": "-",
-      "fri": "-",
-      "injuryType": "Knee/groin",
-      "gameStatus": "Active",
-      "playProbabilityPct": 95,
-      "priorDayPlayProbabilityPct": null,
-      "hasPreReportPracticeReturnDelta": false,
-      "isMidWeekAdditionDelta": false,
-      "playBadgeLabel": "95% • Cleared",
-      "archetypeNote": "Perimeter speed/cut position (WR) — requires full deceleration/burst clearance on lower-body tags (76% Questionable baseline).",
-      "factors": [
-        "Cleared without restrictive game-day designation"
-      ],
-      "beatComment": "Price was limited at practice Wednesday and Thursday but upgraded to full participation Friday and has been cleared to suit up. He, along with Tai Felton and Jauan Jennings, will vie for larger roles alongside Justin Jefferson as the Vikings continue to play without Jordan Addison (thumb) against Atlanta's mediocre secondary."
-    },
-    {
-      "playerId": "4360637",
-      "name": "Jeshaun Jones",
-      "position": "WR",
-      "jersey": 82,
-      "headshotUrl": "https://a.espncdn.com/i/headshots/nfl/players/full/4360637.png",
-      "rosterBucket": "active",
-      "isIrReturnWindow": false,
-      "sustainedInLastGame": false,
-      "wed": "-",
-      "thu": "-",
-      "fri": "-",
-      "injuryType": "Shoulder",
-      "gameStatus": "Active",
-      "playProbabilityPct": 95,
-      "priorDayPlayProbabilityPct": null,
-      "hasPreReportPracticeReturnDelta": false,
-      "isMidWeekAdditionDelta": false,
-      "playBadgeLabel": "95% • Cleared",
-      "archetypeNote": "Perimeter speed/cut position (WR) — requires full deceleration/burst clearance on lower-body tags (76% Questionable baseline).",
-      "factors": [
-        "Cleared without restrictive game-day designation"
-      ],
-      "beatComment": "Jones -- who was managing a shoulder injury during Week 11 prep -- was a full participant in Friday's session, which was enough for him to avoid an injury tag for Sunday's contest. He was signed to the Vikings' 53-man roster Wednesday to give the team more depth at wide receiver while Jordan Addison recovers from a thumb injury. Jones figures to be limited to a rotational role on offense while serving as a contributor on special teams."
     }
   ],
   "irAndReserveTracker": [

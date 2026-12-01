@@ -68941,7 +68941,7 @@
         ]
       },
       "health": {
-        "status": "Out",
+        "status": "Questionable",
         "injuryType": "Hamstring",
         "returnDate": "2026-12-13",
         "isSeasonEnding": false,
@@ -68961,11 +68961,12 @@
         "fri": "-",
         "shortComment": "inactive",
         "longComment": "inactive",
-        "playProbabilityPct": 0,
-        "playTier": "OUT",
-        "playBadgeLabel": "0% • Out",
+        "playProbabilityPct": 41,
+        "playTier": "UNLIKELY",
+        "playBadgeLabel": "41% • Long Shot",
         "factors": [
-          "Officially ruled Out on weekly game status report"
+          "Missed prior game without practice participation — awaiting Wednesday report",
+          "Soft-tissue re-aggravation caution (Hamstring)"
         ],
         "archetypeNote": "Veteran starter profile (8th NFL season, 92% snap share) — elevated Questionable active conversion (84%) & Wednesday maintenance tolerance.",
         "weeklyHistory2026": [
@@ -68981,7 +68982,9 @@
             "gameStatus": "Out",
             "practiceStatus": "Did Not Participate In Practice"
           }
-        ]
+        ],
+        "sustainedInLastGame": false,
+        "exitedPriorGameWithoutReturn": false
       },
       "recentNews": [
         {
@@ -70491,8 +70494,8 @@
         ]
       },
       "health": {
-        "status": "Out",
-        "injuryType": "Coach's Decision",
+        "status": "Active",
+        "injuryType": "",
         "returnDate": "2026-12-03",
         "isSeasonEnding": false,
         "isPracticeWindowOpen": false,
@@ -70505,20 +70508,20 @@
         "irBeatNote": "",
         "fantasyStatusAbbr": "INACTIVE",
         "isIrReturnQuestionable": false,
-        "isOnPracticeReport": true,
+        "isOnPracticeReport": false,
         "wed": "-",
         "thu": "-",
         "fri": "-",
-        "shortComment": "inactive",
-        "longComment": "inactive",
-        "playProbabilityPct": 0,
-        "playTier": "OUT",
-        "playBadgeLabel": "0% • Out",
-        "factors": [
-          "Officially ruled Out on weekly game status report"
-        ],
+        "shortComment": "",
+        "longComment": "",
+        "playProbabilityPct": 95,
+        "playTier": "ACTIVE",
+        "playBadgeLabel": "95% • Full Go",
+        "factors": [],
         "archetypeNote": "Trench/box position (LB) — historically higher active rate through braced upper-body & ankle soreness (81% baseline).",
-        "weeklyHistory2026": []
+        "weeklyHistory2026": [],
+        "sustainedInLastGame": false,
+        "exitedPriorGameWithoutReturn": false
       },
       "recentNews": [],
       "statProfile2026": {
@@ -74678,8 +74681,8 @@
         ]
       },
       "health": {
-        "status": "Out",
-        "injuryType": "Coach's Decision",
+        "status": "Active",
+        "injuryType": "",
         "returnDate": "2026-12-03T00:00:00.000+00:00",
         "isSeasonEnding": false,
         "isPracticeWindowOpen": false,
@@ -74692,18 +74695,16 @@
         "irBeatNote": "",
         "fantasyStatusAbbr": "INACTIVE",
         "isIrReturnQuestionable": false,
-        "isOnPracticeReport": true,
+        "isOnPracticeReport": false,
         "wed": "-",
         "thu": "-",
         "fri": "-",
-        "shortComment": "inactive",
-        "longComment": "inactive",
-        "playProbabilityPct": 0,
-        "playTier": "OUT",
-        "playBadgeLabel": "0% • Out",
-        "factors": [
-          "Officially ruled Out on weekly game status report"
-        ],
+        "shortComment": "",
+        "longComment": "",
+        "playProbabilityPct": 95,
+        "playTier": "ACTIVE",
+        "playBadgeLabel": "95% • Full Go",
+        "factors": [],
         "archetypeNote": "Standard NFL positional availability baseline (78% Questionable conversion).",
         "weeklyHistory2026": [
           {
@@ -74712,7 +74713,9 @@
             "gameStatus": "",
             "practiceStatus": "Full Participation in Practice"
           }
-        ]
+        ],
+        "sustainedInLastGame": false,
+        "exitedPriorGameWithoutReturn": false
       },
       "recentNews": [],
       "statProfile2026": {
@@ -86479,7 +86482,7 @@
       },
       "health": {
         "status": "Active",
-        "injuryType": "Hand",
+        "injuryType": "",
         "returnDate": null,
         "isSeasonEnding": false,
         "isPracticeWindowOpen": false,
@@ -86492,18 +86495,16 @@
         "irBeatNote": "",
         "fantasyStatusAbbr": "",
         "isIrReturnQuestionable": false,
-        "isOnPracticeReport": true,
+        "isOnPracticeReport": false,
         "wed": "-",
         "thu": "-",
         "fri": "-",
-        "shortComment": "The Rams activated Dedich (hand) from injured reserve, and he does not carry an injury designation into Wednesday's game against the Packers.",
-        "longComment": "Dedich opened the regular season on injured reserve due to a hand injury. He's been cleared by medical staff to play Wednesday, and his availability gives the Rams more depth on the interior offensive line.",
+        "shortComment": "",
+        "longComment": "",
         "playProbabilityPct": 95,
-        "playTier": "LIKELY",
-        "playBadgeLabel": "95% • Cleared",
-        "factors": [
-          "Cleared without restrictive game-day designation"
-        ],
+        "playTier": "ACTIVE",
+        "playBadgeLabel": "95% • Full Go",
+        "factors": [],
         "archetypeNote": "Trench/box position (G) — historically higher active rate through braced upper-body & ankle soreness (81% baseline).",
         "weeklyHistory2026": [
           {
@@ -86512,7 +86513,9 @@
             "gameStatus": "",
             "practiceStatus": "Full Participation in Practice"
           }
-        ]
+        ],
+        "sustainedInLastGame": false,
+        "exitedPriorGameWithoutReturn": false
       },
       "recentNews": [
         {
@@ -94014,8 +94017,8 @@
         ]
       },
       "health": {
-        "status": "Out",
-        "injuryType": "Coach's Decision",
+        "status": "Active",
+        "injuryType": "",
         "returnDate": "2026-12-03T00:00:00.000+00:00",
         "isSeasonEnding": false,
         "isPracticeWindowOpen": false,
@@ -94028,20 +94031,20 @@
         "irBeatNote": "",
         "fantasyStatusAbbr": "INACTIVE",
         "isIrReturnQuestionable": false,
-        "isOnPracticeReport": true,
+        "isOnPracticeReport": false,
         "wed": "-",
         "thu": "-",
         "fri": "-",
-        "shortComment": "inactive",
-        "longComment": "inactive",
-        "playProbabilityPct": 0,
-        "playTier": "OUT",
-        "playBadgeLabel": "0% • Out",
-        "factors": [
-          "Officially ruled Out on weekly game status report"
-        ],
+        "shortComment": "",
+        "longComment": "",
+        "playProbabilityPct": 95,
+        "playTier": "ACTIVE",
+        "playBadgeLabel": "95% • Full Go",
+        "factors": [],
         "archetypeNote": "Standard NFL positional availability baseline (78% Questionable conversion).",
-        "weeklyHistory2026": []
+        "weeklyHistory2026": [],
+        "sustainedInLastGame": false,
+        "exitedPriorGameWithoutReturn": false
       },
       "recentNews": [],
       "statProfile2026": {
@@ -106754,7 +106757,7 @@
         ]
       },
       "health": {
-        "status": "Out",
+        "status": "Questionable",
         "injuryType": "Hamstring",
         "returnDate": "2026-12-03",
         "isSeasonEnding": false,
@@ -106774,11 +106777,13 @@
         "fri": "-",
         "shortComment": "Avila (hamstring) is expected to practice next week, Sarah Barshop of ESPN.com reports.",
         "longComment": "The Rams' left guard has missed the past two contests, and fill-in Bill Murray tore his Achilles in Wednesday's win over the Packers. The hope is Avila will practice this coming week and be able to play Thursday against the Chiefs.",
-        "playProbabilityPct": 0,
-        "playTier": "OUT",
-        "playBadgeLabel": "0% • Out",
+        "playProbabilityPct": 60,
+        "playTier": "FIFTY_FIFTY",
+        "playBadgeLabel": "60% • GTD",
         "factors": [
-          "Officially ruled Out on weekly game status report"
+          "Missed 2 consecutive games without practice participation — awaiting Wednesday report",
+          "Soft-tissue re-aggravation caution (Hamstring)",
+          "Coaching/beat note: expected back at practice Wednesday (pending Wed–Fri workload)"
         ],
         "archetypeNote": "Every-down starter workload (91% snaps) — 82% active conversion baseline when logging Limited Friday reps.",
         "weeklyHistory2026": [
@@ -106801,7 +106806,9 @@
             "practiceStatus": "Did Not Participate In Practice"
           }
         ],
-        "hasPreReportPracticeReturn": false
+        "hasPreReportPracticeReturn": false,
+        "sustainedInLastGame": false,
+        "exitedPriorGameWithoutReturn": false
       },
       "recentNews": [
         {
@@ -111424,8 +111431,8 @@
         ]
       },
       "health": {
-        "status": "Out",
-        "injuryType": "Coach's Decision",
+        "status": "Active",
+        "injuryType": "",
         "returnDate": "2026-12-03",
         "isSeasonEnding": false,
         "isPracticeWindowOpen": false,
@@ -111438,20 +111445,20 @@
         "irBeatNote": "",
         "fantasyStatusAbbr": "INACTIVE",
         "isIrReturnQuestionable": false,
-        "isOnPracticeReport": true,
+        "isOnPracticeReport": false,
         "wed": "-",
         "thu": "-",
         "fri": "-",
-        "shortComment": "Simpson (coach's decision) is inactive but will serve as the Rams' emergency third quarterback against the Packers on Wednesday, Adam Grosbard of The Orange County Register reports.",
-        "longComment": "As has been the case all season, Simpson will be the Rams' emergency QB3, meaning he is prohibited from playing Wednesday unless both Matthew Stafford and Stetson Bennett are removed from the game due to injury, illness or ejection.",
-        "playProbabilityPct": 0,
-        "playTier": "OUT",
-        "playBadgeLabel": "0% • Out",
-        "factors": [
-          "Officially ruled Out on weekly game status report"
-        ],
+        "shortComment": "",
+        "longComment": "",
+        "playProbabilityPct": 95,
+        "playTier": "ACTIVE",
+        "playBadgeLabel": "95% • Full Go",
+        "factors": [],
         "archetypeNote": "Standard NFL positional availability baseline (78% Questionable conversion).",
-        "weeklyHistory2026": []
+        "weeklyHistory2026": [],
+        "sustainedInLastGame": false,
+        "exitedPriorGameWithoutReturn": false
       },
       "recentNews": [],
       "statProfile2026": {
@@ -112137,7 +112144,7 @@
         ]
       },
       "health": {
-        "status": "Doubtful",
+        "status": "Questionable",
         "injuryType": "High Ankle",
         "returnDate": null,
         "isSeasonEnding": false,
@@ -112157,13 +112164,12 @@
         "fri": "-",
         "shortComment": "#Rams TE Davis Allen suffered a high-ankle sprain in Wednesday night’s win over the #Packers, sources say. Allen will head into the building today for a full evaluation, but these can often be 4-6 week injuries. Los Angeles is already banged up at TE.",
         "longComment": "#Rams TE Davis Allen suffered a high-ankle sprain in Wednesday night’s win over the #Packers, sources say. Allen will head into the building today for a full evaluation, but these can often be 4-6 week injuries. Los Angeles is already banged up at TE.",
-        "playProbabilityPct": 2,
-        "playTier": "DOUBTFUL",
-        "playBadgeLabel": "2% • Doubtful",
+        "playProbabilityPct": 66,
+        "playTier": "FIFTY_FIFTY",
+        "playBadgeLabel": "66% • GTD",
         "factors": [
-          "Official Doubtful tag (NFL historical base ~10–14%)",
-          "High-caution structural joint/ligament stability profile (High Ankle)",
-          "Post-game diagnosis (beat report): multi-week / surgical timeline"
+          "Active in prior game; day-to-day evaluation ahead of Wednesday practice (base prior 78%)",
+          "High-caution structural joint/ligament stability profile (High Ankle)"
         ],
         "archetypeNote": "Standard NFL positional availability baseline (78% Questionable conversion).",
         "weeklyHistory2026": [],
@@ -113153,12 +113159,11 @@
         "fri": "-",
         "shortComment": "Higbee (chest) was spotted in pads during Sunday's practice session, Adam Grosbard of The Orange County Register reports.",
         "longComment": "Higbee's presence at Sunday's practice comes as somewhat of a surprise, given that the veteran tight end is considered week-to-week due to a pulmonary contusion that he sustained during the Rams' 26-13 win over the Packers in Week 12. Monday is the first official practice of Week 13 prep, and his participation in that session and the following two days will ultimately determine his availability for Thursday's game against the Chiefs.",
-        "playProbabilityPct": 78,
+        "playProbabilityPct": 74,
         "playTier": "FIFTY_FIFTY",
-        "playBadgeLabel": "78% • GTD",
+        "playBadgeLabel": "74% • GTD",
         "factors": [
-          "Questionable tag adjusted by player career prior (78%)",
-          "Beat practice observation (beat report): returned to on-field practice"
+          "Active in prior game; day-to-day evaluation ahead of Wednesday practice (base prior 78%)"
         ],
         "archetypeNote": "Standard NFL positional availability baseline (78% Questionable conversion).",
         "weeklyHistory2026": [
@@ -113211,7 +113216,9 @@
             "practiceStatus": "Full Participation in Practice"
           }
         ],
-        "hasPreReportPracticeReturn": false
+        "hasPreReportPracticeReturn": false,
+        "sustainedInLastGame": true,
+        "exitedPriorGameWithoutReturn": false
       },
       "recentNews": [
         {

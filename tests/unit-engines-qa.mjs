@@ -26562,7 +26562,7 @@ test(
 );
 
 await testAsync(
-  'Post-Game Injury Report Engine (24h Window, Returned vs. Did Not Return, Next-Morning MRI Diagnostics, Multi-Team Parity & Auto-Expiry)',
+  'Post-Game Injury Report Engine (48h Window, Returned vs. Did Not Return, Next-Morning MRI Diagnostics, Multi-Team Parity & Auto-Expiry)',
   async () => {
     const {
       POST_GAME_INJURY_WINDOW_MS,
@@ -26575,7 +26575,7 @@ await testAsync(
     const { syncPostGameInjuryReport } = await import('../src/services/dataService.js');
     const { getTeamByAbbr } = await import('../src/config/teamRegistry.js');
 
-    assert.equal(POST_GAME_INJURY_WINDOW_MS, 24 * 3_600_000, 'Post-game injury window must be exactly 24 hours');
+    assert.equal(POST_GAME_INJURY_WINDOW_MS, 48 * 3_600_000, 'Post-game injury window must be exactly 48 hours');
 
     // 1. Storage key isolation across SF and non-SF teams (v2 schema + legacy v1 eviction key)
     assert.equal(getTeamByAbbr('SF').storageKeys.postGameInjuries, 'joshal_49ers_postgame_injuries_v2');
@@ -26583,7 +26583,7 @@ await testAsync(
     assert.equal(getTeamByAbbr('DET').storageKeys.postGameInjuries, 'joshal_lions_postgame_injuries_v2');
     assert.equal(getTeamByAbbr('DET').storageKeys.postGameInjuriesLegacy, 'joshal_lions_postgame_injuries_v1');
 
-    // 2. Window lifecycle: inactive during live game, active immediately at Final through 23h59m, inactive at 24h+1ms
+    // 2. Window lifecycle: inactive during live game, active immediately at Final through 47h59m (including past 24h), inactive at 48h+1ms
     const koIso = '2026-11-29T21:25:00Z';
     const koMs = Date.parse(koIso);
     const finalMs = koMs + 3.1 * 3_600_000;
@@ -26624,14 +26624,18 @@ await testAsync(
     assert.equal(winImmediate.isActive, true, 'Must activate immediately after Final whistle');
     assert.equal(winImmediate.week, 12);
     assert.equal(winImmediate.scoreDisplay, 'W 27–20');
-    assert.equal(winImmediate.remainingLabel, '24h left');
+    assert.equal(winImmediate.remainingLabel, '48h left');
 
-    const winNearExpiry = evaluatePostGameInjuryWindow(compSched, null, finalMs + 23 * 3_600_000 + 55 * 60_000);
-    assert.equal(winNearExpiry.isActive, true, 'Must stay active at 23h55m post-Final');
+    const winAt30h = evaluatePostGameInjuryWindow(compSched, null, finalMs + 30 * 3_600_000);
+    assert.equal(winAt30h.isActive, true, 'Must stay active past 24h (at 30h post-Final)');
+    assert.equal(winAt30h.remainingLabel, '18h left');
+
+    const winNearExpiry = evaluatePostGameInjuryWindow(compSched, null, finalMs + 47 * 3_600_000 + 55 * 60_000);
+    assert.equal(winNearExpiry.isActive, true, 'Must stay active at 47h55m post-Final');
     assert.equal(winNearExpiry.remainingLabel, '5m left');
 
     const winExpired = evaluatePostGameInjuryWindow(compSched, null, finalMs + POST_GAME_INJURY_WINDOW_MS + 1000);
-    assert.equal(winExpired.isActive, false, 'Must auto-expire cleanly immediately after 24 hours');
+    assert.equal(winExpired.isActive, false, 'Must auto-expire cleanly immediately after 48 hours');
 
     // 3. Diagnostic parser negation & precision checks
     const negAcl = extractPostGameDiagnosticUpdate(
@@ -27024,6 +27028,206 @@ await testAsync(
     assert.equal(westE?.injuryType, 'Knee', 'C.J. West must show Knee (NOT Back)');
     assert.equal(westE?.returnOutcome, 'returned', 'C.J. West must be marked Returned from "& DeForest Buckner returned to action"');
     assert.equal(westE?.diagnosticLabel, 'Day-to-Day');
+  }
+);
+
+await testAsync(
+  'Early-Week Stale Out Rollover & Future-Week Guard (Brock Purdy Week 13, Teammate Season-Ending Strip & All-32 Boot Self-Heal)',
+  async () => {
+    const { resolveEarlyWeekRolloverInput } = await import('../src/engine/gameDayRosterEngine.js');
+    const { selfHealEarlyWeekStaleOutRowsOnBoot } = await import('../src/services/dataService.js');
+
+    // 1. Brock Purdy Monday Week 13 rollover: stale ESPN `Out` + Monday Shanahan presser mentioning Week 14 fallback
+    const purdyLong =
+      "Shanahan said Purdy 'had a good weekend' with his rehab, and the team will see how he's feeling Wednesday before determining his practice availability. Purdy wasn't able to practice during Week 12 prep due to an ankle injury, so the quarterback should be ready to go by Week 14 if the 49ers don't feel he's ready to play this coming Sunday against the Giants.";
+    const purdyRoll = resolveEarlyWeekRolloverInput({
+      playerName: 'Brock Purdy',
+      rawStatus: 'Out',
+      injuryType: 'Ankle',
+      shortComment: "Purdy (ankle) had a good weekend with rehab; 49ers will evaluate Wednesday.",
+      longComment: purdyLong,
+      upcomingWeek: 13,
+      lastCompletedWeek: 12,
+      blurbDateIso: '2026-11-30T21:10:00Z',
+      lastCompletedGameKickoffMs: Date.parse('2026-11-29T21:25:00Z')
+    });
+    assert.equal(purdyRoll.skip, false);
+    assert.equal(purdyRoll.effectiveStatus, 'Questionable', 'Stale Week 12 Out must roll to Questionable ahead of Week 13 Wednesday practice');
+    assert.equal(purdyRoll.missedPriorGame, true);
+    assert.equal(purdyRoll.priorWeekPracticed, false);
+
+    const purdyProb = computePlayerPlayProbability({
+      name: 'Brock Purdy',
+      position: 'QB',
+      rosterBucket: 'active',
+      gameStatus: purdyRoll.effectiveStatus,
+      priorWeekStatus: 'Out',
+      missedPriorGame: purdyRoll.missedPriorGame,
+      priorWeekPracticed: purdyRoll.priorWeekPracticed,
+      currentWeek: 13,
+      byeWeek: 8,
+      injuryType: 'Ankle',
+      wed: '-',
+      thu: '-',
+      fri: '-',
+      kickoffIso: '2026-12-06T18:00:00Z',
+      beatNote: purdyRoll.beatNoteForModel
+    });
+    assert.ok(
+      purdyProb.probabilityPct >= 35 && purdyProb.probabilityPct <= 60,
+      `Purdy Week 13 probability must be ~48% awaiting Wednesday practice (NOT 0% Out and NOT 78% from Week 14 fallback; got ${purdyProb.probabilityPct}%)`
+    );
+
+    // 2. Teammate season-ending clause in same sentence must NEVER falsely clamp target player to Out
+    const lovelandRoll = resolveEarlyWeekRolloverInput({
+      playerName: 'Colston Loveland',
+      rawStatus: 'Out',
+      injuryType: 'Knee',
+      shortComment:
+        "Loveland suffered a sprained MCL during the first quarter of Thursday's win, although he should be considered doubtful for Chicago's Week 13 contest. With Cole Kmet (knee) out for the rest of the year, Sam Roush is poised for a larger role while Loveland is recovering.",
+      upcomingWeek: 13,
+      lastCompletedWeek: 12
+    });
+    assert.notEqual(lovelandRoll.effectiveStatus, 'Out', 'Cole Kmet season-ending clause must not mark Colston Loveland Out');
+
+    const sandersRoll = resolveEarlyWeekRolloverInput({
+      playerName: 'Shedeur Sanders',
+      rawStatus: 'Out',
+      injuryType: 'Knee',
+      shortComment:
+        "The Browns are leaning toward moving forward with Sanders as their starting quarterback after Deshaun Watson (knee) sustained a season-ending injury in Sunday's loss.",
+      upcomingWeek: 13,
+      lastCompletedWeek: 12
+    });
+    assert.notEqual(sandersRoll.effectiveStatus, 'Out', 'Deshaun Watson season-ending clause must not mark Shedeur Sanders Out');
+
+    // 3. Boot self-heal works across SF, non-SF Sunday clubs, and TNF clubs (>36h out with blank W/T/F)
+    const monEveningMs = Date.parse('2026-12-01T00:45:00Z'); // Mon Nov 30, 4:45 PM PT
+    const makeBundle = (teamAbbr, nextDateIso, playerName, pos, inj, comment) => ({
+      meta: { teamAbbr, seasonYear: 2026 },
+      roster: {
+        players: [
+          {
+            id: '1001',
+            name: playerName,
+            position: pos,
+            rosterBucket: 'active',
+            health: {
+              status: 'Out',
+              injuryType: inj,
+              isOnPracticeReport: true,
+              wed: '-',
+              thu: '-',
+              fri: '-',
+              shortComment: comment,
+              longComment: comment,
+              playProbabilityPct: 0,
+              playTier: 'OUT',
+              playBadgeLabel: '0% • Out',
+              factors: ['Officially ruled Out on weekly game status report']
+            }
+          }
+        ]
+      },
+      depthChart: {
+        units: [
+          {
+            unitName: 'Offense',
+            rows: [
+              {
+                slotKey: 'qb',
+                baselineChain: [
+                  { playerId: '1001', name: playerName, playProbabilityPct: 0, statusBadge: '0% • Out', isAvailable: false },
+                  { playerId: '1002', name: 'Backup Player', playProbabilityPct: 95, statusBadge: '95% • Full Go', isAvailable: true }
+                ],
+                projectedActiveChain: [],
+                starterPromoted: true
+              }
+            ]
+          }
+        ]
+      },
+      health: {
+        week: 13,
+        byeWeek: 8,
+        practiceReport: [
+          {
+            playerId: '1001',
+            name: playerName,
+            position: pos,
+            rosterBucket: 'active',
+            wed: '-',
+            thu: '-',
+            fri: '-',
+            injuryType: inj,
+            gameStatus: 'Out',
+            playProbabilityPct: 0,
+            playBadgeLabel: '0% • Out',
+            factors: ['Officially ruled Out on weekly game status report'],
+            beatComment: comment
+          }
+        ]
+      },
+      scheduleMatchup: {
+        schedule: [
+          { week: 12, dateIso: '2026-11-29T21:25:00Z', completed: true, isByeWeek: false },
+          { week: 13, dateIso: nextDateIso, completed: false, isByeWeek: false }
+        ],
+        upcomingMatchup: { week: 13, dateIso: nextDateIso, oppName: 'Opponent', oppAbbr: 'NYG' },
+        opponentHealth: {
+          injuryReport: [
+            {
+              playerId: '2001',
+              name: 'Malik Nabers',
+              position: 'WR',
+              injuryType: 'Ankle',
+              gameStatus: 'Out',
+              status: 'Out',
+              wed: '-',
+              thu: '-',
+              fri: '-',
+              playProbabilityPct: 0,
+              playBadgeLabel: '0% • Out',
+              beatComment: 'Nabers missed Week 12 with an ankle sprain and will be evaluated Wednesday.'
+            }
+          ],
+          irReserve: [],
+          summary: { injuredCount: 1, irCount: 0, text: '1 on injury report, 0 on IR/Reserve' }
+        }
+      }
+    });
+
+    const sfBundle = makeBundle('SF', '2026-12-06T18:00:00Z', 'Brock Purdy', 'QB', 'Ankle', purdyLong);
+    assert.equal(selfHealEarlyWeekStaleOutRowsOnBoot(sfBundle, monEveningMs), true);
+    assert.equal(sfBundle.health.practiceReport[0].gameStatus, 'Questionable');
+    assert.ok(sfBundle.health.practiceReport[0].playProbabilityPct >= 35 && sfBundle.health.practiceReport[0].playProbabilityPct <= 60);
+    assert.equal(sfBundle.depthChart.units[0].rows[0].starterPromoted, false, 'Depth chart must sync healed starter availability');
+    assert.equal(sfBundle.scheduleMatchup.opponentHealth.injuryReport[0].gameStatus, 'Questionable', 'Opponent stale Out must also self-heal');
+
+    // Non-SF TNF team (Chiefs playing Thursday Dec 3, >36h away on Monday evening with blank W/T/F)
+    const kcBundle = makeBundle(
+      'KC',
+      '2026-12-04T01:15:00Z',
+      'Kenneth Walker III',
+      'RB',
+      'Groin',
+      "Walker has missed the Chiefs' last three games with a groin issue, but his presence on the practice field Sunday is encouraging ahead of Thursday night."
+    );
+    assert.equal(selfHealEarlyWeekStaleOutRowsOnBoot(kcBundle, monEveningMs), true);
+    assert.equal(kcBundle.health.practiceReport[0].gameStatus, 'Questionable');
+    assert.ok(kcBundle.health.practiceReport[0].playProbabilityPct > 25);
+
+    // Must NOT override an official Friday Out designation when W/T/F practice data exists
+    const friBundle = makeBundle('SF', '2026-12-06T18:00:00Z', 'Brock Purdy', 'QB', 'Ankle', 'Ruled out Friday.');
+    friBundle.roster.players[0].health.wed = 'DNP';
+    friBundle.roster.players[0].health.thu = 'DNP';
+    friBundle.roster.players[0].health.fri = 'DNP';
+    friBundle.health.practiceReport[0].wed = 'DNP';
+    friBundle.health.practiceReport[0].thu = 'DNP';
+    friBundle.health.practiceReport[0].fri = 'DNP';
+    selfHealEarlyWeekStaleOutRowsOnBoot(friBundle, Date.parse('2026-12-04T22:00:00Z'));
+    assert.equal(friBundle.health.practiceReport[0].gameStatus, 'Out', 'Official Friday Out with DNP/DNP/DNP must remain Out');
+    assert.equal(friBundle.health.practiceReport[0].playProbabilityPct, 0);
   }
 );
 

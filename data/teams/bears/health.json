@@ -22,15 +22,15 @@
       "thu": "-",
       "fri": "-",
       "injuryType": "Shoulder",
-      "gameStatus": "Out",
-      "playProbabilityPct": 0,
+      "gameStatus": "Questionable",
+      "playProbabilityPct": 47,
       "priorDayPlayProbabilityPct": null,
       "hasPreReportPracticeReturnDelta": false,
       "isMidWeekAdditionDelta": false,
-      "playBadgeLabel": "0% • Out",
+      "playBadgeLabel": "47% • Long Shot",
       "archetypeNote": "Perimeter speed/cut position (CB) — requires full deceleration/burst clearance on lower-body tags (76% Questionable baseline).",
       "factors": [
-        "Officially ruled Out on weekly game status report"
+        "Missed 2 consecutive games without practice participation — awaiting Wednesday report"
       ],
       "beatComment": "out"
     },
@@ -47,7 +47,7 @@
       "thu": "-",
       "fri": "-",
       "injuryType": "Knee",
-      "gameStatus": "Out",
+      "gameStatus": "Questionable",
       "playProbabilityPct": 0,
       "priorDayPlayProbabilityPct": null,
       "hasPreReportPracticeReturnDelta": false,
@@ -72,15 +72,15 @@
       "thu": "-",
       "fri": "-",
       "injuryType": "Concussion",
-      "gameStatus": "Out",
-      "playProbabilityPct": 0,
+      "gameStatus": "Questionable",
+      "playProbabilityPct": 18,
       "priorDayPlayProbabilityPct": null,
       "hasPreReportPracticeReturnDelta": false,
       "isMidWeekAdditionDelta": false,
-      "playBadgeLabel": "0% • Out",
+      "playBadgeLabel": "18% • Doubtful",
       "archetypeNote": "Standard NFL positional availability baseline (78% Questionable conversion).",
       "factors": [
-        "Officially ruled Out on weekly game status report"
+        "Remains in early stages of NFL 5-Step Concussion Protocol"
       ],
       "beatComment": "out"
     },
@@ -97,15 +97,15 @@
       "thu": "-",
       "fri": "-",
       "injuryType": "Ankle",
-      "gameStatus": "Out",
-      "playProbabilityPct": 0,
+      "gameStatus": "Questionable",
+      "playProbabilityPct": 43,
       "priorDayPlayProbabilityPct": null,
       "hasPreReportPracticeReturnDelta": false,
       "isMidWeekAdditionDelta": false,
-      "playBadgeLabel": "0% • Out",
+      "playBadgeLabel": "43% • Long Shot",
       "archetypeNote": "Perimeter speed/cut position (RB) — requires full deceleration/burst clearance on lower-body tags (76% Questionable baseline).",
       "factors": [
-        "Officially ruled Out on weekly game status report"
+        "Missed prior game without practice participation — awaiting Wednesday report"
       ],
       "beatComment": "out"
     },
@@ -117,20 +117,20 @@
       "headshotUrl": "https://a.espncdn.com/i/headshots/nfl/players/full/4431611.png",
       "rosterBucket": "active",
       "isIrReturnWindow": false,
-      "sustainedInLastGame": false,
+      "sustainedInLastGame": true,
       "wed": "-",
       "thu": "-",
       "fri": "-",
       "injuryType": "Abdomen",
       "gameStatus": "Questionable",
-      "playProbabilityPct": 82,
+      "playProbabilityPct": 78,
       "priorDayPlayProbabilityPct": null,
       "hasPreReportPracticeReturnDelta": false,
       "isMidWeekAdditionDelta": false,
-      "playBadgeLabel": "82% • GTD",
+      "playBadgeLabel": "78% • GTD",
       "archetypeNote": "Every-down starter workload (98% snaps) — 82% active conversion baseline when logging Limited Friday reps.",
       "factors": [
-        "Questionable tag adjusted by player career prior (82%)"
+        "Active in prior game; day-to-day evaluation ahead of Wednesday practice (base prior 82%)"
       ],
       "beatComment": "Williams seemingly went for a precautionary X-ray after Week 12 action due to a \"weird fall\" that occurred during Thursday's contest in which he engineered two TD drives in the final 8:20 of the fourth quarter to eke out a four-point victory. He completed 30 of 44 passes for 345 yards, two touchdowns and no interceptions and recorded three carries for 15 yards. With plenty of time to recover before the Bears' next game Sunday, Dec. 6 against the Jaguars, Williams has a decent chance to avoid practice restrictions next week."
     },
@@ -147,15 +147,16 @@
       "thu": "-",
       "fri": "-",
       "injuryType": "Groin",
-      "gameStatus": "Active",
-      "playProbabilityPct": 95,
+      "gameStatus": "Questionable",
+      "playProbabilityPct": 77,
       "priorDayPlayProbabilityPct": null,
       "hasPreReportPracticeReturnDelta": false,
       "isMidWeekAdditionDelta": false,
-      "playBadgeLabel": "95% • Cleared",
+      "playBadgeLabel": "77% • GTD",
       "archetypeNote": "Every-down starter workload (70% snaps) — 82% active conversion baseline when logging Limited Friday reps.",
       "factors": [
-        "Cleared without restrictive game-day designation"
+        "Questionable tag adjusted by player career prior (82%)",
+        "Soft-tissue re-aggravation caution (Groin)"
       ],
       "beatComment": "Stevenson was a late addition to the injury report Wednesday as a limited practice participant due to a groin issue. However, he'll be able to push through the injury and suit up against Detroit. That's significant for the Bears, as Stevenson is tied for second on the team with five defensed passes this season."
     },
@@ -172,15 +173,15 @@
       "thu": "-",
       "fri": "-",
       "injuryType": "Elbow",
-      "gameStatus": "Active",
-      "playProbabilityPct": 95,
+      "gameStatus": "Questionable",
+      "playProbabilityPct": 81,
       "priorDayPlayProbabilityPct": null,
       "hasPreReportPracticeReturnDelta": false,
       "isMidWeekAdditionDelta": false,
-      "playBadgeLabel": "95% • Cleared",
+      "playBadgeLabel": "81% • GTD",
       "archetypeNote": "Trench/box position (LB) — historically higher active rate through braced upper-body & ankle soreness (81% baseline).",
       "factors": [
-        "Cleared without restrictive game-day designation"
+        "Questionable tag adjusted by player career prior (81%)"
       ],
       "beatComment": "Jackson dealt with an elbow issue through the short week of prep, but he's going to suit up Thursday. After playing a significant role on defense early in the campaign, the veteran linebacker has logged all but one of his snaps on special teams over Chicago's past three games, and that will likely continue to be his role against Detroit."
     }

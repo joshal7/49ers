@@ -58036,8 +58036,8 @@
         ]
       },
       "health": {
-        "status": "Out",
-        "injuryType": "Coach's Decision",
+        "status": "Active",
+        "injuryType": "",
         "returnDate": "2026-12-06",
         "isSeasonEnding": false,
         "isPracticeWindowOpen": false,
@@ -58050,18 +58050,16 @@
         "irBeatNote": "",
         "fantasyStatusAbbr": "INACTIVE",
         "isIrReturnQuestionable": false,
-        "isOnPracticeReport": true,
+        "isOnPracticeReport": false,
         "wed": "-",
         "thu": "-",
         "fri": "-",
-        "shortComment": "inactive",
-        "longComment": "inactive",
-        "playProbabilityPct": 0,
-        "playTier": "OUT",
-        "playBadgeLabel": "0% • Out",
-        "factors": [
-          "Officially ruled Out on weekly game status report"
-        ],
+        "shortComment": "",
+        "longComment": "",
+        "playProbabilityPct": 95,
+        "playTier": "ACTIVE",
+        "playBadgeLabel": "95% • Full Go",
+        "factors": [],
         "archetypeNote": "Standard NFL positional availability baseline (78% Questionable conversion).",
         "weeklyHistory2026": [
           {
@@ -58082,7 +58080,9 @@
             "gameStatus": "",
             "practiceStatus": "Full Participation in Practice"
           }
-        ]
+        ],
+        "sustainedInLastGame": false,
+        "exitedPriorGameWithoutReturn": false
       },
       "recentNews": [],
       "statProfile2026": {
@@ -58598,8 +58598,8 @@
         ]
       },
       "health": {
-        "status": "Out",
-        "injuryType": "Coach's Decision",
+        "status": "Active",
+        "injuryType": "",
         "returnDate": "2026-12-06",
         "isSeasonEnding": false,
         "isPracticeWindowOpen": false,
@@ -58612,20 +58612,20 @@
         "irBeatNote": "",
         "fantasyStatusAbbr": "INACTIVE",
         "isIrReturnQuestionable": false,
-        "isOnPracticeReport": true,
+        "isOnPracticeReport": false,
         "wed": "-",
         "thu": "-",
         "fri": "-",
-        "shortComment": "inactive",
-        "longComment": "inactive",
-        "playProbabilityPct": 0,
-        "playTier": "OUT",
-        "playBadgeLabel": "0% • Out",
-        "factors": [
-          "Officially ruled Out on weekly game status report"
-        ],
+        "shortComment": "",
+        "longComment": "",
+        "playProbabilityPct": 95,
+        "playTier": "ACTIVE",
+        "playBadgeLabel": "95% • Full Go",
+        "factors": [],
         "archetypeNote": "Trench/box position (OT) — historically higher active rate through braced upper-body & ankle soreness (81% baseline).",
-        "weeklyHistory2026": []
+        "weeklyHistory2026": [],
+        "sustainedInLastGame": false,
+        "exitedPriorGameWithoutReturn": false
       },
       "recentNews": [
         {
@@ -61404,7 +61404,7 @@
         ]
       },
       "health": {
-        "status": "Out",
+        "status": "Questionable",
         "injuryType": "Oblique",
         "returnDate": "2026-12-06",
         "isSeasonEnding": false,
@@ -61424,11 +61424,12 @@
         "fri": "-",
         "shortComment": "Ebiketie (oblique) has been ruled out for Thursday's game against the Cowboys.",
         "longComment": "After his trade to the Bengals fell through two weeks ago, Ebiketie is now dealing with an injury that will sideline him for at least one contest. Jalyx Hunt and A.J. Epenesa should soak up extra snaps off the edge for the Eagles.",
-        "playProbabilityPct": 0,
-        "playTier": "OUT",
-        "playBadgeLabel": "0% • Out",
+        "playProbabilityPct": 40,
+        "playTier": "UNLIKELY",
+        "playBadgeLabel": "40% • Long Shot",
         "factors": [
-          "Officially ruled Out on weekly game status report"
+          "Missed prior game without practice participation — awaiting Wednesday report",
+          "Soft-tissue re-aggravation caution (Oblique)"
         ],
         "archetypeNote": "Trench/box position (LB) — historically higher active rate through braced upper-body & ankle soreness (81% baseline).",
         "weeklyHistory2026": [
@@ -61456,7 +61457,9 @@
             "gameStatus": "Out",
             "practiceStatus": "Did Not Participate In Practice"
           }
-        ]
+        ],
+        "sustainedInLastGame": false,
+        "exitedPriorGameWithoutReturn": false
       },
       "recentNews": [
         {
@@ -65855,8 +65858,8 @@
         ]
       },
       "health": {
-        "status": "Out",
-        "injuryType": "Coach's Decision",
+        "status": "Active",
+        "injuryType": "",
         "returnDate": "2026-12-06",
         "isSeasonEnding": false,
         "isPracticeWindowOpen": false,
@@ -65869,20 +65872,20 @@
         "irBeatNote": "",
         "fantasyStatusAbbr": "INACTIVE",
         "isIrReturnQuestionable": false,
-        "isOnPracticeReport": true,
+        "isOnPracticeReport": false,
         "wed": "-",
         "thu": "-",
         "fri": "-",
-        "shortComment": "Payton (coach's decision) is inactive for Thursday's game at Dallas but is available as the Eagles' emergency third quarterback.",
-        "longComment": "Payton will only take the field in Week 12 if starter Joe Milton and backup Tanner McKee leave the contest due to injury, illness or ejection.",
-        "playProbabilityPct": 0,
-        "playTier": "OUT",
-        "playBadgeLabel": "0% • Out",
-        "factors": [
-          "Officially ruled Out on weekly game status report"
-        ],
+        "shortComment": "",
+        "longComment": "",
+        "playProbabilityPct": 95,
+        "playTier": "ACTIVE",
+        "playBadgeLabel": "95% • Full Go",
+        "factors": [],
         "archetypeNote": "Standard NFL positional availability baseline (78% Questionable conversion).",
-        "weeklyHistory2026": []
+        "weeklyHistory2026": [],
+        "sustainedInLastGame": false,
+        "exitedPriorGameWithoutReturn": false
       },
       "recentNews": [],
       "statProfile2026": {
@@ -67135,7 +67138,9 @@
             "practiceStatus": "Full Participation in Practice"
           }
         ],
-        "hasPreReportPracticeReturn": false
+        "hasPreReportPracticeReturn": false,
+        "sustainedInLastGame": true,
+        "exitedPriorGameWithoutReturn": true
       },
       "recentNews": [
         {
@@ -68263,11 +68268,11 @@
         "fri": "-",
         "shortComment": "Goedert (shoulder) had his right arm in a sling following Thursday's 39-38 victory over the Cowboys, Jimmy Kempski of PhillyVoice.com reports.",
         "longComment": "Goedert injured his right shoulder during the first half of Thursday's game and was not cleared to return. He'll undergo further tests to determine the severity of the injury, but the veteran tight end is certainly in jeopardy of not being available for the Eagles' Week 13 road tilt against the Cardinals on Sunday, Dec. 6. Johnny Mundt, Zach Ertz and rookie second-rounder Eli Stowers would all be in line for larger roles on offense if Goedert were to miss time.",
-        "playProbabilityPct": 82,
+        "playProbabilityPct": 78,
         "playTier": "FIFTY_FIFTY",
-        "playBadgeLabel": "82% • GTD",
+        "playBadgeLabel": "78% • GTD",
         "factors": [
-          "Questionable tag adjusted by player career prior (78%)",
+          "Active in prior game; day-to-day evaluation ahead of Wednesday practice (base prior 78%)",
           "Manageable pain-tolerance injury profile (Shoulder)"
         ],
         "archetypeNote": "Standard NFL positional availability baseline (78% Questionable conversion).",
@@ -68315,7 +68320,9 @@
             "practiceStatus": "Full Participation in Practice"
           }
         ],
-        "hasPreReportPracticeReturn": false
+        "hasPreReportPracticeReturn": false,
+        "sustainedInLastGame": true,
+        "exitedPriorGameWithoutReturn": false
       },
       "recentNews": [
         {
@@ -77005,16 +77012,18 @@
         "fri": "-",
         "shortComment": "Hall (wrist) is questionable to return to the Eagles' matchup against the Cowboys on Sunday.",
         "longComment": "Hall exited the game in the second half, casting doubt on his availability for the remainder of the contest. Ty Robinson could see an uptick in playing time if Hall ends up being unable to return.",
-        "playProbabilityPct": 85,
-        "playTier": "LIKELY",
-        "playBadgeLabel": "85% • Cleared",
+        "playProbabilityPct": 81,
+        "playTier": "FIFTY_FIFTY",
+        "playBadgeLabel": "81% • GTD",
         "factors": [
-          "Questionable tag adjusted by player career prior (81%)",
+          "Active in prior game; day-to-day evaluation ahead of Wednesday practice (base prior 81%)",
           "Manageable pain-tolerance injury profile (Wrist)"
         ],
         "archetypeNote": "Trench/box position (DT) — historically higher active rate through braced upper-body & ankle soreness (81% baseline).",
         "weeklyHistory2026": [],
-        "hasPreReportPracticeReturn": false
+        "hasPreReportPracticeReturn": false,
+        "sustainedInLastGame": true,
+        "exitedPriorGameWithoutReturn": false
       },
       "recentNews": [
         {
@@ -77840,8 +77849,8 @@
         ]
       },
       "health": {
-        "status": "Out",
-        "injuryType": "Coach's Decision",
+        "status": "Active",
+        "injuryType": "",
         "returnDate": "2026-12-06",
         "isSeasonEnding": false,
         "isPracticeWindowOpen": false,
@@ -77854,18 +77863,16 @@
         "irBeatNote": "",
         "fantasyStatusAbbr": "INACTIVE",
         "isIrReturnQuestionable": false,
-        "isOnPracticeReport": true,
+        "isOnPracticeReport": false,
         "wed": "-",
         "thu": "-",
         "fri": "-",
-        "shortComment": "inactive",
-        "longComment": "inactive",
-        "playProbabilityPct": 0,
-        "playTier": "OUT",
-        "playBadgeLabel": "0% • Out",
-        "factors": [
-          "Officially ruled Out on weekly game status report"
-        ],
+        "shortComment": "",
+        "longComment": "",
+        "playProbabilityPct": 95,
+        "playTier": "ACTIVE",
+        "playBadgeLabel": "95% • Full Go",
+        "factors": [],
         "archetypeNote": "Standard NFL positional availability baseline (78% Questionable conversion).",
         "weeklyHistory2026": [
           {
@@ -77880,7 +77887,9 @@
             "gameStatus": "Questionable",
             "practiceStatus": "Full Participation in Practice"
           }
-        ]
+        ],
+        "sustainedInLastGame": false,
+        "exitedPriorGameWithoutReturn": false
       },
       "recentNews": [],
       "statProfile2026": {
@@ -90537,7 +90546,7 @@
         ]
       },
       "health": {
-        "status": "Out",
+        "status": "Questionable",
         "injuryType": "Ankle",
         "returnDate": "2026-12-06",
         "isSeasonEnding": false,
@@ -90557,11 +90566,11 @@
         "fri": "-",
         "shortComment": "Jones (ankle) has been ruled out for Thursday's game against the Cowboys.",
         "longComment": "The cornerback was injured in last Sunday's win over the Steelers. With Jones set to miss Thanksgiving Day against Dallas, Riq Woolen and Kelee Ringo are likely to see increased snaps opposite Quinyon Mitchell.",
-        "playProbabilityPct": 0,
-        "playTier": "OUT",
-        "playBadgeLabel": "0% • Out",
+        "playProbabilityPct": 43,
+        "playTier": "UNLIKELY",
+        "playBadgeLabel": "43% • Long Shot",
         "factors": [
-          "Officially ruled Out on weekly game status report"
+          "Missed prior game without practice participation — awaiting Wednesday report"
         ],
         "archetypeNote": "Perimeter speed/cut position (CB) — requires full deceleration/burst clearance on lower-body tags (76% Questionable baseline).",
         "weeklyHistory2026": [
@@ -90595,7 +90604,9 @@
             "gameStatus": "Out",
             "practiceStatus": "Did Not Participate In Practice"
           }
-        ]
+        ],
+        "sustainedInLastGame": false,
+        "exitedPriorGameWithoutReturn": false
       },
       "recentNews": [
         {
@@ -98566,11 +98577,11 @@
         "fri": "-",
         "shortComment": "Epps (foot) has been ruled out for the remainder of Philadelphia's matchup versus the Cowboys on Thursday, Mike Kaye of ESPN.com reports.",
         "longComment": "Epps is done for the day after suffering a foot injury in the third quarter. In his absence, Kenny Moore has taken over at safety.",
-        "playProbabilityPct": 78,
+        "playProbabilityPct": 70,
         "playTier": "FIFTY_FIFTY",
-        "playBadgeLabel": "78% • GTD",
+        "playBadgeLabel": "70% • GTD",
         "factors": [
-          "Questionable tag adjusted by player career prior (78%)"
+          "Exited prior game with injury and did not return — awaiting Wednesday practice evaluation"
         ],
         "archetypeNote": "Standard NFL positional availability baseline (78% Questionable conversion).",
         "weeklyHistory2026": [
@@ -98599,7 +98610,9 @@
             "practiceStatus": "Full Participation in Practice"
           }
         ],
-        "hasPreReportPracticeReturn": false
+        "hasPreReportPracticeReturn": false,
+        "sustainedInLastGame": true,
+        "exitedPriorGameWithoutReturn": true
       },
       "recentNews": [
         {
@@ -107632,11 +107645,12 @@
         "fri": "-",
         "shortComment": "Barkley suffered a stinger during Thursday's game in Dallas.",
         "longComment": "This marks Barkley's second diagnosed stinger of the campaign, but on the previous occasion in Week 2 against the Titans, he was able to check back in to the contest. The Eagles may opt to exercise caution with Barkley, however, because he tended to a neck issue on a short week following this past Sunday's win against the Steelers.",
-        "playProbabilityPct": 76,
+        "playProbabilityPct": 66,
         "playTier": "FIFTY_FIFTY",
-        "playBadgeLabel": "76% • GTD",
+        "playBadgeLabel": "66% • GTD",
         "factors": [
-          "Questionable tag adjusted by player career prior (76%)"
+          "Active in prior game; day-to-day evaluation ahead of Wednesday practice (base prior 76%)",
+          "In-game aggravation / recurrence of prior-week Neck injury (-6% caution)"
         ],
         "archetypeNote": "Perimeter speed/cut position (RB) — requires full deceleration/burst clearance on lower-body tags (76% Questionable baseline).",
         "weeklyHistory2026": [
@@ -107689,7 +107703,9 @@
             "practiceStatus": "Full Participation in Practice"
           }
         ],
-        "hasPreReportPracticeReturn": false
+        "hasPreReportPracticeReturn": false,
+        "sustainedInLastGame": true,
+        "exitedPriorGameWithoutReturn": false
       },
       "recentNews": [
         {
@@ -108713,7 +108729,7 @@
       },
       "health": {
         "status": "Active",
-        "injuryType": "Ankle",
+        "injuryType": "",
         "returnDate": null,
         "isSeasonEnding": false,
         "isPracticeWindowOpen": false,
@@ -108726,18 +108742,16 @@
         "irBeatNote": "",
         "fantasyStatusAbbr": "",
         "isIrReturnQuestionable": false,
-        "isOnPracticeReport": true,
+        "isOnPracticeReport": false,
         "wed": "-",
         "thu": "-",
         "fri": "-",
-        "shortComment": "Mondon (ankle) does not carry an injury designation into Thursday's game against the Cowboys.",
-        "longComment": "Mondon ended Week 12 prep with back-to-back limited practices, and that was enough for the second-year linebacker to avoid an injury tag ahead of Thanksgiving Day. He's mostly operated on special teams but served in a rotational role on defense in Week 9 against the Giants, and he finished that contest with a season-high five tackles (two solo).",
+        "shortComment": "",
+        "longComment": "",
         "playProbabilityPct": 95,
-        "playTier": "LIKELY",
-        "playBadgeLabel": "95% • Cleared",
-        "factors": [
-          "Cleared without restrictive game-day designation"
-        ],
+        "playTier": "ACTIVE",
+        "playBadgeLabel": "95% • Full Go",
+        "factors": [],
         "archetypeNote": "Trench/box position (LB) — historically higher active rate through braced upper-body & ankle soreness (81% baseline).",
         "weeklyHistory2026": [
           {
@@ -108758,7 +108772,9 @@
             "gameStatus": "",
             "practiceStatus": "Limited Participation in Practice"
           }
-        ]
+        ],
+        "sustainedInLastGame": false,
+        "exitedPriorGameWithoutReturn": false
       },
       "recentNews": [],
       "statProfile2026": {

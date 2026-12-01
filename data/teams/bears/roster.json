@@ -61920,11 +61920,11 @@
         "fri": "-",
         "shortComment": "Williams said after Thursday's 39-35 win in Detroit that he's \"fine\" and likely just has \"a bruise on his abdomen,\" Jason Lieser of the Chicago Sun-Times reports.",
         "longComment": "Williams seemingly went for a precautionary X-ray after Week 12 action due to a \"weird fall\" that occurred during Thursday's contest in which he engineered two TD drives in the final 8:20 of the fourth quarter to eke out a four-point victory. He completed 30 of 44 passes for 345 yards, two touchdowns and no interceptions and recorded three carries for 15 yards. With plenty of time to recover before the Bears' next game Sunday, Dec. 6 against the Jaguars, Williams has a decent chance to avoid practice restrictions next week.",
-        "playProbabilityPct": 82,
+        "playProbabilityPct": 78,
         "playTier": "FIFTY_FIFTY",
-        "playBadgeLabel": "82% • GTD",
+        "playBadgeLabel": "78% • GTD",
         "factors": [
-          "Questionable tag adjusted by player career prior (82%)"
+          "Active in prior game; day-to-day evaluation ahead of Wednesday practice (base prior 82%)"
         ],
         "archetypeNote": "Every-down starter workload (98% snaps) — 82% active conversion baseline when logging Limited Friday reps.",
         "weeklyHistory2026": [
@@ -61953,7 +61953,9 @@
             "practiceStatus": "Full Participation in Practice"
           }
         ],
-        "hasPreReportPracticeReturn": false
+        "hasPreReportPracticeReturn": false,
+        "sustainedInLastGame": true,
+        "exitedPriorGameWithoutReturn": false
       },
       "recentNews": [
         {
@@ -67299,7 +67301,7 @@
         ]
       },
       "health": {
-        "status": "Out",
+        "status": "Questionable",
         "injuryType": "Knee",
         "returnDate": "2026-12-06",
         "isSeasonEnding": false,
@@ -67334,7 +67336,9 @@
             "practiceStatus": "Full Participation in Practice"
           }
         ],
-        "hasPreReportPracticeReturn": false
+        "hasPreReportPracticeReturn": false,
+        "sustainedInLastGame": false,
+        "exitedPriorGameWithoutReturn": false
       },
       "recentNews": [
         {
@@ -69713,7 +69717,7 @@
         ]
       },
       "health": {
-        "status": "Active",
+        "status": "Questionable",
         "injuryType": "Elbow",
         "returnDate": null,
         "isSeasonEnding": false,
@@ -69733,11 +69737,11 @@
         "fri": "-",
         "shortComment": "Jackson (elbow) is active for Thursday's Thanksgiving Day matchup versus the Lions.",
         "longComment": "Jackson dealt with an elbow issue through the short week of prep, but he's going to suit up Thursday. After playing a significant role on defense early in the campaign, the veteran linebacker has logged all but one of his snaps on special teams over Chicago's past three games, and that will likely continue to be his role against Detroit.",
-        "playProbabilityPct": 95,
-        "playTier": "LIKELY",
-        "playBadgeLabel": "95% • Cleared",
+        "playProbabilityPct": 81,
+        "playTier": "FIFTY_FIFTY",
+        "playBadgeLabel": "81% • GTD",
         "factors": [
-          "Cleared without restrictive game-day designation"
+          "Questionable tag adjusted by player career prior (81%)"
         ],
         "archetypeNote": "Trench/box position (LB) — historically higher active rate through braced upper-body & ankle soreness (81% baseline).",
         "weeklyHistory2026": [
@@ -69759,7 +69763,9 @@
             "gameStatus": "Questionable",
             "practiceStatus": "Full Participation in Practice"
           }
-        ]
+        ],
+        "sustainedInLastGame": false,
+        "exitedPriorGameWithoutReturn": false
       },
       "recentNews": [],
       "statProfile2026": {
@@ -75911,7 +75917,7 @@
         ]
       },
       "health": {
-        "status": "Out",
+        "status": "Questionable",
         "injuryType": "Concussion",
         "returnDate": "2026-12-06",
         "isSeasonEnding": false,
@@ -75931,11 +75937,11 @@
         "fri": "-",
         "shortComment": "out",
         "longComment": "out",
-        "playProbabilityPct": 0,
-        "playTier": "OUT",
-        "playBadgeLabel": "0% • Out",
+        "playProbabilityPct": 18,
+        "playTier": "DOUBTFUL",
+        "playBadgeLabel": "18% • Doubtful",
         "factors": [
-          "Officially ruled Out on weekly game status report"
+          "Remains in early stages of NFL 5-Step Concussion Protocol"
         ],
         "archetypeNote": "Standard NFL positional availability baseline (78% Questionable conversion).",
         "weeklyHistory2026": [
@@ -75945,7 +75951,9 @@
             "gameStatus": "Out",
             "practiceStatus": "Did Not Participate In Practice"
           }
-        ]
+        ],
+        "sustainedInLastGame": false,
+        "exitedPriorGameWithoutReturn": false
       },
       "recentNews": [],
       "statProfile2026": {
@@ -93560,7 +93568,7 @@
         ]
       },
       "health": {
-        "status": "Out",
+        "status": "Questionable",
         "injuryType": "Shoulder",
         "returnDate": "2026-12-06",
         "isSeasonEnding": false,
@@ -93580,11 +93588,11 @@
         "fri": "-",
         "shortComment": "out",
         "longComment": "out",
-        "playProbabilityPct": 0,
-        "playTier": "OUT",
-        "playBadgeLabel": "0% • Out",
+        "playProbabilityPct": 47,
+        "playTier": "UNLIKELY",
+        "playBadgeLabel": "47% • Long Shot",
         "factors": [
-          "Officially ruled Out on weekly game status report"
+          "Missed 2 consecutive games without practice participation — awaiting Wednesday report"
         ],
         "archetypeNote": "Perimeter speed/cut position (CB) — requires full deceleration/burst clearance on lower-body tags (76% Questionable baseline).",
         "weeklyHistory2026": [
@@ -93618,7 +93626,9 @@
             "gameStatus": "Out",
             "practiceStatus": "Did Not Participate In Practice"
           }
-        ]
+        ],
+        "sustainedInLastGame": false,
+        "exitedPriorGameWithoutReturn": false
       },
       "recentNews": [
         {
@@ -104004,7 +104014,7 @@
         ]
       },
       "health": {
-        "status": "Out",
+        "status": "Questionable",
         "injuryType": "Ankle",
         "returnDate": "2026-12-06",
         "isSeasonEnding": false,
@@ -104024,11 +104034,11 @@
         "fri": "-",
         "shortComment": "out",
         "longComment": "out",
-        "playProbabilityPct": 0,
-        "playTier": "OUT",
-        "playBadgeLabel": "0% • Out",
+        "playProbabilityPct": 43,
+        "playTier": "UNLIKELY",
+        "playBadgeLabel": "43% • Long Shot",
         "factors": [
-          "Officially ruled Out on weekly game status report"
+          "Missed prior game without practice participation — awaiting Wednesday report"
         ],
         "archetypeNote": "Perimeter speed/cut position (RB) — requires full deceleration/burst clearance on lower-body tags (76% Questionable baseline).",
         "weeklyHistory2026": [
@@ -104038,7 +104048,9 @@
             "gameStatus": "Out",
             "practiceStatus": "Did Not Participate In Practice"
           }
-        ]
+        ],
+        "sustainedInLastGame": false,
+        "exitedPriorGameWithoutReturn": false
       },
       "recentNews": [],
       "statProfile2026": {
@@ -112753,7 +112765,7 @@
         ]
       },
       "health": {
-        "status": "Active",
+        "status": "Questionable",
         "injuryType": "Groin",
         "returnDate": null,
         "isSeasonEnding": false,
@@ -112773,11 +112785,12 @@
         "fri": "-",
         "shortComment": "Stevenson (groin) is active to face Detroit on Thursday.",
         "longComment": "Stevenson was a late addition to the injury report Wednesday as a limited practice participant due to a groin issue. However, he'll be able to push through the injury and suit up against Detroit. That's significant for the Bears, as Stevenson is tied for second on the team with five defensed passes this season.",
-        "playProbabilityPct": 95,
-        "playTier": "LIKELY",
-        "playBadgeLabel": "95% • Cleared",
+        "playProbabilityPct": 77,
+        "playTier": "FIFTY_FIFTY",
+        "playBadgeLabel": "77% • GTD",
         "factors": [
-          "Cleared without restrictive game-day designation"
+          "Questionable tag adjusted by player career prior (82%)",
+          "Soft-tissue re-aggravation caution (Groin)"
         ],
         "archetypeNote": "Every-down starter workload (70% snaps) — 82% active conversion baseline when logging Limited Friday reps.",
         "weeklyHistory2026": [
@@ -112812,7 +112825,9 @@
             "practiceStatus": "Limited Participation in Practice"
           }
         ],
-        "hasPreReportPracticeReturn": false
+        "hasPreReportPracticeReturn": false,
+        "sustainedInLastGame": false,
+        "exitedPriorGameWithoutReturn": false
       },
       "recentNews": [],
       "statProfile2026": {

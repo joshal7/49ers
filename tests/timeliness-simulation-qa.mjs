@@ -1811,16 +1811,17 @@ await runSim('Scenario 13 [Zero 49ers Bias for Other Teams]: Vikings feed blocks
 });
 
 // ---------------------------------------------------------------------------
-// Scenario 14: Post-Game Injury Report 24-Hour Lifecycle & Next-Morning MRI Live Update
+// Scenario 14: Post-Game Injury Report 48-Hour Lifecycle & Next-Morning MRI Live Update
 // ---------------------------------------------------------------------------
-await runSim('Scenario 14 [24h Post-Game Injury Report]: Captures live in-game injuries at Final transition, updates next morning on negative ACL MRI, and auto-expires cleanly at 24h', async () => {
+await runSim('Scenario 14 [48h Post-Game Injury Report]: Captures live in-game injuries at Final transition, updates next morning on negative ACL MRI, stays live past 24h, and auto-expires cleanly at 48h', async () => {
   const { hydrateLiveGameDayRosters, syncPostGameInjuryReport } = await import('../src/services/dataService.js');
   const koIso = '2026-11-29T21:25:00Z';
   const koMs = Date.parse(koIso);
   const q3Ms = koMs + 140 * 60_000;
   const finalMs = koMs + 195 * 60_000;
   const nextMorningMs = finalMs + 14 * 3_600_000;
-  const expired25hMs = finalMs + 25 * 3_600_000;
+  const stillLive36hMs = finalMs + 36 * 3_600_000;
+  const expired49hMs = finalMs + 49 * 3_600_000;
 
   const simApp = {
     meta: { teamAbbr: 'SF', teamSlug: '49ers', seasonYear: 2026, currentWeek: 12 },
@@ -1954,10 +1955,14 @@ await runSim('Scenario 14 [24h Post-Game Injury Report]: Captures live in-game i
     assert.equal(kittleMon.diagnosticTone, 'positive');
     assert.ok(/No ACL Tear/i.test(kittleMon.diagnosticLabel));
 
-    // Step 4: Past 24 hours -> card retires cleanly!
-    const expired = syncPostGameInjuryReport(simApp, expired25hMs);
+    // Step 4: At 36h post-Final -> card MUST remain active inside the 48h window!
+    syncPostGameInjuryReport(simApp, stillLive36hMs);
+    assert.ok(simApp.health.postGameInjuryReport?.isActive, 'Post-game injury report must remain active at 36h (inside 48h window)');
+
+    // Step 5: Past 48 hours -> card retires cleanly!
+    const expired = syncPostGameInjuryReport(simApp, expired49hMs);
     assert.equal(expired, true);
-    assert.equal(simApp.health.postGameInjuryReport, null, 'Post-game injury report must disappear after 24 hours');
+    assert.equal(simApp.health.postGameInjuryReport, null, 'Post-game injury report must disappear after 48 hours');
   } finally {
     globalThis.fetch = origFetch;
   }

@@ -22,15 +22,16 @@
       "thu": "-",
       "fri": "-",
       "injuryType": "Hamstring",
-      "gameStatus": "Out",
-      "playProbabilityPct": 0,
+      "gameStatus": "Questionable",
+      "playProbabilityPct": 41,
       "priorDayPlayProbabilityPct": null,
       "hasPreReportPracticeReturnDelta": false,
       "isMidWeekAdditionDelta": false,
-      "playBadgeLabel": "0% • Out",
+      "playBadgeLabel": "41% • Long Shot",
       "archetypeNote": "Veteran starter profile (8th NFL season, 92% snap share) — elevated Questionable active conversion (84%) & Wednesday maintenance tolerance.",
       "factors": [
-        "Officially ruled Out on weekly game status report"
+        "Missed prior game without practice participation — awaiting Wednesday report",
+        "Soft-tissue re-aggravation caution (Hamstring)"
       ],
       "beatComment": "inactive"
     },
@@ -47,15 +48,17 @@
       "thu": "-",
       "fri": "-",
       "injuryType": "Hamstring",
-      "gameStatus": "Out",
-      "playProbabilityPct": 0,
+      "gameStatus": "Questionable",
+      "playProbabilityPct": 60,
       "priorDayPlayProbabilityPct": null,
       "hasPreReportPracticeReturnDelta": false,
       "isMidWeekAdditionDelta": false,
-      "playBadgeLabel": "0% • Out",
+      "playBadgeLabel": "60% • GTD",
       "archetypeNote": "Every-down starter workload (91% snaps) — 82% active conversion baseline when logging Limited Friday reps.",
       "factors": [
-        "Officially ruled Out on weekly game status report"
+        "Missed 2 consecutive games without practice participation — awaiting Wednesday report",
+        "Soft-tissue re-aggravation caution (Hamstring)",
+        "Coaching/beat note: expected back at practice Wednesday (pending Wed–Fri workload)"
       ],
       "beatComment": "The Rams' left guard has missed the past two contests, and fill-in Bill Murray tore his Achilles in Wednesday's win over the Packers. The hope is Avila will practice this coming week and be able to play Thursday against the Chiefs."
     },
@@ -72,17 +75,16 @@
       "thu": "-",
       "fri": "-",
       "injuryType": "High Ankle",
-      "gameStatus": "Doubtful",
-      "playProbabilityPct": 2,
+      "gameStatus": "Questionable",
+      "playProbabilityPct": 66,
       "priorDayPlayProbabilityPct": null,
       "hasPreReportPracticeReturnDelta": false,
       "isMidWeekAdditionDelta": false,
-      "playBadgeLabel": "2% • Doubtful",
+      "playBadgeLabel": "66% • GTD",
       "archetypeNote": "Standard NFL positional availability baseline (78% Questionable conversion).",
       "factors": [
-        "Official Doubtful tag (NFL historical base ~10–14%)",
-        "High-caution structural joint/ligament stability profile (High Ankle)",
-        "Post-game diagnosis (beat report): multi-week / surgical timeline"
+        "Active in prior game; day-to-day evaluation ahead of Wednesday practice (base prior 78%)",
+        "High-caution structural joint/ligament stability profile (High Ankle)"
       ],
       "beatComment": "#Rams TE Davis Allen suffered a high-ankle sprain in Wednesday night’s win over the #Packers, sources say. Allen will head into the building today for a full evaluation, but these can often be 4-6 week injuries. Los Angeles is already banged up at TE."
     },
@@ -94,48 +96,22 @@
       "headshotUrl": "https://a.espncdn.com/i/headshots/nfl/players/full/2573401.png",
       "rosterBucket": "active",
       "isIrReturnWindow": false,
-      "sustainedInLastGame": false,
+      "sustainedInLastGame": true,
       "wed": "-",
       "thu": "-",
       "fri": "-",
       "injuryType": "Chest",
       "gameStatus": "Questionable",
-      "playProbabilityPct": 78,
+      "playProbabilityPct": 74,
       "priorDayPlayProbabilityPct": null,
       "hasPreReportPracticeReturnDelta": false,
       "isMidWeekAdditionDelta": false,
-      "playBadgeLabel": "78% • GTD",
+      "playBadgeLabel": "74% • GTD",
       "archetypeNote": "Standard NFL positional availability baseline (78% Questionable conversion).",
       "factors": [
-        "Questionable tag adjusted by player career prior (78%)",
-        "Beat practice observation (beat report): returned to on-field practice"
+        "Active in prior game; day-to-day evaluation ahead of Wednesday practice (base prior 78%)"
       ],
       "beatComment": "Higbee's presence at Sunday's practice comes as somewhat of a surprise, given that the veteran tight end is considered week-to-week due to a pulmonary contusion that he sustained during the Rams' 26-13 win over the Packers in Week 12. Monday is the first official practice of Week 13 prep, and his participation in that session and the following two days will ultimately determine his availability for Thursday's game against the Chiefs."
-    },
-    {
-      "playerId": "4360859",
-      "name": "Justin Dedich",
-      "position": "G",
-      "jersey": 67,
-      "headshotUrl": "https://a.espncdn.com/i/headshots/nfl/players/full/4360859.png",
-      "rosterBucket": "active",
-      "isIrReturnWindow": false,
-      "sustainedInLastGame": false,
-      "wed": "-",
-      "thu": "-",
-      "fri": "-",
-      "injuryType": "Hand",
-      "gameStatus": "Active",
-      "playProbabilityPct": 95,
-      "priorDayPlayProbabilityPct": null,
-      "hasPreReportPracticeReturnDelta": false,
-      "isMidWeekAdditionDelta": false,
-      "playBadgeLabel": "95% • Cleared",
-      "archetypeNote": "Trench/box position (G) — historically higher active rate through braced upper-body & ankle soreness (81% baseline).",
-      "factors": [
-        "Cleared without restrictive game-day designation"
-      ],
-      "beatComment": "Dedich opened the regular season on injured reserve due to a hand injury. He's been cleared by medical staff to play Wednesday, and his availability gives the Rams more depth on the interior offensive line."
     }
   ],
   "irAndReserveTracker": [

@@ -60470,7 +60470,7 @@
       },
       "health": {
         "status": "Active",
-        "injuryType": "Coach's Decision",
+        "injuryType": "",
         "returnDate": "2026-12-06T00:00:00.000+00:00",
         "isSeasonEnding": false,
         "isPracticeWindowOpen": false,
@@ -60483,18 +60483,16 @@
         "irBeatNote": "",
         "fantasyStatusAbbr": "INACTIVE",
         "isIrReturnQuestionable": false,
-        "isOnPracticeReport": true,
+        "isOnPracticeReport": false,
         "wed": "-",
         "thu": "-",
         "fri": "-",
-        "shortComment": "inactive",
-        "longComment": "inactive",
+        "shortComment": "",
+        "longComment": "",
         "playProbabilityPct": 95,
-        "playTier": "LIKELY",
-        "playBadgeLabel": "95% • Cleared",
-        "factors": [
-          "Cleared without restrictive game-day designation"
-        ],
+        "playTier": "ACTIVE",
+        "playBadgeLabel": "95% • Full Go",
+        "factors": [],
         "archetypeNote": "Trench/box position (OT) — historically higher active rate through braced upper-body & ankle soreness (81% baseline).",
         "weeklyHistory2026": [
           {
@@ -60533,7 +60531,9 @@
             "gameStatus": "",
             "practiceStatus": "Full Participation in Practice"
           }
-        ]
+        ],
+        "sustainedInLastGame": false,
+        "exitedPriorGameWithoutReturn": false
       },
       "recentNews": [
         {
@@ -62006,7 +62006,7 @@
         ]
       },
       "health": {
-        "status": "Out",
+        "status": "Questionable",
         "injuryType": "Finger",
         "returnDate": "2026-12-06",
         "isSeasonEnding": false,
@@ -62026,11 +62026,11 @@
         "fri": "-",
         "shortComment": "out",
         "longComment": "out",
-        "playProbabilityPct": 0,
-        "playTier": "OUT",
-        "playBadgeLabel": "0% • Out",
+        "playProbabilityPct": 48,
+        "playTier": "UNLIKELY",
+        "playBadgeLabel": "48% • Long Shot",
         "factors": [
-          "Officially ruled Out on weekly game status report"
+          "Missed 3 consecutive games without practice participation — awaiting Wednesday report"
         ],
         "archetypeNote": "Standard NFL positional availability baseline (78% Questionable conversion).",
         "weeklyHistory2026": [
@@ -62064,7 +62064,9 @@
             "gameStatus": "Out",
             "practiceStatus": "Did Not Participate In Practice"
           }
-        ]
+        ],
+        "sustainedInLastGame": false,
+        "exitedPriorGameWithoutReturn": false
       },
       "recentNews": [],
       "statProfile2026": {
@@ -71103,7 +71105,7 @@
         ]
       },
       "health": {
-        "status": "Out",
+        "status": "Questionable",
         "injuryType": "Hamstring",
         "returnDate": "2026-12-06",
         "isSeasonEnding": false,
@@ -71123,11 +71125,12 @@
         "fri": "-",
         "shortComment": "out",
         "longComment": "out",
-        "playProbabilityPct": 0,
-        "playTier": "OUT",
-        "playBadgeLabel": "0% • Out",
+        "playProbabilityPct": 45,
+        "playTier": "UNLIKELY",
+        "playBadgeLabel": "45% • Long Shot",
         "factors": [
-          "Officially ruled Out on weekly game status report"
+          "Missed 3 consecutive games without practice participation — awaiting Wednesday report",
+          "Soft-tissue re-aggravation caution (Hamstring)"
         ],
         "archetypeNote": "Veteran starter profile (12th NFL season, 76% snap share) — elevated Questionable active conversion (84%) & Wednesday maintenance tolerance.",
         "weeklyHistory2026": [
@@ -71149,7 +71152,9 @@
             "gameStatus": "Out",
             "practiceStatus": "Did Not Participate In Practice"
           }
-        ]
+        ],
+        "sustainedInLastGame": false,
+        "exitedPriorGameWithoutReturn": false
       },
       "recentNews": [
         {
@@ -77269,9 +77274,9 @@
         "fri": "-",
         "shortComment": "Ingram sustained a stinger to his right shoulder during Sunday's 26-23 overtime win over the Ravens and will undergo an MRI on Monday, Aaron Wilson of KPRC 2 Houston reports.",
         "longComment": "Ingram initially left in the first quarter before returning to the game, but he was taken out again after appearing to aggravate his shoulder injury. The Texans' next game is Week 13 against the Steelers on Sunday, Dec. 6, and if Ingram were to miss time, then Wyatt Teller would likely get the starting nod at right guard.",
-        "playProbabilityPct": 68,
+        "playProbabilityPct": 76,
         "playTier": "FIFTY_FIFTY",
-        "playBadgeLabel": "68% • GTD",
+        "playBadgeLabel": "76% • GTD",
         "factors": [
           "Active in prior game; day-to-day evaluation ahead of Wednesday practice (base prior 82%)",
           "In-game aggravation / recurrence of prior-week Shoulder injury (-6% caution)",
@@ -77311,7 +77316,8 @@
           }
         ],
         "sustainedInLastGame": true,
-        "hasPreReportPracticeReturn": false
+        "hasPreReportPracticeReturn": false,
+        "exitedPriorGameWithoutReturn": false
       },
       "recentNews": [
         {
@@ -86478,11 +86484,11 @@
         "fri": "-",
         "shortComment": "Hansen (back) has been ruled out for the remainder of Sunday's game against the Ravens.",
         "longComment": "Hansen exited the first half of Sunday's contest and was ruled out at halftime. Jake Hummel is set to see an increased number of defensive snaps in Hansen's absence. Hansen logged one tackle before exiting the contest.",
-        "playProbabilityPct": 45,
-        "playTier": "UNLIKELY",
-        "playBadgeLabel": "45% • Long Shot",
+        "playProbabilityPct": 73,
+        "playTier": "FIFTY_FIFTY",
+        "playBadgeLabel": "73% • GTD",
         "factors": [
-          "Missed prior game without practice participation — awaiting Wednesday report"
+          "Exited prior game with injury and did not return — awaiting Wednesday practice evaluation"
         ],
         "archetypeNote": "Trench/box position (LB) — historically higher active rate through braced upper-body & ankle soreness (81% baseline).",
         "weeklyHistory2026": [
@@ -86505,7 +86511,9 @@
             "practiceStatus": "Full Participation in Practice"
           }
         ],
-        "hasPreReportPracticeReturn": false
+        "hasPreReportPracticeReturn": false,
+        "sustainedInLastGame": true,
+        "exitedPriorGameWithoutReturn": true
       },
       "recentNews": [],
       "statProfile2026": {
@@ -87335,7 +87343,7 @@
         ]
       },
       "health": {
-        "status": "Active",
+        "status": "Questionable",
         "injuryType": "Groin",
         "returnDate": null,
         "isSeasonEnding": false,
@@ -87355,14 +87363,17 @@
         "fri": "-",
         "shortComment": "Hummel (groin) is active for Sunday's game against the Ravens.",
         "longComment": "Hummel has played in consecutive contests since returning from IR for Week 10 against the Browns. The reserve linebacker has only played on special teams this season, logging 54 snaps over three contests so far in 2026.",
-        "playProbabilityPct": 95,
-        "playTier": "LIKELY",
-        "playBadgeLabel": "95% • Cleared",
+        "playProbabilityPct": 76,
+        "playTier": "FIFTY_FIFTY",
+        "playBadgeLabel": "76% • GTD",
         "factors": [
-          "Cleared without restrictive game-day designation"
+          "Questionable tag adjusted by player career prior (81%)",
+          "Soft-tissue re-aggravation caution (Groin)"
         ],
         "archetypeNote": "Trench/box position (LB) — historically higher active rate through braced upper-body & ankle soreness (81% baseline).",
-        "weeklyHistory2026": []
+        "weeklyHistory2026": [],
+        "sustainedInLastGame": false,
+        "exitedPriorGameWithoutReturn": false
       },
       "recentNews": [
         {
@@ -97050,7 +97061,7 @@
         ]
       },
       "health": {
-        "status": "Out",
+        "status": "Questionable",
         "injuryType": "Hip",
         "returnDate": "2026-12-06",
         "isSeasonEnding": false,
@@ -97070,11 +97081,11 @@
         "fri": "-",
         "shortComment": "out",
         "longComment": "out",
-        "playProbabilityPct": 0,
-        "playTier": "OUT",
-        "playBadgeLabel": "0% • Out",
+        "playProbabilityPct": 43,
+        "playTier": "UNLIKELY",
+        "playBadgeLabel": "43% • Long Shot",
         "factors": [
-          "Officially ruled Out on weekly game status report"
+          "Missed prior game without practice participation — awaiting Wednesday report"
         ],
         "archetypeNote": "Perimeter speed/cut position (WR) — requires full deceleration/burst clearance on lower-body tags (76% Questionable baseline).",
         "weeklyHistory2026": [
@@ -97084,7 +97095,9 @@
             "gameStatus": "Out",
             "practiceStatus": "Did Not Participate In Practice"
           }
-        ]
+        ],
+        "sustainedInLastGame": false,
+        "exitedPriorGameWithoutReturn": false
       },
       "recentNews": [
         {
@@ -98694,7 +98707,7 @@
         ]
       },
       "health": {
-        "status": "Out",
+        "status": "Questionable",
         "injuryType": "Neck",
         "returnDate": "2026-12-06",
         "isSeasonEnding": false,
@@ -98714,11 +98727,11 @@
         "fri": "-",
         "shortComment": "out",
         "longComment": "out",
-        "playProbabilityPct": 0,
-        "playTier": "OUT",
-        "playBadgeLabel": "0% • Out",
+        "playProbabilityPct": 45,
+        "playTier": "UNLIKELY",
+        "playBadgeLabel": "45% • Long Shot",
         "factors": [
-          "Officially ruled Out on weekly game status report"
+          "Missed prior game without practice participation — awaiting Wednesday report"
         ],
         "archetypeNote": "Every-down starter workload (98% snaps) — 82% active conversion baseline when logging Limited Friday reps.",
         "weeklyHistory2026": [
@@ -98740,7 +98753,9 @@
             "gameStatus": "Out",
             "practiceStatus": "Did Not Participate In Practice"
           }
-        ]
+        ],
+        "sustainedInLastGame": false,
+        "exitedPriorGameWithoutReturn": false
       },
       "recentNews": [],
       "statProfile2026": {
@@ -105191,7 +105206,7 @@
       },
       "health": {
         "status": "Active",
-        "injuryType": "Coach's Decision",
+        "injuryType": "",
         "returnDate": "2026-12-06T00:00:00.000+00:00",
         "isSeasonEnding": false,
         "isPracticeWindowOpen": false,
@@ -105204,20 +105219,20 @@
         "irBeatNote": "",
         "fantasyStatusAbbr": "INACTIVE",
         "isIrReturnQuestionable": false,
-        "isOnPracticeReport": true,
+        "isOnPracticeReport": false,
         "wed": "-",
         "thu": "-",
         "fri": "-",
-        "shortComment": "inactive",
-        "longComment": "inactive",
+        "shortComment": "",
+        "longComment": "",
         "playProbabilityPct": 95,
-        "playTier": "LIKELY",
-        "playBadgeLabel": "95% • Cleared",
-        "factors": [
-          "Cleared without restrictive game-day designation"
-        ],
+        "playTier": "ACTIVE",
+        "playBadgeLabel": "95% • Full Go",
+        "factors": [],
         "archetypeNote": "Trench/box position (OT) — historically higher active rate through braced upper-body & ankle soreness (81% baseline).",
-        "weeklyHistory2026": []
+        "weeklyHistory2026": [],
+        "sustainedInLastGame": false,
+        "exitedPriorGameWithoutReturn": false
       },
       "recentNews": [],
       "statProfile2026": {
@@ -110410,7 +110425,7 @@
       },
       "health": {
         "status": "Active",
-        "injuryType": "Ankle",
+        "injuryType": "",
         "returnDate": null,
         "isSeasonEnding": false,
         "isPracticeWindowOpen": false,
@@ -110423,18 +110438,16 @@
         "irBeatNote": "",
         "fantasyStatusAbbr": "",
         "isIrReturnQuestionable": false,
-        "isOnPracticeReport": true,
+        "isOnPracticeReport": false,
         "wed": "-",
         "thu": "-",
         "fri": "-",
-        "shortComment": "Rankins (ankle) does not carry an injury designation into Sunday's game against the Ravens.",
-        "longComment": "Rankins missed Wednesday's practice due to an ankle injury he sustained in Week 11 against the Colts. He logged a limited session Thursday, and Friday's full practice was enough for him to avoid an injury tag ahead of Sunday's contest. The veteran defensive tackle has accumulated 25 tackles (17 solo), including 4.0 sacks, and one pass defense across 10 games this season.",
+        "shortComment": "",
+        "longComment": "",
         "playProbabilityPct": 95,
-        "playTier": "LIKELY",
-        "playBadgeLabel": "95% • Cleared",
-        "factors": [
-          "Cleared without restrictive game-day designation"
-        ],
+        "playTier": "ACTIVE",
+        "playBadgeLabel": "95% • Full Go",
+        "factors": [],
         "archetypeNote": "Trench/box position (DT) — historically higher active rate through braced upper-body & ankle soreness (81% baseline).",
         "weeklyHistory2026": [
           {
@@ -110443,7 +110456,9 @@
             "gameStatus": "",
             "practiceStatus": "Full Participation in Practice"
           }
-        ]
+        ],
+        "sustainedInLastGame": false,
+        "exitedPriorGameWithoutReturn": false
       },
       "recentNews": [],
       "statProfile2026": {
@@ -115223,11 +115238,11 @@
         "fri": "-",
         "shortComment": "Woodaz (ankle) has been ruled out for the rest of Sunday's game against the Ravens.",
         "longComment": "Woodaz injured his ankle on the game's opening kickoff, and the injury is severe enough for him to not return to Sunday's contest. Jake Hansen (back) is also done for the day, so Caleb Johnson and Jake Hummel are both in line for more defensive snaps.",
-        "playProbabilityPct": 81,
+        "playProbabilityPct": 73,
         "playTier": "FIFTY_FIFTY",
-        "playBadgeLabel": "81% • GTD",
+        "playBadgeLabel": "73% • GTD",
         "factors": [
-          "Questionable tag adjusted by player career prior (81%)"
+          "Exited prior game with injury and did not return — awaiting Wednesday practice evaluation"
         ],
         "archetypeNote": "Trench/box position (LB) — historically higher active rate through braced upper-body & ankle soreness (81% baseline).",
         "weeklyHistory2026": [
@@ -115268,7 +115283,9 @@
             "practiceStatus": "Full Participation in Practice"
           }
         ],
-        "hasPreReportPracticeReturn": false
+        "hasPreReportPracticeReturn": false,
+        "sustainedInLastGame": true,
+        "exitedPriorGameWithoutReturn": true
       },
       "recentNews": [],
       "statProfile2026": {
@@ -116348,7 +116365,7 @@
         ]
       },
       "health": {
-        "status": "Out",
+        "status": "Questionable",
         "injuryType": "Eye",
         "returnDate": "2026-12-06",
         "isSeasonEnding": false,
@@ -116368,11 +116385,11 @@
         "fri": "-",
         "shortComment": "Anderson was sent to a local hospital for further evaluation for an eye injury that he sustained during the Texans' 26-23 overtime win over Ravens on Sunday, DJ Bien-Aime of ESPN.com reports.",
         "longComment": "Anderson was unable to return to Sunday's game after being poked in the eye in the first quarter. The injury is severe enough for him to undergo more tests at a local hospital, and the results of those tests will factor into his availability for Week 13 against the Steelers on Sunday, Dec. 6. Anderson entered Week 12 with a league-leading 11.5 sacks through 10 regular-season games, with 4.0 sacks occurring in Weeks 9-11.",
-        "playProbabilityPct": 0,
-        "playTier": "OUT",
-        "playBadgeLabel": "0% • Out",
+        "playProbabilityPct": 45,
+        "playTier": "UNLIKELY",
+        "playBadgeLabel": "45% • Long Shot",
         "factors": [
-          "Officially ruled Out on weekly game status report"
+          "Missed prior game without practice participation — awaiting Wednesday report"
         ],
         "archetypeNote": "Every-down starter workload (71% snaps) — 82% active conversion baseline when logging Limited Friday reps.",
         "weeklyHistory2026": [
@@ -116425,7 +116442,9 @@
             "practiceStatus": "Did Not Participate In Practice"
           }
         ],
-        "hasPreReportPracticeReturn": false
+        "hasPreReportPracticeReturn": false,
+        "sustainedInLastGame": false,
+        "exitedPriorGameWithoutReturn": false
       },
       "recentNews": [
         {
@@ -118459,7 +118478,7 @@
       },
       "health": {
         "status": "Active",
-        "injuryType": "Back",
+        "injuryType": "",
         "returnDate": null,
         "isSeasonEnding": false,
         "isPracticeWindowOpen": false,
@@ -118472,18 +118491,16 @@
         "irBeatNote": "",
         "fantasyStatusAbbr": "",
         "isIrReturnQuestionable": false,
-        "isOnPracticeReport": true,
+        "isOnPracticeReport": false,
         "wed": "-",
         "thu": "-",
         "fri": "-",
-        "shortComment": "Teller (back) does not have an injury designation for Sunday's game against the Ravens.",
-        "longComment": "Teller didn't play against the Colts in Week 11 due to a back injury, but he's been cleared by medical staff to play in Sunday's contest. He could start at left guard for the Texans in the absence of Keylan Rutledge (neck).",
+        "shortComment": "",
+        "longComment": "",
         "playProbabilityPct": 95,
-        "playTier": "LIKELY",
-        "playBadgeLabel": "95% • Cleared",
-        "factors": [
-          "Cleared without restrictive game-day designation"
-        ],
+        "playTier": "ACTIVE",
+        "playBadgeLabel": "95% • Full Go",
+        "factors": [],
         "archetypeNote": "Trench/box position (G) — historically higher active rate through braced upper-body & ankle soreness (81% baseline).",
         "weeklyHistory2026": [
           {
@@ -118498,7 +118515,9 @@
             "gameStatus": "Questionable",
             "practiceStatus": "Full Participation in Practice"
           }
-        ]
+        ],
+        "sustainedInLastGame": false,
+        "exitedPriorGameWithoutReturn": false
       },
       "recentNews": [],
       "statProfile2026": {

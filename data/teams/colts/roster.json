@@ -63793,11 +63793,11 @@
         "fri": "-",
         "shortComment": "Key (calf) is questionable to return to Sunday's game against the Giants.",
         "longComment": "Key exited the fourth quarter of Sunday's contest with a calf injury. Key logged two tackles (one solo), including 0.5 sacks, before exiting the game. Carl Lawson or Jaylahn Tuimoloau should see more defensive snaps while Key undergoes further evaluation.",
-        "playProbabilityPct": 73,
+        "playProbabilityPct": 69,
         "playTier": "FIFTY_FIFTY",
-        "playBadgeLabel": "73% • GTD",
+        "playBadgeLabel": "69% • GTD",
         "factors": [
-          "Questionable tag adjusted by player career prior (78%)",
+          "Active in prior game; day-to-day evaluation ahead of Wednesday practice (base prior 78%)",
           "Soft-tissue re-aggravation caution (Calf)"
         ],
         "archetypeNote": "Standard NFL positional availability baseline (78% Questionable conversion).",
@@ -63815,7 +63815,9 @@
             "practiceStatus": "Full Participation in Practice"
           }
         ],
-        "hasPreReportPracticeReturn": false
+        "hasPreReportPracticeReturn": false,
+        "sustainedInLastGame": true,
+        "exitedPriorGameWithoutReturn": false
       },
       "recentNews": [
         {
@@ -66599,7 +66601,7 @@
       },
       "health": {
         "status": "Active",
-        "injuryType": "Concussion",
+        "injuryType": "",
         "returnDate": null,
         "isSeasonEnding": false,
         "isPracticeWindowOpen": false,
@@ -66612,18 +66614,16 @@
         "irBeatNote": "",
         "fantasyStatusAbbr": "",
         "isIrReturnQuestionable": false,
-        "isOnPracticeReport": true,
+        "isOnPracticeReport": false,
         "wed": "-",
         "thu": "-",
         "fri": "-",
-        "shortComment": "Raimann (concussion) doesn't have an injury designation for Sunday's game against the Giants, Mike Chappell of Fox 59 News Indianapolis reports.",
-        "longComment": "Raimann was injured in the Colts' Week 10 win over the Dolphins and missed the team's Week 11 loss to the Texans. He's started 10 games at left tackle this season.",
+        "shortComment": "",
+        "longComment": "",
         "playProbabilityPct": 95,
-        "playTier": "LIKELY",
-        "playBadgeLabel": "95% • Cleared",
-        "factors": [
-          "Cleared without restrictive game-day designation"
-        ],
+        "playTier": "ACTIVE",
+        "playBadgeLabel": "95% • Full Go",
+        "factors": [],
         "archetypeNote": "Every-down starter workload (90% snaps) — 82% active conversion baseline when logging Limited Friday reps.",
         "weeklyHistory2026": [
           {
@@ -66638,7 +66638,9 @@
             "gameStatus": "",
             "practiceStatus": "Full Participation in Practice"
           }
-        ]
+        ],
+        "sustainedInLastGame": false,
+        "exitedPriorGameWithoutReturn": false
       },
       "recentNews": [
         {
@@ -70229,7 +70231,7 @@
         ]
       },
       "health": {
-        "status": "Active",
+        "status": "Questionable",
         "injuryType": "Groin",
         "returnDate": null,
         "isSeasonEnding": false,
@@ -70249,11 +70251,12 @@
         "fri": "-",
         "shortComment": "Taylor-Britt (groin) is active for Sunday's game against the Giants.",
         "longComment": "Taylor-Britt was activated from injured reserve Saturday, and his absence from the Colts' inactive list confirms that the fifth-year defensive back will be available for Sunday's contest. He's missed the Colts' last four games while recovering from a groin injury, and he could see a fair amount of work in the secondary, given that starting outside cornerback Charvarius Ward (knee) is inactive.",
-        "playProbabilityPct": 95,
-        "playTier": "LIKELY",
-        "playBadgeLabel": "95% • Cleared",
+        "playProbabilityPct": 71,
+        "playTier": "FIFTY_FIFTY",
+        "playBadgeLabel": "71% • GTD",
         "factors": [
-          "Cleared without restrictive game-day designation"
+          "Questionable tag adjusted by player career prior (76%)",
+          "Soft-tissue re-aggravation caution (Groin)"
         ],
         "archetypeNote": "Perimeter speed/cut position (CB) — requires full deceleration/burst clearance on lower-body tags (76% Questionable baseline).",
         "weeklyHistory2026": [
@@ -70263,7 +70266,9 @@
             "gameStatus": "",
             "practiceStatus": "Full Participation in Practice"
           }
-        ]
+        ],
+        "sustainedInLastGame": false,
+        "exitedPriorGameWithoutReturn": false
       },
       "recentNews": [
         {
@@ -73215,7 +73220,7 @@
         ]
       },
       "health": {
-        "status": "Out",
+        "status": "Questionable",
         "injuryType": "Knee",
         "returnDate": "2026-12-13",
         "isSeasonEnding": false,
@@ -73235,11 +73240,11 @@
         "fri": "-",
         "shortComment": "inactive",
         "longComment": "inactive",
-        "playProbabilityPct": 0,
-        "playTier": "OUT",
-        "playBadgeLabel": "0% • Out",
+        "playProbabilityPct": 50,
+        "playTier": "FIFTY_FIFTY",
+        "playBadgeLabel": "50% • GTD",
         "factors": [
-          "Officially ruled Out on weekly game status report"
+          "Missed 2 consecutive games without practice participation — awaiting Wednesday report"
         ],
         "archetypeNote": "Veteran starter profile (9th NFL season, 87% snap share) — elevated Questionable active conversion (84%) & Wednesday maintenance tolerance.",
         "weeklyHistory2026": [
@@ -73309,7 +73314,9 @@
             "gameStatus": "Out",
             "practiceStatus": "Did Not Participate In Practice"
           }
-        ]
+        ],
+        "sustainedInLastGame": false,
+        "exitedPriorGameWithoutReturn": false
       },
       "recentNews": [
         {
@@ -78473,7 +78480,7 @@
         ]
       },
       "health": {
-        "status": "Active",
+        "status": "Questionable",
         "injuryType": "Knee",
         "returnDate": null,
         "isSeasonEnding": false,
@@ -78493,14 +78500,16 @@
         "fri": "-",
         "shortComment": "Ogletree (knee) is active for Sunday's game against the Giants.",
         "longComment": "After sandwiching a full practice in between two missed practices during Week 12 prep, Ogletree took a questionable tag into Sunday but has received the green light to play. He'll be one of three tight ends active for the Colts, joining Tyler Warren and Pharaoh Brown in uniform while Will Mallory (hamstring) is sidelined.",
-        "playProbabilityPct": 95,
-        "playTier": "LIKELY",
-        "playBadgeLabel": "95% • Cleared",
+        "playProbabilityPct": 78,
+        "playTier": "FIFTY_FIFTY",
+        "playBadgeLabel": "78% • GTD",
         "factors": [
-          "Cleared without restrictive game-day designation"
+          "Questionable tag adjusted by player career prior (78%)"
         ],
         "archetypeNote": "Standard NFL positional availability baseline (78% Questionable conversion).",
-        "weeklyHistory2026": []
+        "weeklyHistory2026": [],
+        "sustainedInLastGame": false,
+        "exitedPriorGameWithoutReturn": false
       },
       "recentNews": [
         {
@@ -83298,7 +83307,7 @@
         ]
       },
       "health": {
-        "status": "Out",
+        "status": "Questionable",
         "injuryType": "Knee",
         "returnDate": "2026-12-13",
         "isSeasonEnding": false,
@@ -83318,11 +83327,11 @@
         "fri": "-",
         "shortComment": "inactive",
         "longComment": "inactive",
-        "playProbabilityPct": 0,
-        "playTier": "OUT",
-        "playBadgeLabel": "0% • Out",
+        "playProbabilityPct": 49,
+        "playTier": "UNLIKELY",
+        "playBadgeLabel": "49% • Long Shot",
         "factors": [
-          "Officially ruled Out on weekly game status report"
+          "Missed 3 consecutive games without practice participation — awaiting Wednesday report"
         ],
         "archetypeNote": "Every-down starter workload (93% snaps) — 82% active conversion baseline when logging Limited Friday reps.",
         "weeklyHistory2026": [
@@ -83362,7 +83371,9 @@
             "gameStatus": "Out",
             "practiceStatus": "Did Not Participate In Practice"
           }
-        ]
+        ],
+        "sustainedInLastGame": false,
+        "exitedPriorGameWithoutReturn": false
       },
       "recentNews": [],
       "statProfile2026": {
@@ -85920,7 +85931,7 @@
         ]
       },
       "health": {
-        "status": "Out",
+        "status": "Questionable",
         "injuryType": "Calf",
         "returnDate": "2026-12-13",
         "isSeasonEnding": false,
@@ -85940,11 +85951,12 @@
         "fri": "-",
         "shortComment": "inactive",
         "longComment": "inactive",
-        "playProbabilityPct": 0,
-        "playTier": "OUT",
-        "playBadgeLabel": "0% • Out",
+        "playProbabilityPct": 44,
+        "playTier": "UNLIKELY",
+        "playBadgeLabel": "44% • Long Shot",
         "factors": [
-          "Officially ruled Out on weekly game status report"
+          "Missed 3 consecutive games without practice participation — awaiting Wednesday report",
+          "Soft-tissue re-aggravation caution (Calf)"
         ],
         "archetypeNote": "Trench/box position (DT) — historically higher active rate through braced upper-body & ankle soreness (81% baseline).",
         "weeklyHistory2026": [
@@ -85972,7 +85984,9 @@
             "gameStatus": "Out",
             "practiceStatus": "Did Not Participate In Practice"
           }
-        ]
+        ],
+        "sustainedInLastGame": false,
+        "exitedPriorGameWithoutReturn": false
       },
       "recentNews": [],
       "statProfile2026": {
@@ -103961,7 +103975,7 @@
         ]
       },
       "health": {
-        "status": "Active",
+        "status": "Questionable",
         "injuryType": "Calf",
         "returnDate": null,
         "isSeasonEnding": false,
@@ -103981,11 +103995,12 @@
         "fri": "-",
         "shortComment": "Gardner (calf) was a full participant in Wednesday's practice.",
         "longComment": "Gardner did not play in the Colts' Week 11 loss to the Texans due to a calf injury. The cornerback has recovered since Thursday's contest and is all set to practice in full throughout Week 12 prep. Gardner's fellow starting cornerback Charvarius Ward (knee) also missed Week 11 and was a limited participant Wednesday, meaning the Colts could get both corners back for Sunday against the Giants.",
-        "playProbabilityPct": 95,
-        "playTier": "LIKELY",
-        "playBadgeLabel": "95% • Cleared",
+        "playProbabilityPct": 40,
+        "playTier": "UNLIKELY",
+        "playBadgeLabel": "40% • Long Shot",
         "factors": [
-          "Cleared without restrictive game-day designation"
+          "Missed prior game without practice participation — awaiting Wednesday report",
+          "Soft-tissue re-aggravation caution (Calf)"
         ],
         "archetypeNote": "Every-down starter workload (88% snaps) — 82% active conversion baseline when logging Limited Friday reps.",
         "weeklyHistory2026": [
@@ -104026,7 +104041,9 @@
             "practiceStatus": "Full Participation in Practice"
           }
         ],
-        "hasPreReportPracticeReturn": false
+        "hasPreReportPracticeReturn": false,
+        "sustainedInLastGame": false,
+        "exitedPriorGameWithoutReturn": false
       },
       "recentNews": [
         {
@@ -105518,7 +105535,7 @@
         ]
       },
       "health": {
-        "status": "Out",
+        "status": "Questionable",
         "injuryType": "Hamstring",
         "returnDate": "2026-12-13",
         "isSeasonEnding": false,
@@ -105538,11 +105555,12 @@
         "fri": "-",
         "shortComment": "inactive",
         "longComment": "inactive",
-        "playProbabilityPct": 0,
-        "playTier": "OUT",
-        "playBadgeLabel": "0% • Out",
+        "playProbabilityPct": 38,
+        "playTier": "UNLIKELY",
+        "playBadgeLabel": "38% • Long Shot",
         "factors": [
-          "Officially ruled Out on weekly game status report"
+          "Missed prior game without practice participation — awaiting Wednesday report",
+          "Soft-tissue re-aggravation caution (Hamstring)"
         ],
         "archetypeNote": "Perimeter speed/cut position (RB) — requires full deceleration/burst clearance on lower-body tags (76% Questionable baseline).",
         "weeklyHistory2026": [
@@ -105552,7 +105570,9 @@
             "gameStatus": "Out",
             "practiceStatus": "Did Not Participate In Practice"
           }
-        ]
+        ],
+        "sustainedInLastGame": false,
+        "exitedPriorGameWithoutReturn": false
       },
       "recentNews": [
         {
@@ -106192,7 +106212,7 @@
       },
       "health": {
         "status": "Active",
-        "injuryType": "Coach's Decision",
+        "injuryType": "",
         "returnDate": "2026-12-13T00:00:00.000+00:00",
         "isSeasonEnding": false,
         "isPracticeWindowOpen": false,
@@ -106205,20 +106225,20 @@
         "irBeatNote": "",
         "fantasyStatusAbbr": "INACTIVE",
         "isIrReturnQuestionable": false,
-        "isOnPracticeReport": true,
+        "isOnPracticeReport": false,
         "wed": "-",
         "thu": "-",
         "fri": "-",
-        "shortComment": "Buechele (coach's decision) is inactive but will serve as the Colts' emergency third quarterback against the Giants on Sunday.",
-        "longComment": "Buechele was signed off the Bills' practice squad to the Colts' active roster Thursday to give Indianapolis more depth at quarterback behind starter Anthony Richardson and backup Riley Leonard. As the emergency QB3, Buechele is prohibited from playing Sunday unless both Richardson and Leonard leave the game due to injury, illness or ejection.",
+        "shortComment": "",
+        "longComment": "",
         "playProbabilityPct": 95,
-        "playTier": "LIKELY",
-        "playBadgeLabel": "95% • Cleared",
-        "factors": [
-          "Cleared without restrictive game-day designation"
-        ],
+        "playTier": "ACTIVE",
+        "playBadgeLabel": "95% • Full Go",
+        "factors": [],
         "archetypeNote": "Standard NFL positional availability baseline (78% Questionable conversion).",
-        "weeklyHistory2026": []
+        "weeklyHistory2026": [],
+        "sustainedInLastGame": false,
+        "exitedPriorGameWithoutReturn": false
       },
       "recentNews": [
         {
@@ -112538,7 +112558,7 @@
         ]
       },
       "health": {
-        "status": "Out",
+        "status": "Questionable",
         "injuryType": "Hamstring",
         "returnDate": "2026-12-13",
         "isSeasonEnding": false,
@@ -112558,11 +112578,12 @@
         "fri": "-",
         "shortComment": "inactive",
         "longComment": "inactive",
-        "playProbabilityPct": 0,
-        "playTier": "OUT",
-        "playBadgeLabel": "0% • Out",
+        "playProbabilityPct": 43,
+        "playTier": "UNLIKELY",
+        "playBadgeLabel": "43% • Long Shot",
         "factors": [
-          "Officially ruled Out on weekly game status report"
+          "Missed 2 consecutive games without practice participation — awaiting Wednesday report",
+          "Soft-tissue re-aggravation caution (Hamstring)"
         ],
         "archetypeNote": "Standard NFL positional availability baseline (78% Questionable conversion).",
         "weeklyHistory2026": [
@@ -112602,7 +112623,9 @@
             "gameStatus": "Out",
             "practiceStatus": "Did Not Participate In Practice"
           }
-        ]
+        ],
+        "sustainedInLastGame": false,
+        "exitedPriorGameWithoutReturn": false
       },
       "recentNews": [],
       "statProfile2026": {

@@ -22,15 +22,16 @@
       "thu": "-",
       "fri": "-",
       "injuryType": "Oblique",
-      "gameStatus": "Out",
-      "playProbabilityPct": 0,
+      "gameStatus": "Questionable",
+      "playProbabilityPct": 40,
       "priorDayPlayProbabilityPct": null,
       "hasPreReportPracticeReturnDelta": false,
       "isMidWeekAdditionDelta": false,
-      "playBadgeLabel": "0% • Out",
+      "playBadgeLabel": "40% • Long Shot",
       "archetypeNote": "Trench/box position (LB) — historically higher active rate through braced upper-body & ankle soreness (81% baseline).",
       "factors": [
-        "Officially ruled Out on weekly game status report"
+        "Missed prior game without practice participation — awaiting Wednesday report",
+        "Soft-tissue re-aggravation caution (Oblique)"
       ],
       "beatComment": "After his trade to the Bengals fell through two weeks ago, Ebiketie is now dealing with an injury that will sideline him for at least one contest. Jalyx Hunt and A.J. Epenesa should soak up extra snaps off the edge for the Eagles."
     },
@@ -47,15 +48,15 @@
       "thu": "-",
       "fri": "-",
       "injuryType": "Ankle",
-      "gameStatus": "Out",
-      "playProbabilityPct": 0,
+      "gameStatus": "Questionable",
+      "playProbabilityPct": 43,
       "priorDayPlayProbabilityPct": null,
       "hasPreReportPracticeReturnDelta": false,
       "isMidWeekAdditionDelta": false,
-      "playBadgeLabel": "0% • Out",
+      "playBadgeLabel": "43% • Long Shot",
       "archetypeNote": "Perimeter speed/cut position (CB) — requires full deceleration/burst clearance on lower-body tags (76% Questionable baseline).",
       "factors": [
-        "Officially ruled Out on weekly game status report"
+        "Missed prior game without practice participation — awaiting Wednesday report"
       ],
       "beatComment": "The cornerback was injured in last Sunday's win over the Steelers. With Jones set to miss Thanksgiving Day against Dallas, Riq Woolen and Kelee Ringo are likely to see increased snaps opposite Quinyon Mitchell."
     },
@@ -67,7 +68,7 @@
       "headshotUrl": "https://a.espncdn.com/i/headshots/nfl/players/full/4682618.png",
       "rosterBucket": "active",
       "isIrReturnWindow": false,
-      "sustainedInLastGame": false,
+      "sustainedInLastGame": true,
       "wed": "-",
       "thu": "-",
       "fri": "-",
@@ -92,20 +93,21 @@
       "headshotUrl": "https://a.espncdn.com/i/headshots/nfl/players/full/3929630.png",
       "rosterBucket": "active",
       "isIrReturnWindow": false,
-      "sustainedInLastGame": false,
+      "sustainedInLastGame": true,
       "wed": "-",
       "thu": "-",
       "fri": "-",
       "injuryType": "Neck",
       "gameStatus": "Questionable",
-      "playProbabilityPct": 76,
+      "playProbabilityPct": 66,
       "priorDayPlayProbabilityPct": null,
       "hasPreReportPracticeReturnDelta": false,
       "isMidWeekAdditionDelta": false,
-      "playBadgeLabel": "76% • GTD",
+      "playBadgeLabel": "66% • GTD",
       "archetypeNote": "Perimeter speed/cut position (RB) — requires full deceleration/burst clearance on lower-body tags (76% Questionable baseline).",
       "factors": [
-        "Questionable tag adjusted by player career prior (76%)"
+        "Active in prior game; day-to-day evaluation ahead of Wednesday practice (base prior 76%)",
+        "In-game aggravation / recurrence of prior-week Neck injury (-6% caution)"
       ],
       "beatComment": "This marks Barkley's second diagnosed stinger of the campaign, but on the previous occasion in Week 2 against the Titans, he was able to check back in to the contest. The Eagles may opt to exercise caution with Barkley, however, because he tended to a neck issue on a short week following this past Sunday's win against the Steelers."
     },
@@ -117,20 +119,20 @@
       "headshotUrl": "https://a.espncdn.com/i/headshots/nfl/players/full/3139368.png",
       "rosterBucket": "active",
       "isIrReturnWindow": false,
-      "sustainedInLastGame": false,
+      "sustainedInLastGame": true,
       "wed": "-",
       "thu": "-",
       "fri": "-",
       "injuryType": "Foot",
       "gameStatus": "Questionable",
-      "playProbabilityPct": 78,
+      "playProbabilityPct": 70,
       "priorDayPlayProbabilityPct": null,
       "hasPreReportPracticeReturnDelta": false,
       "isMidWeekAdditionDelta": false,
-      "playBadgeLabel": "78% • GTD",
+      "playBadgeLabel": "70% • GTD",
       "archetypeNote": "Standard NFL positional availability baseline (78% Questionable conversion).",
       "factors": [
-        "Questionable tag adjusted by player career prior (78%)"
+        "Exited prior game with injury and did not return — awaiting Wednesday practice evaluation"
       ],
       "beatComment": "Epps is done for the day after suffering a foot injury in the third quarter. In his absence, Kenny Moore has taken over at safety."
     },
@@ -167,20 +169,20 @@
       "headshotUrl": "https://a.espncdn.com/i/headshots/nfl/players/full/3121023.png",
       "rosterBucket": "active",
       "isIrReturnWindow": false,
-      "sustainedInLastGame": false,
+      "sustainedInLastGame": true,
       "wed": "-",
       "thu": "-",
       "fri": "-",
       "injuryType": "Shoulder",
       "gameStatus": "Questionable",
-      "playProbabilityPct": 82,
+      "playProbabilityPct": 78,
       "priorDayPlayProbabilityPct": null,
       "hasPreReportPracticeReturnDelta": false,
       "isMidWeekAdditionDelta": false,
-      "playBadgeLabel": "82% • GTD",
+      "playBadgeLabel": "78% • GTD",
       "archetypeNote": "Standard NFL positional availability baseline (78% Questionable conversion).",
       "factors": [
-        "Questionable tag adjusted by player career prior (78%)",
+        "Active in prior game; day-to-day evaluation ahead of Wednesday practice (base prior 78%)",
         "Manageable pain-tolerance injury profile (Shoulder)"
       ],
       "beatComment": "Goedert injured his right shoulder during the first half of Thursday's game and was not cleared to return. He'll undergo further tests to determine the severity of the injury, but the veteran tight end is certainly in jeopardy of not being available for the Eagles' Week 13 road tilt against the Cardinals on Sunday, Dec. 6. Johnny Mundt, Zach Ertz and rookie second-rounder Eli Stowers would all be in line for larger roles on offense if Goedert were to miss time."
@@ -193,48 +195,23 @@
       "headshotUrl": "https://a.espncdn.com/i/headshots/nfl/players/full/4429731.png",
       "rosterBucket": "active",
       "isIrReturnWindow": false,
-      "sustainedInLastGame": false,
+      "sustainedInLastGame": true,
       "wed": "-",
       "thu": "-",
       "fri": "-",
       "injuryType": "Wrist",
       "gameStatus": "Questionable",
-      "playProbabilityPct": 85,
+      "playProbabilityPct": 81,
       "priorDayPlayProbabilityPct": null,
       "hasPreReportPracticeReturnDelta": false,
       "isMidWeekAdditionDelta": false,
-      "playBadgeLabel": "85% • Cleared",
+      "playBadgeLabel": "81% • GTD",
       "archetypeNote": "Trench/box position (DT) — historically higher active rate through braced upper-body & ankle soreness (81% baseline).",
       "factors": [
-        "Questionable tag adjusted by player career prior (81%)",
+        "Active in prior game; day-to-day evaluation ahead of Wednesday practice (base prior 81%)",
         "Manageable pain-tolerance injury profile (Wrist)"
       ],
       "beatComment": "Hall exited the game in the second half, casting doubt on his availability for the remainder of the contest. Ty Robinson could see an uptick in playing time if Hall ends up being unable to return."
-    },
-    {
-      "playerId": "4431573",
-      "name": "Smael Mondon Jr.",
-      "position": "LB",
-      "jersey": 42,
-      "headshotUrl": "https://a.espncdn.com/i/headshots/nfl/players/full/4431573.png",
-      "rosterBucket": "active",
-      "isIrReturnWindow": false,
-      "sustainedInLastGame": false,
-      "wed": "-",
-      "thu": "-",
-      "fri": "-",
-      "injuryType": "Ankle",
-      "gameStatus": "Active",
-      "playProbabilityPct": 95,
-      "priorDayPlayProbabilityPct": null,
-      "hasPreReportPracticeReturnDelta": false,
-      "isMidWeekAdditionDelta": false,
-      "playBadgeLabel": "95% • Cleared",
-      "archetypeNote": "Trench/box position (LB) — historically higher active rate through braced upper-body & ankle soreness (81% baseline).",
-      "factors": [
-        "Cleared without restrictive game-day designation"
-      ],
-      "beatComment": "Mondon ended Week 12 prep with back-to-back limited practices, and that was enough for the second-year linebacker to avoid an injury tag ahead of Thanksgiving Day. He's mostly operated on special teams but served in a rotational role on defense in Week 9 against the Giants, and he finished that contest with a season-high five tackles (two solo)."
     }
   ],
   "irAndReserveTracker": [

@@ -22,15 +22,15 @@
       "thu": "-",
       "fri": "-",
       "injuryType": "Neck",
-      "gameStatus": "Out",
-      "playProbabilityPct": 0,
+      "gameStatus": "Questionable",
+      "playProbabilityPct": 45,
       "priorDayPlayProbabilityPct": null,
       "hasPreReportPracticeReturnDelta": false,
       "isMidWeekAdditionDelta": false,
-      "playBadgeLabel": "0% • Out",
+      "playBadgeLabel": "45% • Long Shot",
       "archetypeNote": "Every-down starter workload (89% snaps) — 82% active conversion baseline when logging Limited Friday reps.",
       "factors": [
-        "Officially ruled Out on weekly game status report"
+        "Missed prior game without practice participation — awaiting Wednesday report"
       ],
       "beatComment": "inactive"
     },
@@ -47,15 +47,15 @@
       "thu": "-",
       "fri": "-",
       "injuryType": "Knee",
-      "gameStatus": "Out",
-      "playProbabilityPct": 0,
+      "gameStatus": "Questionable",
+      "playProbabilityPct": 44,
       "priorDayPlayProbabilityPct": null,
       "hasPreReportPracticeReturnDelta": false,
       "isMidWeekAdditionDelta": false,
-      "playBadgeLabel": "0% • Out",
+      "playBadgeLabel": "44% • Long Shot",
       "archetypeNote": "Standard NFL positional availability baseline (78% Questionable conversion).",
       "factors": [
-        "Officially ruled Out on weekly game status report"
+        "Missed prior game without practice participation — awaiting Wednesday report"
       ],
       "beatComment": "inactive"
     },
@@ -67,7 +67,7 @@
       "headshotUrl": "https://a.espncdn.com/i/headshots/nfl/players/full/4710661.png",
       "rosterBucket": "active",
       "isIrReturnWindow": false,
-      "sustainedInLastGame": false,
+      "sustainedInLastGame": true,
       "wed": "-",
       "thu": "-",
       "fri": "-",
@@ -120,20 +120,20 @@
       "headshotUrl": "https://a.espncdn.com/i/headshots/nfl/players/full/4369835.png",
       "rosterBucket": "active",
       "isIrReturnWindow": false,
-      "sustainedInLastGame": false,
+      "sustainedInLastGame": true,
       "wed": "-",
       "thu": "-",
       "fri": "-",
       "injuryType": "Neck",
       "gameStatus": "Questionable",
-      "playProbabilityPct": 82,
+      "playProbabilityPct": 74,
       "priorDayPlayProbabilityPct": null,
       "hasPreReportPracticeReturnDelta": false,
       "isMidWeekAdditionDelta": false,
-      "playBadgeLabel": "82% • GTD",
+      "playBadgeLabel": "74% • GTD",
       "archetypeNote": "Every-down starter workload (83% snaps) — 82% active conversion baseline when logging Limited Friday reps.",
       "factors": [
-        "Questionable tag adjusted by player career prior (82%)"
+        "Exited prior game with injury and did not return — awaiting Wednesday practice evaluation"
       ],
       "beatComment": "Taylor suffered a neck injury in the second quarter and has not been cleared by medical staff to return. Marcus Harris, Micah Robinson and Jaylon Jones will all continue to see more defensive snaps."
     },
@@ -145,20 +145,21 @@
       "headshotUrl": "https://a.espncdn.com/i/headshots/nfl/players/full/4240920.png",
       "rosterBucket": "active",
       "isIrReturnWindow": false,
-      "sustainedInLastGame": false,
+      "sustainedInLastGame": true,
       "wed": "-",
       "thu": "-",
       "fri": "-",
       "injuryType": "Knee",
-      "gameStatus": "Active",
-      "playProbabilityPct": 95,
+      "gameStatus": "Questionable",
+      "playProbabilityPct": 78,
       "priorDayPlayProbabilityPct": null,
       "hasPreReportPracticeReturnDelta": false,
       "isMidWeekAdditionDelta": false,
-      "playBadgeLabel": "95% • Cleared",
+      "playBadgeLabel": "78% • GTD",
       "archetypeNote": "Every-down starter workload (96% snaps) — 82% active conversion baseline when logging Limited Friday reps.",
       "factors": [
-        "Cleared without restrictive game-day designation",
+        "Active in prior game; day-to-day evaluation ahead of Wednesday practice (base prior 82%)",
+        "In-game aggravation / recurrence of prior-week Knee injury (-6% caution)",
         "Beat/podium consensus: on track to suit up"
       ],
       "beatComment": "Moore suffered a knee injury in Week 11 against the Cowboys and drew the questionable tag for Week 12 after back-to-back limited practices Thursday and Friday. The sixth-year pro has been cleared by medical staff to play Sunday, and he will start at left tackle while James Hudson provides depth."
@@ -176,68 +177,18 @@
       "thu": "-",
       "fri": "-",
       "injuryType": "Back",
-      "gameStatus": "Active",
-      "playProbabilityPct": 95,
+      "gameStatus": "Questionable",
+      "playProbabilityPct": 78,
       "priorDayPlayProbabilityPct": null,
       "hasPreReportPracticeReturnDelta": false,
       "isMidWeekAdditionDelta": false,
-      "playBadgeLabel": "95% • Cleared",
+      "playBadgeLabel": "78% • GTD",
       "archetypeNote": "Standard NFL positional availability baseline (78% Questionable conversion).",
       "factors": [
-        "Cleared without restrictive game-day designation",
+        "Questionable tag adjusted by player career prior (78%)",
         "Beat/podium consensus: on track to suit up"
       ],
       "beatComment": "Franklin-Myers' practice reps were limited Wednesday due to a lingering back issue, but his full session Thursday puts the veteran defensive lineman on track to play in Sunday's AFC South tilt against the Jaguars. Franklin-Myers is off to a disappointing start to his Titans tenure, with the 2018 fourth-rounder accumulating 18 tackles (seven solo), including 1.5 sacks, and one pass defense through 10 regular-season games."
-    },
-    {
-      "playerId": "4240532",
-      "name": "Tony Adams",
-      "position": "S",
-      "jersey": 29,
-      "headshotUrl": "https://a.espncdn.com/i/headshots/nfl/players/full/4240532.png",
-      "rosterBucket": "active",
-      "isIrReturnWindow": false,
-      "sustainedInLastGame": false,
-      "wed": "-",
-      "thu": "-",
-      "fri": "-",
-      "injuryType": "Illness",
-      "gameStatus": "Active",
-      "playProbabilityPct": 95,
-      "priorDayPlayProbabilityPct": null,
-      "hasPreReportPracticeReturnDelta": false,
-      "isMidWeekAdditionDelta": false,
-      "playBadgeLabel": "95% • Cleared",
-      "archetypeNote": "Standard NFL positional availability baseline (78% Questionable conversion).",
-      "factors": [
-        "Cleared without restrictive game-day designation"
-      ],
-      "beatComment": "An illness prevented Adams from playing against the Cowboys in Week 11. He's been cleared to play in Week 12 after stringing together three full practices, and he will return to a starting role at safety alongside Kevin Winston while Isaiah Oliver provides depth at the position in the absence of Terrell Burgess (knee). Adams has logged 35 tackles (20 solo), including 1.0 sacks, three pass defenses and one fumble recovery across nine games this season."
-    },
-    {
-      "playerId": "3124084",
-      "name": "Joey Slye",
-      "position": "PK",
-      "jersey": 6,
-      "headshotUrl": "https://a.espncdn.com/i/headshots/nfl/players/full/3124084.png",
-      "rosterBucket": "active",
-      "isIrReturnWindow": false,
-      "sustainedInLastGame": false,
-      "wed": "-",
-      "thu": "-",
-      "fri": "-",
-      "injuryType": "Personal",
-      "gameStatus": "Active",
-      "playProbabilityPct": 95,
-      "priorDayPlayProbabilityPct": null,
-      "hasPreReportPracticeReturnDelta": false,
-      "isMidWeekAdditionDelta": false,
-      "playBadgeLabel": "95% • Cleared",
-      "archetypeNote": "Standard NFL positional availability baseline (78% Questionable conversion).",
-      "factors": [
-        "Cleared without restrictive game-day designation"
-      ],
-      "beatComment": "Though he was never given an official designation for Sunday's contest, Slye's availability for the contest was in question while he anticipated the birth of his child. The Titans signed veteran kicker Matthew Wright to the practice squad and elevated him to the roster Saturday, but since Wright is inactive Sunday, Slye looks like he'll be able to handle kicking duties."
     }
   ],
   "irAndReserveTracker": [
