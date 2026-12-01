@@ -27014,9 +27014,13 @@ await testAsync(
     assert.equal(greenE?.diagnosticLabel, 'Day-to-Day');
     assert.ok(greenE?.updates.some(u => /Further Evaluation/i.test(u.diagnosticLabel)), 'Renardo Green must keep earlier Further Evaluation update in timeline');
 
-    assert.equal(puniE?.injuryType, 'Knee');
+    assert.equal(puniE?.injuryType, 'Knee · Bone Bruise', 'Dominick Puni diagnosis detail must enrich injury subtitle (Knee · Bone Bruise)');
     assert.equal(puniE?.returnOutcome, 'did_not_return');
-    assert.equal(puniE?.diagnosticLabel, 'Bone Bruise');
+    assert.equal(
+      puniE?.diagnosticLabel,
+      'Further Evaluation',
+      'Dominick Puni pill must report Outlook/Timeline (Further Evaluation), NOT duplicate Bone Bruise in green'
+    );
 
     assert.equal(deeboE?.injuryType, 'Shoulder', 'Deebo Samuel must show Shoulder (NOT Puni Knee bleed)');
     assert.equal(deeboE?.diagnosticLabel, 'Further Evaluation', 'Deebo Samuel must show Further Evaluation (NOT Puni Bone Bruise bleed)');
@@ -27024,6 +27028,7 @@ await testAsync(
 
     assert.equal(bucknerE?.injuryType, 'Stinger', 'DeForest Buckner must show Stinger (NOT Back from heading back on the field)');
     assert.equal(bucknerE?.returnOutcome, 'returned');
+    assert.equal(bucknerE?.diagnosticLabel, '', 'DeForest Buckner must NOT render a redundant "Stinger" pill underneath "Stinger"');
 
     assert.equal(westE?.injuryType, 'Knee', 'C.J. West must show Knee (NOT Back)');
     assert.equal(westE?.returnOutcome, 'returned', 'C.J. West must be marked Returned from "& DeForest Buckner returned to action"');
@@ -27357,6 +27362,92 @@ await testAsync(
       'Further Evaluation',
       `Deebo bullet line must NOT inherit C.J. West's Knee Sprain • Day-to-Day (got ${deeboBullet?.diagnosticLabel})`
     );
+    const westBullet = pgBulletModel.entries.find(e => e.name === 'C.J. West');
+    assert.equal(westBullet?.injuryType, 'Knee · Sprain', 'C.J. West subtitle must carry specific diagnosis (Knee · Sprain)');
+    assert.equal(westBullet?.diagnosticLabel, 'Day-to-Day', 'C.J. West pill must carry pure timeline (Day-to-Day) without duplicating Sprain');
+
+    // 6b. Collapsed single-line bullet tweet + stale v2 snapshot eviction + anatomical conflict guard
+    const { extractPostGameInjuryDetail, mergePostGameInjuryDetail, POST_GAME_SNAPSHOT_VERSION } =
+      await import('../src/engine/gameDayRosterEngine.js');
+    assert.ok(POST_GAME_SNAPSHOT_VERSION >= 3, 'POST_GAME_SNAPSHOT_VERSION must be >= 3 to evict stale v2 snapshots');
+    assert.equal(
+      extractPostGameInjuryDetail('knee sprain day to day', 'Shoulder'),
+      '',
+      'Conflicting anatomical detail ("knee sprain") must NEVER attach to a Shoulder injury'
+    );
+    assert.equal(mergePostGameInjuryDetail('Knee', 'Bone Bruise'), 'Knee · Bone Bruise');
+    assert.equal(mergePostGameInjuryDetail('Knee · Swelling', 'Bone Bruise'), 'Knee · Bone Bruise');
+    assert.equal(mergePostGameInjuryDetail('Knee · Bone Bruise', 'Swelling'), 'Knee · Bone Bruise');
+    assert.equal(mergePostGameInjuryDetail('Ankle', 'High-Ankle Sprain'), 'High-Ankle Sprain');
+    assert.equal(mergePostGameInjuryDetail('Stinger', 'Stinger'), 'Stinger');
+
+    const collapsedBulletModel = buildPostGameInjuryReportModel({
+      windowState: pgWin,
+      teamAbbr: 'SF',
+      teamName: 'San Francisco 49ers',
+      rosterPlayers: [
+        { id: '1', name: 'Brock Purdy', position: 'QB', jersey: 13, rosterBucket: 'active' },
+        { id: '2', name: 'Deebo Samuel Sr.', position: 'WR', jersey: 19, rosterBucket: 'active' },
+        { id: '3', name: 'C.J. West', position: 'DT', jersey: 90, rosterBucket: 'active' },
+        { id: '4', name: 'Dominick Puni', position: 'G', jersey: 77, rosterBucket: 'active' }
+      ],
+      persistedSnapshot: {
+        snapshotVersion: 2,
+        gameId: '401873091',
+        week: 12,
+        entries: [
+          {
+            key: 'deebosamuel',
+            name: 'Deebo Samuel Sr.',
+            injuryType: 'Shoulder',
+            diagnosticLabel: 'Knee Sprain • Day-to-Day',
+            diagnosticTone: 'positive',
+            latestSummary: '- WR Deebo Samuel (shoulder), will be evaluated during the week - DT C.J. West (knee sprain) day to day',
+            latestUpdatedMs: Date.parse('2026-12-01T00:13:00Z')
+          }
+        ]
+      },
+      practiceReport: [
+        {
+          playerId: '1',
+          name: 'Brock Purdy',
+          sustainedInLastGame: false,
+          factors: ['Missed prior game without practice participation — awaiting Wednesday report'],
+          beatComment: monRehabBlurb
+        },
+        {
+          playerId: '4',
+          name: 'Dominick Puni',
+          position: 'G',
+          jersey: 77,
+          injuryType: 'Knee',
+          sustainedInLastGame: true,
+          blurbDateIso: '2026-12-01T01:17:00Z',
+          shortComment: "Puni is considered week-to-week after suffering a knee injury during Sunday's game versus the Seahawks, Jeremy Fowler of ESPN.com reports."
+        }
+      ],
+      newsItems: [
+        {
+          id: 'barrows_mon_bullets_collapsed',
+          type: 'tweet',
+          fullText: bulletTweet.replace(/\n+/g, ' '),
+          publishedAt: '2026-12-01T00:13:00Z',
+          reporterName: 'Matt Barrows'
+        }
+      ],
+      nowMs: Date.parse('2026-12-01T01:55:00Z')
+    });
+    const deeboCollapsed = collapsedBulletModel.entries.find(e => e.name === 'Deebo Samuel Sr.');
+    assert.equal(deeboCollapsed?.injuryType, 'Shoulder');
+    assert.equal(deeboCollapsed?.diagnosticLabel, 'Further Evaluation', 'Stale v2 snapshot & collapsed bullets must NEVER leak Knee Sprain onto Deebo');
+    assert.ok(!/C\.J\.\s*West/i.test(deeboCollapsed?.latestSummary || ''), 'Deebo summary must NOT include C.J. West bullet');
+    const westCollapsed = collapsedBulletModel.entries.find(e => e.name === 'C.J. West');
+    assert.equal(westCollapsed?.injuryType, 'Knee · Sprain', 'Collapsed bullets must NOT leak Purdy Ankle onto C.J. West');
+    assert.equal(westCollapsed?.diagnosticLabel, 'Day-to-Day');
+    const puniCollapsed = collapsedBulletModel.entries.find(e => e.name === 'Dominick Puni');
+    assert.equal(puniCollapsed?.injuryType, 'Knee · Bone Bruise');
+    assert.equal(puniCollapsed?.diagnosticLabel, 'Week-to-Week');
+    assert.equal(puniCollapsed?.diagnosticTone, 'warning', 'Week-to-Week bone bruise must use warning tone, NOT green positive');
 
     // 7. Early-week rollover MUST preserve players who played in Sunday's game and sustained an injury
     //    described with gerund prose ("Prior to suffering a shoulder injury...") or a fresh Monday evaluation blurb,

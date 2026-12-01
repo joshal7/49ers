@@ -1283,7 +1283,9 @@ export function extractMedicalBodyPartFromClause(text = '') {
 function splitTextIntoInjuryClauses(text = '') {
   const masked = maskAbbreviationsForClauseSplit(text);
   return masked
-    .split(/[.;!\n]+|\b(?:while|whereas|but|however|meanwhile)\b|,\s+(?:so|as)\s+/i)
+    .split(
+      /[.;!\n]+|\s+[-•*]\s+(?=(?:QB|RB|FB|WR|TE|OL|OT|OG|C|G|T|DL|DE|DT|NT|EDGE|LB|ILB|OLB|CB|DB|S|FS|SS|K|P|LS)\s+[A-Z]|[A-Z][A-Za-z'.\u0001-]+\s+[A-Z])|\b(?:while|whereas|but|however|meanwhile)\b|,\s+(?:so|as)\s+/i
+    )
     .map(c => c.replace(/\u0001/g, '.').trim())
     .filter(Boolean);
 }
@@ -4007,12 +4009,147 @@ function formatDiagnosticStructureToken(raw = '') {
     .join(' ');
 }
 
+const ANATOMICAL_REGION_GROUPS = [
+  ['head', /\b(?:concussion|head)\b/i],
+  ['neck', /\b(?:neck|stinger)\b/i],
+  ['upper_arm', /\b(?:shoulder|collarbone|clavicle|pec|pectoral|biceps|triceps|arm|elbow|wrist|hand|thumb|finger)\b/i],
+  ['torso', /\b(?:ribs?|chest|oblique|abdomen|core|back)\b/i],
+  ['upper_leg', /\b(?:hip|groin|adductor|quad|quadriceps|hamstring|thigh|glute)\b/i],
+  ['knee', /\b(?:knee|acl|mcl|pcl|lcl|meniscus|patellar)\b/i],
+  ['lower_leg', /\b(?:leg|shin|calf|fibula|tibia)\b/i],
+  ['foot_ankle', /\b(?:ankle|high[\s-]ankle|achilles|foot|toe|turf\s+toe|heel)\b/i]
+];
+
+function resolveAnatomicalRegionGroup(label = '') {
+  const s = String(label || '').trim();
+  if (!s) return '';
+  for (const [group, re] of ANATOMICAL_REGION_GROUPS) {
+    if (re.test(s)) return group;
+  }
+  return '';
+}
+
+function areAnatomicalLabelsCompatible(existingInjuryType = '', candidatePart = '') {
+  const existingGroup = resolveAnatomicalRegionGroup(existingInjuryType);
+  const candidateGroup = resolveAnatomicalRegionGroup(candidatePart);
+  if (!existingGroup || !candidateGroup) return true;
+  if (existingGroup === candidateGroup) return true;
+  // Generic "Leg" / "Lower Leg" may refine cleanly to knee, calf, ankle, or foot
+  if (existingGroup === 'lower_leg' && (candidateGroup === 'knee' || candidateGroup === 'foot_ankle')) {
+    return true;
+  }
+  return false;
+}
+
 /**
- * Extracts a concise, high-signal medical / diagnostic finding from a post-game or next-morning
- * beat report (e.g., "MRI Negative • No ACL Tear", "X-Rays Negative • MRI Pending",
- * "Torn ACL • Season-Ending", "Concussion Protocol", "Day-to-Day").
- * Always evaluates negations BEFORE positive tear/fracture patterns so "negative for an ACL tear"
- * never misclassifies as a torn ACL!
+ * Extracts a factual specific diagnosis qualifier (e.g. "Bone Bruise", "High-Ankle Sprain",
+ * "MCL Sprain", "Sprain", "Strain", "Swelling", "Contusion", "Hyperextension") from player-scoped
+ * prose to enrich the player's injury subtitle (e.g. "Knee · Bone Bruise") WITHOUT ever
+ * contradicting `existingInjuryType`'s anatomical region or duplicating it (e.g. "Stinger").
+ */
+export function extractPostGameInjuryDetail(text = '', existingInjuryType = '') {
+  const raw = String(text || '').replace(/\s+/g, ' ').trim();
+  if (!raw) return '';
+
+  const isNegatedBefore = idx => {
+    const prefix = raw.slice(Math.max(0, idx - 32), idx);
+    return /\b(?:no|not\s+(?:a|an)?|negative\s+for|ruled\s+out|avoided|without|didn['’]?t\s+(?:suffer|have)|did\s+not\s+(?:suffer|have))\s*$/i.test(
+      prefix
+    );
+  };
+
+  const highAnkleM = raw.match(/\bhigh[\s-]ankle\s+sprain\b/i);
+  if (highAnkleM && !isNegatedBefore(highAnkleM.index) && areAnatomicalLabelsCompatible(existingInjuryType, 'ankle')) {
+    return 'High-Ankle Sprain';
+  }
+
+  const boneBruiseM = raw.match(
+    /\b(?:(knee|ankle|foot|shin|rib|shoulder|hip|wrist|hand|elbow|leg|thigh|heel)\s+)?bone\s+bruise\b|\bbone\s+bruise\s+in\s+(?:his|her|the)\s+(knee|ankle|foot|shin|rib|shoulder|hip|wrist|hand|elbow|leg|thigh|heel)\b/i
+  );
+  if (boneBruiseM && !isNegatedBefore(boneBruiseM.index)) {
+    const part = boneBruiseM[1] || boneBruiseM[2] || '';
+    if (areAnatomicalLabelsCompatible(existingInjuryType, part)) {
+      return 'Bone Bruise';
+    }
+  }
+
+  const ligSprainM = raw.match(/\b(mcl|lcl|pcl)\s+sprain\b/i);
+  if (ligSprainM && !isNegatedBefore(ligSprainM.index) && areAnatomicalLabelsCompatible(existingInjuryType, 'knee')) {
+    return `${ligSprainM[1].toUpperCase()} Sprain`;
+  }
+
+  const detailM = raw.match(
+    /\b(?:(mild|minor|low[\s-]grade|grade\s*1|grade\s*2)\s+)?(?:(ankle|knee|hamstring|calf|groin|quad|oblique|shoulder|foot|turf\s+toe|back|hip|wrist|thumb|elbow|rib|neck|pec|pectoral|leg)\s+)?(sprain|strain|contusion|hyperextension|swelling)\b/i
+  );
+  if (detailM && !isNegatedBefore(detailM.index)) {
+    const part = detailM[2] || '';
+    const kind = formatDiagnosticStructureToken(detailM[3] || '');
+    if (kind && areAnatomicalLabelsCompatible(existingInjuryType, part)) {
+      return kind;
+    }
+  }
+
+  return '';
+}
+
+const INJURY_DETAIL_SPECIFICITY = {
+  'High-Ankle Sprain': 5,
+  'MCL Sprain': 5,
+  'LCL Sprain': 5,
+  'PCL Sprain': 5,
+  'Bone Bruise': 4,
+  Hyperextension: 4,
+  Sprain: 3,
+  Strain: 3,
+  Contusion: 3,
+  Swelling: 1
+};
+
+export function mergePostGameInjuryDetail(existingInjuryType = '', detail = '') {
+  const base = String(existingInjuryType || '').trim();
+  const det = String(detail || '').trim();
+  if (!det) return base || 'In-Game Injury';
+  if (!base || /^In-Game Injury$/i.test(base)) return det;
+
+  const baseLower = base.toLowerCase();
+  const detLower = det.toLowerCase();
+  if (baseLower === detLower || baseLower.includes(detLower)) return base;
+
+  // "Ankle" + "High-Ankle Sprain" -> "High-Ankle Sprain" (avoid "Ankle · High-Ankle Sprain")
+  if (/^high[\s-]ankle\s+sprain$/i.test(det) && /^(?:high[\s-])?ankle\b/i.test(base)) {
+    return 'High-Ankle Sprain';
+  }
+
+  // Upgrade existing "BodyPart · Detail" only when new detail is strictly more specific
+  // (e.g. "Knee · Swelling" -> "Knee · Bone Bruise", never regressing "Bone Bruise" -> "Swelling")
+  const sepIdx = base.indexOf(' · ');
+  if (sepIdx > 0) {
+    const bodyPart = base.slice(0, sepIdx).trim();
+    const curDetail = base.slice(sepIdx + 3).trim();
+    const curRank = INJURY_DETAIL_SPECIFICITY[curDetail] || 2;
+    const nextRank = INJURY_DETAIL_SPECIFICITY[det] || 2;
+    if (nextRank > curRank) {
+      return `${bodyPart} · ${det}`;
+    }
+    return base;
+  }
+
+  return `${base} · ${det}`;
+}
+
+/**
+ * Extracts a concise, strictly consistent post-game MEDICAL OUTLOOK, IMAGING RESULT, or TIMELINE
+ * from player-scoped beat prose (e.g., "MRI Negative • No ACL Tear", "X-Rays Negative • MRI Pending",
+ * "Torn ACL • Season-Ending", "Out Multiple Weeks", "Week-to-Week", "Concussion Protocol",
+ * "Awaiting MRI", "Further Evaluation", "Day-to-Day").
+ *
+ * Design contract:
+ *  - NEVER repeats the injury name or body part alone (e.g. no redundant "Stinger", "Bone Bruise",
+ *    "Sprain", or "Knee Sprain" pills — those factual diagnosis details enrich the injury subtitle
+ *    via `extractPostGameInjuryDetail` + `mergePostGameInjuryDetail`).
+ *  - Evaluates negations BEFORE positive tear/fracture patterns so "negative for an ACL tear"
+ *    never misclassifies as a torn ACL.
+ *  - Checks `Week-to-Week` as an amber warning (never overshadowed by a misleading green bone-bruise tag).
  */
 export function extractPostGameDiagnosticUpdate(text = '', existingInjuryType = '') {
   const raw = String(text || '').replace(/\s+/g, ' ').trim();
@@ -4220,16 +4357,9 @@ export function extractPostGameDiagnosticUpdate(text = '', existingInjuryType = 
     };
   }
 
-  // 4. MODERATE DIAGNOSES & PENDING IMAGING
-  if (/\bhigh[\s-]ankle\s+sprain\b/i.test(raw)) {
-    return {
-      label: 'High-Ankle Sprain',
-      tone: 'warning',
-      severityRank: 68,
-      isDiagnostic: true
-    };
-  }
-
+  // 4. PROTOCOL, TIMELINE & PENDING IMAGING / EVALUATION
+  //    (Factual injury specifics like Bone Bruise / Sprain / Strain / Swelling / Stinger live on
+  //     the player's injury subtitle via `extractPostGameInjuryDetail`, NEVER duplicated in this pill!)
   if (
     /\b(?:in|entered|placed\s+in|remains\s+in)\s+(?:the\s+)?(?:(?:nfl|league)(?:['’]?s)?\s+)?concussion\s+protocol\b|\bdiagnosed\s+with\s+(?:a\s+)?concussion\b|\bsuffered\s+(?:a\s+)?concussion\b/i.test(
       raw
@@ -4243,6 +4373,15 @@ export function extractPostGameDiagnosticUpdate(text = '', existingInjuryType = 
     };
   }
 
+  if (/\bweek[\s-]to[\s-]week\b/i.test(raw)) {
+    return {
+      label: 'Week-to-Week',
+      tone: 'warning',
+      severityRank: 60,
+      isDiagnostic: true
+    };
+  }
+
   if (hasExplicitMriPending) {
     return {
       label: 'Awaiting MRI',
@@ -4252,44 +4391,11 @@ export function extractPostGameDiagnosticUpdate(text = '', existingInjuryType = 
     };
   }
 
-  const sprainStrainMatch = raw.match(
-    /\b(mild|minor|low[\s-]grade|grade\s*1|grade\s*2|moderate)?\s*(mcl|ankle|knee|hamstring|calf|groin|quad|oblique|shoulder|foot|turf\s+toe|back|hip|wrist|thumb|rib)?\s*(sprain|strain|bone\s+bruise|contusion|stinger)\b/i
-  );
-  if (sprainStrainMatch) {
-    const sev = String(sprainStrainMatch[1] || '').trim().toLowerCase();
-    const part = formatDiagnosticStructureToken(sprainStrainMatch[2] || '');
-    const kind = formatDiagnosticStructureToken(sprainStrainMatch[3] || '');
-    const isMild = /^(?:mild|minor|low[\s-]grade|grade\s*1)$/.test(sev) || /^(?:Bone Bruise|Contusion|Stinger)$/i.test(kind);
-    const isDayToDay = /\bday[\s-]to[\s-]day\b/i.test(raw);
-    const baseLbl = [
-      isMild && !/^(?:Bone Bruise|Contusion|Stinger)$/i.test(kind) ? 'Mild' : '',
-      part && part.toLowerCase() !== String(existingInjuryType || '').toLowerCase() ? part : '',
-      kind
-    ]
-      .filter(Boolean)
-      .join(' ');
-    return {
-      label: isDayToDay && !/day-to-day/i.test(baseLbl) ? `${baseLbl} • Day-to-Day` : baseLbl,
-      tone: isMild || isDayToDay ? 'positive' : 'warning',
-      severityRank: isMild ? 28 : 56,
-      isDiagnostic: true
-    };
-  }
-
   if (hasFurtherEvalPending) {
     return {
       label: 'Further Evaluation',
       tone: 'warning',
       severityRank: 46,
-      isDiagnostic: true
-    };
-  }
-
-  if (/\bweek[\s-]to[\s-]week\b/i.test(raw)) {
-    return {
-      label: 'Week-to-Week',
-      tone: 'warning',
-      severityRank: 60,
       isDiagnostic: true
     };
   }
@@ -4313,6 +4419,7 @@ export function extractPostGameDiagnosticUpdate(text = '', existingInjuryType = 
 function cleanPostGameSummaryText(raw = '', maxLen = 175) {
   let clean = String(raw || '')
     .replace(/https?:\/\/\S+/gi, '')
+    .replace(/^\s*[-•*]\s+/, '')
     .replace(/\s+/g, ' ')
     .trim();
   if (!clean) return '';
@@ -4330,7 +4437,7 @@ function extractPostGameSourceMeta(item = {}, fallbackLabel = 'Beat Wire') {
   return { sourceName, sourceHandle, sourceUrl };
 }
 
-export const POST_GAME_SNAPSHOT_VERSION = 2;
+export const POST_GAME_SNAPSHOT_VERSION = 3;
 
 const POSTGAME_ORIGIN_RE =
   /\b(?:suffered\s+(?:a|an|his|her)\s+(?:[a-z0-9 -]{0,24}\s+)?(?:injur\w*|sprain|strain|tear|fracture|concussion|stinger|bruise|spasm|contusion|dislocation|issue)|sustained\s+(?:a|an|his|her)\s+(?:[a-z0-9 -]{0,24}\s+)?(?:injur\w*|sprain|strain|tear|fracture|concussion|stinger|bruise|spasm|contusion|dislocation)|(?:injured|hurt|tweaked|aggravated|re-?aggravated)\s+(?:his|her)\s+[a-z0-9 -]{2,24}|(?:exited|left)\s+(?:sunday|monday|thursday|saturday|tonight|yesterday|the)['’]?s?\s*(?:game|win|loss|contest|matchup)\s+(?:early\s+)?(?:with|due\s+to)|(?:exited|left)\s+in\s+the\s+(?:1st|2nd|3rd|4th|first|second|third|fourth)\s+(?:quarter|half)|questionable\s+to\s+return|doubtful\s+to\s+return|did(?:n['’]?t|\s+not)\s+return|will\s+not\s+return|won['’]?t\s+return|ruled\s+out\s+for\s+the\s+(?:rest|remainder)|carted\s+off|blue\s+medical\s+tent|medical\s+tent|concussion\s+protocol|evaluated\s+for\s+(?:a|an)\s+(?:concussion|head\s+injury)|underwent\s+(?:an?\s+)?(?:mri|x-?ray)|scheduled\s+for\s+(?:an?\s+)?(?:mri|x-?ray)|mri\s+(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday|tomorrow|today|results?|was|came\s+back|showed|revealed|confirmed)|x-?rays?\s+(?:were|came\s+back|showed|negative|positive)|post-?game\s+injury|undergo(?:es|ing)?\s+further\s+evaluation|slow\s+to\s+get\s+up)\b/i;
@@ -4546,9 +4653,15 @@ export function buildPostGameInjuryReportModel({
     if (dupIdx >= 0) {
       // Keep the richer version (with diagnostic label or direct URL)
       const prev = rec.updates[dupIdx];
+      const isTighterScopedSameItem =
+        Math.abs(entry.pubMs - prev.pubMs) <= 60_000 &&
+        entry.text.length >= 20 &&
+        prev.text.length > entry.text.length + 25 &&
+        prev.text.toLowerCase().includes(entry.text.toLowerCase().slice(0, 24));
       if (
         (!prev.diagnosticLabel && entry.diagnosticLabel) ||
         (!prev.sourceUrl && entry.sourceUrl) ||
+        isTighterScopedSameItem ||
         entry.pubMs > prev.pubMs
       ) {
         rec.updates[dupIdx] = { ...prev, ...entry };
@@ -4658,9 +4771,16 @@ export function buildPostGameInjuryReportModel({
     }
     applyReturnOutcome(rec, outcome, sig.state === 'out' || sig.state === 'returned' ? 3 : 2);
     const src = extractPostGameSourceMeta(sig.latestItem || {}, `${teamName} Beat`);
-    const diag = extractPostGameDiagnosticUpdate(sig.latestSummary || '', rec.injuryType);
+    const scopedSigSummary = sig.latestSummary
+      ? scopeBeatTextToPlayer(sig.latestSummary, rec.name) || sig.latestSummary
+      : '';
+    const sigDetail = extractPostGameInjuryDetail(scopedSigSummary, rec.injuryType);
+    if (sigDetail) {
+      rec.injuryType = mergePostGameInjuryDetail(rec.injuryType, sigDetail);
+    }
+    const diag = extractPostGameDiagnosticUpdate(scopedSigSummary, rec.injuryType);
     appendPlayerUpdate(rec, {
-      text: sig.latestSummary || `${rec.name} (${rec.injuryType}) — ${sig.status}`,
+      text: scopedSigSummary || `${rec.name} (${rec.injuryType}) — ${sig.status}`,
       diagnosticLabel: diag?.label || '',
       diagnosticTone: diag?.tone || 'neutral',
       severityRank: diag?.severityRank || 0,
@@ -4894,6 +5014,10 @@ export function buildPostGameInjuryReportModel({
         ) {
           rec.injuryType = extractedBody;
         }
+        const extractedDetail = extractPostGameInjuryDetail(playerSpan, rec.injuryType);
+        if (extractedDetail) {
+          rec.injuryType = mergePostGameInjuryDetail(rec.injuryType, extractedDetail);
+        }
         if (explicitDidNotReturn) {
           applyReturnOutcome(rec, 'did_not_return', 3);
         } else if (explicitReturned) {
@@ -4905,7 +5029,12 @@ export function buildPostGameInjuryReportModel({
         // intact for readability; scope longer multi-player clauses cleanly to `playerSpan`!
         const isCompactCompoundClause =
           targets.length > 1 && clause.length <= 110 && /(?:&|\band\b)/i.test(clause) && (explicitReturned || explicitDidNotReturn);
-        const isMultiLineBulletRoundup = /\n\s*[-•*]\s+/.test(text) || /\n/.test(text);
+        const isMultiLineBulletRoundup =
+          /\n\s*[-•*]\s+/.test(text) ||
+          /\n/.test(text) ||
+          /(?:^|\s)[-•*]\s+(?:QB|RB|FB|WR|TE|OL|OT|OG|C|G|T|DL|DE|DT|NT|EDGE|LB|ILB|OLB|CB|DB|S|FS|SS|K|P|LS)\s+[A-Z]/.test(
+            text
+          );
         const scopedText =
           targets.length > 1
             ? isCompactCompoundClause
@@ -4953,6 +5082,10 @@ export function buildPostGameInjuryReportModel({
     const note = String(row.shortComment || row.beatComment || row.longComment || '').trim();
     if (note) {
       const scoped = scopeBeatTextToPlayer(note, rec.name) || note;
+      const noteDetail = extractPostGameInjuryDetail(scoped, rec.injuryType);
+      if (noteDetail) {
+        rec.injuryType = mergePostGameInjuryDetail(rec.injuryType, noteDetail);
+      }
       if (POSTGAME_DID_NOT_RETURN_RE.test(scoped) || row.exitedPriorGameWithoutReturn) {
         applyReturnOutcome(rec, 'did_not_return', 2);
       } else if (POSTGAME_RETURNED_RE.test(scoped)) {
