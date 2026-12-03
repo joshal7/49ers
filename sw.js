@@ -8,11 +8,11 @@ const SW_RAW_SUB = SW_SUB_MATCH ? SW_SUB_MATCH[1] : '49ers';
 const SW_TEAM_SLUG = IS_NFL_HUB_HOST ? 'nfl' : SW_RAW_SUB === '49ers' ? '49ers' : SW_RAW_SUB;
 const SW_DATA_BASE = `./data/teams/${SW_TEAM_SLUG}`;
 const CACHE_NAME = IS_NFL_HUB_HOST
-  ? 'nfl-hub-v60'
+  ? 'nfl-hub-v61'
   : SW_TEAM_SLUG === '49ers'
-    ? '49ers-faithful-v217'
-    : `${SW_TEAM_SLUG}-hq-v88`;
-const APP_ASSET_VERSION = '201';
+    ? '49ers-faithful-v218'
+    : `${SW_TEAM_SLUG}-hq-v89`;
+const APP_ASSET_VERSION = '202';
 let swNewerDeployDetectedAtMs = 0;
 const PRESERVED_CACHE_PREFIXES =
   SW_TEAM_SLUG === '49ers'

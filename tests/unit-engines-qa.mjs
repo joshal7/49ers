@@ -89,6 +89,7 @@ import {
   hasTrendingUpwardSignal,
   evaluateCorroboratedNewsInjurySignal,
   extractLivePracticeParticipationFromWire,
+  computeInjuryNewsRankScore,
   rankPlayerInjuryNews,
   resolveOfficialReportGameStatus,
   reconcileRosterAndHealthWithNews,
@@ -235,6 +236,7 @@ import {
   splitSummaryForExpandableDisplay,
   sanitizeOversizedDirectArticleSummary,
   isUrgentBreakingBadge,
+  isEditorialFeatureOrAnalysisArticle,
   classifyNewsItemCategory,
   classifyBreakingItem,
   matchesInGameInjuryOrReturn,
@@ -28096,6 +28098,189 @@ await testAsync(
     assert.ok(attrs.includes('data-nfl-key-handoff="1"'));
 
     clearStoredCrossTeamReturn('seahawks', fakeStorage);
+  }
+);
+
+test(
+  'Breaking-news precision guard: editorial essays, bare injury metaphors, playing-through/return-from recaps & negated IR moves never trigger false BREAKING across all 32 teams',
+  () => {
+    const nowMs = Date.parse('2026-12-03T21:30:00.000Z');
+    const oneHourAgo = new Date(nowMs - 3_600_000).toISOString();
+    const realRoster = JSON.parse(fs.readFileSync(path.join(rootDir, 'data', 'teams', '49ers', 'roster.json'), 'utf8'));
+    const sfAppData = { meta: { teamAbbr: 'SF', teamSlug: '49ers' }, roster: realRoster };
+
+    // 1. Exact reported screenshot case: Niners Nation tactical/memoir essay mentioning "broken hand"
+    const counterpuncher = {
+      id: 'sf_edge_niners_nation_79',
+      type: 'article',
+      title: 'The Counterpuncher: Brock Purdy, the Giants’ blitz and a broken hand in New Jersey',
+      summary:
+        'I was inside Boardwalk Hall the night Andre Ward broke Carl Froch. Fifteen years ago this month, I was a young guy home from college, working a security detail for a Washington player who wanted to see the Super Six final in Atlantic City.',
+      url: 'https://www.ninersnation.com/san-francisco-49ers-analysis/166665/the-counterpuncher-brock-purdy-the-giants-blitz-and-a-broken-hand-in-new-jersey',
+      imageUrl: '',
+      publishedAt: '2026-12-03T18:10:08.000Z',
+      outletId: 'niners_nation',
+      outletName: 'Niners Nation',
+      author: 'The Coach',
+      trustTier: 2,
+      mentionedPlayers: [{ name: 'Brock Purdy' }]
+    };
+
+    assert.equal(isEditorialFeatureOrAnalysisArticle(counterpuncher), true);
+    const cpCls = classifyBreakingItem(counterpuncher, nowMs, { appData: sfAppData });
+    assert.equal(cpCls.isBreaking, false, 'Editorial essay mentioning "broken hand" must NOT be breaking');
+    assert.equal(cpCls.isUrgentBreaking, false, 'Editorial essay must NOT be urgent breaking');
+    assert.equal(cpCls.breakingBadge, null, 'Editorial essay must NOT wear BREAKING badge');
+    assert.equal(computeInjuryProgressionLevel(counterpuncher), 0, 'Editorial essay must have injury progression level 0');
+    assert.equal(
+      computeInjuryNewsRankScore(counterpuncher, { player: { name: 'Brock Purdy', position: 'QB' }, nowMs }),
+      null,
+      'Editorial boxing/blitz essay must NOT pollute Brock Purdy Health -> Injury News'
+    );
+
+    // Even WITHOUT an /-analysis/ URL or memoir summary, bare "broken hand" without a medical/diagnosis verb must NOT trigger BREAKING
+    const bareMetaphorOnly = {
+      id: 'sf_bare_metaphor',
+      type: 'article',
+      title: 'The Counterpuncher: Brock Purdy, the Giants’ blitz and a broken hand in New Jersey',
+      summary: 'A look at how San Francisco handles Wink Martindale-style pressure packages in Week 13.',
+      url: 'https://www.ninersnation.com/2026/12/3/counterpuncher-preview',
+      publishedAt: oneHourAgo,
+      outletName: 'Niners Nation',
+      author: 'The Coach',
+      trustTier: 2
+    };
+    const bareCls = classifyBreakingItem(bareMetaphorOnly, nowMs, { appData: sfAppData });
+    assert.equal(bareCls.isUrgentBreaking, false, 'Bare "broken hand" noun without diagnostic predicate must NOT trigger BREAKING');
+    assert.equal(bareCls.breakingBadge, null);
+
+    // Must NOT rise above Top News Brief and must NOT swallow Matt Maiocco's real Purdy practice-injury article!
+    const maioccoPurdy = {
+      id: 'sf_edge_nbcsba_73',
+      type: 'article',
+      title: 'Brock Purdy will be limited in return to 49ers practice; Mac Jones banged up',
+      summary: 'Quarterback Brock Purdy returned to practice in a limited capacity Wednesday after missing Week 12 with an ankle injury.',
+      url: 'https://www.nbcsportsbayarea.com/nfl/san-francisco-49ers/brock-purdy-practice-mac-jones/123456',
+      imageUrl: 'https://media.nbcsportsbayarea.com/2026/12/Brock-Purdy.jpg',
+      publishedAt: '2026-12-03T17:45:00.000Z',
+      outletId: 'nbcsba',
+      outletName: 'NBC Sports Bay Area',
+      author: 'Matt Maiocco',
+      trustTier: 1,
+      mentionedPlayers: [{ name: 'Brock Purdy' }, { name: 'Mac Jones' }]
+    };
+    const sortedPair = sortNewsWithBreakingPriority([counterpuncher, maioccoPurdy], nowMs, { appData: sfAppData });
+    const groupedPair = deduplicateAndGroupWireItems(sortedPair, { nowMs, appData: sfAppData, groupSimilarStories: true });
+    assert.equal(groupedPair.length, 2, 'Editorial essay must NOT swallow Matt Maiocco Purdy practice report under Similar stories');
+    const dailyBrief = {
+      headline: 'San Francisco Navigates Quarterback Injury Concerns Ahead of Giants Clash',
+      bullets: ['Brock Purdy returned to practice in a limited capacity after missing Week 12 with an ankle injury.'],
+      generatedAt: '2026-12-03T01:00:00.000Z',
+      sources: []
+    };
+    const part = partitionBreakingNewsAboveBrief(groupedPair, dailyBrief, nowMs, { appData: sfAppData });
+    assert.equal(part.breakingAboveBrief.length, 0, 'Neither editorial essay nor routine practice report may rise above Top News Brief');
+
+    // 2. Cross-32-team false positives caught in production audit
+    const ravensPlayingThrough = {
+      id: 'bal_playing_through',
+      type: 'article',
+      title: 'Mark Andrews Prevails After Playing Through Broken Hand',
+      summary: 'Tight end Mark Andrews gutted out a strong performance in Baltimore’s victory.',
+      url: 'https://www.baltimoreravens.com/news/mark-andrews-broken-hand-prevails-ravens-chargers',
+      publishedAt: oneHourAgo,
+      outletName: 'baltimoreravens.com Official',
+      trustTier: 1,
+      _teamAbbr: 'BAL'
+    };
+    assert.equal(classifyBreakingItem(ravensPlayingThrough, nowMs, { team: 'BAL' }).isUrgentBreaking, false, 'Ravens "Playing Through Broken Hand" recap must NOT be urgent BREAKING');
+
+    const packersQuestion = {
+      id: 'gb_parsons_q',
+      type: 'article',
+      title: 'How will Packers use Micah Parsons in return from torn ACL?',
+      summary: 'Green Bay’s defensive staff has several pass-rush packages planned.',
+      url: 'https://www.espn.com/nfl/story/_/id/47123456/how-will-packers-use-micah-parsons-return-torn-acl',
+      publishedAt: oneHourAgo,
+      outletName: 'ESPN',
+      trustTier: 1,
+      _teamAbbr: 'GB'
+    };
+    assert.equal(classifyBreakingItem(packersQuestion, nowMs, { team: 'GB' }).isUrgentBreaking, false, 'Packers "How will ... in return from torn ACL?" analysis must NOT be urgent BREAKING');
+
+    const bearsAvoidIr = {
+      id: 'chi_avoid_ir',
+      type: 'article',
+      title: 'Loveland (knee) is expected to avoid being placed on injured reserve and is considered week-to-week.',
+      url: 'https://www.espn.com/nfl/player/_/id/4700001/colston-loveland',
+      publishedAt: oneHourAgo,
+      outletName: 'ESPN NFL Insider',
+      trustTier: 1,
+      _teamAbbr: 'CHI'
+    };
+    assert.equal(classifyBreakingItem(bearsAvoidIr, nowMs, { team: 'CHI' }).isUrgentBreaking, false, 'Negated "avoid being placed on injured reserve" must NOT be urgent BREAKING roster move');
+
+    const ramsNotOpenWindow = {
+      id: 'lar_not_open',
+      type: 'article',
+      title: "The Rams are not expected to open the 21-day practice window for Adams (hamstring) ahead of the team's Week 13 game.",
+      url: 'https://www.espn.com/nfl/player/_/id/16800/davante-adams',
+      publishedAt: oneHourAgo,
+      outletName: 'ESPN',
+      trustTier: 1,
+      _teamAbbr: 'LAR'
+    };
+    assert.equal(classifyBreakingItem(ramsNotOpenWindow, nowMs, { team: 'LAR' }).isUrgentBreaking, false, 'Negated "not expected to open the 21-day practice window" must NOT be urgent BREAKING');
+
+    // 3. Positive recall guards: genuine breaking diagnoses, surgeries & compound headlines MUST remain urgent BREAKING
+    const genuineCases = [
+      {
+        label: 'SF McKivitz fractured ankle',
+        team: 'SF',
+        item: { id: 'p1', type: 'article', title: '49ers RT Colton McKivitz Suffers Fractured Ankle', url: 'https://www.profootballrumors.com/2026/11/mckivitz', publishedAt: oneHourAgo, trustTier: 2, _teamAbbr: 'SF' }
+      },
+      {
+        label: 'NE Drake Maye ankle fracture',
+        team: 'NE',
+        item: { id: 'p2', type: 'article', title: 'Patriots Fear QB Drake Maye Suffered Ankle Fracture', url: 'https://www.profootballrumors.com/2026/11/maye', publishedAt: oneHourAgo, trustTier: 2, _teamAbbr: 'NE' }
+      },
+      {
+        label: 'SF Purdy broke his hand',
+        team: 'SF',
+        item: { id: 'p3', type: 'tweet', title: 'Sources: 49ers QB Brock Purdy broke his hand in practice.', fullText: 'Sources: 49ers QB Brock Purdy broke his hand in practice.', publishedAt: oneHourAgo, author: 'Adam Schefter', trustTier: 1, _teamAbbr: 'SF' }
+      },
+      {
+        label: 'NYG Newsome tightrope surgery + high-ankle sprain',
+        team: 'NYG',
+        item: { id: 'p4', type: 'tweet', title: 'Sources: #Giants CB Greg Newsome will undergo tightrope surgery this week for a high-ankle sprain and will be out roughly 4–6 weeks.', fullText: 'Sources: #Giants CB Greg Newsome will undergo tightrope surgery this week for a high-ankle sprain and will be out roughly 4–6 weeks.', publishedAt: oneHourAgo, author: 'Jordan Schultz', trustTier: 1, _teamAbbr: 'NYG' }
+      },
+      {
+        label: 'LAR Davis Allen high-ankle sprain',
+        team: 'LAR',
+        item: { id: 'p5', type: 'tweet', title: '#Rams TE Davis Allen suffered a high-ankle sprain in Wednesday night’s win over the #Packers, sources say.', fullText: '#Rams TE Davis Allen suffered a high-ankle sprain in Wednesday night’s win over the #Packers, sources say.', publishedAt: oneHourAgo, author: 'Ian Rapoport', trustTier: 1, _teamAbbr: 'LAR' }
+      },
+      {
+        label: 'DET Aidan Hutchinson confirmed torn ACL',
+        team: 'DET',
+        item: { id: 'p6', type: 'article', title: 'Follow-Up Tests Confirm Torn ACL For Lions’ Aidan Hutchinson', url: 'https://www.profootballrumors.com/2026/11/hutchinson', publishedAt: oneHourAgo, trustTier: 2, _teamAbbr: 'DET' }
+      },
+      {
+        label: 'Compound active torn ACL after returning from prior surgery',
+        team: 'SF',
+        item: { id: 'p7', type: 'tweet', title: '49ers LB Fred Warner suffered a torn ACL one year after returning from ankle surgery.', fullText: '49ers LB Fred Warner suffered a torn ACL one year after returning from ankle surgery.', publishedAt: oneHourAgo, author: 'Matt Maiocco', trustTier: 1, _teamAbbr: 'SF' }
+      },
+      {
+        label: 'Compound active IR activation alongside negated IR non-activation',
+        team: 'SF',
+        item: { id: 'p8', type: 'tweet', title: '49ers activated Austen Pleasants from IR, did not activate George Kittle from IR.', fullText: '49ers activated Austen Pleasants from IR, did not activate George Kittle from IR.', publishedAt: oneHourAgo, author: 'Matt Barrows', trustTier: 1, _teamAbbr: 'SF' }
+      }
+    ];
+
+    for (const c of genuineCases) {
+      const cls = classifyBreakingItem(c.item, nowMs, { team: c.team });
+      assert.equal(cls.isUrgentBreaking, true, `${c.label} must remain urgent BREAKING`);
+      assert.equal(cls.breakingBadge, 'BREAKING', `${c.label} must wear BREAKING badge`);
+    }
   }
 );
 

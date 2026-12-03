@@ -196,10 +196,61 @@ const DIAGNOSTIC_SCHEDULED_ONLY_REGEX =
   /\b(scheduled for (?:an? )?(?:mri|x-ray|ct scan|tests?|imaging|further testing)|will undergo (?:an? )?(?:mri|x-ray|ct scan|tests?|imaging)|awaiting (?:an? )?(?:mri|test results?)|to undergo (?:an? )?(?:mri|further testing|tests?)|getting (?:an? )?(?:mri|x-rays?)\s+(?:tomorrow|monday|tuesday|today))\b/i;
 
 const MATERIAL_INJURY_DIAGNOSIS_REGEX =
-  /\b(not (?:a )?(?:torn )?(?:acl|achilles|fracture|broken)|acl (?:is )?intact|avoided (?:a )?(?:torn |major |serious )?(?:acl|achilles|structural|season-ending|tear|fracture)|no (?:acl|achilles|ligament|structural) (?:tear|damage)|x-rays? (?:came back |were )?negative|negative x-rays?|mri (?:came back |was |showed )?(?:clean|negative|no structural|no tear|intact)|(?:mri|tests?|initial tests?|imaging|ct scan|x-rays?|exams?)\s+(?:showed|confirmed|revealed|diagnosed|indicated)|(?:diagnosed with|confirmed (?:to be |as )?(?:a|an)?)\s+(?:grade\s+[123i]+\s+)?(?:mcl|pcl|lcl|acl|high[- ]ankle|ankle|knee|hamstring|calf|groin|oblique|rib|pectoral|shoulder|foot|lisfranc|turf toe|meniscus|concussion|fracture|sprain|strain|tear|dislocation)|grade\s+[123i]+\s+(?:mcl|pcl|lcl|sprain|strain)|high[- ]ankle sprain|lisfranc|fractured|broken\s+(?:ankle|leg|arm|foot|collarbone|wrist|hand|rib|ribs|thumb|finger)|concussion protocol|(?:out|expected to miss|likely to miss|sidelined)\s+(?:at least\s+)?(?:\d+(?:-\d+)?\s+weeks?|multiple weeks|several weeks|indefinitely)|needs surgery|will undergo surgery|undergoing surgery)\b/i;
+  /\b(not (?:a )?(?:torn )?(?:acl|achilles|fracture|broken)|acl (?:is )?intact|avoided (?:a )?(?:torn |major |serious )?(?:acl|achilles|structural|season-ending|tear|fracture)|no (?:acl|achilles|ligament|structural) (?:tear|damage)|x-rays? (?:came back |were )?negative|negative x-rays?|mri (?:came back |was |showed )?(?:clean|negative|no structural|no tear|intact)|(?:mri|tests?|initial tests?|imaging|ct scan|x-rays?|exams?)\s+(?:show(?:s|ed)?|confirm(?:s|ed)?|reveal(?:s|ed)?|diagnosed|indicat(?:es?|ed))|(?:diagnosed with|confirmed (?:to be |as )?(?:a|an)?)\s+(?:grade\s+[123i]+\s+)?(?:mcl|pcl|lcl|acl|high[- ]ankle|ankle|knee|hamstring|calf|groin|oblique|rib|pectoral|shoulder|foot|lisfranc|turf toe|meniscus|concussion|fracture|sprain|strain|tear|dislocation)|grade\s+[123i]+\s+(?:mcl|pcl|lcl|sprain|strain)|(?:suffer(?:s|ed|ing)?|sustain(?:s|ed|ing)?|has|have|had|dealing\s+with|battling|nursing|diagnosed\s+with|confirmed|revealed|showed|indicated|exits?\s+with|exited\s+with|left\s+with|out\s+(?:for\s+[\s\S]{0,20}\s+)?with|sidelined\s+(?:with|by)|miss(?:es|ed|ing)?\s+[\s\S]{0,24}\s+with|to\s+miss\s+[\s\S]{0,24}\s+with|lose\s+[\s\S]{1,28}\s+to|lost\s+[\s\S]{0,20}\s+to)\s+(?:a\s+|an\s+|his\s+|her\s+)?(?:(?:left|right|non-displaced|displaced|severe|minor|significant|season-ending)\s+)*(?:high[- ]ankle\s+sprain|lisfranc(?:\s+injury)?|fractured\s+(?:and\s+dislocated\s+)?(?:left\s+|right\s+)?(?:ankle|leg|arm|foot|collarbone|clavicle|wrist|hand|rib|ribs|thumb|finger|fibula|tibia|shoulder|jaw|orbital|knee|patella|bone)|(?:ankle|leg|arm|foot|collarbone|clavicle|wrist|hand|rib|ribs|thumb|finger|fibula|tibia)\s+fracture|broken\s+(?:ankle|leg|arm|foot|collarbone|clavicle|wrist|hand|rib|ribs|thumb|finger|fibula|tibia|jaw|nose|bone))|(?:broke|fractured)\s+(?:his|her)\s+(?:left\s+|right\s+)?(?:ankle|leg|arm|foot|collarbone|clavicle|wrist|hand|rib|ribs|thumb|finger|fibula|tibia|jaw|nose)|(?:enter(?:s|ed|ing)?|placed\s+(?:in|into)|put\s+(?:in|into)|is\s+in|in\s+the|remain(?:s|ed|ing)?\s+in|cleared(?:\s+the)?|exited(?:\s+the)?)\s+(?:nfl\s+)?concussion\s+protocol|\(\s*(?:fractured\s+[a-z]+|broken\s+[a-z]+|high[- ]ankle\s+sprain|lisfranc|concussion)\s*\)[\s\S]{0,40}\b(?:out|ruled\s+out|ir\b|injured\s+reserve|surgery|weeks?|indefinitely|sidelined)|(?:out|expected to miss|likely to miss|to miss|sidelined)\s+(?:at least\s+|roughly\s+|about\s+)?['"“”‘’]?(?:\d+(?:[-–]\d+)?\s+weeks?|multiple weeks|several weeks|indefinitely)|(?:needs|will undergo|to undergo|undergoing)\s+(?:[a-z-]+\s+){0,2}surgery)\b/i;
 
 const NEGATED_CATASTROPHIC_INJURY_REGEX =
   /\b(not (?:a )?torn|avoided (?:a )?torn|no torn|did not tear|didn['’]?t tear|acl (?:is )?intact|achilles (?:is )?intact)\b/i;
+
+const NON_ACTIVE_INJURY_REFERENCE_CLAUSE_REGEX =
+  /\b(?:play(?:s|ed|ing)?\s+through|return(?:s|ed|ing)?\s+from|recover(?:s|ed|ing|y)?\s+from|rehab(?:s|bed|bing)?\s+from|coming\s+back\s+from|comeback\s+from|bounc(?:e|es|ed|ing)\s+back\s+from|back\s+from)\s+(?:a\s+|an\s+|his\s+|her\s+|the\s+)?(?:(?:left|right|season-ending|significant|major|severe)\s+)*(?:torn\s+(?:acl|achilles|pectoral|meniscus|patellar)|fractured?\s+[a-z]+|[a-z]+\s+fracture|broken\s+(?:ankle|leg|arm|foot|collarbone|clavicle|wrist|hand|rib|ribs|thumb|finger|fibula|tibia)|high[- ]ankle\s+sprain|lisfranc(?:\s+injury)?|concussion(?:\s+protocol)?|season-ending\s+[a-z\s]{1,20}?injury)\b/gi;
+
+const NEGATED_ROSTER_MOVE_CLAUSE_REGEX =
+  /\b(?:avoid(?:s|ed|ing)?\s+(?:being\s+)?(?:placed\s+on\s+(?:injured\s+reserve|ir)|going\s+on\s+(?:injured\s+reserve|ir))|won['’]?t\s+be\s+(?:placed\s+on\s+(?:injured\s+reserve|ir)|activated\s+(?:from|off)\s+(?:injured\s+reserve|ir)|designated\s+(?:for|to)\s+return|waived|released|traded)|will\s+not\s+be\s+(?:placed\s+on\s+(?:injured\s+reserve|ir)|activated\s+(?:from|off)\s+(?:injured\s+reserve|ir)|designated\s+(?:for|to)\s+return|waived|released|traded)|not\s+(?:expected|planning|going|likely|slated)\s+to\s+(?:be\s+placed\s+on\s+(?:injured\s+reserve|ir)|open\s+(?:the\s+|his\s+|[a-z .'-]{0,24}\s+)?(?:21-day\s+)?practice\s+window|activate\s+[a-z .'-]{0,28}(?:from|off)\s+(?:ir|injured\s+reserve)|designate\s+[a-z .'-]{0,28}(?:for|to)\s+return)|did(?:n['’]?t|\s+not)\s+(?:activate\s+[a-z .'-]{0,28}(?:from|off)\s+(?:ir|injured\s+reserve)|open\s+(?:the\s+|his\s+|[a-z .'-]{0,24}\s+)?(?:21-day\s+)?practice\s+window|place\s+[a-z .'-]{0,28}on\s+(?:ir|injured\s+reserve)))\b/gi;
+
+const EDITORIAL_ANALYSIS_URL_PATH_REGEX =
+  /\/(?:[a-z0-9-]+-(?:analysis|opinion|editorial|commentary|film-study|film-room|mailbag|preview|previews|podcast|podcasts|power-rankings)|analysis|opinion|editorial|commentary|column|columns|film-study|film-room|feature|features|mailbag|preview|previews|podcast|podcasts|power-rankings)\//i;
+
+const FIRST_PERSON_MEMOIR_OR_ESSAY_LEAD_REGEX =
+  /^\s*(?:I\s+(?:was|remember|watched|sat|spent|still\s+remember|grew\s+up|once|first|have\s+always|used\s+to)\b|When\s+I\s+(?:was|watched|sat|first)\b)/;
+
+const SPELLED_RETROSPECTIVE_YEARS_AGO_REGEX =
+  /\b(?:(?:two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty(?:-\w+)?|thirty|forty|fifty|\d+)\s+years\s+ago|(?:a\s+decade|decades)\s+ago)\b/i;
+
+const ANALYTICAL_QUESTION_HEADLINE_REGEX =
+  /^\s*(?:how|why|what|can|could|should|where)\b[^.!?\n]{8,}\?\s*$/i;
+
+function stripNonActiveInjuryReferences(text = '') {
+  return String(text || '').replace(NON_ACTIVE_INJURY_REFERENCE_CLAUSE_REGEX, ' ').replace(/\s+/g, ' ').trim();
+}
+
+/**
+ * Identifies editorial columns, analytical features, first-person essays/memoirs, tactical previews,
+ * and retrospective/question-framed articles across all 32 NFL clubs so literary metaphors or
+ * historical injury mentions (e.g. "The Counterpuncher: Brock Purdy, the Giants' blitz and a broken
+ * hand in New Jersey" opening with a boxing anecdote from "Fifteen years ago") never trigger false
+ * `BREAKING` alerts or hijack active player injury clusters.
+ */
+export function isEditorialFeatureOrAnalysisArticle(item = {}) {
+  if (!item || typeof item !== 'object') return false;
+  const isTweet = item.type === 'tweet' || item.type === 'social';
+  const title = String(item.title || item.headline || '').trim();
+  const summary = String(item.summary || '').trim();
+  const url = String(item.url || '').trim();
+
+  if (!isTweet && url && EDITORIAL_ANALYSIS_URL_PATH_REGEX.test(url)) {
+    return true;
+  }
+  if (!isTweet && title && ANALYTICAL_QUESTION_HEADLINE_REGEX.test(title)) {
+    return true;
+  }
+  if (!isTweet && summary && FIRST_PERSON_MEMOIR_OR_ESSAY_LEAD_REGEX.test(summary)) {
+    return true;
+  }
+  if (title && SPELLED_RETROSPECTIVE_YEARS_AGO_REGEX.test(title)) {
+    return true;
+  }
+  return false;
+}
 
 const POST_GAME_INJURY_FOLLOWUP_REGEX =
   /\b(suffered a|sustained a|exited (?:tonight|sunday|monday|thursday|saturday|the game)|left (?:tonight|sunday|monday|thursday|saturday|the game)|left with (?:a|an|the(?:\s+same)?)\s+[a-z-]+\s+injury|did(?:n['’]?t|\s+not)\s+return(?!\s+(?:the\s+|a\s+|that\s+|his\s+)?(?:punt|kick|kickoff|fumble|interception))|underwent an mri|scheduled for an mri|\bmri\b|\bx-rays?\b|ct scan|tests showed|initial tests|believed to have avoided|avoided (?:a )?(?:torn|major|serious)|not (?:a )?(?:torn )?acl|acl (?:is )?intact|feared to have|day-to-day|week-to-week|high-ankle|sprain|strain|concussion protocol|torn acl|torn achilles|torn pectoral|meniscus|fracture|out multiple weeks|out several weeks|(?:49ers\s+)?injury\s+update:\s*(?:kyle\s+)?shanahan|shanahan (?:said|noted|confirmed|announced|provided|reveals?)[\s\S]{0,65}\b(?:injury|ankle|knee|foot|back|shoulder|hamstring|calf|quad|groin|rib|wrist|hand|concussion|mri|day-to-day|week-to-week))\b/i;
@@ -1116,9 +1167,12 @@ function normalizeRosterSlug(name = '') {
 export function computeInGameInjurySeverity(item = {}) {
   const lead = extractPrimaryClaimText(item);
   const full = `${lead} ${String(item?.fullText || item?.title || '').slice(0, 260)}`.trim();
-  if (!full) return { severityScore: 0, severityTier: 'minor' };
+  if (!full || isEditorialFeatureOrAnalysisArticle(item)) return { severityScore: 0, severityTier: 'minor' };
 
-  const hasSeriousEscalation = SERIOUS_INJURY_ESCALATION_REGEX.test(full);
+  const activeFull = stripNonActiveInjuryReferences(full);
+  if (!activeFull) return { severityScore: 0, severityTier: 'minor' };
+
+  const hasSeriousEscalation = SERIOUS_INJURY_ESCALATION_REGEX.test(activeFull);
   const isMinor =
     isSpeculativeInjuryComparisonOnly(full) ||
     (MINOR_OR_SPECULATIVE_INJURY_NOISE_REGEX.test(full) && !hasSeriousEscalation);
@@ -1126,20 +1180,20 @@ export function computeInGameInjurySeverity(item = {}) {
     return { severityScore: 0.1, severityTier: 'minor' };
   }
 
-  const isNegatedTear = NEGATED_CATASTROPHIC_INJURY_REGEX.test(full);
+  const isNegatedTear = NEGATED_CATASTROPHIC_INJURY_REGEX.test(activeFull);
   const fullForCatastrophic = isNegatedTear
-    ? full.replace(/\b(?:torn\s+(?:acl|achilles|pectoral|patellar)|season-ending\s+[a-z]+)\b/gi, '')
-    : full;
+    ? activeFull.replace(/\b(?:torn\s+(?:acl|achilles|pectoral|patellar)|season-ending\s+[a-z]+)\b/gi, '')
+    : activeFull;
 
   if (CATASTROPHIC_INJURY_CHECK(fullForCatastrophic)) {
     return { severityScore: 1.0, severityTier: 'catastrophic' };
   }
   const isRoutineHalftimeLockerRoom =
-    ROUTINE_HALFTIME_OR_POSTGAME_LOCKER_ROOM_REGEX.test(full) &&
-    !INJURY_OR_MEDICAL_CONTEXT_REGEX.test(full.replace(/\b(?:locker\s+room|tunnel)\b/gi, ''));
+    ROUTINE_HALFTIME_OR_POSTGAME_LOCKER_ROOM_REGEX.test(activeFull) &&
+    !INJURY_OR_MEDICAL_CONTEXT_REGEX.test(activeFull.replace(/\b(?:locker\s+room|tunnel)\b/gi, ''));
   if (
-    (SERIOUS_IN_GAME_INJURY_REGEX.test(full) && !isRoutineHalftimeLockerRoom) ||
-    (MATERIAL_INJURY_DIAGNOSIS_REGEX.test(full) && !DIAGNOSTIC_SCHEDULED_ONLY_REGEX.test(lead))
+    (SERIOUS_IN_GAME_INJURY_REGEX.test(activeFull) && !isRoutineHalftimeLockerRoom) ||
+    (MATERIAL_INJURY_DIAGNOSIS_REGEX.test(activeFull) && !DIAGNOSTIC_SCHEDULED_ONLY_REGEX.test(lead))
   ) {
     return { severityScore: 0.82, severityTier: 'serious' };
   }
@@ -1348,8 +1402,10 @@ export function classifyBreakingItem(item = {}, nowMs = Date.now(), gameContext 
   const ageHours = Number.isFinite(pubMs) ? Math.max(0, (nowMs - pubMs) / 3_600_000) : 999;
 
   const isSpeculative = SPECULATIVE_OR_RETROSPECTIVE_EXCLUSION_REGEX.test(combined);
+  const isEditorialFeature = isEditorialFeatureOrAnalysisArticle(item);
   const isSecondaryOrCommentary =
     isVideo ||
+    isEditorialFeature ||
     SECONDARY_COMMENTARY_OR_REACTION_REGEX.test(leadClaim) ||
     RETROSPECTIVE_UNEXECUTED_TRADE_REGEX.test(leadClaim) ||
     HUMAN_INTEREST_SIDE_NOTE_REGEX.test(leadClaim);
@@ -1359,20 +1415,27 @@ export function classifyBreakingItem(item = {}, nowMs = Date.now(), gameContext 
     HUMAN_INTEREST_SIDE_NOTE_REGEX.test(leadClaim);
   const isOpposingTeamOnlySubject = isOpposingTeamSubjectLead(leadClaim, item, activeTeam);
 
+  // Strip retrospective/playing-through/return-from injury references (e.g. "playing through broken hand",
+  // "return from torn ACL") before matching acute diagnosis or Tier-1 season-ending injury patterns.
+  const activeInjuryLead = stripNonActiveInjuryReferences(leadClaim);
+  const leadForTier2 = leadClaim.replace(NEGATED_ROSTER_MOVE_CLAUSE_REGEX, ' ').replace(/\s+/g, ' ').trim();
+
   // Evaluate primary event patterns strictly against `leadClaim` for articles (never trailing recap paragraphs!),
   // while checking the full short tweet body (`fullTweetOrLead`) for multi-sentence live in-game injury tweets
   // (e.g., "Colton McKivitz is down on the turf. Air cast going on his lower leg and the cart is coming out.").
   const isTweetItem = item?.type === 'tweet' || item?.type === 'social';
   const inGameClaimText = isTweetItem ? fullTweetOrLead : leadClaim;
   const hasConfirmedInGameStatus = CONFIRMED_IN_GAME_STATUS_REGEX.test(inGameClaimText);
-  const hasSeriousInjuryEscalation = SERIOUS_INJURY_ESCALATION_REGEX.test(`${leadClaim} ${fullTweetOrLead}`);
+  const hasSeriousInjuryEscalation = SERIOUS_INJURY_ESCALATION_REGEX.test(
+    stripNonActiveInjuryReferences(`${leadClaim} ${fullTweetOrLead}`)
+  );
   const isSpeculativeComparison = isSpeculativeInjuryComparisonOnly(`${leadClaim} ${fullTweetOrLead}`);
   const isMinorOrSpeculativeInjury =
     isSpeculativeComparison ||
     (MINOR_OR_SPECULATIVE_INJURY_NOISE_REGEX.test(`${leadClaim} ${fullTweetOrLead}`) &&
       !hasSeriousInjuryEscalation);
   const isDiagnosticScheduledOnly =
-    DIAGNOSTIC_SCHEDULED_ONLY_REGEX.test(leadClaim) && !MATERIAL_INJURY_DIAGNOSIS_REGEX.test(leadClaim);
+    DIAGNOSTIC_SCHEDULED_ONLY_REGEX.test(leadClaim) && !MATERIAL_INJURY_DIAGNOSIS_REGEX.test(activeInjuryLead);
   const isNegatedCatastrophicTear = NEGATED_CATASTROPHIC_INJURY_REGEX.test(leadClaim);
 
   const matchesInGame =
@@ -1388,28 +1451,29 @@ export function classifyBreakingItem(item = {}, nowMs = Date.now(), gameContext 
     !isOpposingTeamOnlySubject &&
     !isMinorOrSpeculativeInjury &&
     !isDiagnosticScheduledOnly &&
-    MATERIAL_INJURY_DIAGNOSIS_REGEX.test(leadClaim);
+    MATERIAL_INJURY_DIAGNOSIS_REGEX.test(activeInjuryLead);
   const matchesPostGameInjury =
     !isSpeculative &&
     !isSecondaryOrCommentary &&
     !isExpectedRoutineAbsence &&
     !isOpposingTeamOnlySubject &&
     !isSpeculativeComparison &&
-    (POST_GAME_INJURY_FOLLOWUP_REGEX.test(leadClaim) || teamMatchers.activeCoachInjuryUpdateRe.test(leadClaim));
+    (POST_GAME_INJURY_FOLLOWUP_REGEX.test(activeInjuryLead) || teamMatchers.activeCoachInjuryUpdateRe.test(leadClaim));
   const matchesPracticeInjuryScoop =
     !isSpeculative &&
     !isSecondaryOrCommentary &&
     !isExpectedRoutineAbsence &&
     !isOpposingTeamOnlySubject &&
-    PRACTICE_WARMUP_INJURY_SCOOP_REGEX.test(leadClaim);
+    PRACTICE_WARMUP_INJURY_SCOOP_REGEX.test(activeInjuryLead);
   const matchesPreGameAvailabilityNoise =
     PRE_GAME_AVAILABILITY_NOISE_REGEX.test(leadClaim) || isPreGamePlayAvailabilityItem(item);
 
-  // Guard TIER1_MAJOR against negated catastrophic injuries ("avoided a torn ACL" / "NOT a torn ACL")
-  // and visual-comparison speculation ("looked very similar to the fractured ankle / torn ACL")
+  // Guard TIER1_MAJOR against negated catastrophic injuries ("avoided a torn ACL" / "NOT a torn ACL"),
+  // retrospective/return-from references ("return from torn ACL"), and visual-comparison speculation
+  // ("looked very similar to the fractured ankle / torn ACL").
   const leadForTier1 = isNegatedCatastrophicTear
-    ? leadClaim.replace(/\b(?:torn\s+(?:acl|achilles|pectoral|patellar)|season-ending\s+[a-z]+)\b/gi, '')
-    : leadClaim;
+    ? activeInjuryLead.replace(/\b(?:torn\s+(?:acl|achilles|pectoral|patellar)|season-ending\s+[a-z]+)\b/gi, '')
+    : activeInjuryLead;
   const matchesTier1Major =
     !isSpeculative &&
     !isSpeculativeComparison &&
@@ -1423,7 +1487,7 @@ export function classifyBreakingItem(item = {}, nowMs = Date.now(), gameContext 
     !isSecondaryOrCommentary &&
     !isOpposingTeamOnlySubject &&
     !NON_TRANSACTION_RELEASE_REGEX.test(leadClaim) &&
-    (TIER2_ROSTER_OR_STATUS_MOVE_REGEX.test(leadClaim) || teamMatchers.activeRosterMovePrefixRe.test(leadClaim));
+    (TIER2_ROSTER_OR_STATUS_MOVE_REGEX.test(leadForTier2) || teamMatchers.activeRosterMovePrefixRe.test(leadForTier2));
 
   const tradeDeadlinePassed =
     Number.isFinite(ctx?.tradeDeadlineMs) && nowMs > ctx.tradeDeadlineMs + 2 * 3_600_000;
@@ -3018,8 +3082,9 @@ function analyzeSinglePlayerInjuryItem(item = {}, rosterPlayers = [], teamInput 
   const full = `${lead} ${String(item.fullText || item.title || '').slice(0, 260)}`.trim();
   if (!lead) return empty;
 
-  // Exclude non-injury transactions, human-interest side notes, trade rumors, and pure film breakdowns
+  // Exclude non-injury transactions, editorial/narrative columns, human-interest side notes, trade rumors, and pure film breakdowns
   if (
+    isEditorialFeatureOrAnalysisArticle(item) ||
     HUMAN_INTEREST_SIDE_NOTE_REGEX.test(lead) ||
     RETROSPECTIVE_UNEXECUTED_TRADE_REGEX.test(lead) ||
     CREDIBLE_FORWARD_TRADE_RUMOR_REGEX.test(lead)
@@ -3212,16 +3277,19 @@ export function enforceSingleBreakingInjuryPerPlayer(
 export function computeInjuryProgressionLevel(item = {}) {
   const lead = extractPrimaryClaimText(item);
   const full = `${lead} ${String(item?.fullText || item?.title || '').slice(0, 260)}`;
-  if (!full.trim()) return 0;
+  if (!full.trim() || isEditorialFeatureOrAnalysisArticle(item)) return 0;
+
+  const activeFull = stripNonActiveInjuryReferences(full);
+  if (!activeFull) return 0;
 
   if (
     isSpeculativeInjuryComparisonOnly(full) ||
-    (MINOR_OR_SPECULATIVE_INJURY_NOISE_REGEX.test(full) && !SERIOUS_INJURY_ESCALATION_REGEX.test(full))
+    (MINOR_OR_SPECULATIVE_INJURY_NOISE_REGEX.test(full) && !SERIOUS_INJURY_ESCALATION_REGEX.test(activeFull))
   ) {
     return 0;
   }
 
-  if (MATERIAL_INJURY_DIAGNOSIS_REGEX.test(full) && !DIAGNOSTIC_SCHEDULED_ONLY_REGEX.test(lead)) {
+  if (MATERIAL_INJURY_DIAGNOSIS_REGEX.test(activeFull) && !DIAGNOSTIC_SCHEDULED_ONLY_REGEX.test(lead)) {
     return 5;
   }
   if (
@@ -3257,13 +3325,15 @@ export function computeInjuryProgressionLevel(item = {}) {
 }
 
 function resolveInjuryMilestoneBucket(text = '') {
-  const t = String(text || '').toLowerCase();
-  if (isSpeculativeInjuryComparisonOnly(text)) {
+  const activeText = stripNonActiveInjuryReferences(text);
+  const t = String(activeText || '').toLowerCase();
+  if (!t || isSpeculativeInjuryComparisonOnly(text)) {
     return null;
   }
+  const tForIr = t.replace(NEGATED_ROSTER_MOVE_CLAUSE_REGEX, ' ');
   if (
     /\b(placed on injured reserve|placed on ir|season-ending|activated from ir|activated off ir|21-day|designate[sd]? [\s\S]{0,30}(?:for|to) return|practice window)\b/.test(
-      t
+      tForIr
     )
   ) {
     return 'ir_roster_move';

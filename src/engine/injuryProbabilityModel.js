@@ -34,6 +34,7 @@ import {
   classifyBreakingItem,
   computeWireStoryRank,
   enforceSingleBreakingInjuryPerPlayer,
+  isEditorialFeatureOrAnalysisArticle,
   isStaleCompletedGameAvailabilityItem,
   isUrgentBreakingBadge,
   resolveGameNewsContext
@@ -7784,6 +7785,20 @@ export function computeInjuryNewsRankScore(
 
   const sanitizedHealthScope = sanitizeTextForPlayerHealthCheck(checkScope);
   if (!INJURY_NEWS_TOPIC_RELEVANCE_RE.test(sanitizedHealthScope)) {
+    return null;
+  }
+  // Reject editorial analysis/opinion/memoir columns (e.g. "The Counterpuncher: Brock Purdy, the Giants' blitz
+  // and a broken hand in New Jersey" on `/san-francisco-49ers-analysis/`) from a player's Health -> Injury News
+  // drawer unless the scoped clause carries explicit practice/rehab/medical/status reporting.
+  if (
+    isEditorialFeatureOrAnalysisArticle(item) &&
+    !INJURY_REHAB_COLOR_DETAIL_RE.test(sanitizedHealthScope) &&
+    !INJURY_MEDICAL_DIAGNOSTIC_OR_QUOTE_RE.test(sanitizedHealthScope) &&
+    !INJURY_STATUS_MILESTONE_RE.test(sanitizedHealthScope) &&
+    !/\b(?:practice\s+report|did\s+not\s+practice|limited\s+(?:at|in)\s+practice|full\s+participant|injury\s+report|game-time\s+decision|questionable|doubtful)\b/i.test(
+      sanitizedHealthScope
+    )
+  ) {
     return null;
   }
   // Reject generic press-conference / transcript topic lists ("discusses key injuries, Brock Purdy, Keenan Allen...")
