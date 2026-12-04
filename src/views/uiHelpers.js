@@ -4,7 +4,12 @@
 
 import { annotateJargonPlainText, jargonTerm, jargonInfoIcon } from '../engine/jargonGlossary.js';
 import { resolveReporterFromNameOrHandle } from '../engine/beatAttributionEngine.js';
-import { sanitizeExternalUrl, sanitizeTweetInlineLinkUrl, toEspnTeamSlug } from '../engine/linkIntegrity.js';
+import {
+  buildMockDraftTeamUrl,
+  sanitizeExternalUrl,
+  sanitizeTweetInlineLinkUrl,
+  toEspnTeamSlug
+} from '../engine/linkIntegrity.js';
 import {
   getItemInlineSocialPhotoUrls,
   optimizeImageUrlForSlot,
@@ -312,7 +317,9 @@ function getKnownSourceOutletUrl(label = '') {
   const key = String(label || '').trim().toLowerCase();
   const team = getActiveTeamConfig();
   if (key === 'nfl mock draft db' || key === 'nfl mock draft database') {
-    return `https://www.nflmockdraftdatabase.com/nfl-teams/2027/${team.otcSlug}`;
+    const now = new Date();
+    const draftYr = now.getUTCMonth() >= 4 ? now.getUTCFullYear() + 1 : now.getUTCFullYear();
+    return buildMockDraftTeamUrl(draftYr, team.otcSlug);
   }
   if (key === 'cbs sports') return 'https://www.cbssports.com/nfl/draft/';
   if (key === 'espn') return `https://www.espn.com/nfl/team/_/name/${team.espnAbbr}/${team.otcSlug}`;

@@ -1019,7 +1019,7 @@ function renderPodcastStudio({
       </div>
 
       <textarea id="podTopicInput" class="textarea-input" rows="3" style="margin-bottom:10px"
-                placeholder="${esc(getActiveTeamConfig().abbr === 'SF' ? 'e.g., Wide receivers, or Nick Bosa & Purdy 2027 cap structure' : `e.g., ${getActiveTeamConfig().nickname} offense vs. two-high shells, or 2027 cap flexibility`)}"
+                placeholder="${esc(`e.g., ${getActiveTeamConfig().nickname} offense vs. two-high shells, or ${Number(appData?.meta?.seasonYear || 2026) + 1} cap flexibility`)}"
                 aria-label="Podcast Topic">${esc(podTopicDraft)}</textarea>
 
       ${

@@ -7392,8 +7392,8 @@ await testAsync('Shared Podcast Hero UX & Human Studio Voice Audio Pipeline Safe
     'Must never use 310 MB fp32 WebGPU, degraded 15M kitten-tts-nano voices, or partial 0:38 lead_ready clips'
   );
   assert.ok(
-    swSrc.includes('49ers-podcast-studio-audio-'),
-    'sw.js activate handler must preserve 49ers-podcast-studio-audio- CacheStorage across SW upgrades'
+    swSrc.includes('-podcast-studio-audio-'),
+    'sw.js activate handler must preserve *-podcast-studio-audio- CacheStorage across SW upgrades for all 32 teams'
   );
 
   // 2. Verify 3-minute podcast splits into 2 parallel ~90s studio blocks (~1,850 chars) & rankGeminiTtsModels spans multi-bucket TTS models
@@ -20014,12 +20014,18 @@ await testAsync(
       appSrc.includes('GAME_LIVE_WIRE_POLL_MS = 8_000') && appSrc.includes('STANDARD_WIRE_POLL_MS = 25_000'),
       'src/app.js must poll every 8s during live games and every 25s standard'
     );
+    const { getTeamByAbbr } = await import('../src/config/teamRegistry.js');
+    const { resolveTeamBeatRssFeeds } = await import('../scripts/lib/teamMediaFeeds.mjs');
+    const sfBeatFeeds = resolveTeamBeatRssFeeds(getTeamByAbbr('SF'));
+    const chiBeatFeeds = resolveTeamBeatRssFeeds(getTeamByAbbr('CHI'));
     assert.ok(
       nflTeamsWorkerSrc.includes('const edgeTtlSec = liveMode ? 10 : 25;') &&
         nflTeamsWorkerSrc.includes('syndication.twitter.com/srv/timeline-profile/screen-name/') &&
-        nflTeamsWorkerSrc.includes('ninerswire.usatoday.com/feed/') &&
-        nflTeamsWorkerSrc.includes('knbr.com/category/49ers/feed/'),
-      'worker/nfl-teams-worker.js /api/live-wire must use 10s/25s edge TTL, pull official @49ers/@NFL X video timelines, and ingest Niners Wire + KNBR'
+        nflTeamsWorkerSrc.includes('resolveTeamBeatRssFeeds') &&
+        sfBeatFeeds.some(f => f.url.includes('ninerswire.usatoday.com/feed/')) &&
+        sfBeatFeeds.some(f => f.url.includes('knbr.com/category/49ers/feed/')) &&
+        chiBeatFeeds.some(f => f.url.includes('bearswire.usatoday.com/feed/')),
+      'worker/nfl-teams-worker.js /api/live-wire must use 10s/25s edge TTL, pull official team/@NFL X video timelines, and ingest unified 32-team beat RSS feeds'
     );
     const dataServiceSrc = fs.readFileSync(path.join(rootDir, 'src', 'services', 'dataService.js'), 'utf8');
     const aiWorkerClientSrc = fs.readFileSync(path.join(rootDir, 'src', 'services', 'aiWorkerClient.js'), 'utf8');

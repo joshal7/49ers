@@ -1520,7 +1520,10 @@ export function renderNewsViewHtml({
       readKeysSet
     });
 
-    const presserTakeaways = extractPresserTakeaways(teamScopedPrioritizedRaw, { nowMs });
+    const presserTakeaways = extractPresserTakeaways(teamScopedPrioritizedRaw, {
+      nowMs,
+      rosterPlayers: appData?.roster?.players || []
+    });
     const presserStripHtml = renderPresserTakeawaysStripHtml(presserTakeaways);
 
     const belowListHtml =

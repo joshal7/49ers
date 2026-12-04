@@ -3585,17 +3585,14 @@ function extractEntitySet(item = {}) {
   const lead = extractPrimaryClaimText(item).toLowerCase();
   const activeEntTeam = getActiveTeamConfig();
   const activeCoachesEnt = activeEntTeam?.coachesSeed || {};
-  if (activeEntTeam?.abbr === 'SF') {
-    if (/\bshanahan\b/.test(lead)) set.add('coach:shanahan');
-    if (/\blynch\b/.test(lead)) set.add('fo:lynch');
-    if (/\bjerry rice\b/.test(lead)) set.add('alum:jerryrice');
-  } else {
-    for (const [role, full] of [['coach', activeCoachesEnt.hc], ['fo', activeCoachesEnt.gm]]) {
-      const surname = String(full || '').trim().split(/\s+/).slice(-1)[0]?.toLowerCase();
-      if (surname && surname.length >= 4 && new RegExp(`\\b${escapeRegexToken(surname)}\\b`, 'i').test(lead)) {
-        set.add(`${role}:${surname}`);
-      }
+  for (const [role, full] of [['coach', activeCoachesEnt.hc], ['fo', activeCoachesEnt.gm]]) {
+    const surname = String(full || '').trim().split(/\s+/).slice(-1)[0]?.toLowerCase();
+    if (surname && surname.length >= 4 && new RegExp(`\\b${escapeRegexToken(surname)}\\b`, 'i').test(lead)) {
+      set.add(`${role}:${surname}`);
     }
+  }
+  if (activeEntTeam?.abbr === 'SF' && /\bjerry rice\b/.test(lead)) {
+    set.add('alum:jerryrice');
   }
   for (const oppAbbr of extractNonActiveTeamAbbrsInText(lead, activeEntTeam)) {
     set.add(`opp:${oppAbbr}`);
@@ -3648,17 +3645,6 @@ function extractOfficialSpeakerKey(item = {}) {
   const sub = isArticle && !isDigest ? cleanWireSummaryForMatching(item?.summary || '').slice(0, 175) : '';
   const probe = `${lead} ${sub}`.toLowerCase();
   const activeSpkTeam = getActiveTeamConfig();
-  if (activeSpkTeam?.abbr === 'SF') {
-    if (/\b(?:john\s+)?lynch\b/.test(probe)) return 'fo:lynch';
-    if (/\b(?:kyle\s+)?shanahan\b/.test(probe)) return 'coach:shanahan';
-    if (/\b(?:raheem\s+)?morris\b/.test(probe)) return 'coord:morris';
-    if (/\b(?:klay\s+)?kubiak\b/.test(probe)) return 'coord:kubiak';
-    if (/\b(?:robert\s+)?saleh\b/.test(probe)) return 'coord:saleh';
-    if (/\b(?:brandon\s+)?staley\b/.test(probe)) return 'coord:staley';
-    if (/\b(?:nick\s+)?sorensen\b/.test(probe)) return 'coord:sorensen';
-    if (/\b(?:chris\s+)?foerster\b/.test(probe)) return 'coord:foerster';
-    return null;
-  }
   const c = activeSpkTeam?.coachesSeed || {};
   for (const [prefix, full] of [['fo', c.gm], ['coach', c.hc], ['coord', c.oc], ['coord', c.dc]]) {
     const clean = String(full || '').trim();
@@ -5762,6 +5748,13 @@ export function isDirectArticleUrl(rawUrl = '') {
  * (e.g., 49ers Webzone, NFL Trade Rumors, ProFootballTalk, 49ers on NBCSBA, NBC Sports Bay Area,
  * Niners Nation, 49ers.com) rather than an individual human beat reporter or NFL insider.
  */
+function isOfficialClubReporterEntry(entry = null) {
+  if (!entry) return false;
+  const id = String(entry.id || '').trim().toLowerCase();
+  const cat = String(entry.category || '').trim().toLowerCase();
+  return id === '49ers_news' || id.endsWith('_official') || cat === 'official';
+}
+
 export function isPublicationOrBrandSocialAccount(item = {}) {
   if (!item || typeof item !== 'object') return false;
   const url = String(item.url || '').trim();
@@ -5773,10 +5766,10 @@ export function isPublicationOrBrandSocialAccount(item = {}) {
     .trim()
     .toLowerCase();
 
-  // Individual journalists in BEAT_REPORTER_DIRECTORY (except brand entries like 49ers_news or ProFootballTalk)
+  // Individual journalists in BEAT_REPORTER_DIRECTORY (except brand/official club entries or ProFootballTalk)
   const repEntry = resolveReporterFromNameOrHandle(item.reporterId || authorRaw || handleClean);
   if (repEntry) {
-    if (repEntry.id === '49ers_news') return true;
+    if (isOfficialClubReporterEntry(repEntry)) return true;
     if (repEntry.id === 'mike_florio' && (/profootballtalk/i.test(authorRaw) || handleClean === 'profootballtalk')) {
       return true;
     }
@@ -5869,7 +5862,7 @@ function extractCreditedStaffWriterFromBrandPost(rawTweetText = '') {
     const resolved =
       (mappedX ? resolveReporterFromNameOrHandle(mappedX) : null) ||
       resolveReporterFromNameOrHandle(rawCandidate);
-    if (resolved && !isPodiumSubjectId(resolved.id) && resolved.id !== '49ers_news') {
+    if (resolved && !isPodiumSubjectId(resolved.id) && !isOfficialClubReporterEntry(resolved)) {
       return resolved;
     }
   }
@@ -6352,7 +6345,7 @@ function extractCreditedStoryBylineFromTweet(rawTweetText = '') {
   const rep =
     (mappedX ? resolveReporterFromNameOrHandle(mappedX) : null) ||
     resolveReporterFromNameOrHandle(handleRaw);
-  if (rep && !isPodiumSubjectId(rep.id) && rep.id !== '49ers_news') {
+  if (rep && !isPodiumSubjectId(rep.id) && !isOfficialClubReporterEntry(rep)) {
     return rep.name;
   }
   return `@${handleRaw}`;

@@ -11,6 +11,7 @@ import {
   slugifyPlayerName
 } from './linkIntegrity.js';
 import { getActiveTeamConfig, resolveTeamConfig } from '../config/teamRegistry.js';
+import { resolveNflStadiumMeta } from '../config/nflStadiums.js';
 
 export const ALL_DASHBOARD_BLOCKS = [
   {
@@ -704,13 +705,15 @@ export function resolveCompleteScheduleModel(appData = {}, mcSimResult = null) {
   const teamStadium = activeTeam.stadium || "Levi's Stadium";
   const teamCity = activeTeam.city || 'Santa Clara';
   const oppConf = teamConf === 'AFC' ? 'NFC' : 'AFC';
+  const stadiumMeta = resolveNflStadiumMeta({ venueName: teamStadium, homeTeamAbbr: activeTeam.abbr });
+  const stadiumCityParts = String(stadiumMeta?.city || '').split(',').map(s => s.trim());
   const homeVenueObj = {
-    name: teamStadium,
-    city: activeTeam.abbr === 'SF' ? 'Santa Clara' : teamCity,
-    state: activeTeam.abbr === 'SF' ? 'CA' : '',
+    name: stadiumMeta?.name || teamStadium,
+    city: stadiumCityParts[0] || teamCity,
+    state: stadiumCityParts[1] || '',
     country: 'USA',
     isInternational: false,
-    surface: 'Natural Grass'
+    surface: stadiumMeta?.isIndoor ? 'Artificial Turf' : 'Natural Grass'
   };
   const seasonYear = Number(appData?.meta?.seasonYear) || 2026;
   const rawSched = Array.isArray(appData?.scheduleMatchup?.schedule) ? appData.scheduleMatchup.schedule : [];

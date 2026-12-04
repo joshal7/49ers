@@ -184,14 +184,16 @@ function tokenizeBriefRelevanceTerms(text = '') {
 function buildActiveTeamPhotoMatcher(teamCfg = null) {
   const cfg = teamCfg || getActiveTeamConfig();
   const terms = new Set();
-  for (const raw of [cfg?.nickname, cfg?.city, cfg?.fullName, cfg?.slug, ...(cfg?.aliases || [])]) {
+  for (const raw of [
+    cfg?.nickname,
+    cfg?.city,
+    cfg?.fullName,
+    cfg?.slug,
+    ...(cfg?.keywordRules?.requiredNicknames || []),
+    ...(cfg?.aliases || [])
+  ]) {
     const clean = String(raw || '').trim().toLowerCase();
     if (clean.length >= 3) terms.add(clean);
-  }
-  if (cfg?.abbr === 'SF') {
-    terms.add('49ers');
-    terms.add('niners');
-    terms.add('san francisco');
   }
   const escaped = Array.from(terms)
     .sort((a, b) => b.length - a.length)
@@ -832,14 +834,14 @@ function classifyTeamEmblemTag(text = '', author = '') {
   const coachNames = extractCoachPatterns([coaches.hc, coaches.oc, coaches.dc]);
   const gmNames = extractCoachPatterns([coaches.gm]);
   const coachRe = new RegExp(
-    `\\b(?:${[...coachNames, ...(activeTeam?.abbr === 'SF' ? ['kyle shanahan', 'shanahan', 'raheem morris', 'klay kubiak', 'kris kocurek', 'chris foerster'] : []), 'coach', 'podium', 'presser'].join('|')})\\b`,
+    `\\b(?:${[...new Set([...coachNames, 'coach', 'podium', 'presser'])].join('|')})\\b`,
     'i'
   );
   if (coachRe.test(hay)) {
     return 'COACH';
   }
   const gmRe = new RegExp(
-    `\\b(?:${[...gmNames, ...(activeTeam?.abbr === 'SF' ? ['john lynch', 'lynch'] : []), 'front office', 'cap space', 'salary cap', 'trade deadline', 'draft'].join('|')})\\b`,
+    `\\b(?:${[...new Set([...gmNames, 'front office', 'cap space', 'salary cap', 'trade deadline', 'draft'])].join('|')})\\b`,
     'i'
   );
   if (gmRe.test(hay)) {

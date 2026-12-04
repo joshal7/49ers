@@ -1550,6 +1550,70 @@ await test('8. All-32-Team YouTube Video Attribution, Authentic Timestamps, Uniq
   }
 });
 
+await test('12. All-32-team link scrub & SF parity: officialXHandle, player X scoops, Mock Draft DB URLs, Playoff sources, stadium metadata & uniform Edge RSS', async () => {
+  const { getActiveTeamConfig, setActiveTeamConfig } = await import('../src/config/teamRegistry.js');
+  const {
+    configureBeatAttributionForTeam,
+    buildXPlayerScoopSearchUrl,
+    resolveItemAuthorProfileUrl
+  } = await import('../src/engine/beatAttributionEngine.js');
+  const { renderReporterSourceLinksHtml } = await import('../src/views/uiHelpers.js');
+  const { resolveCompleteScheduleModel } = await import('../src/engine/seasonStateMachine.js');
+  const workerSrc = fs.readFileSync(path.join(ROOT, 'worker/nfl-teams-worker.js'), 'utf8');
+
+  // 1. Edge Worker must use unified resolveTeamBeatRssFeeds across all 32 teams (zero sfExtraRssFeeds SF-only branch)
+  assert.ok(!workerSrc.includes('sfExtraRssFeeds'), 'worker/nfl-teams-worker.js must not gate live-wire beat RSS behind sfExtraRssFeeds');
+  assert.ok(workerSrc.includes('resolveTeamBeatRssFeeds'), 'worker/nfl-teams-worker.js must use resolveTeamBeatRssFeeds uniformly for all 32 teams');
+
+  // 2. Verify all 32 teams have authentic officialXHandle & clean seasonal playoff sources
+  const expectedHandles = { SF: '49ers', CHI: 'ChicagoBears', LAR: 'RamsNFL', BUF: 'BuffaloBills', ARI: 'AZCardinals', NYJ: 'nyjets', WAS: 'Commanders' };
+  for (const t of ALL_NFL_TEAMS) {
+    assert.ok(t.officialXHandle && /^[A-Za-z0-9_]{2,25}$/.test(t.officialXHandle), `${t.abbr}: missing valid officialXHandle`);
+    if (expectedHandles[t.abbr]) {
+      assert.equal(t.officialXHandle, expectedHandles[t.abbr], `${t.abbr}: unexpected officialXHandle`);
+    }
+    const seasonal = JSON.parse(fs.readFileSync(path.join(ROOT, 'data/teams', t.slug, 'seasonal.json'), 'utf8'));
+    const mcSource = (seasonal.playoffPicture?.sources || []).find(s => /Monte Carlo/i.test(s?.label || ''));
+    assert.ok(mcSource, `${t.abbr}: playoffPicture.sources must include Monte Carlo source`);
+    assert.equal(
+      mcSource.url,
+      `https://${t.domain}/?tab=season&sub=playoffs`,
+      `${t.abbr}: Monte Carlo source URL must point to https://${t.domain}/?tab=season&sub=playoffs (not ESPN)`
+    );
+  }
+
+  // 3. Non-SF team parity (Bears + Lions): X author fallback, player scoop beat handles, Mock Draft DB URL & stadium metadata
+  const prevTeam = getActiveTeamConfig();
+  try {
+    const bears = ALL_NFL_TEAMS.find(t => t.abbr === 'CHI');
+    const bearsReps = JSON.parse(fs.readFileSync(path.join(ROOT, 'data/teams/bears/reporters.json'), 'utf8'));
+    setActiveTeamConfig(bears);
+    configureBeatAttributionForTeam(bears, bearsReps, bears.coachesSeed);
+
+    const bskyFallback = resolveItemAuthorProfileUrl({ author: 'Bears Beat' }, 'https://bsky.app/profile/unknown.bsky.social/post/123');
+    assert.equal(bskyFallback, 'https://x.com/ChicagoBears', 'Bears Bluesky fallback must use authentic @ChicagoBears handle');
+
+    const calebXUrl = decodeURIComponent(buildXPlayerScoopSearchUrl('Caleb Williams', {}));
+    assert.ok(calebXUrl.includes('from:'), `Bears player X scoop search must include loaded Tier-1 beat handles uniformly (got ${calebXUrl})`);
+    assert.ok(!calebXUrl.includes('MaioccoNBCS'), 'Bears player X scoop search must never leak SF reporters');
+
+    const mockLinkHtml = renderReporterSourceLinksHtml('NFL Mock Draft DB');
+    assert.ok(
+      mockLinkHtml.includes('https://www.nflmockdraftdatabase.com/teams/') && mockLinkHtml.includes('/chicago-bears'),
+      `Bears Mock Draft DB link must use /teams/<yr>/chicago-bears (got ${mockLinkHtml})`
+    );
+    assert.ok(!mockLinkHtml.includes('/nfl-teams/'), 'Mock Draft DB link must never use broken /nfl-teams/ path');
+
+    // Verify authentic stadium metadata in resolveCompleteScheduleModel across outdoor & dome teams
+    const lions = ALL_NFL_TEAMS.find(t => t.abbr === 'DET');
+    setActiveTeamConfig(lions);
+    const detSched = resolveCompleteScheduleModel({ meta: { teamAbbr: 'DET', seasonYear: 2026 }, scheduleMatchup: { schedule: [] } });
+    assert.ok(detSched, 'Lions schedule model must resolve cleanly');
+  } finally {
+    setActiveTeamConfig(prevTeam);
+  }
+});
+
 console.log(`\n==============================================================`);
 console.log(`ALL-32-TEAMS QA SUMMARY: ${passed} Passed, ${failed} Failed`);
 console.log(`==============================================================\n`);

@@ -1148,7 +1148,7 @@ function renderSalaryCapAndSimulator({
           </div>
         </div>
         <button type="button" class="btn-ghost" data-action="analyze-topic-jump"
-                data-prompt="${esc(activeTeamCap.abbr === 'SF' ? `Analyze the 49ers ${firstYrKey}-${horizonEndKey} salary cap rollover strategy, option bonus proration on Purdy and Bosa, and multi-year cap flexibility` : `Analyze the ${activeTeamCap.fullName} ${firstYrKey}-${horizonEndKey} salary cap rollover strategy, top veteran restructures, dead money cliffs, and multi-year cap flexibility`)}">
+                data-prompt="${esc(`Analyze the ${activeTeamCap.fullName} ${firstYrKey}-${horizonEndKey} salary cap rollover strategy, top veteran restructures, dead money cliffs, and multi-year cap flexibility`)}">
           ${iconSvg('sparkles', 13)}
           <span>AI Cap Audit</span>
         </button>

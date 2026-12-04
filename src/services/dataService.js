@@ -3547,11 +3547,20 @@ async function expandShortenerUrlsViaWorker(shortUrls = [], workerBaseUrl = '') 
 
 function getTeamEntityRegex(appData = null) {
   const activeTeam = resolveTeamConfig(appData?.meta?.teamAbbr || getActiveTeamConfig());
-  if (!activeTeam || activeTeam.abbr === 'SF') return /\b(49ers|niners|san francisco)\b/i;
-  const toks = [activeTeam.fullName, activeTeam.nickname, activeTeam.city]
+  const nicks =
+    Array.isArray(activeTeam?.keywordRules?.requiredNicknames) && activeTeam.keywordRules.requiredNicknames.length > 0
+      ? activeTeam.keywordRules.requiredNicknames
+      : [activeTeam?.nickname];
+  const toks = [
+    activeTeam?.fullName,
+    ...nicks,
+    ...(activeTeam?.keywordRules?.excludeGenericCity ? [] : [activeTeam?.city]),
+    ...(Array.isArray(activeTeam?.aliases) ? activeTeam.aliases.filter(a => String(a || '').length >= 4) : [])
+  ]
     .filter(Boolean)
     .map(t => escapeClientRegex(String(t).trim()));
-  return new RegExp(`\\b(${toks.join('|')})\\b`, 'i');
+  const uniqueToks = [...new Set(toks)];
+  return new RegExp(`\\b(${uniqueToks.join('|')})\\b`, 'i');
 }
 
 function getLiveBlueskyBeatAccountsForTeam(appData = null) {
@@ -5575,12 +5584,7 @@ export async function hydrateLiveEspnGameHighlightsAndPlays(
 
       const vidFullText = `${headline} ${vid.description || ''}`;
       const mentioned = matchPlayersClient(vidFullText, rosterPlayers, 8);
-      const mentionsTeamExplicitly =
-        teamVidRe.test(vidFullText) ||
-        (activeTeam.abbr === 'SF' &&
-          /\b(purdy|mccaffrey|\bcmc\b|kittle|deebo|bosa|warner|lenoir|greenlaw|juszczyk|jennings|pearsall|pi[nñ]eiro|evans|allen)\b/i.test(
-            vidFullText
-          ));
+      const mentionsTeamExplicitly = teamVidRe.test(vidFullText);
       const isOpponentScoringClip =
         oppNick &&
         new RegExp(`\\bfor\\s+(?:a\\s+|their\\s+|an\\s+)?${escapeClientRegex(oppNick)}\\b`, 'i').test(headline) &&
@@ -6365,7 +6369,7 @@ async function fetchClubOfficialRssInactivesIfDue(
       activeNames: [...parsed.activeKeys].map(k => nameByKey.get(k)).filter(Boolean),
       emergencyQbNames: [...parsed.emergencyQbKeys].map(k => nameByKey.get(k)).filter(Boolean),
       sourceUrl: discoveredItem.url,
-      sourceLabel: `${canonAbbr === 'SF' ? '49ers.com' : `${canonAbbr}`} Official`
+      sourceLabel: `${resolveTeamConfig(canonAbbr)?.clubDomain || canonAbbr} Official`
     };
   } catch {
     return existingSideState || null;
@@ -8812,12 +8816,7 @@ export async function hydrateLiveEspnOverlay(appData, { skipPostReconcile = fals
           const vidFullText = `${headline} ${vid.description || ''}`;
           const mentioned = matchPlayersClient(vidFullText, rosterPlayers, 8);
           const teamVidRe = getTeamEntityRegex(appData);
-          const mentionsTeamExplicitly =
-            teamVidRe.test(vidFullText) ||
-            (activeTeam.abbr === 'SF' &&
-              /\b(purdy|mccaffrey|\bcmc\b|kittle|deebo|bosa|warner|lenoir|greenlaw|juszczyk|jennings|pearsall|pi[nñ]eiro)\b/i.test(
-                vidFullText
-              ));
+          const mentionsTeamExplicitly = teamVidRe.test(vidFullText);
           // Exclude opponent-TD celebration clips (e.g. "Dak Prescott lets it fly to George Pickens for a Cowboys TD")
           const isOpponentScoringClip =
             oppNick &&

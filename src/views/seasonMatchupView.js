@@ -2886,11 +2886,25 @@ function renderRootingGameRowHtml(g, forcedWinners, liveScoresMap = null) {
         liveScore.shortDetail ? ` · ${esc(isFinalNow ? 'Final' : liveScore.shortDetail)}` : ''
       }</span>`
     : '';
+  const activeRootingAbbr = getActiveTeamConfig().abbr;
+  const renderRootingMatchupTeam = abbr => {
+    const clean = String(abbr || '').toUpperCase().trim();
+    if (!clean) return '';
+    if (clean === activeRootingAbbr) return esc(clean);
+    const crossAttrs = buildCrossTeamLinkAttrs(clean, { tab: 'season', sub: 'playoffs' });
+    return crossAttrs
+      ? `<a ${crossAttrs} class="ext-link" style="color:inherit;text-decoration:none">${esc(clean)}</a>`
+      : esc(clean);
+  };
+  const matchupTitleHtml =
+    g.away && g.home
+      ? `${renderRootingMatchupTeam(g.away)} @ ${renderRootingMatchupTeam(g.home)}`
+      : esc(g.matchupLabel);
   return `
     <div class="scenario-game-row" data-rooting-game-id="${esc(g.gameId)}">
       <div style="min-width:0">
         <div style="font-weight:700;font-size:13px;display:flex;align-items:center;gap:6px;flex-wrap:wrap">
-          <span>${esc(g.matchupLabel)}</span>
+          <span>${matchupTitleHtml}</span>
           ${g.is49ersGame ? `<span class="badge badge-scarlet">${esc(getActiveTeamConfig().nickname)}</span>` : ''}
           ${liveScoreInlineHtml}
         </div>

@@ -22,6 +22,7 @@
  */
 
 import {
+  OFFICIAL_TEAM_X_HANDLES,
   TEAM_BY_SLUG,
   TEAM_REGISTRY,
   buildNflHubManifest,
@@ -33,6 +34,7 @@ import {
   normalizeAnyTeamAbbr,
   resolveExplicitQueryTeam
 } from '../src/config/teamRegistry.js';
+import { resolveTeamBeatRssFeeds } from '../scripts/lib/teamMediaFeeds.mjs';
 import {
   buildCrossTeamReturnHref,
   parseCrossTeamReturnFromSearch
@@ -762,40 +764,7 @@ function decodeWorkerXml(str = '') {
   return stripHtmlAndDecodeEntities(str);
 }
 
-export const OFFICIAL_TEAM_X_HANDLES = Object.freeze({
-  SF: '49ers',
-  SEA: 'Seahawks',
-  LAR: 'RamsNFL',
-  ARI: 'AZCardinals',
-  MIN: 'Vikings',
-  DET: 'Lions',
-  GB: 'packers',
-  CHI: 'ChicagoBears',
-  PHI: 'Eagles',
-  DAL: 'dallascowboys',
-  NYG: 'Giants',
-  WAS: 'Commanders',
-  TB: 'Buccaneers',
-  NO: 'Saints',
-  ATL: 'AtlantaFalcons',
-  CAR: 'Panthers',
-  BUF: 'BuffaloBills',
-  NE: 'Patriots',
-  MIA: 'MiamiDolphins',
-  NYJ: 'nyjets',
-  BAL: 'Ravens',
-  CIN: 'Bengals',
-  CLE: 'Browns',
-  PIT: 'steelers',
-  HOU: 'HoustonTexans',
-  IND: 'Colts',
-  JAX: 'Jaguars',
-  TEN: 'Titans',
-  KC: 'Chiefs',
-  LAC: 'chargers',
-  DEN: 'Broncos',
-  LV: 'Raiders'
-});
+export { OFFICIAL_TEAM_X_HANDLES };
 
 const AMBIGUOUS_NFL_SURNAMES = new Set([
   'allen', 'bell', 'brown', 'campbell', 'clark', 'cole', 'cook', 'davis', 'ford', 'gray',
@@ -1635,18 +1604,7 @@ export default {
       const liveEventId = String(url.searchParams.get('event') || '').replace(/[^0-9]/g, '');
       const edgeTtlSec = liveMode ? 10 : 25;
       return handleCachedEdgeGet(request, team.abbr, edgeTtlSec, async () => {
-        const isSfTeam = team.abbr === 'SF';
-        const teamOfficialXHandle = OFFICIAL_TEAM_X_HANDLES[team.abbr] || '';
-        const sfExtraRssFeeds = isSfTeam
-          ? [
-              { outletId: 'nbcsba', outletName: 'NBC Sports Bay Area', url: 'https://www.nbcsportsbayarea.com/nfl/san-francisco-49ers/?rss=1', trustTier: 1, sfOnly: false },
-              { outletId: 'niners_nation', outletName: 'Niners Nation', url: 'https://www.ninersnation.com/rss/current.xml', trustTier: 2, sfOnly: false },
-              { outletId: '49ers_webzone', outletName: '49ers Webzone', url: 'https://feeds.feedburner.com/49erswebzone', trustTier: 2, sfOnly: false },
-              { outletId: 'sf_standard', outletName: 'The SF Standard', url: 'https://www.sfstandard.com/sports/feed/', trustTier: 2, sfOnly: true },
-              { outletId: 'niners_wire', outletName: 'Niners Wire', url: 'https://ninerswire.usatoday.com/feed/', trustTier: 2, sfOnly: false },
-              { outletId: 'knbr_radio', outletName: 'KNBR', url: 'https://www.knbr.com/category/49ers/feed/', trustTier: 2, sfOnly: false }
-            ]
-          : [];
+        const teamOfficialXHandle = team.officialXHandle || OFFICIAL_TEAM_X_HANDLES[team.abbr] || '';
         const clubVideosUrl = team.clubRssUrls?.[1] || `https://www.${team.clubDomain}/rss/videos`;
         const clubVideosSitemapUrl = `https://www.${team.clubDomain}/sitemap-video-fast-changing.xml`;
         const xSyndicationHeaders = {
@@ -1657,7 +1615,7 @@ export default {
 
         // Load the active club's own static `reporters.json` & `roster.json` directly from local Pages ASSETS (0ms!)
         // so ALL 32 clubs get identical data-driven local beat/film X polling, dynamic player @handle matching,
-        // and embedded X allowlisting with zero SF-only hardcoding.
+        // local beat/blog/USA Today Wire RSS feeds, and embedded X allowlisting with zero SF-only hardcoding.
         const teamDataBasePath = `/data/teams/${team.slug}`;
         const readLocalTeamJson = async fileName => {
           if (!env?.ASSETS) return null;
@@ -1672,6 +1630,7 @@ export default {
           readLocalTeamJson('reporters.json'),
           readLocalTeamJson('roster.json')
         ]);
+        const teamExtraRssFeeds = resolveTeamBeatRssFeeds(team, teamReportersJson).slice(0, 6);
         const edgeFilmAndBeatXSpecs = selectEdgeLiveWireXSpecs(team, teamReportersJson, 4);
 
         let teamXStatus = 0;
@@ -1687,7 +1646,7 @@ export default {
           nflXTimelineHtml,
           nflYtRssXml,
           extraFilmXHtmls,
-          ...sfFeedXmls
+          ...teamFeedXmls
         ] = await Promise.all([
           fetch(team.clubRssUrls[0], { signal: AbortSignal.timeout(4500) })
             .then(r => (r.ok ? r.text() : ''))
@@ -1753,9 +1712,9 @@ export default {
                 .catch(() => '')
             )
           ),
-          ...sfExtraRssFeeds.map(src =>
+          ...teamExtraRssFeeds.map(src =>
             fetch(src.url, {
-              headers: { 'User-Agent': '49ersFaithfulEdge/2.1' },
+              headers: { 'User-Agent': 'NflTeamsEdge/2.1' },
               signal: AbortSignal.timeout(3800)
             })
               .then(r => (r.ok ? r.text() : ''))
@@ -2092,8 +2051,8 @@ export default {
         scanXmlForX(pfrXml);
         scanXmlForX(rssXml);
 
-        sfExtraRssFeeds.forEach((src, sIdx) => {
-          const xml = sfFeedXmls[sIdx] || '';
+        teamExtraRssFeeds.forEach((src, sIdx) => {
+          const xml = teamFeedXmls[sIdx] || '';
           if (!xml) return;
           scanXmlForX(xml);
           const blocks = xml.match(/<(?:item|entry)\b[\s\S]*?<\/(?:item|entry)>/gi) || [];
@@ -2123,11 +2082,11 @@ export default {
             ).replace(/&amp;/g, '&');
             if (!title || !/^https:\/\//i.test(link) || seenUrls.has(link)) continue;
             if (isPromotionalAdvertisement({ type: 'article', title, summary, url: link })) continue;
-            if (src.sfOnly && teamMentionRe && !teamMentionRe.test(`${title} ${summary}`)) continue;
+            if ((src.filterByTeam || src.sfOnly) && teamMentionRe && !teamMentionRe.test(`${title} ${summary}`)) continue;
             seenUrls.add(link);
             const pubMs = pubRaw ? Date.parse(pubRaw) : nowEdgeMs;
             items.push({
-              id: `sf_edge_${src.outletId}_${items.length}`,
+              id: `team_edge_${team.slug}_${src.outletId}_${items.length}`,
               type: 'article',
               title,
               summary,
@@ -2447,7 +2406,7 @@ export default {
 
         const buildTeamInactivesPayload = abbr => {
           const tCfg = abbr === primaryAbbr ? primaryTeam : oppTeam;
-          const clubLabel = abbr === 'SF' ? '49ers.com Official' : `${abbr} Official`;
+          const clubLabel = `${tCfg?.clubDomain || abbr} Official`;
           let list = [];
           let activeNames = [];
           let emergencyQbNames = [];

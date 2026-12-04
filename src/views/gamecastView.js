@@ -563,8 +563,8 @@ function renderAnimatedFootballFieldCard(model, fieldAnimKey = 0) {
   const homeEzMid = proj(105, 0.5);
   const homeEzAngle = (Math.atan2(homeEzBot.y - homeEzTop.y, homeEzBot.x - homeEzTop.x) * 180) / Math.PI;
   const homeEzSkew = homeEzAngle - 90; // aligns vertical glyph stems horizontally (parallel to sidelines)
-  const awayEzLabel = away.abbr === 'SF' ? '49ERS' : (away.shortName || away.abbr || '').toUpperCase().slice(0, 10);
-  const homeEzLabel = home.abbr === 'SF' ? '49ERS' : (home.shortName || home.abbr || '').toUpperCase().slice(0, 10);
+  const awayEzLabel = (away.shortName || away.abbr || '').toUpperCase().slice(0, 10);
+  const homeEzLabel = (home.shortName || home.abbr || '').toUpperCase().slice(0, 10);
   const resolveEndzoneTextMetrics = lbl => {
     const len = String(lbl || '').length;
     if (len <= 4) return { fontSize: 18.0, textLength: 45, letterSpacing: 0.9 };

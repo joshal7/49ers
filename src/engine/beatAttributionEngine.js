@@ -285,7 +285,8 @@ function registerReporterEntry(entry, outletNameById = null) {
 
 export function configureBeatAttributionForTeam(teamInput = null, reportersData = null, coaches = null) {
   const team = resolveTeamConfig(teamInput || getActiveTeamConfig());
-  ACTIVE_TEAM_CONTEXT = { team, coaches: coaches || team.coachesSeed || null };
+  const reps = Array.isArray(reportersData?.reporters) ? reportersData.reporters : [];
+  ACTIVE_TEAM_CONTEXT = { team, coaches: coaches || team.coachesSeed || null, reporters: reps };
 
   if (coaches && typeof coaches === 'object') {
     for (const val of Object.values(coaches)) {
@@ -311,8 +312,8 @@ export function configureBeatAttributionForTeam(teamInput = null, reportersData 
   OUTLET_DEFAULT_HUB_URLS.espn = `https://www.espn.com/nfl/team/_/name/${team.espnAbbr}/${team.otcSlug}`;
   OUTLET_DEFAULT_HUB_URLS.nfl_network = `https://www.nfl.com/teams/${team.otcSlug}/`;
   OUTLET_DEFAULT_HUB_URLS.pfrumors = `https://www.profootballrumors.com/${team.otcSlug}`;
+  OUTLET_DEFAULT_HUB_URLS[`${team.slug}_official`] = team.clubNewsUrl || `https://www.${team.clubDomain}/news/`;
 
-  const reps = Array.isArray(reportersData?.reporters) ? reportersData.reporters : [];
   for (const r of reps) {
     const isNationalVoice =
       r?.scope === 'national' ||
@@ -491,6 +492,17 @@ const OUTLET_DEFAULT_HUB_URLS = {
   knbr_radio: 'https://www.knbr.com/49ers/'
 };
 
+function getOutletDefaultHubUrl(outletId = '', teamInput = null) {
+  const id = String(outletId || '').trim();
+  if (!id) return null;
+  const team = resolveTeamConfig(teamInput || ACTIVE_TEAM_CONTEXT?.team || getActiveTeamConfig());
+  if (id === 'espn') return `https://www.espn.com/nfl/team/_/name/${team.espnAbbr}/${team.otcSlug}`;
+  if (id === 'nfl_network') return `https://www.nfl.com/teams/${team.otcSlug}/`;
+  if (id === 'pfrumors') return `https://www.profootballrumors.com/${team.otcSlug}`;
+  if (id === `${team.slug}_official`) return team.clubNewsUrl || `https://www.${team.clubDomain}/news/`;
+  return OUTLET_DEFAULT_HUB_URLS[id] || null;
+}
+
 /**
  * Resolves the authentic profile or outlet link for an item's author, strictly preventing
  * cross-reporter X profile mismatches (e.g., never linking "Dan Graziano" to "@nwagoner"
@@ -499,6 +511,7 @@ const OUTLET_DEFAULT_HUB_URLS = {
 export function resolveItemAuthorProfileUrl(item = {}, fallbackUrl = null) {
   const activeTeamInit = resolveTeamConfig(ACTIVE_TEAM_CONTEXT?.team || getActiveTeamConfig());
   const genericBeatLower = `${activeTeamInit?.nickname || '49ers'} beat`.toLowerCase();
+  const teamNickLow = String(activeTeamInit?.nickname || '').toLowerCase();
   const isGenericAuthor = v => {
     const s = String(v || '').trim().toLowerCase();
     return !s || s === genericBeatLower || s === '49ers beat' || s === 'nfl beat';
@@ -529,10 +542,11 @@ export function resolveItemAuthorProfileUrl(item = {}, fallbackUrl = null) {
           lowerAuth === ownerLower ||
           lowerAuth.includes(ownerLower) ||
           lowerAuth.replace(/^@/, '') === handleLower ||
-          (PODIUM_SUBJECT_IDS.has(handleOwner.id) && /49ers|official/i.test(lowerAuth)) ||
+          (PODIUM_SUBJECT_IDS.has(handleOwner.id) &&
+            (lowerAuth.includes('official') || (teamNickLow && lowerAuth.includes(teamNickLow)))) ||
           lowerAuth === outletLower;
         if (!isSameAuthorOrOrg) {
-          return OUTLET_DEFAULT_HUB_URLS[item?.outletId] || fallbackUrl;
+          return getOutletDefaultHubUrl(item?.outletId, activeTeamInit) || fallbackUrl;
         }
       }
     }
@@ -546,15 +560,15 @@ export function resolveItemAuthorProfileUrl(item = {}, fallbackUrl = null) {
     return `https://x.com/${cleanHandle}`;
   }
 
-  const activeTeamAttr = resolveTeamConfig(ACTIVE_TEAM_CONTEXT?.team || getActiveTeamConfig());
-  const teamOfficialX = `https://x.com/${String(activeTeamAttr?.nickname || 'NFL').replace(/[^A-Za-z0-9_]/g, '')}`;
+  const teamOfficialHandle = String(activeTeamInit?.officialXHandle || activeTeamInit?.slug || 'NFL')
+    .replace(/^@/, '')
+    .trim();
+  const teamOfficialX = `https://x.com/${teamOfficialHandle}`;
   const safeFallback =
     fallbackUrl && /^https?:\/\/bsky\.app\//i.test(String(fallbackUrl))
-      ? activeTeamAttr?.abbr === 'SF'
-        ? 'https://x.com/49ers'
-        : teamOfficialX
+      ? teamOfficialX
       : fallbackUrl;
-  return OUTLET_DEFAULT_HUB_URLS[item?.outletId] || safeFallback;
+  return getOutletDefaultHubUrl(item?.outletId, activeTeamInit) || safeFallback;
 }
 
 /**
@@ -1044,9 +1058,11 @@ export function resolveEnabledDirectXReporters({
   const sourceList =
     Array.isArray(reporters) && reporters.length > 0
       ? reporters
-      : activeTeam?.abbr === 'SF'
-        ? SETTINGS_DIRECT_X_REPORTER_SEEDS
-        : [];
+      : Array.isArray(ACTIVE_TEAM_CONTEXT?.reporters) && ACTIVE_TEAM_CONTEXT.reporters.length > 0
+        ? ACTIVE_TEAM_CONTEXT.reporters
+        : activeTeam?.abbr === 'SF'
+          ? SETTINGS_DIRECT_X_REPORTER_SEEDS
+          : [];
   const disabledReps = new Set(userPrefs?.disabledReporterIds || []);
   const disabledOutlets = new Set(userPrefs?.disabledOutlets || []);
   const muteHotTakes = !includeHotTakes && Boolean(userPrefs?.muteHotTakePersonalities);
@@ -1081,7 +1097,9 @@ function packXSearchQueryWithinBudget(handles = [], suffixClause = '', maxChars 
   }
   if (cleanHandles.length === 0) {
     const activeTeam = resolveTeamConfig(ACTIVE_TEAM_CONTEXT?.team || getActiveTeamConfig());
-    const fallbackHandle = activeTeam?.abbr === 'SF' ? '49ers' : activeTeam?.slug || 'NFL';
+    const fallbackHandle = String(activeTeam?.officialXHandle || activeTeam?.slug || 'NFL')
+      .replace(/^@/, '')
+      .trim();
     cleanHandles.push(fallbackHandle);
   }
 
@@ -1148,20 +1166,19 @@ export function buildXBeatListSearchUrl(mode = 'trusted', options = {}) {
 
   if (mode === 'insiders') {
     const nationalHandles = enabled.filter(isNationalReporter).map(r => r.handle);
-    const scopeTerms =
-      activeTeam.abbr === 'SF'
-        ? '(49ers OR Niners OR Shanahan OR Lynch OR Purdy)'
-        : (() => {
-            const terms = [activeTeam.nickname];
-            if (!activeTeam.keywordRules?.excludeGenericCity && activeTeam.city && activeTeam.city !== activeTeam.nickname) {
-              terms.push(activeTeam.city);
-            }
-            const hcLast = String(activeCoaches.hc || '').trim().split(/\s+/).pop();
-            const gmLast = String(activeCoaches.gm || '').trim().split(/\s+/).pop();
-            if (hcLast && hcLast.length >= 4) terms.push(hcLast);
-            if (gmLast && gmLast.length >= 4 && gmLast !== hcLast) terms.push(gmLast);
-            return `(${[...new Set(terms)].join(' OR ')})`;
-          })();
+    const nickAliases =
+      Array.isArray(activeTeam.keywordRules?.requiredNicknames) && activeTeam.keywordRules.requiredNicknames.length > 0
+        ? activeTeam.keywordRules.requiredNicknames
+        : [activeTeam.nickname];
+    const terms = [...nickAliases];
+    if (!activeTeam.keywordRules?.excludeGenericCity && activeTeam.city && activeTeam.city !== activeTeam.nickname) {
+      terms.push(activeTeam.city);
+    }
+    const hcLast = String(activeCoaches.hc || '').trim().split(/\s+/).pop();
+    const gmLast = String(activeCoaches.gm || '').trim().split(/\s+/).pop();
+    if (hcLast && hcLast.length >= 4) terms.push(hcLast);
+    if (gmLast && gmLast.length >= 4 && gmLast !== hcLast) terms.push(gmLast);
+    const scopeTerms = `(${[...new Set(terms.filter(Boolean))].map(t => (t.includes(' ') ? `"${t}"` : t)).join(' OR ')})`;
     const q = packXSearchQueryWithinBudget(nationalHandles, scopeTerms);
     return `https://x.com/search?q=${encodeURIComponent(q)}&src=typed_query&f=live`;
   }
@@ -1216,20 +1233,38 @@ export function buildXPlayerScoopSearchUrl(playerName = '', options = {}) {
     const q = `${nameClause} (${(teamTerms.length ? teamTerms : ['NFL']).join(' OR ')})`;
     return `https://x.com/search?q=${encodeURIComponent(q)}&src=typed_query&f=live`;
   }
-  if (activeTeam.abbr === 'SF') {
-    const q = `${nameClause} (49ers OR Niners OR from:MaioccoNBCS OR from:nwagoner OR from:mattbarrows OR from:LombardiHimself OR from:jenniferleechan OR from:Eric_Branch OR from:CamInman)`;
-    return `https://x.com/search?q=${encodeURIComponent(q)}&src=typed_query&f=live`;
-  }
-  const repHandles = (options?.reporters || [])
-    .filter(r => r && r.handle && r.category === 'beat' && Number(r.trustTier || 2) === 1)
-    .slice(0, 6)
+  const reporterPool =
+    Array.isArray(options?.reporters) && options.reporters.length > 0
+      ? options.reporters
+      : Array.isArray(ACTIVE_TEAM_CONTEXT?.reporters) && ACTIVE_TEAM_CONTEXT.reporters.length > 0
+        ? ACTIVE_TEAM_CONTEXT.reporters
+        : activeTeam.abbr === 'SF'
+          ? SETTINGS_DIRECT_X_REPORTER_SEEDS
+          : [];
+  const repHandles = reporterPool
+    .filter(
+      r =>
+        r &&
+        r.handle &&
+        r.category === 'beat' &&
+        !NATIONAL_NFL_SETTINGS_REPORTER_IDS.has(r.id) &&
+        Number(r.trustTier || getReporterTrustTier(r.id) || 2) === 1
+    )
+    .slice(0, 7)
     .map(r => `from:${String(r.handle).replace(/^@/, '')}`);
-  const nickname = String(activeTeam.nickname || '').trim();
+  const nickTerms =
+    Array.isArray(activeTeam.keywordRules?.requiredNicknames) && activeTeam.keywordRules.requiredNicknames.length > 0
+      ? activeTeam.keywordRules.requiredNicknames
+      : [activeTeam.nickname];
   const teamTerms = [
-    nickname ? (nickname.includes(' ') ? `"${nickname}"` : nickname) : '',
+    ...nickTerms
+      .map(n => String(n || '').trim())
+      .filter(Boolean)
+      .map(n => (n.includes(' ') ? `"${n}"` : n)),
     ...repHandles
-  ].filter(Boolean);
-  const q = `${nameClause} (${(teamTerms.length ? teamTerms : ['NFL']).join(' OR ')})`;
+  ];
+  const dedupTeamTerms = [...new Set(teamTerms)];
+  const q = `${nameClause} (${(dedupTeamTerms.length ? dedupTeamTerms : ['NFL']).join(' OR ')})`;
   return `https://x.com/search?q=${encodeURIComponent(q)}&src=typed_query&f=live`;
 }
 

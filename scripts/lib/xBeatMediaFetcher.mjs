@@ -41,42 +41,9 @@ import {
   resolveReporterFromNameOrHandle
 } from '../../src/engine/beatAttributionEngine.js';
 import { cleanSensationalistText, scoreContentSignal } from '../../src/engine/antiFluffFilter.js';
-import { resolveTeamConfig } from '../../src/config/teamRegistry.js';
+import { OFFICIAL_TEAM_X_HANDLES, resolveTeamConfig } from '../../src/config/teamRegistry.js';
 
-export const OFFICIAL_TEAM_X_HANDLES_BY_ABBR = Object.freeze({
-  SF: '49ers',
-  SEA: 'Seahawks',
-  LAR: 'RamsNFL',
-  ARI: 'AZCardinals',
-  MIN: 'Vikings',
-  DET: 'Lions',
-  GB: 'packers',
-  CHI: 'ChicagoBears',
-  PHI: 'Eagles',
-  DAL: 'dallascowboys',
-  NYG: 'Giants',
-  WAS: 'Commanders',
-  TB: 'Buccaneers',
-  NO: 'Saints',
-  ATL: 'AtlantaFalcons',
-  CAR: 'Panthers',
-  BUF: 'BuffaloBills',
-  NE: 'Patriots',
-  MIA: 'MiamiDolphins',
-  NYJ: 'nyjets',
-  BAL: 'Ravens',
-  CIN: 'Bengals',
-  CLE: 'Browns',
-  PIT: 'steelers',
-  HOU: 'HoustonTexans',
-  IND: 'Colts',
-  JAX: 'Jaguars',
-  TEN: 'Titans',
-  KC: 'Chiefs',
-  LAC: 'chargers',
-  DEN: 'Broncos',
-  LV: 'Raiders'
-});
+export const OFFICIAL_TEAM_X_HANDLES_BY_ABBR = OFFICIAL_TEAM_X_HANDLES;
 
 /**
  * Shared Stage-1 national All-22 film, trench, PFF, and analytics chart creators.
@@ -719,8 +686,7 @@ function buildTeamRelevanceMatcher(team, rosterPlayers = []) {
       active.coachesSeed?.hc,
       active.coachesSeed?.gm,
       active.stadium,
-      ...(Array.isArray(active.aliases) ? active.aliases.filter(a => String(a).length >= 5) : []),
-      ...(active.abbr === 'SF' ? ['49ers', 'niners', 'san francisco', 'santa clara', 'shanahan'] : [])
+      ...(Array.isArray(active.aliases) ? active.aliases.filter(a => String(a).length >= 5) : [])
     ]
       .filter(Boolean)
       .map(w => escapeRe(String(w).trim()))

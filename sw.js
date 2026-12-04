@@ -5,19 +5,15 @@ const IS_NFL_HUB_HOST =
   SW_HOST.endsWith('.nfl-joshal.pages.dev');
 const SW_SUB_MATCH = SW_HOST.match(/^([a-z0-9-]+)\.joshal\.com$/);
 const SW_RAW_SUB = SW_SUB_MATCH ? SW_SUB_MATCH[1] : '49ers';
-const SW_TEAM_SLUG = IS_NFL_HUB_HOST ? 'nfl' : SW_RAW_SUB === '49ers' ? '49ers' : SW_RAW_SUB;
+const SW_TEAM_SLUG = IS_NFL_HUB_HOST ? 'nfl' : SW_RAW_SUB;
 const SW_DATA_BASE = `./data/teams/${SW_TEAM_SLUG}`;
+const APP_ASSET_VERSION = '207';
+const STYLES_ASSET_VERSION = '103';
 const CACHE_NAME = IS_NFL_HUB_HOST
-  ? 'nfl-hub-v65'
-  : SW_TEAM_SLUG === '49ers'
-    ? '49ers-faithful-v222'
-    : `${SW_TEAM_SLUG}-hq-v93`;
-const APP_ASSET_VERSION = '206';
+  ? `nfl-hub-v${APP_ASSET_VERSION}`
+  : `${SW_TEAM_SLUG}-app-v${APP_ASSET_VERSION}`;
 let swNewerDeployDetectedAtMs = 0;
-const PRESERVED_CACHE_PREFIXES =
-  SW_TEAM_SLUG === '49ers'
-    ? ['49ers-podcast-studio-audio-']
-    : [`${SW_TEAM_SLUG}-podcast-studio-audio-`];
+const PRESERVED_CACHE_PREFIXES = [`${SW_TEAM_SLUG}-podcast-studio-audio-`];
 const NETWORK_TIMEOUT_MS = 7500;
 const FAST_CACHED_NETWORK_TIMEOUT_MS = 2200;
 const CORE_ASSETS = [
@@ -301,13 +297,14 @@ self.addEventListener('fetch', event => {
 
   // Cache-First for version-scoped static JS/CSS/images (`CACHE_NAME` rotates cleanly on every deploy!)
   // Eliminates 4-level ES module cellular startup waterfalls & prevents duplicate `?v=` cache entries.
-  // Version-mismatch guard: if fresh `index.html` requests a newer `app.js?v=N` while an older SW is still
+  // Version-mismatch guard: if fresh `index.html` requests a newer `styles.css?v=N` or `app.js?v=N` while an older SW is still
   // controlling the page, bypass stale `/src/*` cache immediately (network-first with offline cache fallback)
-  // and trigger `registration.update()` so users get new deploys on the VERY FIRST refresh.
+  // and trigger `registration.update()` so users across all 32 teams get new deploys on the VERY FIRST refresh.
   if (isCacheFirstStaticAsset(url)) {
     const canonicalStaticKey = `${url.origin}${url.pathname}`;
     const reqAppV = url.pathname === '/src/app.js' ? String(url.searchParams.get('v') || '').trim() : '';
-    if (reqAppV && reqAppV !== APP_ASSET_VERSION) {
+    const reqCssV = url.pathname === '/src/styles.css' ? String(url.searchParams.get('v') || '').trim() : '';
+    if ((reqAppV && reqAppV !== APP_ASSET_VERSION) || (reqCssV && reqCssV !== STYLES_ASSET_VERSION)) {
       swNewerDeployDetectedAtMs = Date.now();
       if (self.registration && typeof self.registration.update === 'function') {
         safeWaitUntil(event, self.registration.update());
@@ -316,7 +313,7 @@ self.addEventListener('fetch', event => {
     const bypassStaleSrcCache =
       url.pathname.startsWith('/src/') &&
       swNewerDeployDetectedAtMs > 0 &&
-      Date.now() - swNewerDeployDetectedAtMs < 20_000;
+      Date.now() - swNewerDeployDetectedAtMs < 60_000;
     event.respondWith(
       caches.open(CACHE_NAME).then(async cache => {
         const cached = await cache.match(canonicalStaticKey, { ignoreSearch: true });

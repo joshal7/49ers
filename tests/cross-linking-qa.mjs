@@ -485,72 +485,108 @@ try {
     assert.ok(oppHealthLanding.backHref.includes('sub=matchup'));
   });
 
-  // 8. Full-site scrub: zero bare home-page cross-links, zero ESPN other-team links & SW APP_ASSET_VERSION parity
-  await step('8. Full-site scrub: zero bare home-page cross-links, zero other-team ESPN links & SW/index.html version parity', async () => {
+  // 8. Full-site scrub: zero bare home-page cross-links, zero ESPN other-team links & SW/app/index.html version parity
+  await step('8. Full-site scrub (49ers + Bears): zero bare home-page cross-links, zero other-team ESPN links & SW/app/index.html version parity', async () => {
     const idxHtml = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
     const swSrc = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8');
+    const appSrc = fs.readFileSync(path.join(ROOT, 'src/app.js'), 'utf8');
     const idxV = idxHtml.match(/\.\/src\/app\.js\?v=(\d+)/)?.[1] || '';
+    const idxCssV = idxHtml.match(/\.\/src\/styles\.css\?v=(\d+)/)?.[1] || '';
     const swV = swSrc.match(/APP_ASSET_VERSION\s*=\s*'(\d+)'/)?.[1] || '';
+    const swCssV = swSrc.match(/STYLES_ASSET_VERSION\s*=\s*'(\d+)'/)?.[1] || '';
+    const appV = appSrc.match(/RUNNING_APP_ASSET_VERSION\s*=\s*'(\d+)'/)?.[1] || '';
     assert.ok(idxV && swV && idxV === swV, `sw.js APP_ASSET_VERSION (${swV}) must match index.html app.js?v=${idxV}`);
-    assert.ok(swSrc.includes('bypassStaleSrcCache'), 'sw.js must bypass stale /src/* cache when a newer app.js?v= arrives');
+    assert.ok(idxCssV && swCssV && idxCssV === swCssV, `sw.js STYLES_ASSET_VERSION (${swCssV}) must match index.html styles.css?v=${idxCssV}`);
+    assert.ok(appV && appV === idxV, `src/app.js RUNNING_APP_ASSET_VERSION (${appV}) must match index.html app.js?v=${idxV}`);
+    assert.ok(swSrc.includes('bypassStaleSrcCache'), 'sw.js must bypass stale /src/* cache when a newer app.js?v= or styles.css?v= arrives');
 
     // Navigate back to 49ers and scrub Home, Matchup, Playoffs, Trade, Schedule, Stats + 32-team Modal, Moves & Cap
     await chrome.evalJs(`document.getElementById('nflHubBackBtn')?.click()`);
     await chrome.waitFor(`document.documentElement.getAttribute('data-team') === '49ers' && Boolean(window.__49ersDiagnostics?.getState()?.appData)`);
 
-    const scrubReport = await chrome.evalJs(`(async () => {
-      const sleep = ms => new Promise(r => setTimeout(r, ms));
-      const badBareHome = [];
-      const badEspnOtherTeam = [];
-      let totalCrossLinks = 0;
+    const runTeamFullScrub = async (teamSlug, espnSelfSlug) =>
+      chrome.evalJs(`(async () => {
+        const sleep = ms => new Promise(r => setTimeout(r, ms));
+        const badBareHome = [];
+        const badEspnTeamLinks = [];
+        let totalCrossLinks = 0;
+        let playoffRootingCrossLinks = 0;
 
-      const scan = view => {
-        for (const a of document.querySelectorAll('#mainView a[href], #rankModalBody a[href], #bottomSheetBackdrop:not([hidden]) a[href]')) {
-          const href = a.getAttribute('href') || '';
-          if (a.getAttribute('data-cross-team-link') === 'true') {
-            totalCrossLinks += 1;
-            const hasSubTarget = /(?:[?&])(tab|sub|player)=/i.test(href);
-            if (!hasSubTarget) badBareHome.push({ view, href, text: (a.textContent || '').trim().slice(0, 40) });
+        const scan = view => {
+          for (const a of document.querySelectorAll('#mainView a[href], #rankModalBody a[href], #bottomSheetBackdrop:not([hidden]) a[href]')) {
+            const href = a.getAttribute('href') || '';
+            if (a.getAttribute('data-cross-team-link') === 'true') {
+              totalCrossLinks += 1;
+              const hasSubTarget = /(?:[?&])(tab|sub|player)=/i.test(href);
+              if (!hasSubTarget) badBareHome.push({ view, href, text: (a.textContent || '').trim().slice(0, 40) });
+              if (view === 'season:playoffs' && a.closest('#playoffRootingCard')) {
+                playoffRootingCrossLinks += 1;
+              }
+            }
+            if (/espn\\.com\\/nfl\\/team\\/_\\/name\\//i.test(href)) {
+              // No team cell in Standings/Playoffs/Stats/Matchup/Home/Schedule/Trade/Roster/Cap should link to ESPN team homepages
+              badEspnTeamLinks.push({ view, href, text: (a.textContent || '').trim().slice(0, 40) });
+            }
           }
-          if (/espn\\.com\\/nfl\\/team\\/_\\/name\\//i.test(href) && !/\\/sf\\//i.test(href)) {
-            badEspnOtherTeam.push({ view, href, text: (a.textContent || '').trim().slice(0, 40) });
+        };
+
+        document.querySelector('[data-nav-tab="home"]')?.click();
+        await sleep(60);
+        scan('home');
+
+        document.querySelector('[data-nav-tab="season"]')?.click();
+        await sleep(60);
+        for (const sub of ['matchup', 'playoffs', 'trade', 'schedule', 'stats']) {
+          document.querySelector('[data-action="set-season-sub"][data-season-sub="' + sub + '"]')?.click();
+          await sleep(60);
+          scan('season:' + sub);
+          if (sub === 'stats') {
+            document.querySelector('[data-action="open-stat-rank-modal"]')?.click();
+            await sleep(50);
+            scan('season:stats:modal');
+            document.getElementById('closeRankModalBtn')?.click();
+            await sleep(30);
           }
         }
-      };
 
-      document.querySelector('[data-nav-tab="home"]')?.click();
-      await sleep(60);
-      scan('home');
-
-      document.querySelector('[data-nav-tab="season"]')?.click();
-      await sleep(60);
-      for (const sub of ['matchup', 'playoffs', 'trade', 'schedule', 'stats']) {
-        document.querySelector('[data-action="set-season-sub"][data-season-sub="' + sub + '"]')?.click();
-        await sleep(50);
-        scan('season:' + sub);
-        if (sub === 'stats') {
-          document.querySelector('[data-action="open-stat-rank-modal"]')?.click();
+        document.querySelector('[data-nav-tab="roster"]')?.click();
+        await sleep(60);
+        for (const rsub of ['moves', 'cap']) {
+          document.querySelector('[data-action="set-roster-sub"][data-roster-sub="' + rsub + '"]')?.click();
           await sleep(50);
-          scan('season:stats:modal');
-          document.getElementById('closeRankModalBtn')?.click();
-          await sleep(30);
+          scan('roster:' + rsub);
         }
-      }
 
-      document.querySelector('[data-nav-tab="roster"]')?.click();
-      await sleep(60);
-      for (const rsub of ['moves', 'cap']) {
-        document.querySelector('[data-action="set-roster-sub"][data-roster-sub="' + rsub + '"]')?.click();
-        await sleep(50);
-        scan('roster:' + rsub);
-      }
+        return { teamSlug: ${JSON.stringify(teamSlug)}, totalCrossLinks, playoffRootingCrossLinks, badBareHome, badEspnTeamLinks };
+      })()`);
 
-      return { totalCrossLinks, badBareHome, badEspnOtherTeam };
+    const sfScrub = await runTeamFullScrub('49ers', 'sf');
+    assert.ok(sfScrub.totalCrossLinks >= 45, `49ers: Expected >=45 deep cross-team links across site, got ${sfScrub.totalCrossLinks}`);
+    assert.ok(sfScrub.playoffRootingCrossLinks >= 1, '49ers: Rooting Guide must cross-link non-active teams to Playoffs');
+    assert.deepEqual(sfScrub.badBareHome, [], `49ers: Found bare home-page cross-links: ${JSON.stringify(sfScrub.badBareHome)}`);
+    assert.deepEqual(sfScrub.badEspnTeamLinks, [], `49ers: Found ESPN team links: ${JSON.stringify(sfScrub.badEspnTeamLinks)}`);
+
+    // Also run the exact same scrub on Bears (`bears.joshal.com` / `?team=bears`) verifying CHI has zero ESPN links in Standings & Playoff Picture!
+    await chrome.send('Page.navigate', { url: `${origin}/?team=bears&tab=season&sub=playoffs` });
+    await chrome.waitFor(`document.documentElement.getAttribute('data-team') === 'bears' && Boolean(document.querySelector('tr[data-standings-team="SF"] a.playoff-team-link[data-cross-team-link="true"]'))`);
+    const bearsPlayoffCheck = await chrome.evalJs(`(() => {
+      const chiLink = document.querySelector('tr[data-standings-team="CHI"] a.playoff-team-link');
+      const sfLink = document.querySelector('tr[data-standings-team="SF"] a.playoff-team-link');
+      return {
+        chiIsLink: Boolean(chiLink),
+        sfHref: sfLink?.getAttribute('href') || '',
+        sfTarget: sfLink?.getAttribute('data-cross-team-target') || ''
+      };
     })()`);
+    assert.equal(bearsPlayoffCheck.chiIsLink, false, 'Bears Playoffs: active team CHI must NOT be a link (neither ESPN nor self)');
+    assert.equal(bearsPlayoffCheck.sfTarget, '49ers', 'Bears Playoffs: SF row must cross-link to 49ers');
+    assert.ok(bearsPlayoffCheck.sfHref.includes('team=49ers') && bearsPlayoffCheck.sfHref.includes('sub=playoffs'));
 
-    assert.ok(scrubReport.totalCrossLinks >= 45, `Expected >=45 deep cross-team links across site, got ${scrubReport.totalCrossLinks}`);
-    assert.deepEqual(scrubReport.badBareHome, [], `Found bare home-page cross-links: ${JSON.stringify(scrubReport.badBareHome)}`);
-    assert.deepEqual(scrubReport.badEspnOtherTeam, [], `Found other-team ESPN links: ${JSON.stringify(scrubReport.badEspnOtherTeam)}`);
+    const bearsScrub = await runTeamFullScrub('bears', 'chi');
+    assert.ok(bearsScrub.totalCrossLinks >= 45, `Bears: Expected >=45 deep cross-team links across site, got ${bearsScrub.totalCrossLinks}`);
+    assert.ok(bearsScrub.playoffRootingCrossLinks >= 1, 'Bears: Rooting Guide must cross-link non-active teams to Playoffs');
+    assert.deepEqual(bearsScrub.badBareHome, [], `Bears: Found bare home-page cross-links: ${JSON.stringify(bearsScrub.badBareHome)}`);
+    assert.deepEqual(bearsScrub.badEspnTeamLinks, [], `Bears: Found ESPN team links: ${JSON.stringify(bearsScrub.badEspnTeamLinks)}`);
   });
 
   // 9. Zero runtime/network errors

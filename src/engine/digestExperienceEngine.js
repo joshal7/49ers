@@ -369,17 +369,18 @@ function escapeDigestRegex(s = '') {
 
 function getActiveOfficialLensRegex() {
   const team = getActiveTeamConfig();
-  if (!team || team.abbr === 'SF') return OFFICIAL_LENS_RE;
+  if (!team) return OFFICIAL_LENS_RE;
   const parts = [
     team.clubDomain,
     team.fullName,
     team.nickname ? `${team.nickname} official` : '',
+    team.officialXHandle ? `@${team.officialXHandle}` : '',
     team.nickname ? `@${team.nickname}` : '',
     'official transactions'
   ]
     .filter(Boolean)
     .map(p => escapeDigestRegex(String(p).trim()));
-  return new RegExp(`(?:^|\\b|\\s)(?:${parts.join('|')})(?:\\b|$)`, 'i');
+  return new RegExp(`(?:^|\\b|\\s)(?:${[...new Set(parts)].join('|')})(?:\\b|$)`, 'i');
 }
 
 export function classifySourceLensTag(item = {}) {
@@ -678,8 +679,8 @@ function normalizePresserTopicFingerprint(text = '') {
   const active = getActiveTeamConfig();
   const teamStops = new Set(
     [
-      'kyle', 'shanahan', 'john', 'lynch', '49ers', 'niners',
       active?.nickname,
+      ...(active?.keywordRules?.requiredNicknames || []),
       active?.city,
       active?.coachesSeed?.hc,
       active?.coachesSeed?.gm
@@ -710,19 +711,38 @@ const COMMON_SPEAKER_SURNAMES = new Set([
   'walker', 'white', 'williams', 'wilson', 'wright', 'young'
 ]);
 
-function getActivePresserSpeakers(team = null) {
+function getActivePresserSpeakers(team = null, rosterPlayers = []) {
   const active = team || getActiveTeamConfig();
-  if (!active || active.abbr === 'SF') {
-    return {
-      speakers: PRESSER_SPEAKERS,
-      leadShortNames: new Set(['Shanahan', 'Lynch']),
-      colonRe: /\b(?:shanahan|lynch|morris|kubiak)\s*:/i
-    };
-  }
-  const coaches = active.coachesSeed || {};
+  const coaches = active?.coachesSeed || {};
   const speakers = [];
   const leadShortNames = new Set();
   const colonParts = [];
+  const seenNames = new Set();
+  const pushSpeaker = (full, { isLead = false, includeColon = false, rejectRe = null } = {}) => {
+    const clean = String(full || '').trim();
+    if (!clean || /head coach|coordinator|general manager/i.test(clean)) return;
+    const low = clean.toLowerCase();
+    if (seenNames.has(low)) return;
+    seenNames.add(low);
+    const parts = clean.replace(/\s+(?:Jr\.?|Sr\.?|II|III|IV|V)$/i, '').trim().split(/\s+/);
+    const last = parts[parts.length - 1] || clean;
+    const shortName = COMMON_SPEAKER_SURNAMES.has(last.toLowerCase()) && parts[0] ? `${parts[0][0]}. ${last}` : last;
+    const escFull = escapeDigestRegex(clean).replace(/\\ /g, '\\s+');
+    const escLast = escapeDigestRegex(last);
+    const useSurname = last.length >= 5 && !COMMON_SPEAKER_SURNAMES.has(last.toLowerCase());
+    speakers.push({
+      name: clean,
+      shortName,
+      re: new RegExp(`\\b(?:${escFull}${useSurname ? `|${escLast}` : ''})\\b`, 'i'),
+      ...(rejectRe ? { rejectRe } : {})
+    });
+    if (isLead) leadShortNames.add(shortName);
+    if (includeColon) {
+      colonParts.push(escFull);
+      if (useSurname) colonParts.push(escLast);
+    }
+  };
+
   for (const [role, full] of [
     ['hc', coaches.hc],
     ['gm', coaches.gm],
@@ -730,21 +750,39 @@ function getActivePresserSpeakers(team = null) {
     ['dc', coaches.dc]
   ]) {
     const clean = String(full || '').trim();
-    if (!clean || /head coach|coordinator|general manager/i.test(clean)) continue;
-    const parts = clean.split(/\s+/);
-    const last = parts[parts.length - 1] || clean;
-    const shortName = last;
-    const escFull = escapeDigestRegex(clean).replace(/\\ /g, '\\s+');
-    const escLast = escapeDigestRegex(last);
-    const useSurname = last.length >= 5 && !COMMON_SPEAKER_SURNAMES.has(last.toLowerCase());
-    speakers.push({
-      name: clean,
-      shortName,
-      re: new RegExp(`\\b(?:${escFull}${useSurname ? `|${escLast}` : ''})\\b`, 'i')
-    });
-    if (role === 'hc' || role === 'gm') leadShortNames.add(shortName);
-    colonParts.push(escFull);
-    if (useSurname) colonParts.push(escLast);
+    const low = clean.toLowerCase();
+    const rejectRe =
+      low === 'kyle shanahan'
+        ? /\bmike\s+shanahan\b/i
+        : low === 'john lynch'
+          ? /\b(?:marshawn|paxton)\s+lynch\b/i
+          : low === 'klay kubiak'
+            ? /\b(?:klint|gary)\s+kubiak\b/i
+            : null;
+    pushSpeaker(clean, { isLead: role === 'hc' || role === 'gm', includeColon: true, rejectRe });
+  }
+
+  // Uniformly include each team's top active roster stars (starting QB + top cap/snap captains) across all 32 teams
+  const activePool = (Array.isArray(rosterPlayers) ? rosterPlayers : [])
+    .filter(p => p?.name && p.rosterBucket === 'active')
+    .sort(
+      (a, b) =>
+        Number(b.position === 'QB' && b.isStarter) - Number(a.position === 'QB' && a.isStarter) ||
+        (Number(b.capHit2026 || 0) - Number(a.capHit2026 || 0)) ||
+        (Number(b.primarySnapPct || 0) - Number(a.primarySnapPct || 0))
+    )
+    .slice(0, 8);
+  for (const p of activePool) {
+    pushSpeaker(p.name);
+  }
+  // Preserve SF unit-test fallback when extractPresserTakeaways is called without rosterPlayers
+  if (activePool.length === 0 && active?.abbr === 'SF') {
+    for (const sp of PRESSER_SPEAKERS) {
+      if (!seenNames.has(sp.name.toLowerCase())) {
+        seenNames.add(sp.name.toLowerCase());
+        speakers.push(sp);
+      }
+    }
   }
   return {
     speakers,
@@ -755,12 +793,12 @@ function getActivePresserSpeakers(team = null) {
 
 export function extractPresserTakeaways(
   rawItems = [],
-  { nowMs = Date.now(), maxWindowHours = 42, maxTakeaways = 5, team = null } = {}
+  { nowMs = Date.now(), maxWindowHours = 42, maxTakeaways = 5, team = null, rosterPlayers = [] } = {}
 ) {
   const list = Array.isArray(rawItems) ? rawItems : [];
   const cutoffMs = nowMs - maxWindowHours * 3_600_000;
   const activeTeam = team || getActiveTeamConfig();
-  const { speakers, leadShortNames, colonRe } = getActivePresserSpeakers(activeTeam);
+  const { speakers, leadShortNames, colonRe } = getActivePresserSpeakers(activeTeam, rosterPlayers);
   const candidates = [];
 
   for (const item of list) {

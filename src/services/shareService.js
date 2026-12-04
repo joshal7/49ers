@@ -122,7 +122,12 @@ export function resolveShareBaseUrl(locationObj = typeof window !== 'undefined' 
   const host = String(locationObj.hostname || '').toLowerCase();
   if (host === 'localhost' || host === '127.0.0.1') {
     const cleanPath = String(locationObj.pathname || '/').replace(/index\.html$/i, '');
-    return `${locationObj.origin}${cleanPath.endsWith('/') ? cleanPath : `${cleanPath}/`}`;
+    const base = `${locationObj.origin}${cleanPath.endsWith('/') ? cleanPath : `${cleanPath}/`}`;
+    const slug = activeTeam?.slug;
+    if (slug && new URLSearchParams(String(locationObj.search || '').replace(/^\?/, '')).has('team')) {
+      return `${base}?team=${encodeURIComponent(slug)}&`;
+    }
+    return base;
   }
   return `${canonicalTeamOrigin}/`;
 }
@@ -162,7 +167,8 @@ function unmaskVoiceRelayToken(maskedToken = '', episodeId = '') {
  */
 export async function buildShareablePodcastUrl(episode, locationObj, prefs = null) {
   const base = resolveShareBaseUrl(locationObj);
-  if (!episode?.id) return base;
+  if (!episode?.id) return base.replace(/[?&]$/, '');
+  const sep = base.includes('?') ? '' : '?';
   const idParam = encodeURIComponent(String(episode.id));
 
   // Pre-built static `.m4a` episodes live in `data/podcasts/index.json` (or `data/teams/<slug>/podcasts/`)
@@ -170,7 +176,7 @@ export async function buildShareablePodcastUrl(episode, locationObj, prefs = nul
     typeof episode.audioUrl === 'string' &&
     /^(?:\.\/)?data\/(?:teams\/[a-z0-9-]+\/)?podcasts\//i.test(episode.audioUrl);
   if (isBuiltInStatic) {
-    return `${base}?pod=${idParam}`;
+    return `${base}${sep}pod=${idParam}`;
   }
 
   // Custom episodes: pack compact metadata + timed transcript + client-only fragment voice relay into `#shared-pod=`
@@ -211,20 +217,21 @@ export async function buildShareablePodcastUrl(episode, locationObj, prefs = nul
   };
 
   const token = await encodeSharedPayload(compactPayload);
-  return `${base}?pod=${idParam}#shared-pod=${token}`;
+  return `${base}${sep}pod=${idParam}#shared-pod=${token}`;
 }
 
 /**
- * Builds a shareable `49ers.joshal.com` deep link for any AI Scouting & Cap Analysis report.
+ * Builds a shareable `<team>.joshal.com` deep link for any AI Scouting & Cap Analysis report.
  */
 export async function buildShareableAnalysisUrl(report, locationObj) {
   const base = resolveShareBaseUrl(locationObj);
-  if (!report?.id) return base;
+  if (!report?.id) return base.replace(/[?&]$/, '');
+  const sep = base.includes('?') ? '' : '?';
   const idParam = encodeURIComponent(String(report.id));
 
   const isBuiltInStatic = String(report.id).startsWith('sa-');
   if (isBuiltInStatic) {
-    return `${base}?analysis=${idParam}`;
+    return `${base}${sep}analysis=${idParam}`;
   }
 
   const activeTeam = getActiveTeamConfig();
@@ -246,7 +253,7 @@ export async function buildShareableAnalysisUrl(report, locationObj) {
   };
 
   const token = await encodeSharedPayload(compactPayload);
-  return `${base}?analysis=${idParam}#shared-analysis=${token}`;
+  return `${base}${sep}analysis=${idParam}#shared-analysis=${token}`;
 }
 
 /**

@@ -398,16 +398,14 @@ export function renderSettingsSheetHtml({
         ${iconSvg('search', 15, 'search-input-icon')}
         <input type="search" id="reporterFilterSearchInput" class="text-input has-lead-icon"
                placeholder="${esc(
-                 activeTeam.abbr === 'SF'
-                   ? 'Search Maiocco, Barrows, Lombardi, Wagoner, Schefter…'
-                   : `Search ${reporters
-                       .filter(r => !/official/i.test(r.name || '') && r.name)
-                       .slice(0, 3)
-                       .map(r => String(r.name).trim().split(/\s+/).pop())
-                       .concat(['Schefter'])
-                       .filter((v, i, a) => v && a.indexOf(v) === i)
-                       .slice(0, 4)
-                       .join(', ')}…`
+                 `Search ${reporters
+                   .filter(r => !/official/i.test(r.name || '') && r.name)
+                   .slice(0, 3)
+                   .map(r => String(r.name).trim().split(/\s+/).pop())
+                   .concat(['Schefter'])
+                   .filter((v, i, a) => v && a.indexOf(v) === i)
+                   .slice(0, 4)
+                   .join(', ')}…`
                )}"
                value="${esc(reporterSearch)}" aria-label="Search Reporters" />
       </div>
@@ -532,12 +530,9 @@ export function renderUniversalSearchResultsHtml({
   const starterQb = (appData?.roster?.players || []).find(
     p => p?.position === 'QB' && (p.rosterBucket === 'active' || p.isStarter)
   );
-  const qbQuickChip =
-    activeSearchTeam.abbr === 'SF'
-      ? 'Purdy'
-      : starterQb?.name
-        ? String(starterQb.name).replace(/\s+(?:Jr\.?|Sr\.?|II|III|IV|V)$/i, '').trim().split(/\s+/).pop()
-        : activeSearchTeam.nickname;
+  const qbQuickChip = starterQb?.name
+    ? String(starterQb.name).replace(/\s+(?:Jr\.?|Sr\.?|II|III|IV|V)$/i, '').trim().split(/\s+/).pop()
+    : activeSearchTeam.nickname;
   const quickChips = [...new Set([...injuredSuggestions, qbQuickChip, 'Cap', 'Film', 'Playoffs'].filter(Boolean))].slice(0, 6);
 
   const recentChipsHtml =
@@ -897,7 +892,7 @@ export function renderUniversalSearchSheetHtml({
   const startingQbJersey = (appData?.roster?.players || []).find(
     p => p && String(p.position || '').toUpperCase() === 'QB' && p.jersey != null
   )?.jersey;
-  const searchJerseyHint = startingQbJersey != null ? `#${startingQbJersey}` : getActiveTeamConfig().abbr === 'SF' ? '#13' : '#jersey';
+  const searchJerseyHint = startingQbJersey != null ? `#${startingQbJersey}` : '#jersey';
 
   return `
     <div class="universal-search-wrap" data-universal-search>

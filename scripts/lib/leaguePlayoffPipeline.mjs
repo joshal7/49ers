@@ -381,7 +381,6 @@ export function computeAll32TeamInjuryAdjustments({
       ...(qbRatingsById ? { qbRatingsById } : {})
     });
     if (
-      abbr === 'SF' ||
       Math.abs(adj.totalGameSpreadAdj) > 0.01 ||
       Math.abs(adj.totalSeasonSpreadAdj) > 0.01 ||
       adj.qbStatusNote ||
@@ -740,7 +739,7 @@ export function buildPlayoffPictureForTeam(team, leagueCtx, { sources = null } =
     { label: 'NFL Official Playoff Picture', url: 'https://www.nfl.com/standings/playoff-picture' },
     {
       label: `Calibrated 10k Monte Carlo (${PLAYOFF_MODEL_VERSION})`,
-      url: `https://www.espn.com/nfl/team/_/name/${teamCfg.espnAbbr}/${teamCfg.otcSlug}`
+      url: `https://${teamCfg.domain}/?tab=season&sub=playoffs`
     }
   ];
 

@@ -20,6 +20,8 @@ import {
   setCurrentNavigationContext
 } from './services/crossTeamLinkService.js';
 
+const RUNNING_APP_ASSET_VERSION = '207';
+
 const ACTIVE_TEAM =
   typeof window !== 'undefined' && window.location
     ? setActiveTeamConfig(
@@ -3039,7 +3041,7 @@ function updateUniversalSearchLiveDom({ resetScroll = true, syncInputValue = fal
     const startingQbJersey = (state.appData?.roster?.players || []).find(
       p => p && String(p.position || '').toUpperCase() === 'QB' && p.jersey != null
     )?.jersey;
-    const jerseyHint = startingQbJersey != null ? `#${startingQbJersey}` : ACTIVE_TEAM.abbr === 'SF' ? '#13' : '#jersey';
+    const jerseyHint = startingQbJersey != null ? `#${startingQbJersey}` : '#jersey';
     inp.placeholder = res.activeSource
       ? `Search words in ${res.activeSource.name}…`
       : `Search players, ${jerseyHint}, beat writers, words in tweets/articles…`;
@@ -7762,6 +7764,16 @@ async function init() {
       window.location.reload();
       return true;
     };
+    const domAppScriptV = (() => {
+      try {
+        const s = document.querySelector('script[src*="src/app.js?v="]');
+        return String(s?.getAttribute('src') || '').match(/[?&]v=(\d+)/)?.[1] || '';
+      } catch {
+        return '';
+      }
+    })();
+    const hasStaleSwBundleMismatch = Boolean(domAppScriptV && domAppScriptV !== RUNNING_APP_ASSET_VERSION);
+    swUpdateControllerState.hasStaleSwBundleMismatch = hasStaleSwBundleMismatch;
     navigator.serviceWorker.addEventListener('controllerchange', () => {
       if (!hadController || refreshingSw) return;
       // Record that a newer SW has taken control, but NEVER interrupt or kick the user out of their active session!

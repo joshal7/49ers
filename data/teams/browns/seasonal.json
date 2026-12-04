@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-04T22:06:00.045Z",
+  "updatedAt": "2026-12-04T22:34:25.389Z",
   "tradeWarRoom": {
     "deadlineIso": "2026-11-10T21:00:00Z",
     "deadlineDisplay": "Tuesday, Nov 10, 2026 • 4:00 PM ET",
@@ -333,7 +333,7 @@
       },
       {
         "label": "Calibrated 10k Monte Carlo (2026.3-hb-srs-var)",
-        "url": "https://www.espn.com/nfl/team/_/name/cle/cleveland-browns"
+        "url": "https://browns.joshal.com/?tab=season&sub=playoffs"
       }
     ],
     "baselineSimulation": {
@@ -1368,7 +1368,7 @@
     ],
     "simulatorInputs": {
       "modelVersion": "2026.3-hb-srs-var",
-      "lastSimulatedAt": "2026-12-04T22:06:00.045Z",
+      "lastSimulatedAt": "2026-12-04T22:34:25.389Z",
       "targetTeam": "CLE",
       "conference": "AFC",
       "conferenceTeams": [
@@ -9842,7 +9842,7 @@
         "shortDetail": "12/14 - 8:15 PM EST"
       }
     },
-    "lastSimulatedAt": "2026-12-04T22:06:00.045Z",
+    "lastSimulatedAt": "2026-12-04T22:34:25.389Z",
     "modelVersion": "2026.3-hb-srs-var"
   },
   "draftPrep2027": {

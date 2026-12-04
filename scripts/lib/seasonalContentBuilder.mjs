@@ -5,6 +5,7 @@
  * 2026 Draft Class + Priority UDFAs, and 2027 Draft Prep + Combine boards.
  */
 
+import { getActiveTeamConfig, resolveTeamConfig } from '../../src/config/teamRegistry.js';
 import {
   classifyBreakingItem,
   extractBlueskyBestExternalLink,
@@ -2214,19 +2215,21 @@ export async function buildClusteredNewsBriefs(liveVideos = [], rawItems = [], r
           (Number(b.isBreaking ? 15 : 0) + Number(b.signalScore || 68)) -
           (Number(a.isBreaking ? 15 : 0) + Number(a.signalScore || 68))
       );
-    const matchupLinks = matchSourceLinks([oppShort.toLowerCase(), `week ${currentWeek}`, 'shanahan', 'purdy'], [
+    const activeTeamCtx = resolveTeamConfig(liveCtx.team || getActiveTeamConfig());
+    const activeTeamEspnUrl = `https://www.espn.com/nfl/team/_/name/${activeTeamCtx.espnAbbr}/${activeTeamCtx.otcSlug}`;
+    const matchupLinks = matchSourceLinks([oppShort.toLowerCase(), `week ${currentWeek}`, ...(activeTeamCtx.coachesSeed?.hc ? [activeTeamCtx.coachesSeed.hc.split(/\s+/).pop().toLowerCase()] : [])], [
       {
-        title: `${oppName} vs. 49ers Week ${currentWeek} Gamecast — ESPN`,
-        url: um.gameUrl || 'https://www.espn.com/nfl/team/_/name/sf/san-francisco-49ers',
+        title: `${oppName} vs. ${activeTeamCtx.nickname} Week ${currentWeek} Gamecast — ESPN`,
+        url: um.gameUrl || activeTeamEspnUrl,
         outlet: 'ESPN',
         type: 'article'
       }
     ]);
-    const healthLinks = matchSourceLinks(['injury', 'practice', 'questionable', 'bosa', 'mccaffrey', 'williams'], [
+    const healthLinks = matchSourceLinks(['injury', 'practice', 'questionable', 'ir', 'out', 'doubtful'], [
       {
-        title: 'Official 49ers Injury Report',
-        url: 'https://www.49ers.com/team/injury-report/',
-        outlet: '49ers.com',
+        title: `Official ${activeTeamCtx.nickname} Injury Report`,
+        url: activeTeamCtx.clubInjuryUrl,
+        outlet: activeTeamCtx.clubDomain,
         type: 'article'
       }
     ]);

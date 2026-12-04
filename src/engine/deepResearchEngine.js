@@ -724,18 +724,16 @@ export function buildNotebookLmPodcastScript({
   }
 
   // Module 5: Scheme Mechanics & Quarterback / Coordinator Synergy
-  const qbStarter = (appData?.roster?.players || []).find(p => p.rosterBucket === 'active' && p.position === 'QB');
-  const purdy = team.abbr === 'SF' ? (appData?.roster?.players || []).find(p => p.name === 'Brock Purdy') : qbStarter;
-  const kittle = (appData?.roster?.players || []).find(p => p.name === 'George Kittle');
-  const cmc = (appData?.roster?.players || []).find(p => p.name === 'Christian McCaffrey');
-  const schemeText =
-    team.abbr === 'SF' && d.primaryGroup?.schemeNote
-      ? d.primaryGroup.schemeNote
-      : `${coaches.hc}'s offensive structure and DC ${coaches.dc}'s defensive alignments dictate how ${teamCity} tries to manufacture leverage on third down.`;
+  const qbStarter = (appData?.roster?.players || []).find(
+    p => p.rosterBucket === 'active' && p.position === 'QB'
+  );
+  const schemeText = d.primaryGroup?.schemeNote
+    ? d.primaryGroup.schemeNote
+    : `${coaches.hc}'s offensive structure and DC ${coaches.dc}'s defensive alignments dictate how ${teamCity} tries to manufacture leverage on third down.`;
 
-  const qbName = purdy?.name || `${teamNick}' starting quarterback`;
-  const qbEpaVal = purdy?.stats2026?.passing?.epa != null ? Number(purdy.stats2026.passing.epa).toFixed(1) : null;
-  const qbCpoeVal = purdy?.stats2026?.passing?.cpoe != null ? Number(purdy.stats2026.passing.cpoe).toFixed(1) : null;
+  const qbName = qbStarter?.name || `${teamNick}' starting quarterback`;
+  const qbEpaVal = qbStarter?.stats2026?.passing?.epa != null ? Number(qbStarter.stats2026.passing.epa).toFixed(1) : null;
+  const qbCpoeVal = qbStarter?.stats2026?.passing?.cpoe != null ? Number(qbStarter.stats2026.passing.cpoe).toFixed(1) : null;
 
   candidateModules.push([
     {
@@ -745,21 +743,13 @@ export function buildNotebookLmPodcastScript({
     {
       speaker: solo ? 'Marcus' : 'Elena',
       text:
-        team.abbr === 'SF' && d.primaryGroup?.id === 'WR'
-          ? `Right, and look at how Brock Purdy's ${
-              qbEpaVal != null ? `${Number(qbEpaVal) >= 0 ? '+' : ''}${qbEpaVal}` : '+63.2'
-            } passing EPA interacts with that. When perimeter wideouts are banged up, George Kittle commands a ${
-              kittle?.stats2026?.receiving?.targetSharePct ?? 22.4
-            } percent target share over the middle and Christian McCaffrey absorbs ${
-              cmc?.stats2026?.receiving?.targetSharePct ?? 20.5
-            } percent on choice routes—though disciplined two-high defenses can bracket the middle if perimeter separation lags.`
-          : qbEpaVal != null
-            ? `And the numbers show both the ceiling and the tension. ${qbName} sits at ${
-                Number(qbEpaVal) >= 0 ? '+' : ''
-              }${qbEpaVal} passing EPA${
-                qbCpoeVal != null ? ` with a ${Number(qbCpoeVal) >= 0 ? '+' : ''}${qbCpoeVal} percent completion rate over expected` : ''
-              }, which relies on staying ahead of the sticks so pass protection holds up.`
-            : `And the tape shows both the ceiling and the tension—staying ahead of the sticks on early downs is essential so ${qbName} and the passing game aren't forced into obvious long-yardage passing situations.`
+        qbEpaVal != null
+          ? `And the numbers show both the ceiling and the tension. ${qbName} sits at ${
+              Number(qbEpaVal) >= 0 ? '+' : ''
+            }${qbEpaVal} passing EPA${
+              qbCpoeVal != null ? ` with a ${Number(qbCpoeVal) >= 0 ? '+' : ''}${qbCpoeVal} percent completion rate over expected` : ''
+            }, which relies on staying ahead of the sticks so pass protection and spacing hold up.`
+          : `And the tape shows both the ceiling and the tension—staying ahead of the sticks on early downs is essential so ${qbName} and the passing game aren't forced into obvious long-yardage passing situations.`
     }
   ]);
 

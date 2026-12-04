@@ -70,6 +70,41 @@ export function getOurladsTeamCode(teamInput = null) {
   return OURLADS_TEAM_CODE_OVERRIDES[team.abbr] || team.abbr;
 }
 
+export const OFFICIAL_TEAM_X_HANDLES = Object.freeze({
+  SF: '49ers',
+  SEA: 'Seahawks',
+  LAR: 'RamsNFL',
+  ARI: 'AZCardinals',
+  MIN: 'Vikings',
+  DET: 'Lions',
+  GB: 'packers',
+  CHI: 'ChicagoBears',
+  PHI: 'Eagles',
+  DAL: 'dallascowboys',
+  NYG: 'Giants',
+  WAS: 'Commanders',
+  TB: 'Buccaneers',
+  NO: 'Saints',
+  ATL: 'AtlantaFalcons',
+  CAR: 'Panthers',
+  BUF: 'BuffaloBills',
+  NE: 'Patriots',
+  MIA: 'MiamiDolphins',
+  NYJ: 'nyjets',
+  BAL: 'Ravens',
+  CIN: 'Bengals',
+  CLE: 'Browns',
+  PIT: 'steelers',
+  HOU: 'HoustonTexans',
+  IND: 'Colts',
+  JAX: 'Jaguars',
+  TEN: 'Titans',
+  KC: 'Chiefs',
+  LAC: 'chargers',
+  DEN: 'Broncos',
+  LV: 'Raiders'
+});
+
 const DEFAULT_TEAM_NICKNAME_ALIASES = {
   SF: ['49ers', 'Niners'],
   SEA: ['Seahawks', 'Hawks'],
@@ -269,6 +304,7 @@ function makeTeamEntry(raw) {
     division,
     divisionRivals,
     timezone: raw.timezone,
+    officialXHandle: raw.officialXHandle || OFFICIAL_TEAM_X_HANDLES[abbr] || slug,
     clubDomain,
     clubRosterUrl: `https://www.${clubDomain}/team/players-roster/`,
     clubInjuryUrl: `https://www.${clubDomain}/team/injury-report/`,
@@ -2485,19 +2521,6 @@ export function buildDeterministicCoachingMatchup({
       : `${oppName} Staff`;
   const venueTag = homeAway === 'home' ? activeTeam.stadium : 'Road Test';
   const oppRecTag = oppRecord && oppRecord !== '—' ? ` (${oppRecord})` : '';
-
-  if (activeTeam.abbr === 'SF') {
-    return {
-      headline: `${coaches.hc} & DC ${coaches.dc} vs. ${oppStaffTitle} (${venueTag})`,
-      summary: `Week ${week} two-sided coordinator chess match pitting ${coaches.hc}'s 21-personnel motion attack and DC ${coaches.dc}'s split-safety defense against ${oppName}${oppRecTag}—testing both ${activeTeam.city}'s offensive efficiency and its defensive pass-rush and secondary consistency.`,
-      bullets: [
-        `Pass-Game Efficiency & Coverage Shell Delta: ${coaches.hc} pairs 21 personnel and condensed splits with pre-snap jet motion and orbit motion to diagnose ${oppName}'s single-high vs. two-high rotations—widening curl/flat defenders to attack the 12-to-22 yard honey-hole between hook/curl linebackers and deep safeties on play-action choice/dagger concepts between the numbers.`,
-        `Trench Run-Fit & Two-Way Leverage: Against ${oppName}'s gap-scheme pin-and-pull, counter, and duo runs targeting the A- and B-gaps, DC ${coaches.dc} holds disguised two-high shells before spinning into Quarters, Cover 6, or cloud-trap while balancing four-man pass-rush pressure and red-zone coverage discipline.`,
-        `Money-Down & Red-Zone Execution: Third-down conversion rate and red-zone touchdown efficiency determine whether ${activeTeam.city} controls possession length or lets ${oppName}'s front dictate obvious passing downs and compressed-field spacing.`,
-        `Tempo, Turnovers & Venue Leverage: ${venueTag} game-script management, penalty discipline, and hidden special-teams field position shape late-game leverage on both sidelines.`
-      ]
-    };
-  }
 
   const sameHcDc = coaches.hc && coaches.dc && coaches.hc.toLowerCase() === coaches.dc.toLowerCase();
   const ourLead = sameHcDc ? `HC/DC ${coaches.hc}` : `${coaches.hc} & DC ${coaches.dc}`;
