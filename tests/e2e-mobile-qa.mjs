@@ -7835,20 +7835,45 @@ async function main() {
         const leagueRows = document.querySelectorAll('[data-playoff-league-view] [data-standings-team]').length;
         const confToggleHiddenInLeague = !document.querySelector('[data-playoff-conf-toggle]');
 
-        // Return to Picture and test Sticky Simulation Impact Bar via Rooting Guide toggle
+        // Return to Picture and test Sticky Simulation Impact Bar + Dynamic Marginal Rooting Guide
         document.querySelector('[data-action="set-playoff-standings-view"][data-standings-view="picture"]')?.click();
         await sleep(80);
         const simBarBefore = Boolean(document.querySelector('[data-playoff-sim-bar="active"]'));
-        document.querySelector('[data-action="toggle-playoff-winner"]')?.click();
-        await sleep(100);
+        const deltasBeforePick = document.querySelectorAll('[data-playoff-delta]').length;
+        const rootingRowsBefore = [...document.querySelectorAll('#playoffRootingCard [data-rooting-game-id]')];
+        const firstRowId = rootingRowsBefore[0]?.getAttribute('data-rooting-game-id') || '';
+        const secondRowId = rootingRowsBefore[1]?.getAttribute('data-rooting-game-id') || '';
+        const firstRowTextBefore = rootingRowsBefore[0]?.querySelector('[data-rooting-impact-line]')?.textContent?.trim() || '';
+        const secondRowTextBefore = rootingRowsBefore[1]?.querySelector('[data-rooting-impact-line]')?.textContent?.trim() || '';
+        const recommendedFirstBtn =
+          rootingRowsBefore[0]?.querySelector('.team-pick-btn.recommended') ||
+          document.querySelector('[data-action="toggle-playoff-winner"]');
+        recommendedFirstBtn?.click();
+        // Wait for progressive 10k dynamic rooting recalculation to finish (max 4s)
+        const waitStart = Date.now();
+        while (Date.now() - waitStart < 4000) {
+          const st = document.querySelector('[data-rooting-guide-weeks]')?.getAttribute('data-rooting-sim-state');
+          if (st === 'ready') break;
+          await sleep(60);
+        }
         const simBar = document.querySelector('[data-playoff-sim-bar="active"]');
         const simBarActive = Boolean(simBar);
         const simBarPosition = simBar ? getComputedStyle(simBar).position : '';
         const rivalChips = document.querySelectorAll('[data-playoff-sim-rivals] .playoff-rival-chip').length;
         const hasJumpBtn = Boolean(document.querySelector('[data-action="jump-to-playoff-standings"]'));
+        const deltasAfterPick = document.querySelectorAll('[data-playoff-delta]').length;
+        const firstRowTextAfter =
+          document.querySelector(`#playoffRootingCard [data-rooting-game-id="${firstRowId}"] [data-rooting-impact-line]`)?.textContent?.trim() || '';
+        const secondRowTextAfter =
+          document.querySelector(`#playoffRootingCard [data-rooting-game-id="${secondRowId}"] [data-rooting-impact-line]`)?.textContent?.trim() || '';
+        const rootingSimStateDone =
+          document.querySelector('[data-rooting-guide-weeks]')?.getAttribute('data-rooting-sim-state') === 'ready';
         document.querySelector('[data-action="reset-playoff-overrides"]')?.click();
         await sleep(80);
         const simBarCleared = !document.querySelector('[data-playoff-sim-bar="active"]');
+        const deltasAfterClear = document.querySelectorAll('[data-playoff-delta]').length;
+        const secondRowTextRestored =
+          document.querySelector(`#playoffRootingCard [data-rooting-game-id="${secondRowId}"] [data-rooting-impact-line]`)?.textContent?.trim() || '';
 
         return {
           scenariosVisible,
@@ -7871,11 +7896,20 @@ async function main() {
           leagueRows,
           confToggleHiddenInLeague,
           simBarBefore,
+          deltasBeforePick,
           simBarActive,
           simBarPosition,
           rivalChips,
           hasJumpBtn,
-          simBarCleared
+          deltasAfterPick,
+          firstRowTextBefore,
+          firstRowTextAfter,
+          secondRowTextBefore,
+          secondRowTextAfter,
+          rootingSimStateDone,
+          simBarCleared,
+          deltasAfterClear,
+          secondRowTextRestored
         };
       });
 
@@ -7909,8 +7943,21 @@ async function main() {
       );
       assert(poCheck.leagueRows === 32 && poCheck.confToggleHiddenInLeague, `League view must display 32 clubs without NFC/AFC toggle: ${JSON.stringify(poCheck)}`);
       assert(
-        !poCheck.simBarBefore && poCheck.simBarActive && poCheck.simBarPosition === 'sticky' && poCheck.rivalChips >= 1 && poCheck.hasJumpBtn && poCheck.simBarCleared,
-        `Sticky Simulation Impact Bar lifecycle failed: ${JSON.stringify(poCheck)}`
+        !poCheck.simBarBefore &&
+          poCheck.deltasBeforePick === 0 &&
+          poCheck.simBarActive &&
+          poCheck.simBarPosition === 'sticky' &&
+          poCheck.rivalChips >= 1 &&
+          poCheck.hasJumpBtn &&
+          poCheck.deltasAfterPick >= 1 &&
+          poCheck.rootingSimStateDone &&
+          poCheck.firstRowTextAfter.includes('Picked') &&
+          !poCheck.firstRowTextBefore.includes('swing') &&
+          poCheck.secondRowTextAfter !== poCheck.secondRowTextBefore &&
+          poCheck.simBarCleared &&
+          poCheck.deltasAfterClear === 0 &&
+          poCheck.secondRowTextRestored === poCheck.secondRowTextBefore,
+        `Sticky Simulation Impact Bar & Dynamic Marginal Rooting Guide lifecycle failed: ${JSON.stringify(poCheck)}`
       );
 
       await cdp.assertNoOverflow('Playoffs at 390x844');

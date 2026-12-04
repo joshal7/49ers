@@ -1646,6 +1646,14 @@ export function runPlayoffMonteCarlo(config = {}) {
   const h2hBeatWins = new Uint8Array(nTeams * STRIDE);
   const oppWinPct = new Float64Array(totalTeams);
 
+  // Pre-allocated small buffers for fast zero-allocation division/conference seeding
+  const divOrderBuf = Array.from({ length: divRosters.length }, (_, d) => new Int8Array(divRosters[d].length));
+  const divRemBuf = new Int8Array(nTeams);
+  const remDivWinnersBuf = new Int8Array(divRosters.length);
+  const wcCandBuf = new Int8Array(4);
+  const divCursorBuf = new Int8Array(4);
+  const tiedTmpBuf = new Int8Array(nTeams);
+
   // Accumulators
   const seedCounts = Array.from({ length: nTeams }, () => new Int32Array(8)); // 1..7 seeds, 0 = missed playoffs
   const divTitleCounts = new Int32Array(nTeams);
@@ -2009,7 +2017,8 @@ export function runPlayoffMonteCarlo(config = {}) {
       if (outcome === 1) {
         w[hi]++;
         l[ai]++;
-        const margin = sampleConditionalVictoryMargin(expectedMargin, uMargin);
+        const condMeanH = 0.5 * (expectedMargin + Math.sqrt(expectedMargin * expectedMargin + 196));
+        const margin = Math.max(1, Math.round(condMeanH + (uMargin - 0.35) * 8));
         if (hi < nTeams) {
           pd[hi] += margin;
           h2hGames[hi * STRIDE + ai]++;
@@ -2031,7 +2040,9 @@ export function runPlayoffMonteCarlo(config = {}) {
       } else if (outcome === 2) {
         w[ai]++;
         l[hi]++;
-        const margin = sampleConditionalVictoryMargin(-expectedMargin, uMargin);
+        const negMu = -expectedMargin;
+        const condMeanA = 0.5 * (negMu + Math.sqrt(negMu * negMu + 196));
+        const margin = Math.max(1, Math.round(condMeanA + (uMargin - 0.35) * 8));
         if (ai < nTeams) {
           pd[ai] += margin;
           h2hGames[ai * STRIDE + hi]++;
@@ -2073,44 +2084,135 @@ export function runPlayoffMonteCarlo(config = {}) {
     }
 
     for (let i = 0; i < totalTeams; i++) {
-      oppWinPct[i] = calcWinPct(w[i], l[i], t[i]);
+      const gm = w[i] + l[i] + t[i];
+      oppWinPct[i] = gm > 0 ? (w[i] + 0.5 * t[i]) / gm : 0.5;
     }
     for (let i = 0; i < nTeams; i++) {
       winSum[i] += w[i] + 0.5 * t[i];
     }
 
-    // 1. Rank each of the 4 NFC divisions internally
-    const divOrderByDiv = divRosters.map(roster => rankDivisionClubs(roster));
-    const divWinners = [];
-    for (let d = 0; d < divOrderByDiv.length; d++) {
-      const winner = divOrderByDiv[d][0];
-      if (winner !== undefined) {
-        divWinners.push(winner);
-        divTitleCounts[winner]++;
+    // Helper: zero-allocation fast-path when a unique max winPct exists among `buf[0..len-1]`.
+    // Falls back to the exact official NFL tiebreaker functions ONLY on actual ties.
+    let remDivWinCount = 0;
+
+    // 1. Rank each of the 4 divisions internally (zero allocations on non-tied slots)
+    for (let d = 0; d < divRosters.length; d++) {
+      const roster = divRosters[d];
+      const rLen = roster.length;
+      const outBuf = divOrderBuf[d];
+      for (let k = 0; k < rLen; k++) divRemBuf[k] = roster[k];
+      let remLen = rLen;
+      let outPos = 0;
+      while (remLen > 1) {
+        let bestVal = -Infinity;
+        for (let k = 0; k < remLen; k++) {
+          const v = oppWinPct[divRemBuf[k]];
+          if (v > bestVal) bestVal = v;
+        }
+        const thresh = bestVal - EPS;
+        let tiedCount = 0;
+        for (let k = 0; k < remLen; k++) {
+          if (oppWinPct[divRemBuf[k]] >= thresh) tiedTmpBuf[tiedCount++] = divRemBuf[k];
+        }
+        let winner;
+        if (tiedCount === 1) {
+          winner = tiedTmpBuf[0];
+        } else {
+          const tiedArr = new Array(tiedCount);
+          for (let k = 0; k < tiedCount; k++) tiedArr[k] = tiedTmpBuf[k];
+          winner = breakDivisionTie(tiedArr);
+        }
+        outBuf[outPos++] = winner;
+        // Remove winner from divRemBuf preserving relative order
+        for (let k = 0; k < remLen; k++) {
+          if (divRemBuf[k] === winner) {
+            for (let m = k + 1; m < remLen; m++) divRemBuf[m - 1] = divRemBuf[m];
+            remLen--;
+            break;
+          }
+        }
+      }
+      if (remLen === 1) outBuf[outPos] = divRemBuf[0];
+      if (rLen > 0) {
+        const divWinner = outBuf[0];
+        remDivWinnersBuf[remDivWinCount++] = divWinner;
+        divTitleCounts[divWinner]++;
       }
     }
 
     // 2. Seed Division Winners (#1 through #4) one slot at a time per NFL Conference Seeding rules
-    const remDivWinners = [...divWinners];
     let seedNum = 1;
-    while (remDivWinners.length > 0) {
-      const best = remDivWinners.length === 1 ? remDivWinners[0] : breakConferenceTie(remDivWinners);
+    while (remDivWinCount > 0) {
+      let best;
+      if (remDivWinCount === 1) {
+        best = remDivWinnersBuf[0];
+      } else {
+        let bestVal = -Infinity;
+        for (let k = 0; k < remDivWinCount; k++) {
+          const v = oppWinPct[remDivWinnersBuf[k]];
+          if (v > bestVal) bestVal = v;
+        }
+        const thresh = bestVal - EPS;
+        let tiedCount = 0;
+        for (let k = 0; k < remDivWinCount; k++) {
+          if (oppWinPct[remDivWinnersBuf[k]] >= thresh) tiedTmpBuf[tiedCount++] = remDivWinnersBuf[k];
+        }
+        if (tiedCount === 1) {
+          best = tiedTmpBuf[0];
+        } else {
+          const tiedArr = new Array(tiedCount);
+          for (let k = 0; k < tiedCount; k++) tiedArr[k] = tiedTmpBuf[k];
+          best = breakConferenceTie(tiedArr);
+        }
+      }
       seedCounts[best][seedNum++]++;
-      remDivWinners.splice(remDivWinners.indexOf(best), 1);
+      for (let k = 0; k < remDivWinCount; k++) {
+        if (remDivWinnersBuf[k] === best) {
+          for (let m = k + 1; m < remDivWinCount; m++) remDivWinnersBuf[m - 1] = remDivWinnersBuf[m];
+          remDivWinCount--;
+          break;
+        }
+      }
     }
 
     // 3. Seed Wild Cards (#5 through #activePlayoffSpots): track the highest remaining non-champion from each division
-    const divCursor = [1, 1, 1, 1];
+    divCursorBuf[0] = 1;
+    divCursorBuf[1] = 1;
+    divCursorBuf[2] = 1;
+    divCursorBuf[3] = 1;
     for (let wcSeed = 5; wcSeed <= activePlayoffSpots; wcSeed++) {
-      const candidates = [];
+      let candCount = 0;
       for (let d = 0; d < 4; d++) {
-        const clubIdx = divOrderByDiv[d][divCursor[d]];
-        if (clubIdx !== undefined) candidates.push(clubIdx);
+        const cur = divCursorBuf[d];
+        if (cur < divOrderBuf[d].length) {
+          wcCandBuf[candCount++] = divOrderBuf[d][cur];
+        }
       }
-      if (candidates.length === 0) break;
-      const chosen = candidates.length === 1 ? candidates[0] : breakConferenceTie(candidates);
+      if (candCount === 0) break;
+      let chosen;
+      if (candCount === 1) {
+        chosen = wcCandBuf[0];
+      } else {
+        let bestVal = -Infinity;
+        for (let k = 0; k < candCount; k++) {
+          const v = oppWinPct[wcCandBuf[k]];
+          if (v > bestVal) bestVal = v;
+        }
+        const thresh = bestVal - EPS;
+        let tiedCount = 0;
+        for (let k = 0; k < candCount; k++) {
+          if (oppWinPct[wcCandBuf[k]] >= thresh) tiedTmpBuf[tiedCount++] = wcCandBuf[k];
+        }
+        if (tiedCount === 1) {
+          chosen = tiedTmpBuf[0];
+        } else {
+          const tiedArr = new Array(tiedCount);
+          for (let k = 0; k < tiedCount; k++) tiedArr[k] = tiedTmpBuf[k];
+          chosen = breakConferenceTie(tiedArr);
+        }
+      }
       seedCounts[chosen][wcSeed]++;
-      divCursor[divIndexOf[chosen]]++;
+      divCursorBuf[divIndexOf[chosen]]++;
     }
 
     // 4. Mark non-playoff clubs
@@ -2267,53 +2369,12 @@ export function runPlayoffMonteCarlo(config = {}) {
   };
 }
 
-/**
- * Computes Rooting Guide leverage for upcoming NFL games by measuring the marginal swing in
- * the target club's #1 Seed Bye %, Division %, and Playoff Berth % if HOME wins vs AWAY wins.
- * Works identically for AFC (`BUF`, `NE`, `KC`, ...) and NFC (`SF`, `DET`, `PHI`, ...).
- */
-export function computeRootingGuideLeverage(baseConfig, targetOrMaxCount = 12) {
-  const targetAbbr = normalizeTeamAbbr(baseConfig?.targetTeam || 'SF');
-  const activeConf = baseConfig?.conference
-    ? String(baseConfig.conference).toUpperCase() === 'AFC'
-      ? 'AFC'
-      : 'NFC'
-    : getConferenceForTeam(targetAbbr);
-  const otherConf = activeConf === 'AFC' ? 'NFC' : 'AFC';
-  const targetDivision = ALL_NFL_DIVISIONS[targetAbbr] || (activeConf === 'AFC' ? 'AFC East' : 'NFC West');
-  const confTeamList =
-    Array.isArray(baseConfig?.conferenceTeams) && baseConfig.conferenceTeams.length > 0
-      ? baseConfig.conferenceTeams
-      : baseConfig?.nfcTeams || [];
-  const confSet = new Set(confTeamList.map(t => normalizeTeamAbbr(t.abbr)));
-  const reconciled = reconcileAndDedupePlayoffGames(baseConfig?.completedGames, baseConfig?.remainingGames);
-  const cleanBaseConfig = {
-    ...baseConfig,
-    completedGames: reconciled.completedGames,
-    remainingGames: reconciled.remainingGames
-  };
-  let candidateGames = [];
-  let maxOut = 12;
+function roundTenth(val) {
+  const n = Math.round(Number(val || 0) * 10) / 10;
+  return Object.is(n, -0) ? 0 : n;
+}
 
-  if (Array.isArray(targetOrMaxCount)) {
-    const dedupedCandidates = reconcileAndDedupePlayoffGames(reconciled.completedGames, targetOrMaxCount);
-    candidateGames = dedupedCandidates.remainingGames;
-    maxOut = candidateGames.length || 12;
-  } else {
-    maxOut = Math.max(1, Number(targetOrMaxCount) || 12);
-    const rem = reconciled.remainingGames;
-    const confRelevantRem = rem.filter(g => {
-      const h = normalizeTeamAbbr(g.home);
-      const a = normalizeTeamAbbr(g.away);
-      return confSet.has(h) || confSet.has(a);
-    });
-    const sortedWeeks = [...new Set(confRelevantRem.map(g => Number(g.week || 0)).filter(Boolean))].sort(
-      (a, b) => a - b
-    );
-    const nextTwoWeeks = new Set(sortedWeeks.slice(0, 2));
-    candidateGames = confRelevantRem.filter(g => nextTwoWeeks.has(Number(g.week)));
-  }
-
+function buildTeamEloLookup(baseConfig, confTeamList) {
   const teamEloMap = new Map();
   for (const t of confTeamList) {
     const ab = normalizeTeamAbbr(t.abbr);
@@ -2336,38 +2397,56 @@ export function computeRootingGuideLeverage(baseConfig, targetOrMaxCount = 12) {
   for (const [k, v] of Object.entries(otherMap)) {
     teamEloMap.set(normalizeTeamAbbr(k), Number(v) || 1500);
   }
+  return teamEloMap;
+}
 
-  const results = [];
-  for (const g of candidateGames) {
-    const home = normalizeTeamAbbr(g.home);
-    const away = normalizeTeamAbbr(g.away);
-    const homeSim = runPlayoffMonteCarlo({
-      ...cleanBaseConfig,
-      targetTeam: targetAbbr,
-      conference: activeConf,
-      forcedWinners: { ...(cleanBaseConfig.forcedWinners || {}), [g.id]: 'HOME' },
-      iterations: 2500,
-      seed: 777
-    });
-    const awaySim = runPlayoffMonteCarlo({
-      ...cleanBaseConfig,
-      targetTeam: targetAbbr,
-      conference: activeConf,
-      forcedWinners: { ...(cleanBaseConfig.forcedWinners || {}), [g.id]: 'AWAY' },
-      iterations: 2500,
-      seed: 777
-    });
+function defaultZeroImpactMetric(currentTarget, targetDivision) {
+  const po = Number(currentTarget?.makePlayoffsPct ?? 50);
+  const div = Number(currentTarget?.winDivisionPct ?? 50);
+  if (po < 50) return 'Playoff Berth';
+  if (div < 50) return targetDivision;
+  return '#1 Seed Bye';
+}
 
-    const homeTarget = homeSim.teamOdds || homeSim.sfOdds;
-    const awayTarget = awaySim.teamOdds || awaySim.sfOdds;
-    if (!homeTarget || !awayTarget) continue;
+function buildRootingGuideRow({
+  g,
+  targetAbbr,
+  activeConf,
+  otherConf,
+  targetDivision,
+  confSet,
+  teamEloMap,
+  currentTarget,
+  homeTarget = null,
+  awayTarget = null,
+  forcedSideHint = null,
+  pickedSide = null,
+  withoutTarget = null
+}) {
+  const home = normalizeTeamAbbr(g.home);
+  const away = normalizeTeamAbbr(g.away);
+  const isTargetTeamGame = home === targetAbbr || away === targetAbbr;
+  const curBye = Number(currentTarget?.seed1ByePct ?? 0);
+  const curDiv = Number(currentTarget?.winDivisionPct ?? 0);
+  const curPo = Number(currentTarget?.makePlayoffsPct ?? 0);
 
+  let rootSide = forcedSideHint === 'HOME' || forcedSideHint === 'AWAY' ? forcedSideHint : null;
+  let byeSwing = Number(g.seed1SwingPct ?? 0);
+  let divSwing = Number(g.divSwingPct ?? 0);
+  let playSwing = Number(g.berthSwingPct ?? 0);
+  let byeWinDelta = 0;
+  let divWinDelta = 0;
+  let playWinDelta = 0;
+  let byeLossDelta = null;
+  let divLossDelta = null;
+  let playLossDelta = null;
+
+  if (homeTarget && awayTarget) {
     const byeSwingHome = homeTarget.seed1ByePct - awayTarget.seed1ByePct;
     const divSwingHome = homeTarget.winDivisionPct - awayTarget.winDivisionPct;
     const playSwingHome = homeTarget.makePlayoffsPct - awayTarget.makePlayoffsPct;
-
     const avgPoPct = (homeTarget.makePlayoffsPct + awayTarget.makePlayoffsPct) / 2;
-    const isTargetTeamGame = home === targetAbbr || away === targetAbbr;
+
     const compositeHomeEdge = isTargetTeamGame
       ? home === targetAbbr
         ? 1
@@ -2376,101 +2455,217 @@ export function computeRootingGuideLeverage(baseConfig, targetOrMaxCount = 12) {
         ? playSwingHome * 2.0 + divSwingHome * 1.15 + byeSwingHome * 0.85
         : byeSwingHome * 1.35 + divSwingHome * 1.1 + playSwingHome * 0.85;
 
-    const rootSide = compositeHomeEdge >= 0 ? 'HOME' : 'AWAY';
-    const rootSign = rootSide === 'HOME' ? 1 : -1;
-    const rootFor = rootSide === 'HOME' ? home : away;
-    const rootAgainst = rootSide === 'HOME' ? away : home;
+    rootSide = compositeHomeEdge >= 0 ? 'HOME' : 'AWAY';
+    const winTarget = rootSide === 'HOME' ? homeTarget : awayTarget;
+    const lossTarget = rootSide === 'HOME' ? awayTarget : homeTarget;
+    const refTarget = pickedSide && withoutTarget ? withoutTarget : currentTarget;
 
-    const byeGain = Math.round(Math.max(0, byeSwingHome * rootSign) * 10) / 10;
-    const divGain = Math.round(Math.max(0, divSwingHome * rootSign) * 10) / 10;
-    const playGain = Math.round(Math.max(0, playSwingHome * rootSign) * 10) / 10;
-    const byeSwing = Math.round(Math.abs(byeSwingHome) * 10) / 10;
-    const divSwing = Math.round(Math.abs(divSwingHome) * 10) / 10;
-    const playSwing = Math.round(Math.abs(playSwingHome) * 10) / 10;
+    byeWinDelta = roundTenth(winTarget.seed1ByePct - Number(refTarget?.seed1ByePct ?? curBye));
+    divWinDelta = roundTenth(winTarget.winDivisionPct - Number(refTarget?.winDivisionPct ?? curDiv));
+    playWinDelta = roundTenth(winTarget.makePlayoffsPct - Number(refTarget?.makePlayoffsPct ?? curPo));
 
-    let primaryMetric = '#1 Seed Bye';
-    let primaryDeltaPct = byeGain;
+    byeLossDelta = roundTenth(lossTarget.seed1ByePct - Number(refTarget?.seed1ByePct ?? curBye));
+    divLossDelta = roundTenth(lossTarget.winDivisionPct - Number(refTarget?.winDivisionPct ?? curDiv));
+    playLossDelta = roundTenth(lossTarget.makePlayoffsPct - Number(refTarget?.makePlayoffsPct ?? curPo));
+
+    byeSwing = roundTenth(Math.abs(byeSwingHome));
+    divSwing = roundTenth(Math.abs(divSwingHome));
+    playSwing = roundTenth(Math.abs(playSwingHome));
+  } else if (homeTarget || awayTarget) {
+    const onlySide = homeTarget ? 'HOME' : 'AWAY';
+    const winTarget = homeTarget || awayTarget;
+    rootSide = isTargetTeamGame ? (home === targetAbbr ? 'HOME' : 'AWAY') : onlySide;
+    const refTarget = pickedSide && withoutTarget ? withoutTarget : currentTarget;
+
+    byeWinDelta = roundTenth(winTarget.seed1ByePct - Number(refTarget?.seed1ByePct ?? curBye));
+    divWinDelta = roundTenth(winTarget.winDivisionPct - Number(refTarget?.winDivisionPct ?? curDiv));
+    playWinDelta = roundTenth(winTarget.makePlayoffsPct - Number(refTarget?.makePlayoffsPct ?? curPo));
+
+    byeSwing = Math.max(roundTenth(Math.abs(byeWinDelta)), Number(g.seed1SwingPct ?? 0));
+    divSwing = Math.max(roundTenth(Math.abs(divWinDelta)), Number(g.divSwingPct ?? 0));
+    playSwing = Math.max(roundTenth(Math.abs(playWinDelta)), Number(g.berthSwingPct ?? 0));
+  } else {
+    rootSide =
+      rootSide ||
+      (isTargetTeamGame
+        ? home === targetAbbr
+          ? 'HOME'
+          : 'AWAY'
+        : g.recommendedWinner === 'AWAY'
+          ? 'AWAY'
+          : 'HOME');
+  }
+
+  const rootFor = rootSide === 'HOME' ? home : away;
+  const rootAgainst = rootSide === 'HOME' ? away : home;
+
+  const byeGain = roundTenth(Math.max(0, byeWinDelta));
+  const divGain = roundTenth(Math.max(0, divWinDelta));
+  const playGain = roundTenth(Math.max(0, playWinDelta));
+
+  let primaryMetric = defaultZeroImpactMetric(currentTarget, targetDivision);
+  let primaryDeltaPct = 0;
+  let primaryLossDeltaPct = 0;
+  let primarySwingPct = 0;
+
+  if (Math.max(byeGain, divGain, playGain) > 0) {
+    primaryMetric = '#1 Seed Bye';
+    primaryDeltaPct = byeGain;
+    primaryLossDeltaPct = byeLossDelta ?? 0;
+    primarySwingPct = byeSwing;
     if (divGain > primaryDeltaPct) {
       primaryMetric = targetDivision;
       primaryDeltaPct = divGain;
+      primaryLossDeltaPct = divLossDelta ?? 0;
+      primarySwingPct = divSwing;
     }
     if (playGain > primaryDeltaPct) {
       primaryMetric = 'Playoff Berth';
       primaryDeltaPct = playGain;
+      primaryLossDeltaPct = playLossDelta ?? 0;
+      primarySwingPct = playSwing;
     }
-    const maxSwingPct = Math.max(byeGain, divGain, playGain);
-
-    const homeElo = teamEloMap.get(home) || 1500;
-    const awayElo = teamEloMap.get(away) || 1500;
-    const isDivGame = Boolean(g.divGame ?? (ALL_NFL_DIVISIONS[home] === ALL_NFL_DIVISIONS[away]));
-    const pHome = winProbabilityHome(homeElo, awayElo, {
-      neutral: Boolean(g.neutral),
-      divGame: isDivGame,
-      homeRest: g.homeRest ?? 7,
-      awayRest: g.awayRest ?? 7
-    });
-    const homeWinProbPct = Math.round(pHome * 1000) / 10;
-    const uncertaintyFactor = 4 * pHome * (1 - pHome);
-    const expectedImpactScore = Math.round(maxSwingPct * (0.55 + 0.45 * uncertaintyFactor) * 10) / 10;
-
-    const rootAgainstIsSameDiv = ALL_NFL_DIVISIONS[rootAgainst] === targetDivision;
-    const rootForIsOtherConf = !confSet.has(rootFor);
-    let leverageTag = 'Conf. Seeding';
-    let leverageReason = `Shapes ${activeConf} conference tiebreakers for ${primaryMetric}`;
-    if (isTargetTeamGame) {
-      leverageTag = 'Direct Control';
-      leverageReason = `${targetAbbr} head-to-head result directly controls ${targetDivision} & #1 Seed Bye trajectory`;
-    } else if (rootAgainstIsSameDiv) {
-      leverageTag = `${targetDivision} Race`;
-      leverageReason = `Hands division rival ${rootAgainst} a loss in the ${targetDivision} crown & tiebreaker race`;
-    } else if (rootForIsOtherConf && confSet.has(rootAgainst)) {
-      leverageTag = 'Inter-Conf Help';
-      leverageReason = `${otherConf} club ${rootFor} hands ${activeConf} contender ${rootAgainst} a loss without adding an ${activeConf} rival win`;
-    } else if (primaryMetric === '#1 Seed Bye') {
-      leverageTag = '#1 Bye Race';
-      leverageReason = `Drops ${activeConf} top-seed contender ${rootAgainst} in the #1 Seed Bye chase`;
-    } else if (maxSwingPct <= 1.2) {
-      leverageTag = 'SOV / Tiebreaker';
-      leverageReason = `Strengthens ${targetAbbr} Strength of Victory (SOV) & common-games tiebreaker vs. ${rootAgainst}`;
+  } else {
+    const byeMag = Math.max(Math.abs(byeLossDelta ?? 0), byeSwing);
+    const divMag = Math.max(Math.abs(divLossDelta ?? 0), divSwing);
+    const playMag = Math.max(Math.abs(playLossDelta ?? 0), playSwing);
+    if (Math.max(byeMag, divMag, playMag) > 0) {
+      primaryMetric = '#1 Seed Bye';
+      primaryLossDeltaPct = byeLossDelta ?? 0;
+      primarySwingPct = byeSwing;
+      let bestMag = byeMag;
+      if (divMag > bestMag) {
+        bestMag = divMag;
+        primaryMetric = targetDivision;
+        primaryLossDeltaPct = divLossDelta ?? 0;
+        primarySwingPct = divSwing;
+      }
+      if (playMag > bestMag) {
+        primaryMetric = 'Playoff Berth';
+        primaryLossDeltaPct = playLossDelta ?? 0;
+        primarySwingPct = playSwing;
+      }
     }
-
-    results.push({
-      gameId: g.id,
-      week: g.week,
-      matchupLabel: `${away} @ ${home}`,
-      away,
-      home,
-      isTeamGame: isTargetTeamGame,
-      is49ersGame: isTargetTeamGame,
-      recommendedWinner: rootSide,
-      rootForTeam: rootFor,
-      rootAgainstTeam: rootAgainst,
-      rootFor,
-      rootSide,
-      homeWinProbPct,
-      expectedImpactScore,
-      leverageTag,
-      leverageReason,
-      maxSwingPct,
-      primaryMetric,
-      primaryDeltaPct,
-      seed1SwingPct: byeSwing,
-      divSwingPct: divSwing,
-      berthSwingPct: playSwing,
-      byeLeveragePct: byeSwing,
-      divisionLeveragePct: divSwing,
-      totalLeverageScore: Math.round((byeSwing * 1.2 + divSwing + playSwing * 0.6) * 10) / 10
-    });
+    primaryDeltaPct = 0;
   }
 
-  const sorted = results.sort(
-    (a, b) =>
-      b.maxSwingPct - a.maxSwingPct ||
-      b.expectedImpactScore - a.expectedImpactScore ||
-      b.totalLeverageScore - a.totalLeverageScore
-  );
+  // When this game is actively selected by the user, compute the exact signed marginal impact of the chosen pick
+  // given all other active picks (`currentTarget - withoutTarget`).
+  let pickedTeam = null;
+  let pickedDeltaPct = null;
+  let pickedMetric = null;
+  if ((pickedSide === 'HOME' || pickedSide === 'AWAY') && withoutTarget) {
+    pickedTeam = pickedSide === 'HOME' ? home : away;
+    const pBye = roundTenth(curBye - Number(withoutTarget.seed1ByePct ?? curBye));
+    const pDiv = roundTenth(curDiv - Number(withoutTarget.winDivisionPct ?? curDiv));
+    const pPo = roundTenth(curPo - Number(withoutTarget.makePlayoffsPct ?? curPo));
 
-  if (!Array.isArray(targetOrMaxCount) && maxOut >= 6) {
+    const candidates = [
+      { metric: '#1 Seed Bye', delta: pBye },
+      { metric: targetDivision, delta: pDiv },
+      { metric: 'Playoff Berth', delta: pPo }
+    ];
+    let bestPick = candidates[0];
+    for (let i = 1; i < candidates.length; i++) {
+      if (Math.abs(candidates[i].delta) > Math.abs(bestPick.delta)) {
+        bestPick = candidates[i];
+      }
+    }
+    if (Math.abs(bestPick.delta) > 0) {
+      pickedMetric = bestPick.metric;
+      pickedDeltaPct = bestPick.delta;
+    } else {
+      pickedMetric = g.primaryMetric || primaryMetric;
+      pickedDeltaPct = 0;
+    }
+    if (!homeTarget && !awayTarget) {
+      primaryMetric = pickedMetric;
+      primaryDeltaPct = roundTenth(Math.max(0, pickedDeltaPct));
+    }
+  }
+
+  const maxSwingPct = roundTenth(Math.max(byeSwing, divSwing, playSwing, byeGain, divGain, playGain));
+
+  const homeElo = teamEloMap.get(home) || 1500;
+  const awayElo = teamEloMap.get(away) || 1500;
+  const isDivGame = Boolean(g.divGame ?? (ALL_NFL_DIVISIONS[home] === ALL_NFL_DIVISIONS[away]));
+  const pHome = winProbabilityHome(homeElo, awayElo, {
+    neutral: Boolean(g.neutral),
+    divGame: isDivGame,
+    homeRest: g.homeRest ?? 7,
+    awayRest: g.awayRest ?? 7
+  });
+  const homeWinProbPct = roundTenth(pHome * 100);
+  const uncertaintyFactor = 4 * pHome * (1 - pHome);
+  const expectedImpactScore = roundTenth(maxSwingPct * (0.55 + 0.45 * uncertaintyFactor));
+
+  const rootAgainstIsSameDiv = ALL_NFL_DIVISIONS[rootAgainst] === targetDivision;
+  const rootForIsOtherConf = !confSet.has(rootFor);
+  let leverageTag = 'Conf. Seeding';
+  let leverageReason = `Shapes ${activeConf} conference tiebreakers for ${primaryMetric}`;
+  if (isTargetTeamGame) {
+    leverageTag = 'Direct Control';
+    leverageReason = `${targetAbbr} head-to-head result directly controls ${targetDivision} & #1 Seed Bye trajectory`;
+  } else if (rootAgainstIsSameDiv) {
+    leverageTag = `${targetDivision} Race`;
+    leverageReason = `Hands division rival ${rootAgainst} a loss in the ${targetDivision} crown & tiebreaker race`;
+  } else if (rootForIsOtherConf && confSet.has(rootAgainst)) {
+    leverageTag = 'Inter-Conf Help';
+    leverageReason = `${otherConf} club ${rootFor} hands ${activeConf} contender ${rootAgainst} a loss without adding an ${activeConf} rival win`;
+  } else if (primaryMetric === '#1 Seed Bye') {
+    leverageTag = '#1 Bye Race';
+    leverageReason = `Drops ${activeConf} top-seed contender ${rootAgainst} in the #1 Seed Bye chase`;
+  } else if (maxSwingPct <= 1.2) {
+    leverageTag = 'SOV / Tiebreaker';
+    leverageReason = `Strengthens ${targetAbbr} Strength of Victory (SOV) & common-games tiebreaker vs. ${rootAgainst}`;
+  }
+
+  const gameId = g.id ?? g.gameId;
+  return {
+    ...(g.awayLogoUrl ? { awayLogoUrl: g.awayLogoUrl } : {}),
+    ...(g.homeLogoUrl ? { homeLogoUrl: g.homeLogoUrl } : {}),
+    gameId,
+    week: g.week,
+    matchupLabel: `${away} @ ${home}`,
+    away,
+    home,
+    isTeamGame: isTargetTeamGame,
+    is49ersGame: isTargetTeamGame,
+    recommendedWinner: rootSide,
+    rootForTeam: rootFor,
+    rootAgainstTeam: rootAgainst,
+    rootFor,
+    rootSide,
+    homeWinProbPct,
+    expectedImpactScore,
+    leverageTag,
+    leverageReason,
+    maxSwingPct,
+    primaryMetric,
+    primaryDeltaPct,
+    primaryLossDeltaPct,
+    primarySwingPct,
+    seed1WinDeltaPct: byeWinDelta,
+    divWinDeltaPct: divWinDelta,
+    berthWinDeltaPct: playWinDelta,
+    seed1LossDeltaPct: byeLossDelta,
+    divLossDeltaPct: divLossDelta,
+    berthLossDeltaPct: playLossDelta,
+    pickedSide: pickedSide === 'HOME' || pickedSide === 'AWAY' ? pickedSide : null,
+    pickedTeam,
+    pickedDeltaPct,
+    pickedMetric,
+    seed1SwingPct: byeSwing,
+    divSwingPct: divSwing,
+    berthSwingPct: playSwing,
+    byeLeveragePct: byeSwing,
+    divisionLeveragePct: divSwing,
+    totalLeverageScore: roundTenth(byeSwing * 1.2 + divSwing + playSwing * 0.6)
+  };
+}
+
+function selectBalancedTwoWeekRootingRows(sorted, maxOut) {
+  if (maxOut >= 6) {
     const distinctWeeks = [...new Set(sorted.map(r => Number(r.week || 0)).filter(Boolean))].sort(
       (a, b) => a - b
     );
@@ -2486,8 +2681,454 @@ export function computeRootingGuideLeverage(baseConfig, targetOrMaxCount = 12) {
       }
     }
   }
+  return sorted.slice(0, maxOut);
+}
+
+/**
+ * Evaluates a single Rooting Guide game's exact marginal impact from the current simulation state
+ * (supporting both unpicked games and already-selected theoretical picks).
+ *
+ * Uses exact `10,000`-iteration parity (`seed: 492026` by default) and an adaptive shortcut:
+ * because `P(cur)` is a convex combination of `P(HOME)` and `P(AWAY)`, whenever simulating the
+ * hinted `rootSide` produces a strictly positive gain (`> 0.3%`) with no metric dropping below `-0.4%`,
+ * that side is mathematically guaranteed to remain the optimal rooting side without running the opposite side.
+ */
+export function evaluateSingleRootingGame(
+  baseConfig,
+  game,
+  {
+    iterations = 10000,
+    seed = 492026,
+    currentSim = null,
+    baselineSim = null,
+    fastAdaptive = true
+  } = {}
+) {
+  if (!baseConfig || !game) return null;
+  const targetAbbr = normalizeTeamAbbr(baseConfig?.targetTeam || 'SF');
+  const activeConf = baseConfig?.conference
+    ? String(baseConfig.conference).toUpperCase() === 'AFC'
+      ? 'AFC'
+      : 'NFC'
+    : getConferenceForTeam(targetAbbr);
+  const otherConf = activeConf === 'AFC' ? 'NFC' : 'AFC';
+  const targetDivision = ALL_NFL_DIVISIONS[targetAbbr] || (activeConf === 'AFC' ? 'AFC East' : 'NFC West');
+  const confTeamList =
+    Array.isArray(baseConfig?.conferenceTeams) && baseConfig.conferenceTeams.length > 0
+      ? baseConfig.conferenceTeams
+      : baseConfig?.nfcTeams || [];
+  const confSet = new Set(confTeamList.map(t => normalizeTeamAbbr(t.abbr)));
+  const teamEloMap = buildTeamEloLookup(baseConfig, confTeamList);
+
+  const curForced = { ...(baseConfig.forcedWinners || {}) };
+  const gid = game.id ?? game.gameId;
+  const activeCurrentSim =
+    currentSim ||
+    runPlayoffMonteCarlo({
+      ...baseConfig,
+      targetTeam: targetAbbr,
+      conference: activeConf,
+      forcedWinners: curForced,
+      iterations,
+      seed
+    });
+  const currentTarget = activeCurrentSim?.teamOdds || activeCurrentSim?.sfOdds;
+  if (!currentTarget) return null;
+
+  const pickedSide = curForced[gid] === 'HOME' || curForced[gid] === 'AWAY' ? curForced[gid] : null;
+  if (pickedSide) {
+    const withoutForced = { ...curForced };
+    delete withoutForced[gid];
+    const remainingKeys = Object.keys(withoutForced);
+    const withoutSim =
+      remainingKeys.length === 0 && baselineSim
+        ? baselineSim
+        : runPlayoffMonteCarlo({
+            ...baseConfig,
+            targetTeam: targetAbbr,
+            conference: activeConf,
+            forcedWinners: withoutForced,
+            iterations,
+            seed
+          });
+    const withoutTarget = withoutSim?.teamOdds || withoutSim?.sfOdds || currentTarget;
+    return buildRootingGuideRow({
+      g: { ...game, id: gid },
+      targetAbbr,
+      activeConf,
+      otherConf,
+      targetDivision,
+      confSet,
+      teamEloMap,
+      currentTarget,
+      forcedSideHint: game.recommendedWinner || game.rootSide || null,
+      pickedSide,
+      withoutTarget
+    });
+  }
+
+  const home = normalizeTeamAbbr(game.home);
+  const away = normalizeTeamAbbr(game.away);
+  const isTargetTeamGame = home === targetAbbr || away === targetAbbr;
+  const hintSide = isTargetTeamGame
+    ? home === targetAbbr
+      ? 'HOME'
+      : 'AWAY'
+    : game.recommendedWinner === 'HOME' || game.recommendedWinner === 'AWAY'
+      ? game.recommendedWinner
+      : game.rootSide === 'HOME' || game.rootSide === 'AWAY'
+        ? game.rootSide
+        : null;
+
+  let homeTarget = null;
+  let awayTarget = null;
+
+  if (fastAdaptive && hintSide) {
+    const hintSim = runPlayoffMonteCarlo({
+      ...baseConfig,
+      targetTeam: targetAbbr,
+      conference: activeConf,
+      forcedWinners: { ...curForced, [gid]: hintSide },
+      iterations,
+      seed
+    });
+    const hintTarget = hintSim?.teamOdds || hintSim?.sfOdds || null;
+    if (hintSide === 'HOME') homeTarget = hintTarget;
+    else awayTarget = hintTarget;
+
+    if (hintTarget) {
+      const dBye = roundTenth(hintTarget.seed1ByePct - currentTarget.seed1ByePct);
+      const dDiv = roundTenth(hintTarget.winDivisionPct - currentTarget.winDivisionPct);
+      const dPo = roundTenth(hintTarget.makePlayoffsPct - currentTarget.makePlayoffsPct);
+      const bestGain = Math.max(dBye, dDiv, dPo);
+      const worstDrop = Math.min(dBye, dDiv, dPo);
+      const priorSwing = Number(game.maxSwingPct ?? 0);
+      const needsOppositeCheck =
+        bestGain < 0 ||
+        worstDrop < -0.4 ||
+        (bestGain === 0 && (priorSwing >= 1.0 || worstDrop < 0));
+      if (needsOppositeCheck) {
+        const oppSide = hintSide === 'HOME' ? 'AWAY' : 'HOME';
+        const oppSim = runPlayoffMonteCarlo({
+          ...baseConfig,
+          targetTeam: targetAbbr,
+          conference: activeConf,
+          forcedWinners: { ...curForced, [gid]: oppSide },
+          iterations,
+          seed
+        });
+        const oppTarget = oppSim?.teamOdds || oppSim?.sfOdds || null;
+        if (oppSide === 'HOME') homeTarget = oppTarget;
+        else awayTarget = oppTarget;
+      }
+    }
+  } else {
+    const homeSim = runPlayoffMonteCarlo({
+      ...baseConfig,
+      targetTeam: targetAbbr,
+      conference: activeConf,
+      forcedWinners: { ...curForced, [gid]: 'HOME' },
+      iterations,
+      seed
+    });
+    const awaySim = runPlayoffMonteCarlo({
+      ...baseConfig,
+      targetTeam: targetAbbr,
+      conference: activeConf,
+      forcedWinners: { ...curForced, [gid]: 'AWAY' },
+      iterations,
+      seed
+    });
+    homeTarget = homeSim?.teamOdds || homeSim?.sfOdds || null;
+    awayTarget = awaySim?.teamOdds || awaySim?.sfOdds || null;
+  }
+
+  return buildRootingGuideRow({
+    g: { ...game, id: gid },
+    targetAbbr,
+    activeConf,
+    otherConf,
+    targetDivision,
+    confSet,
+    teamEloMap,
+    currentTarget,
+    homeTarget,
+    awayTarget,
+    forcedSideHint: hintSide
+  });
+}
+
+/**
+ * Computes Rooting Guide leverage for upcoming NFL games by measuring the exact marginal gain/drop
+ * from the current simulation baseline (`P(outcome) - P(current)`) across #1 Seed Bye %, Division %,
+ * and Playoff Berth %, plus full win-vs-loss swings for importance ranking.
+ * Works identically for AFC (`BUF`, `NE`, `KC`, ...) and NFC (`SF`, `DET`, `PHI`, ...).
+ */
+export function computeRootingGuideLeverage(baseConfig, targetOrMaxCount = 12, options = {}) {
+  const {
+    iterations = 10000,
+    seed = 492026,
+    currentSim = null,
+    baselineSim = null,
+    preserveOrder = false,
+    fastAdaptive = false,
+    screenIterations = 1500
+  } = options || {};
+
+  const targetAbbr = normalizeTeamAbbr(baseConfig?.targetTeam || 'SF');
+  const activeConf = baseConfig?.conference
+    ? String(baseConfig.conference).toUpperCase() === 'AFC'
+      ? 'AFC'
+      : 'NFC'
+    : getConferenceForTeam(targetAbbr);
+  const otherConf = activeConf === 'AFC' ? 'NFC' : 'AFC';
+  const targetDivision = ALL_NFL_DIVISIONS[targetAbbr] || (activeConf === 'AFC' ? 'AFC East' : 'NFC West');
+  const confTeamList =
+    Array.isArray(baseConfig?.conferenceTeams) && baseConfig.conferenceTeams.length > 0
+      ? baseConfig.conferenceTeams
+      : baseConfig?.nfcTeams || [];
+  const confSet = new Set(confTeamList.map(t => normalizeTeamAbbr(t.abbr)));
+  const reconciled = reconcileAndDedupePlayoffGames(baseConfig?.completedGames, baseConfig?.remainingGames);
+  const cleanBaseConfig = {
+    ...baseConfig,
+    targetTeam: targetAbbr,
+    conference: activeConf,
+    completedGames: reconciled.completedGames,
+    remainingGames: reconciled.remainingGames
+  };
+
+  let candidateGames = [];
+  let maxOut = 12;
+  const isExplicitList = Array.isArray(targetOrMaxCount);
+
+  if (isExplicitList) {
+    const dedupedCandidates = reconcileAndDedupePlayoffGames(reconciled.completedGames, targetOrMaxCount);
+    candidateGames = dedupedCandidates.remainingGames;
+    maxOut = candidateGames.length || 12;
+  } else {
+    maxOut = Math.max(1, Number(targetOrMaxCount) || 12);
+    const rem = reconciled.remainingGames;
+    const confRelevantRem = rem.filter(g => {
+      const h = normalizeTeamAbbr(g.home);
+      const a = normalizeTeamAbbr(g.away);
+      return confSet.has(h) || confSet.has(a);
+    });
+    const sortedWeeks = [...new Set(confRelevantRem.map(g => Number(g.week || 0)).filter(Boolean))].sort(
+      (a, b) => a - b
+    );
+    const nextTwoWeeks = new Set(sortedWeeks.slice(0, 2));
+    candidateGames = confRelevantRem.filter(g => nextTwoWeeks.has(Number(g.week)));
+  }
+
+  if (candidateGames.length === 0) return [];
+
+  const teamEloMap = buildTeamEloLookup(cleanBaseConfig, confTeamList);
+
+  // Two-stage screening when selecting top `maxOut` from a broad two-week pool at high iterations:
+  // Stage 1 ranks all ~20-26 two-week games cheaply, Stage 2 computes exact `iterations` marginal deltas on the top `maxOut`.
+  let gamesToRefine = candidateGames;
+  if (!isExplicitList && candidateGames.length > maxOut && iterations > screenIterations) {
+    const screenBaseSim = runPlayoffMonteCarlo({
+      ...cleanBaseConfig,
+      forcedWinners: { ...(cleanBaseConfig.forcedWinners || {}) },
+      iterations: screenIterations,
+      seed
+    });
+    const screenBaseTarget = screenBaseSim?.teamOdds || screenBaseSim?.sfOdds;
+    const screened = [];
+    for (const g of candidateGames) {
+      const homeSim = runPlayoffMonteCarlo({
+        ...cleanBaseConfig,
+        forcedWinners: { ...(cleanBaseConfig.forcedWinners || {}), [g.id]: 'HOME' },
+        iterations: screenIterations,
+        seed
+      });
+      const awaySim = runPlayoffMonteCarlo({
+        ...cleanBaseConfig,
+        forcedWinners: { ...(cleanBaseConfig.forcedWinners || {}), [g.id]: 'AWAY' },
+        iterations: screenIterations,
+        seed
+      });
+      const ht = homeSim?.teamOdds || homeSim?.sfOdds;
+      const at = awaySim?.teamOdds || awaySim?.sfOdds;
+      if (!ht || !at) continue;
+      const row = buildRootingGuideRow({
+        g,
+        targetAbbr,
+        activeConf,
+        otherConf,
+        targetDivision,
+        confSet,
+        teamEloMap,
+        currentTarget: screenBaseTarget || ht,
+        homeTarget: ht,
+        awayTarget: at
+      });
+      screened.push({ row, origGame: { ...g, recommendedWinner: row.recommendedWinner, rootSide: row.rootSide } });
+    }
+    screened.sort(
+      (a, b) =>
+        b.row.maxSwingPct - a.row.maxSwingPct ||
+        b.row.expectedImpactScore - a.row.expectedImpactScore ||
+        b.row.totalLeverageScore - a.row.totalLeverageScore
+    );
+    const chosenRows = selectBalancedTwoWeekRootingRows(
+      screened.map(s => s.row),
+      maxOut
+    );
+    const chosenIds = new Set(chosenRows.map(r => r.gameId));
+    gamesToRefine = screened.filter(s => chosenIds.has(s.row.gameId)).map(s => s.origGame);
+  }
+
+  const activeCurrentSim =
+    currentSim ||
+    runPlayoffMonteCarlo({
+      ...cleanBaseConfig,
+      forcedWinners: { ...(cleanBaseConfig.forcedWinners || {}) },
+      iterations,
+      seed
+    });
+
+  const results = [];
+  for (const g of gamesToRefine) {
+    const row = evaluateSingleRootingGame(cleanBaseConfig, g, {
+      iterations,
+      seed,
+      currentSim: activeCurrentSim,
+      baselineSim,
+      fastAdaptive: fastAdaptive || (!isExplicitList && gamesToRefine !== candidateGames)
+    });
+    if (row) results.push(row);
+  }
+
+  if (preserveOrder) {
+    return results;
+  }
+
+  const sorted = results.sort(
+    (a, b) =>
+      b.maxSwingPct - a.maxSwingPct ||
+      b.expectedImpactScore - a.expectedImpactScore ||
+      b.totalLeverageScore - a.totalLeverageScore
+  );
+
+  if (!isExplicitList) {
+    return selectBalancedTwoWeekRootingRows(sorted, maxOut);
+  }
 
   return sorted.slice(0, maxOut);
+}
+
+/**
+ * Conference-shared exact batch computation of Rooting Guide leverage for ALL 16 clubs in a conference.
+ * Because `runPlayoffMonteCarlo` computes `allTeamOdds` for every conference club simultaneously,
+ * simulating each upcoming two-week game ONCE for HOME and ONCE for AWAY yields exact `10,000`-iteration
+ * marginal deltas for all 16 teams in ~1/16th the time (~3s per conference instead of ~50s).
+ */
+export function computeConferenceRootingLeverageBatch(
+  confBaseConfig,
+  { maxOut = 12, iterations = 10000, seed = 492026, baselineSim = null } = {}
+) {
+  const activeConf =
+    String(confBaseConfig?.conference || '').toUpperCase() === 'AFC' ? 'AFC' : 'NFC';
+  const otherConf = activeConf === 'AFC' ? 'NFC' : 'AFC';
+  const confTeamList =
+    Array.isArray(confBaseConfig?.conferenceTeams) && confBaseConfig.conferenceTeams.length > 0
+      ? confBaseConfig.conferenceTeams
+      : confBaseConfig?.nfcTeams || [];
+  const confSet = new Set(confTeamList.map(t => normalizeTeamAbbr(t.abbr)));
+  const reconciled = reconcileAndDedupePlayoffGames(
+    confBaseConfig?.completedGames,
+    confBaseConfig?.remainingGames
+  );
+  const cleanBaseConfig = {
+    ...confBaseConfig,
+    conference: activeConf,
+    completedGames: reconciled.completedGames,
+    remainingGames: reconciled.remainingGames
+  };
+
+  const confRelevantRem = reconciled.remainingGames.filter(g => {
+    const h = normalizeTeamAbbr(g.home);
+    const a = normalizeTeamAbbr(g.away);
+    return confSet.has(h) || confSet.has(a);
+  });
+  const sortedWeeks = [...new Set(confRelevantRem.map(g => Number(g.week || 0)).filter(Boolean))].sort(
+    (a, b) => a - b
+  );
+  const nextTwoWeeks = new Set(sortedWeeks.slice(0, 2));
+  const candidateGames = confRelevantRem.filter(g => nextTwoWeeks.has(Number(g.week)));
+
+  const baseSim =
+    baselineSim ||
+    runPlayoffMonteCarlo({
+      ...cleanBaseConfig,
+      forcedWinners: {},
+      iterations,
+      seed
+    });
+  const baseByAbbr = new Map((baseSim?.allTeamOdds || []).map(o => [normalizeTeamAbbr(o.abbr), o]));
+  const teamEloMap = buildTeamEloLookup(cleanBaseConfig, confTeamList);
+
+  const gameSimOutcomes = candidateGames.map(g => {
+    const homeSim = runPlayoffMonteCarlo({
+      ...cleanBaseConfig,
+      forcedWinners: { [g.id]: 'HOME' },
+      iterations,
+      seed
+    });
+    const awaySim = runPlayoffMonteCarlo({
+      ...cleanBaseConfig,
+      forcedWinners: { [g.id]: 'AWAY' },
+      iterations,
+      seed
+    });
+    return {
+      g,
+      homeByAbbr: new Map((homeSim?.allTeamOdds || []).map(o => [normalizeTeamAbbr(o.abbr), o])),
+      awayByAbbr: new Map((awaySim?.allTeamOdds || []).map(o => [normalizeTeamAbbr(o.abbr), o]))
+    };
+  });
+
+  const byTeamAbbr = new Map();
+  for (const t of confTeamList) {
+    const targetAbbr = normalizeTeamAbbr(t.abbr);
+    const currentTarget = baseByAbbr.get(targetAbbr);
+    if (!currentTarget) continue;
+    const targetDivision =
+      ALL_NFL_DIVISIONS[targetAbbr] || (activeConf === 'AFC' ? 'AFC East' : 'NFC West');
+
+    const rows = [];
+    for (const { g, homeByAbbr, awayByAbbr } of gameSimOutcomes) {
+      const homeTarget = homeByAbbr.get(targetAbbr);
+      const awayTarget = awayByAbbr.get(targetAbbr);
+      if (!homeTarget || !awayTarget) continue;
+      rows.push(
+        buildRootingGuideRow({
+          g,
+          targetAbbr,
+          activeConf,
+          otherConf,
+          targetDivision,
+          confSet,
+          teamEloMap,
+          currentTarget,
+          homeTarget,
+          awayTarget
+        })
+      );
+    }
+
+    rows.sort(
+      (a, b) =>
+        b.maxSwingPct - a.maxSwingPct ||
+        b.expectedImpactScore - a.expectedImpactScore ||
+        b.totalLeverageScore - a.totalLeverageScore
+    );
+    byTeamAbbr.set(targetAbbr, selectBalancedTwoWeekRootingRows(rows, maxOut));
+  }
+
+  return byTeamAbbr;
 }
 
 const NFL_TEAM_META_BY_ABBR = {

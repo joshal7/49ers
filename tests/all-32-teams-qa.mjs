@@ -339,6 +339,24 @@ await test('2. All 32 teams have valid live 11-file 2026 JSON bundles with zero 
     assert.equal(compKeys.size, compGames.length, `${team.abbr} completedGames contains duplicate matchups`);
     assert.equal(remKeys.size, remGames.length, `${team.abbr} remainingGames contains duplicate matchups`);
     assert.equal(rootKeys.size, rootingGames.length, `${team.abbr} rootingLeverage contains duplicate same-week games`);
+    const baseTeamOdds = seasonal.playoffPicture?.baselineSimulation?.teamOdds || seasonal.playoffPicture?.baselineSimulation?.sfOdds || {};
+    for (const rg of rootingGames) {
+      assert.equal(
+        typeof rg.primaryLossDeltaPct,
+        'number',
+        `${team.abbr} rootingLeverage ${rg.matchupLabel} must include numeric marginal primaryLossDeltaPct`
+      );
+      const baseMetricPct =
+        rg.primaryMetric === '#1 Seed Bye'
+          ? Number(baseTeamOdds.seed1ByePct || 0)
+          : rg.primaryMetric === 'Playoff Berth'
+            ? Number(baseTeamOdds.makePlayoffsPct || 0)
+            : Number(baseTeamOdds.winDivisionPct || 0);
+      assert.ok(
+        rg.primaryDeltaPct >= 0 && baseMetricPct + rg.primaryDeltaPct <= 100.05,
+        `${team.abbr} rootingLeverage ${rg.matchupLabel} marginal gain (+${rg.primaryDeltaPct}% from ${baseMetricPct}% ${rg.primaryMetric}) must never exceed 100%`
+      );
+    }
     const compRemOverlap = [...remKeys].filter(k => compKeys.has(k));
     assert.equal(compRemOverlap.length, 0, `${team.abbr} has ${compRemOverlap.length} games in both completedGames & remainingGames`);
     assert.equal(

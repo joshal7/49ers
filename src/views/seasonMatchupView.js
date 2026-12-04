@@ -661,6 +661,8 @@ export function renderSeasonMatchupViewHtml({
   playoffStandingsView = 'picture',
   playoffStandingsConf = null,
   playoffSeedBarsExpanded = false,
+  dynamicRootingLeverage = null,
+  dynamicRootingPending = false,
   forcedWinners = {},
   combineSearch = '',
   bigBoardSearch = '',
@@ -792,7 +794,9 @@ export function renderSeasonMatchupViewHtml({
         otherConfBaselineSimResult,
         playoffStandingsView,
         playoffStandingsConf,
-        playoffSeedBarsExpanded
+        playoffSeedBarsExpanded,
+        dynamicRootingLeverage,
+        dynamicRootingPending
       })
     );
   if (normalizedSeasonSub === 'schedule') return switcherCard + renderFullSchedule(appData, schedulePrevExpanded, mcSimResult);
@@ -2834,6 +2838,42 @@ function renderTradeWindow(appData) {
   `;
 }
 
+export function renderRootingGameImpactLineHtml(g, forcedWinners) {
+  const picked = forcedWinners?.[g.gameId] || null;
+  const tagHtml = g.leverageTag ? ` <span style="color:var(--text-muted)">(${esc(g.leverageTag)})</span>` : '';
+
+  if (picked === 'HOME' || picked === 'AWAY') {
+    const pickedTeam = g.pickedTeam || (picked === 'HOME' ? g.home : g.away);
+    if (typeof g.pickedDeltaPct === 'number' && Number.isFinite(g.pickedDeltaPct) && !g._isUpdating) {
+      const metric = g.pickedMetric || g.primaryMetric || '#1 Seed Bye';
+      const sign = g.pickedDeltaPct > 0 ? '+' : '';
+      const toneColor =
+        g.pickedDeltaPct > 0
+          ? 'var(--emerald)'
+          : g.pickedDeltaPct < 0
+            ? 'var(--scarlet-bright)'
+            : 'var(--text-secondary)';
+      return `Picked <strong style="color:${toneColor}">${esc(pickedTeam)}</strong> • <span class="mono" style="color:${toneColor}" data-rooting-delta-text>${sign}${g.pickedDeltaPct}% ${esc(metric)}</span>${tagHtml}`;
+    }
+    return `Picked <strong>${esc(pickedTeam)}</strong> • <span class="mono" style="color:var(--text-muted)" data-rooting-delta-text>Simulating…</span>${tagHtml}`;
+  }
+
+  const deltaVal = Number(g.primaryDeltaPct || 0);
+  const lossVal =
+    typeof g.primaryLossDeltaPct === 'number' && Number.isFinite(g.primaryLossDeltaPct)
+      ? g.primaryLossDeltaPct
+      : null;
+  const metric = g.primaryMetric || '#1 Seed Bye';
+  const impactSpan =
+    deltaVal > 0
+      ? `<span class="mono" data-rooting-delta-text>+${deltaVal}% ${esc(metric)}</span>`
+      : lossVal !== null && lossVal <= -0.5
+        ? `<span class="mono" data-rooting-delta-text>avoids ${lossVal}% ${esc(metric)} drop</span>`
+        : `<span class="mono" data-rooting-delta-text>+0% ${esc(metric)}</span>`;
+
+  return `Root for <strong style="color:var(--emerald)">${esc(g.rootForTeam)}</strong> • ${impactSpan}${tagHtml}`;
+}
+
 function renderRootingGameRowHtml(g, forcedWinners, liveScoresMap = null) {
   const picked = forcedWinners?.[g.gameId] || null;
   const liveScore = lookupRootingGameLiveScore(g, liveScoresMap);
@@ -2847,16 +2887,15 @@ function renderRootingGameRowHtml(g, forcedWinners, liveScoresMap = null) {
       }</span>`
     : '';
   return `
-    <div class="scenario-game-row">
+    <div class="scenario-game-row" data-rooting-game-id="${esc(g.gameId)}">
       <div style="min-width:0">
         <div style="font-weight:700;font-size:13px;display:flex;align-items:center;gap:6px;flex-wrap:wrap">
           <span>${esc(g.matchupLabel)}</span>
           ${g.is49ersGame ? `<span class="badge badge-scarlet">${esc(getActiveTeamConfig().nickname)}</span>` : ''}
           ${liveScoreInlineHtml}
         </div>
-        <div style="font-size:11.5px;color:var(--text-secondary)">
-          Root for <strong style="color:var(--emerald)">${esc(g.rootForTeam)}</strong> •
-          <span class="mono">+${g.primaryDeltaPct}% ${esc(g.primaryMetric)} swing</span>${g.leverageTag ? ` <span style="color:var(--text-muted)">(${esc(g.leverageTag)})</span>` : ''}
+        <div style="font-size:11.5px;color:var(--text-secondary)${g._isUpdating ? ';opacity:0.6' : ''}" data-rooting-impact-line>
+          ${renderRootingGameImpactLineHtml(g, forcedWinners)}
         </div>
       </div>
       <div class="scenario-toggle-pair">
@@ -3235,7 +3274,9 @@ function renderPlayoffSimulator(
     otherConfBaselineSimResult = null,
     playoffStandingsView = 'picture',
     playoffStandingsConf = null,
-    playoffSeedBarsExpanded = false
+    playoffSeedBarsExpanded = false,
+    dynamicRootingLeverage = null,
+    dynamicRootingPending = false
   } = {}
 ) {
   const activeTeam = getActiveTeamConfig();
@@ -3252,10 +3293,10 @@ function renderPlayoffSimulator(
   const seeds = sf.seedDistribution || {};
   const overrideCount = Object.keys(forcedWinners || {}).length;
   const baseSf = pp.baselineSimulation?.teamOdds || pp.baselineSimulation?.sfOdds || {};
-  const refSf = overrideCount > 0 ? baseSf : userPrefs?.deltaSnapshots?.playoffBaseline || {};
-  const makeDelta = formatPlayoffOddsDeltaCue(sf.makePlayoffsPct, refSf.makePlayoffsPct);
-  const divDelta = formatPlayoffOddsDeltaCue(sf.winDivisionPct, refSf.winDivisionPct);
-  const byeDelta = formatPlayoffOddsDeltaCue(sf.seed1ByePct, refSf.seed1ByePct);
+  // Only render +/- simulation delta chips when the user has actively picked >=1 simulated win
+  const makeDelta = overrideCount > 0 ? formatPlayoffOddsDeltaCue(sf.makePlayoffsPct, baseSf.makePlayoffsPct) : null;
+  const divDelta = overrideCount > 0 ? formatPlayoffOddsDeltaCue(sf.winDivisionPct, baseSf.winDivisionPct) : null;
+  const byeDelta = overrideCount > 0 ? formatPlayoffOddsDeltaCue(sf.seed1ByePct, baseSf.seed1ByePct) : null;
 
   const seed1Pct = Math.round((Number(seeds[1] ?? sf.seed1ByePct ?? 0)) * 10) / 10;
   const divSeeds24Pct =
@@ -3288,7 +3329,11 @@ function renderPlayoffSimulator(
 
   const byWeek = new Map();
   const seenRootingKeys = new Set();
-  for (const g of pp.rootingLeverage || []) {
+  const activeRootingList =
+    Array.isArray(dynamicRootingLeverage) && dynamicRootingLeverage.length > 0
+      ? dynamicRootingLeverage
+      : pp.rootingLeverage || [];
+  for (const g of activeRootingList) {
     const dedupeKey = canonicalPlayoffGameKey(g);
     if (dedupeKey && seenRootingKeys.has(dedupeKey)) continue;
     if (dedupeKey) seenRootingKeys.add(dedupeKey);
@@ -3620,7 +3665,7 @@ function renderPlayoffSimulator(
         }
       </div>
 
-      <div style="display:flex;flex-direction:column;gap:8px" data-rooting-guide-weeks>
+      <div style="display:flex;flex-direction:column;gap:8px" data-rooting-guide-weeks data-rooting-sim-state="${dynamicRootingPending ? 'updating' : 'ready'}">
         ${rootingWeekCardsHtml}
       </div>
     </section>

@@ -25,6 +25,7 @@ import {
   PLAYOFF_MODEL_VERSION,
   canonicalPlayoffGameKey,
   computeCalibratedTeamPowerRating,
+  computeConferenceRootingLeverageBatch,
   computeLeaguePowerRatings,
   computePreseasonPriorsFromHistory,
   computeRootingGuideLeverage,
@@ -570,11 +571,13 @@ export function buildSharedLeaguePlayoffContext({
     };
   }
 
-  // Run 10,000-iteration conference Monte Carlo ONCE for NFC and ONCE for AFC (bit-for-bit identical for every team in that conference!)
+  // Run 10,000-iteration conference Monte Carlo & shared conference Rooting Guide ONCE for NFC and ONCE for AFC
+  // (bit-for-bit identical for every team in that conference, ~16x faster than per-team recomputation!)
   const conferenceBaselines = {};
+  const conferenceRootingByConf = {};
   for (const conf of ['NFC', 'AFC']) {
     const otherConf = conf === 'NFC' ? 'AFC' : 'NFC';
-    const sim = runPlayoffMonteCarlo({
+    const confSimConfig = {
       conference: conf,
       targetTeam: conf === 'NFC' ? 'SF' : 'KC',
       conferenceTeams: confTeamsByConf[conf],
@@ -586,7 +589,10 @@ export function buildSharedLeaguePlayoffContext({
       afcStandings: standingsByConf[otherConf],
       otherConferenceNextGameDeltas: nextGameDeltasByConf[otherConf],
       completedGames: compGames,
-      remainingGames: remGames,
+      remainingGames: remGames
+    };
+    const sim = runPlayoffMonteCarlo({
+      ...confSimConfig,
       iterations: 10000,
       seed: 492026
     });
@@ -597,6 +603,12 @@ export function buildSharedLeaguePlayoffContext({
       }));
     }
     conferenceBaselines[conf] = sim;
+    conferenceRootingByConf[conf] = computeConferenceRootingLeverageBatch(confSimConfig, {
+      maxOut: 12,
+      iterations: 10000,
+      seed: 492026,
+      baselineSim: sim
+    });
   }
 
   return {
@@ -616,6 +628,7 @@ export function buildSharedLeaguePlayoffContext({
     standingsByConf,
     nextGameDeltasByConf,
     conferenceBaselines,
+    conferenceRootingByConf,
     liveScoresByMatchup: liveScoresByMatchup || {},
     resolveLogo
   };
@@ -668,7 +681,14 @@ export function buildPlayoffPictureForTeam(team, leagueCtx, { sources = null } =
     remainingGames: leagueCtx.remainingGames
   };
 
-  const rootingLeverage = computeRootingGuideLeverage(simulatorInputs, 12).map(g => ({
+  const rawRootingLeverage =
+    leagueCtx.conferenceRootingByConf?.[targetConf]?.get(abbr) ||
+    computeRootingGuideLeverage(simulatorInputs, 12, {
+      currentSim: baselineSimulation,
+      iterations: 10000,
+      seed: 492026
+    });
+  const rootingLeverage = rawRootingLeverage.map(g => ({
     ...g,
     awayLogoUrl: leagueCtx.resolveLogo(g.away, leagueCtx.standingsMap.get(g.away)),
     homeLogoUrl: leagueCtx.resolveLogo(g.home, leagueCtx.standingsMap.get(g.home))

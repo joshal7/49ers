@@ -823,13 +823,10 @@ function renderSingleDashboardCard({
       const divPct = sf.winDivisionPct ?? 0;
       const byePct = sf.seed1ByePct ?? 0;
       const baseSf = appData?.seasonal?.playoffPicture?.baselineSimulation?.sfOdds || {};
-      const refSf =
-        Object.keys(userPrefs?.playoffForcedWinners || {}).length > 0
-          ? baseSf
-          : userPrefs?.deltaSnapshots?.playoffBaseline || {};
-      const berthDelta = formatPlayoffOddsDeltaCue(berthPct, refSf.makePlayoffsPct);
-      const divDelta = formatPlayoffOddsDeltaCue(divPct, refSf.winDivisionPct);
-      const byeDelta = formatPlayoffOddsDeltaCue(byePct, refSf.seed1ByePct);
+      const overrideCount = Object.keys(userPrefs?.playoffForcedWinners || {}).length;
+      const berthDelta = overrideCount > 0 ? formatPlayoffOddsDeltaCue(berthPct, baseSf.makePlayoffsPct) : null;
+      const divDelta = overrideCount > 0 ? formatPlayoffOddsDeltaCue(divPct, baseSf.winDivisionPct) : null;
+      const byeDelta = overrideCount > 0 ? formatPlayoffOddsDeltaCue(byePct, baseSf.seed1ByePct) : null;
       externalHeaderLink = `<a href="https://www.nfl.com/standings/playoff-picture" target="_blank" rel="noopener noreferrer" class="source-chip-link"><span>NFL Standings</span>${iconSvg('external', 11)}</a>`;
       bodyHtml = `
         <div class="kpi-grid">

@@ -62,6 +62,7 @@ import {
 import { simulateCapScenario } from './engine/capSimulator.js';
 import {
   runPlayoffMonteCarlo,
+  evaluateSingleRootingGame,
   buildOtherConferenceSimulatorConfig
 } from './engine/playoffMonteCarlo.js';
 import { filterNewsByUserPrefs } from './engine/antiFluffFilter.js';
@@ -190,7 +191,10 @@ import {
 } from './views/newsView.js';
 import { renderRosterCapViewHtml, ROSTER_SORT_FIELDS, normalizeRosterSort } from './views/rosterCapView.js';
 import { renderPlayerDossierSheetHtml } from './views/playerSheetView.js';
-import { renderSeasonMatchupViewHtml } from './views/seasonMatchupView.js';
+import {
+  renderSeasonMatchupViewHtml,
+  renderRootingGameImpactLineHtml
+} from './views/seasonMatchupView.js';
 import { renderAudioAiViewHtml } from './views/audioAiView.js';
 import {
   renderSettingsSheetHtml,
@@ -554,6 +558,9 @@ let cachedMonteCarloResult = null;
 let cachedOtherConfMcKey = '';
 let cachedOtherConfMcResult = null;
 let cachedOtherConfBaselineResult = null;
+const dynamicRootingCache = new Map();
+let activeDynamicRootingJob = null; // { cacheKey, token, rows, pending }
+let dynamicRootingRunSeq = 0;
 
 function invalidateMonteCarloCaches() {
   cachedMonteCarloKey = '';
@@ -561,6 +568,35 @@ function invalidateMonteCarloCaches() {
   cachedOtherConfMcKey = '';
   cachedOtherConfMcResult = null;
   cachedOtherConfBaselineResult = null;
+  dynamicRootingCache.clear();
+  dynamicRootingRunSeq++;
+  activeDynamicRootingJob = null;
+}
+
+function pruneStalePlayoffOverrides(appData) {
+  const overrides = state.prefs?.playoffForcedWinners;
+  if (!overrides || typeof overrides !== 'object') return false;
+  const keys = Object.keys(overrides);
+  if (keys.length === 0) return false;
+  const pp = appData?.seasonal?.playoffPicture;
+  const rem = pp?.simulatorInputs?.remainingGames;
+  if (!Array.isArray(rem) || rem.length === 0) return false;
+  const validIds = new Set(rem.map(g => String(g?.id ?? '')).filter(Boolean));
+  for (const r of pp?.rootingLeverage || []) {
+    if (r?.gameId != null) validIds.add(String(r.gameId));
+  }
+  let removed = false;
+  for (const gid of keys) {
+    if (!validIds.has(String(gid))) {
+      delete overrides[gid];
+      removed = true;
+    }
+  }
+  if (removed) {
+    saveUserPrefs(state.prefs);
+    invalidateMonteCarloCaches();
+  }
+  return removed;
 }
 let activeJargonAnchor = null;
 let remoteSheetRequestSeq = 0;
@@ -1495,6 +1531,137 @@ function getOtherConferenceMonteCarloPair() {
   };
 }
 
+function patchDynamicRootingRowInDom(updatedRow, overrides) {
+  if (!updatedRow || state.activeNavTab !== 'season' || state.seasonSubTab !== 'playoffs') return;
+  const weeksEl = document.querySelector('[data-rooting-guide-weeks]');
+  if (!weeksEl) return;
+  const targetId = String(updatedRow.gameId ?? '');
+  const rowEl = [...weeksEl.querySelectorAll('[data-rooting-game-id]')].find(
+    el => el.getAttribute('data-rooting-game-id') === targetId
+  );
+  if (!rowEl) return;
+  const lineEl = rowEl.querySelector('[data-rooting-impact-line]');
+  if (lineEl) {
+    lineEl.innerHTML = renderRootingGameImpactLineHtml(updatedRow, overrides);
+    lineEl.style.opacity = '';
+  }
+  for (const btn of rowEl.querySelectorAll('.team-pick-btn[data-side]')) {
+    const side = btn.getAttribute('data-side');
+    btn.classList.toggle('recommended', side === updatedRow.recommendedWinner);
+  }
+}
+
+function getDynamicRootingGuideState(mcSimResult) {
+  const pp = state.appData?.seasonal?.playoffPicture;
+  const baseRows = Array.isArray(pp?.rootingLeverage) ? pp.rootingLeverage : [];
+  const inputs = pp?.simulatorInputs;
+  const overrides = state.prefs?.playoffForcedWinners || {};
+  const overrideKeys = Object.keys(overrides);
+
+  if (overrideKeys.length === 0 || !inputs || baseRows.length === 0) {
+    dynamicRootingRunSeq++;
+    activeDynamicRootingJob = null;
+    return { rows: baseRows, pending: false };
+  }
+
+  const canonicalOverridesKey = JSON.stringify(
+    overrideKeys
+      .sort()
+      .map(k => [k, overrides[k]])
+  );
+  const simStamp = pp?.lastSimulatedAt || inputs?.lastSimulatedAt || '';
+  const cacheKey = `${ACTIVE_TEAM.abbr}|${simStamp}|${canonicalOverridesKey}`;
+
+  if (dynamicRootingCache.has(cacheKey)) {
+    activeDynamicRootingJob = null;
+    return { rows: dynamicRootingCache.get(cacheKey), pending: false };
+  }
+
+  if (activeDynamicRootingJob && activeDynamicRootingJob.cacheKey === cacheKey) {
+    return { rows: activeDynamicRootingJob.rows, pending: activeDynamicRootingJob.pending };
+  }
+
+  const runToken = ++dynamicRootingRunSeq;
+  const baselineSim = pp?.baselineSimulation || null;
+  const simConfig = {
+    ...inputs,
+    targetTeam: ACTIVE_TEAM.abbr,
+    conference: ACTIVE_TEAM.conference,
+    forcedWinners: { ...overrides }
+  };
+
+  // Seed initial working rows synchronously:
+  // - If exactly 1 pick is active, that picked game's exact 10k impact is computed in 0ms from baselineSim vs mcSimResult!
+  // - All remaining games keep their current visible numbers with `_isUpdating: true` while evaluating at exact 10k in non-blocking ticks.
+  const queueIndices = [];
+  const workingRows = baseRows.map((g, idx) => {
+    const gid = String(g.gameId ?? g.id ?? '');
+    if (overrideKeys.length === 1 && overrides[gid] && baselineSim && mcSimResult) {
+      const exactPicked = evaluateSingleRootingGame(simConfig, g, {
+        iterations: 10000,
+        seed: 492026,
+        currentSim: mcSimResult,
+        baselineSim,
+        fastAdaptive: true
+      });
+      if (exactPicked) return exactPicked;
+    }
+    queueIndices.push(idx);
+    return { ...g, _isUpdating: true };
+  });
+
+  if (queueIndices.length === 0) {
+    if (dynamicRootingCache.size >= 16) {
+      const oldestKey = dynamicRootingCache.keys().next().value;
+      if (oldestKey !== undefined) dynamicRootingCache.delete(oldestKey);
+    }
+    dynamicRootingCache.set(cacheKey, workingRows);
+    activeDynamicRootingJob = null;
+    return { rows: workingRows, pending: false };
+  }
+
+  const job = { cacheKey, token: runToken, rows: workingRows, pending: true };
+  activeDynamicRootingJob = job;
+
+  let qPos = 0;
+  const runNextChunk = () => {
+    if (runToken !== dynamicRootingRunSeq) return;
+    if (qPos >= queueIndices.length) {
+      job.pending = false;
+      if (dynamicRootingCache.size >= 16) {
+        const oldestKey = dynamicRootingCache.keys().next().value;
+        if (oldestKey !== undefined) dynamicRootingCache.delete(oldestKey);
+      }
+      dynamicRootingCache.set(cacheKey, job.rows);
+      if (activeDynamicRootingJob === job) activeDynamicRootingJob = null;
+      const weeksEl = document.querySelector('[data-rooting-guide-weeks]');
+      if (weeksEl) weeksEl.setAttribute('data-rooting-sim-state', 'ready');
+      return;
+    }
+
+    const rowIdx = queueIndices[qPos++];
+    const origRow = baseRows[rowIdx];
+    const updatedRow = evaluateSingleRootingGame(simConfig, origRow, {
+      iterations: 10000,
+      seed: 492026,
+      currentSim: mcSimResult,
+      baselineSim,
+      fastAdaptive: true
+    });
+    if (runToken !== dynamicRootingRunSeq) return;
+    if (updatedRow) {
+      job.rows[rowIdx] = updatedRow;
+      patchDynamicRootingRowInDom(updatedRow, overrides);
+    } else {
+      job.rows[rowIdx] = { ...origRow, _isUpdating: false };
+    }
+    setTimeout(runNextChunk, 0);
+  };
+
+  setTimeout(runNextChunk, 0);
+  return { rows: workingRows, pending: true };
+}
+
 function getAllEpisodes() {
   const base = state.appData?.podcastIndex?.episodes || [];
   const workerEps = state.workerSharedFeed?.episodes || [];
@@ -2160,6 +2327,10 @@ function renderMain({ isBackground = false, forceNewsApply = false, preserveScro
         : null;
     const otherConfMcPair =
       state.seasonSubTab === 'playoffs' ? getOtherConferenceMonteCarloPair() : { baseline: null, active: null };
+    const dynamicRootingState =
+      state.seasonSubTab === 'playoffs'
+        ? getDynamicRootingGuideState(mcSimResult)
+        : { rows: null, pending: false };
     const resolvedGcInfo =
       state.seasonSubTab === 'gamecast' ? resolveGamecastGamesList(state.appData, mcSimResult) : null;
     const activeGcId =
@@ -2186,6 +2357,8 @@ function renderMain({ isBackground = false, forceNewsApply = false, preserveScro
       playoffStandingsView: state.playoffStandingsView,
       playoffStandingsConf: state.playoffStandingsConf,
       playoffSeedBarsExpanded: state.playoffSeedBarsExpanded,
+      dynamicRootingLeverage: dynamicRootingState.rows,
+      dynamicRootingPending: dynamicRootingState.pending,
       forcedWinners: state.prefs.playoffForcedWinners,
       combineSearch: state.combineSearch,
       bigBoardSearch: state.bigBoardSearch,
@@ -6536,6 +6709,7 @@ async function executeSingleWirePollPass({ manual = false, focusPlayerId = null 
 
   // Only invalidate Monte Carlo simulation caches when standings/schedule/scores actually mutated (`espnChanged`)
   if (espnChanged) {
+    pruneStalePlayoffOverrides(state.appData);
     invalidateMonteCarloCaches();
   }
   renderHeader();
@@ -6727,6 +6901,7 @@ async function refreshLiveFeedsInBackground(forceFull = false) {
     const briefHydratedChanged = hydrateCachedDailyTopNewsBrief(state.appData);
 
     if (espnMutated) {
+      pruneStalePlayoffOverrides(state.appData);
       invalidateMonteCarloCaches();
     }
     if (addedLivePosts > 0 || espnMutated || podsMutated || briefHydratedChanged || gameDayChanged) {
@@ -7132,6 +7307,7 @@ async function bootOrRecoverAppData({ manual = false } = {}) {
     }
 
     captureDeltaSnapshotsOnBoot(state.appData);
+    pruneStalePlayoffOverrides(state.appData);
     renderNavTabs();
     renderHeader();
     renderMain();

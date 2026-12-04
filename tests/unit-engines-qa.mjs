@@ -18656,10 +18656,19 @@ test('Playoff Monte Carlo & Rooting Guide collapse mixed nflverse/ESPN game IDs 
     fs.readFileSync(path.join(rootDir, 'data', 'teams', 'broncos', 'seasonal.json'), 'utf8')
   );
   const cleanInputs = broncosSeasonal.playoffPicture.simulatorInputs;
-  const wk13MiaDen = cleanInputs.remainingGames.find(g => Number(g.week) === 13 && g.away === 'MIA' && g.home === 'DEN');
-  const wk13KcLar = cleanInputs.remainingGames.find(g => Number(g.week) === 13 && g.away === 'KC' && g.home === 'LAR');
+  const nextRemWeek = Math.min(...cleanInputs.remainingGames.map(g => Number(g.week || 99)));
+  const afcRemNextWk = cleanInputs.remainingGames.filter(
+    g =>
+      Number(g.week) === nextRemWeek &&
+      (cleanInputs.conferenceTeams.some(t => t.abbr === g.home || t.abbr === g.away))
+  );
+  const wkNextPrimary =
+    afcRemNextWk.find(g => g.home === 'DEN' || g.away === 'DEN') || afcRemNextWk[0];
+  const wkNextSecond =
+    afcRemNextWk.find(g => g.id !== wkNextPrimary?.id) ||
+    cleanInputs.remainingGames.find(g => g.id !== wkNextPrimary?.id);
   const sampleCompleted = cleanInputs.completedGames[cleanInputs.completedGames.length - 1];
-  assert.ok(wk13MiaDen && wk13KcLar && sampleCompleted, 'Expected Week 13 MIA@DEN, KC@LAR and completed game fixtures');
+  assert.ok(wkNextPrimary && wkNextSecond && sampleCompleted, 'Expected two upcoming AFC-relevant remaining games and completed game fixtures');
 
   const pollutedInputs = {
     ...cleanInputs,
@@ -18671,16 +18680,16 @@ test('Playoff Monte Carlo & Rooting Guide collapse mixed nflverse/ESPN game IDs 
       ...cleanInputs.remainingGames,
       // Duplicate already-completed game under a different ID
       { id: '2026_dup_done', week: sampleCompleted.week, home: sampleCompleted.home, away: sampleCompleted.away, neutral: false },
-      // Duplicate Week 13 MIA @ DEN & KC @ LAR with ESPN numeric event IDs
-      { id: '401873085', week: 13, home: 'DEN', away: 'MIA', neutral: false },
-      { id: '401873086', week: 13, home: 'LAR', away: 'KC', neutral: false }
+      // Duplicate upcoming matchups with ESPN numeric event IDs
+      { id: '401873085', week: wkNextPrimary.week, home: wkNextPrimary.home, away: wkNextPrimary.away, neutral: false },
+      { id: '401873086', week: wkNextSecond.week, home: wkNextSecond.home, away: wkNextSecond.away, neutral: false }
     ]
   };
 
   const rec = reconcileAndDedupePlayoffGames(pollutedInputs.completedGames, pollutedInputs.remainingGames);
   assert.equal(rec.completedGames.length, cleanInputs.completedGames.length, 'Completed duplicate must collapse');
   assert.equal(rec.remainingGames.length, cleanInputs.remainingGames.length, 'Remaining duplicates & completed overlap must collapse');
-  assert.ok(rec.aliasIdMap.get(String(wk13MiaDen.id))?.has('401873085'), 'Alias ESPN ID must map back to canonical game ID');
+  assert.ok(rec.aliasIdMap.get(String(wkNextPrimary.id))?.has('401873085'), 'Alias ESPN ID must map back to canonical game ID');
 
   // 3. Monte Carlo odds on polluted input MUST match clean input identically (zero double-simulation)
   const cleanMc = runPlayoffMonteCarlo({ ...cleanInputs, iterations: 2000, seed: 492026 });
@@ -18690,7 +18699,7 @@ test('Playoff Monte Carlo & Rooting Guide collapse mixed nflverse/ESPN game IDs 
   // 4. Forced winner keyed by collapsed alias ESPN ID still takes effect
   const forcedByCanon = runPlayoffMonteCarlo({
     ...pollutedInputs,
-    forcedWinners: { [wk13MiaDen.id]: 'AWAY' },
+    forcedWinners: { [wkNextPrimary.id]: 'AWAY' },
     iterations: 2000,
     seed: 492026
   });
@@ -18702,22 +18711,22 @@ test('Playoff Monte Carlo & Rooting Guide collapse mixed nflverse/ESPN game IDs 
   });
   assert.deepEqual(forcedByAlias.teamOdds, forcedByCanon.teamOdds, 'Alias forcedWinners override must match canonical ID');
 
-  // 5. Rooting Guide Leverage never emits MIA @ DEN or KC @ LAR twice in Week 13
-  const wk13OnlyInputs = {
+  // 5. Rooting Guide Leverage never emits any upcoming matchup twice
+  const wkNextOnlyInputs = {
     ...pollutedInputs,
-    remainingGames: pollutedInputs.remainingGames.filter(g => Number(g.week) >= 13)
+    remainingGames: pollutedInputs.remainingGames.filter(g => Number(g.week) >= nextRemWeek)
   };
-  const wk13Rooting = computeRootingGuideLeverage(wk13OnlyInputs, 12);
+  const wkNextRooting = computeRootingGuideLeverage(wkNextOnlyInputs, 12);
   const seenKeys = new Set();
-  for (const row of wk13Rooting) {
+  for (const row of wkNextRooting) {
     const k = canonicalPlayoffGameKey(row);
     assert.ok(!seenKeys.has(k), `Duplicate rooting guide game emitted: wk ${row.week} ${row.matchupLabel}`);
     seenKeys.add(k);
   }
-  const miaDenRows = wk13Rooting.filter(r => Number(r.week) === 13 && r.away === 'MIA' && r.home === 'DEN');
-  const kcLarRows = wk13Rooting.filter(r => Number(r.week) === 13 && r.away === 'KC' && r.home === 'LAR');
-  assert.equal(miaDenRows.length, 1, 'MIA @ DEN must appear exactly once in Week 13 rooting guide');
-  assert.equal(kcLarRows.length, 1, 'KC @ LAR must appear exactly once in Week 13 rooting guide');
+  const primaryRows = wkNextRooting.filter(
+    r => Number(r.week) === Number(wkNextPrimary.week) && r.away === wkNextPrimary.away && r.home === wkNextPrimary.home
+  );
+  assert.equal(primaryRows.length, 1, `${wkNextPrimary.away} @ ${wkNextPrimary.home} must appear exactly once in Week ${wkNextPrimary.week} rooting guide`);
 });
 
 await testAsync('NFL Hub standalone routing, team-isolated cache keys, canonical share URLs & Service Worker HTML isolation', async () => {
@@ -28803,6 +28812,187 @@ await testAsync(
         `${tm.abbr} must define weeklyPracticeLegacyV3 for automatic stale cache eviction`
       );
     }
+  }
+);
+
+await testAsync(
+  'Playoff Simulator: zero phantom deltas at 0 picks, exact marginal Rooting Guide +%, and dynamic conditional recalculation (NFC & AFC)',
+  async () => {
+    const {
+      runPlayoffMonteCarlo,
+      evaluateSingleRootingGame,
+      computeConferenceRootingLeverageBatch
+    } = await import('../src/engine/playoffMonteCarlo.js');
+    const {
+      renderSeasonMatchupViewHtml,
+      renderRootingGameImpactLineHtml
+    } = await import('../src/views/seasonMatchupView.js');
+    const { renderHomeDashboardHtml } = await import('../src/views/homeView.js');
+
+    const sfSeasonal = JSON.parse(fs.readFileSync(path.join(rootDir, 'data/teams/49ers/seasonal.json'), 'utf8'));
+    const bufSeasonal = JSON.parse(fs.readFileSync(path.join(rootDir, 'data/teams/bills/seasonal.json'), 'utf8'));
+    const pp = sfSeasonal.playoffPicture;
+    const simIn = pp.simulatorInputs;
+    const base10k = pp.baselineSimulation;
+    const sfBase = base10k.teamOdds;
+
+    // 1. Phantom delta guard: even with stale userPrefs.deltaSnapshots.playoffBaseline, 0 picks renders ZERO delta chips
+    const mockApp = {
+      meta: { seasonYear: 2026, currentWeek: 13, updatedAt: new Date().toISOString() },
+      seasonal: sfSeasonal,
+      scheduleMatchup: { schedule: [], upcomingMatchup: {}, teamStats: { units: [] } },
+      roster: { players: [] },
+      health: { practiceReport: [], irReserve: [] },
+      cap: { years: {} },
+      news: { items: [], synthesis: [] },
+      podcastIndex: { episodes: [], sharedAnalyses: [] }
+    };
+    const staleBaselinePrefs = {
+      playoffForcedWinners: {},
+      deltaSnapshots: {
+        playoffBaseline: {
+          makePlayoffsPct: Math.max(0, (sfBase.makePlayoffsPct || 0) - 5),
+          winDivisionPct: Math.max(0, (sfBase.winDivisionPct || 0) - 4.2),
+          seed1ByePct: Math.max(0, (sfBase.seed1ByePct || 0) - 6.7)
+        }
+      }
+    };
+    const poHtmlNoPicks = renderSeasonMatchupViewHtml({
+      seasonSub: 'playoffs',
+      appData: mockApp,
+      mcSimResult: base10k,
+      forcedWinners: {},
+      userPrefs: staleBaselinePrefs
+    });
+    assert.ok(
+      !poHtmlNoPicks.includes('data-playoff-delta'),
+      'Playoff Odds must NOT render any delta chips when 0 simulated wins are selected (even with stale playoffBaseline snapshot)'
+    );
+    assert.ok(
+      !poHtmlNoPicks.includes('swing</span>'),
+      'Rooting Guide copy must show exact marginal gain rather than misleading win-vs-loss "swing"'
+    );
+
+    const homeHtmlNoPicks = renderHomeDashboardHtml({
+      orderedBlocks: [{ id: 'playoff_picture', title: 'Playoff Picture', eyebrow: 'Monte Carlo' }],
+      appData: mockApp,
+      mcSimResult: base10k,
+      filteredClusters: [],
+      filteredRawItems: [],
+      userPrefs: staleBaselinePrefs
+    });
+    assert.ok(
+      !homeHtmlNoPicks.includes('+6.7%') && !homeHtmlNoPicks.includes('+4.2%'),
+      'Home playoff_picture card must NOT show phantom baseline deltas when 0 simulated wins are selected'
+    );
+
+    // 2. Exact marginal gain on baseline rootingLeverage (matches 10k simulation jump & never exceeds 100%)
+    const sfGame = pp.rootingLeverage.find(g => g.is49ersGame);
+    assert.ok(sfGame, 'SF rootingLeverage must include SF upcoming game');
+    const sfWinForced = { [sfGame.gameId]: sfGame.recommendedWinner };
+    const sfWinSim = runPlayoffMonteCarlo({
+      ...simIn,
+      targetTeam: 'SF',
+      conference: 'NFC',
+      forcedWinners: sfWinForced,
+      iterations: 10000,
+      seed: 492026
+    });
+    const exactByeJump = Math.round((sfWinSim.teamOdds.seed1ByePct - sfBase.seed1ByePct) * 10) / 10;
+    assert.equal(
+      sfGame.seed1WinDeltaPct,
+      exactByeJump,
+      `SF game seed1WinDeltaPct (${sfGame.seed1WinDeltaPct}) must match exact 10k simulated jump (${exactByeJump})`
+    );
+    assert.ok(
+      sfBase.seed1ByePct + sfGame.seed1WinDeltaPct <= 100.05,
+      `Base #1 Bye (${sfBase.seed1ByePct}%) + marginal gain (${sfGame.seed1WinDeltaPct}%) must never exceed 100%`
+    );
+
+    // 3. Dynamic conditional recalculation after selecting SF win vs SF loss
+    const sfPickedRow = evaluateSingleRootingGame(
+      { ...simIn, targetTeam: 'SF', conference: 'NFC', forcedWinners: sfWinForced },
+      sfGame,
+      { iterations: 10000, seed: 492026, currentSim: sfWinSim, baselineSim: base10k, fastAdaptive: true }
+    );
+    assert.equal(sfPickedRow.pickedSide, sfGame.recommendedWinner);
+    assert.equal(sfPickedRow.pickedTeam, 'SF');
+    assert.equal(sfPickedRow.pickedDeltaPct, exactByeJump);
+    const pickedHtml = renderRootingGameImpactLineHtml(sfPickedRow, sfWinForced);
+    assert.ok(
+      pickedHtml.includes('Picked') && pickedHtml.includes(`+${exactByeJump}%`),
+      `Picked row must show exact positive marginal contribution: ${pickedHtml}`
+    );
+
+    // Other high-leverage game (e.g. JAX @ CHI) dynamically changes when SF wins vs when SF loses!
+    const rivalGame = pp.rootingLeverage.find(g => !g.is49ersGame && g.primaryDeltaPct >= 2.0);
+    assert.ok(rivalGame, 'Expected at least one non-SF high-leverage rooting game');
+    const rivalAfterSfWin = evaluateSingleRootingGame(
+      { ...simIn, targetTeam: 'SF', conference: 'NFC', forcedWinners: sfWinForced },
+      rivalGame,
+      { iterations: 10000, seed: 492026, currentSim: sfWinSim, baselineSim: base10k, fastAdaptive: true }
+    );
+    const sfLossSide = sfGame.recommendedWinner === 'HOME' ? 'AWAY' : 'HOME';
+    const sfLossForced = { [sfGame.gameId]: sfLossSide };
+    const sfLossSim = runPlayoffMonteCarlo({
+      ...simIn,
+      targetTeam: 'SF',
+      conference: 'NFC',
+      forcedWinners: sfLossForced,
+      iterations: 10000,
+      seed: 492026
+    });
+    const rivalAfterSfLoss = evaluateSingleRootingGame(
+      { ...simIn, targetTeam: 'SF', conference: 'NFC', forcedWinners: sfLossForced },
+      rivalGame,
+      { iterations: 10000, seed: 492026, currentSim: sfLossSim, baselineSim: base10k, fastAdaptive: true }
+    );
+    assert.notEqual(
+      rivalAfterSfWin.primaryDeltaPct,
+      rivalAfterSfLoss.primaryDeltaPct,
+      `${rivalGame.matchupLabel} dynamic marginal gain must respond to SF win (${rivalAfterSfWin.primaryDeltaPct}%) vs SF loss (${rivalAfterSfLoss.primaryDeltaPct}%)`
+    );
+
+    // Verify exact additive consistency: clicking rivalGame AFTER SF win gives exact jump matching rivalAfterSfWin.primaryDeltaPct
+    const twoPickSim = runPlayoffMonteCarlo({
+      ...simIn,
+      targetTeam: 'SF',
+      conference: 'NFC',
+      forcedWinners: { ...sfWinForced, [rivalGame.gameId]: rivalAfterSfWin.recommendedWinner },
+      iterations: 10000,
+      seed: 492026
+    });
+    const exactSecondJump =
+      rivalAfterSfWin.primaryMetric === '#1 Seed Bye'
+        ? Math.round((twoPickSim.teamOdds.seed1ByePct - sfWinSim.teamOdds.seed1ByePct) * 10) / 10
+        : rivalAfterSfWin.primaryMetric === 'Playoff Berth'
+          ? Math.round((twoPickSim.teamOdds.makePlayoffsPct - sfWinSim.teamOdds.makePlayoffsPct) * 10) / 10
+          : Math.round((twoPickSim.teamOdds.winDivisionPct - sfWinSim.teamOdds.winDivisionPct) * 10) / 10;
+    assert.equal(
+      rivalAfterSfWin.primaryDeltaPct,
+      exactSecondJump,
+      `Dynamic 2nd-pick gain (${rivalAfterSfWin.primaryDeltaPct}%) must equal exact 10k jump (${exactSecondJump}%)`
+    );
+
+    // 4. AFC parity check (BUF)
+    const bufPp = bufSeasonal.playoffPicture;
+    const bufGame = bufPp.rootingLeverage.find(g => g.isTeamGame);
+    assert.ok(bufGame && typeof bufGame.primaryLossDeltaPct === 'number', 'AFC BUF rooting guide must have marginal schema');
+    const bufWinSim = runPlayoffMonteCarlo({
+      ...bufPp.simulatorInputs,
+      targetTeam: 'BUF',
+      conference: 'AFC',
+      forcedWinners: { [bufGame.gameId]: bufGame.recommendedWinner },
+      iterations: 10000,
+      seed: 492026
+    });
+    const exactBufJump =
+      Math.round((bufWinSim.teamOdds.seed1ByePct - bufPp.baselineSimulation.teamOdds.seed1ByePct) * 10) / 10;
+    assert.equal(
+      bufGame.seed1WinDeltaPct,
+      exactBufJump,
+      `AFC BUF marginal #1 Bye gain (${bufGame.seed1WinDeltaPct}%) must match exact 10k jump (${exactBufJump}%)`
+    );
   }
 );
 

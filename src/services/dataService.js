@@ -2587,7 +2587,11 @@ function hydrateBundlePostLoad(rawFiles) {
       }
     }
     const needsBootModelUpgrade = simInBoot.modelVersion !== PLAYOFF_MODEL_VERSION;
-    if (hadDupOrOverlap || rootingHadDups || needsBootModelUpgrade) {
+    const needsMarginalRootingUpgrade =
+      Array.isArray(pp.rootingLeverage) &&
+      pp.rootingLeverage.length > 0 &&
+      pp.rootingLeverage.some(g => typeof g?.primaryLossDeltaPct !== 'number');
+    if (hadDupOrOverlap || rootingHadDups || needsBootModelUpgrade || needsMarginalRootingUpgrade) {
       try {
         const bootTeam = getActiveTeamConfig();
         if (needsBootModelUpgrade) {
@@ -2666,7 +2670,8 @@ function hydrateBundlePostLoad(rawFiles) {
             targetTeam: simInBoot.targetTeam || bootTeam.abbr,
             conference: simInBoot.conference || bootTeam.conference
           },
-          12
+          12,
+          { currentSim: freshBootMc, iterations: 10000, seed: 492026 }
         ).map(g => ({
           ...g,
           awayLogoUrl: g.awayLogoUrl || buildEspnTeamLogoUrl(g.away),
@@ -9123,7 +9128,8 @@ export async function hydrateLiveEspnOverlay(appData, { skipPostReconcile = fals
               targetTeam: activeTeam.abbr,
               conference: activeTeam.conference
             },
-            12
+            12,
+            { currentSim: freshMc, iterations: 10000, seed: 492026 }
           ).map(g => ({
             ...g,
             awayLogoUrl: g.awayLogoUrl || buildEspnTeamLogoUrl(g.away),
