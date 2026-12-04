@@ -3182,7 +3182,8 @@ await testAsync(
       }
     };
     try {
-      // Seed poisoned legacy v1 & v2 caches containing bogus Evans thu='LP' and healthy backup Mac Jones fri='DNP'
+      // Seed poisoned legacy v1, v2 & v3 caches containing bogus Evans thu='LP', healthy backup Mac Jones fri='DNP',
+      // and premature speculative Renardo Green fri='FP'
       memStore.set(
         'joshal_49ers_weekly_practice_v1',
         JSON.stringify({
@@ -3208,6 +3209,19 @@ await testAsync(
           opp: {}
         })
       );
+      memStore.set(
+        'joshal_49ers_weekly_practice_v3',
+        JSON.stringify({
+          seasonYear: 2026,
+          week: 11,
+          oppAbbr: 'MIN',
+          savedAtMs: Date.now(),
+          sf: {
+            renardogreen: { wed: 'LP', thu: 'LP', fri: 'FP', injuryType: 'Knee', gameStatus: 'No Designation (Cleared)' }
+          },
+          opp: {}
+        })
+      );
 
       const appMock = {
         meta: { seasonYear: 2026, currentWeek: 11 },
@@ -3226,13 +3240,21 @@ await testAsync(
               position: 'QB',
               rosterBucket: 'active',
               health: { wed: '-', thu: '-', fri: '-', injuryType: '', status: 'Active', isOnPracticeReport: false }
+            },
+            {
+              id: '4427325',
+              name: 'Renardo Green',
+              position: 'CB',
+              rosterBucket: 'active',
+              health: { wed: 'LP', thu: 'LP', fri: '-', injuryType: 'Knee', status: 'Questionable', isOnPracticeReport: true }
             }
           ]
         },
         health: {
           week: 11,
           practiceReport: [
-            { playerId: '16737', name: 'Mike Evans', position: 'WR', wed: 'DNP', thu: '-', fri: '-', injuryType: 'Achilles', gameStatus: 'Questionable', playProbabilityPct: 28 }
+            { playerId: '16737', name: 'Mike Evans', position: 'WR', wed: 'DNP', thu: '-', fri: '-', injuryType: 'Achilles', gameStatus: 'Questionable', playProbabilityPct: 28 },
+            { playerId: '4427325', name: 'Renardo Green', position: 'CB', wed: 'LP', thu: 'LP', fri: '-', injuryType: 'Knee', gameStatus: 'Questionable', playProbabilityPct: 80 }
           ]
         },
         scheduleMatchup: {
@@ -3244,23 +3266,26 @@ await testAsync(
       hydrateCachedWeeklyPracticeAndInactives(appMock);
       assert.equal(memStore.has('joshal_49ers_weekly_practice_v1'), false, 'Legacy v1 practice cache must be purged automatically');
       assert.equal(memStore.has('joshal_49ers_weekly_practice_v2'), false, 'Legacy v2 practice cache must be purged automatically');
+      assert.equal(memStore.has('joshal_49ers_weekly_practice_v3'), false, 'Legacy v3 practice cache must be purged automatically');
       assert.equal(appMock.roster.players[0].health.thu, '-', 'Poisoned legacy thu=LP must NOT restore onto Mike Evans');
       assert.equal(appMock.roster.players[1].health.fri, '-', 'Poisoned v2 fri=DNP must NOT restore onto healthy Mac Jones');
       assert.equal(appMock.roster.players[1].health.isOnPracticeReport, false, 'Healthy Mac Jones must remain off practice report after v2 purge');
+      assert.equal(appMock.roster.players[2].health.fri, '-', 'Poisoned v3 premature fri=FP must NOT restore onto Renardo Green');
       assert.equal(appMock.health.practiceReport[0].thu, '-', 'Poisoned legacy thu=LP must NOT restore onto practiceReport');
+      assert.equal(appMock.health.practiceReport[1].fri, '-', 'Poisoned v3 premature fri=FP must NOT restore onto practiceReport');
 
-      // Now persist legitimate v3 snapshot and confirm v3 round-trip works
+      // Now persist legitimate v4 snapshot and confirm v4 round-trip works
       appMock.health.practiceReport[0].thu = 'LP';
       appMock.roster.players[0].health.thu = 'LP';
       persistWeeklyPracticeSnapshot(appMock);
-      assert.equal(memStore.has('joshal_49ers_weekly_practice_v3'), true, 'Legitimate snapshot must persist under v3 cache key');
+      assert.equal(memStore.has('joshal_49ers_weekly_practice_v4'), true, 'Legitimate snapshot must persist under v4 cache key');
 
       appMock.roster.players[0].health.thu = '-';
       appMock.health.practiceReport[0].thu = '-';
       hydrateCachedWeeklyPracticeAndInactives(appMock);
-      assert.equal(appMock.roster.players[0].health.thu, 'LP', 'Legitimate v3 snapshot must restore cleanly on reload');
+      assert.equal(appMock.roster.players[0].health.thu, 'LP', 'Legitimate v4 snapshot must restore cleanly on reload');
 
-      // Authoritative official report must prune omitted healthy players from v3 cache instead of retaining them forever
+      // Authoritative official report must prune omitted healthy players from v4 cache instead of retaining them forever
       appMock.health.practiceReport.push({
         playerId: '4241464',
         name: 'Mac Jones',
@@ -3273,15 +3298,15 @@ await testAsync(
         playProbabilityPct: 20
       });
       persistWeeklyPracticeSnapshot(appMock);
-      assert.ok(JSON.parse(memStore.get('joshal_49ers_weekly_practice_v3')).sf.macjones, 'Pre-official cache temporarily held Mac Jones');
+      assert.ok(JSON.parse(memStore.get('joshal_49ers_weekly_practice_v4')).sf.macjones, 'Pre-official cache temporarily held Mac Jones');
 
       appMock.health.practiceReport = appMock.health.practiceReport.filter(r => r.name !== 'Mac Jones');
       appMock.health._hasLiveOfficialCurrentWeekSfReport = true;
       persistWeeklyPracticeSnapshot(appMock);
       assert.equal(
-        Boolean(JSON.parse(memStore.get('joshal_49ers_weekly_practice_v3')).sf.macjones),
+        Boolean(JSON.parse(memStore.get('joshal_49ers_weekly_practice_v4')).sf.macjones),
         false,
-        'Authoritative official club report omitting Mac Jones must evict him from v3 weekly practice cache'
+        'Authoritative official club report omitting Mac Jones must evict him from v4 weekly practice cache'
       );
     } finally {
       globalThis.window = prevWin;

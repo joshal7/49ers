@@ -21,6 +21,7 @@ import {
   isBareStatusPlaceholderComment,
   isMidWeekHealthyAdditionRow,
   isPlayerEligibleForInjuryNews,
+  isPracticeSlotCausallyOpen,
   isRestOrPersonalInjuryLabel,
   parseOfficial49ersInjuryReportHtml,
   pickMeaningfulInjuryComment,
@@ -147,7 +148,8 @@ function getTeamStorageKeys() {
 const STORAGE_KEY = 'joshal_49ers_hq_prefs_v1';
 const LEGACY_WEEKLY_PRACTICE_CACHE_KEY = 'joshal_49ers_weekly_practice_v1';
 const LEGACY_WEEKLY_PRACTICE_V2_CACHE_KEY = 'joshal_49ers_weekly_practice_v2';
-const WEEKLY_PRACTICE_CACHE_KEY = 'joshal_49ers_weekly_practice_v3';
+const LEGACY_WEEKLY_PRACTICE_V3_CACHE_KEY = 'joshal_49ers_weekly_practice_v3';
+const WEEKLY_PRACTICE_CACHE_KEY = 'joshal_49ers_weekly_practice_v4';
 const GAMEDAY_INACTIVES_CACHE_KEY = 'joshal_49ers_gameday_inactives_v1';
 const LEGACY_POST_GAME_INJURIES_CACHE_KEY = 'joshal_49ers_postgame_injuries_v1';
 const POST_GAME_INJURIES_CACHE_KEY = 'joshal_49ers_postgame_injuries_v2';
@@ -1944,6 +1946,7 @@ export function hydrateCachedWeeklyPracticeAndInactives(appData) {
   const teamStorageKeys = resolveTeamConfig(appData?.meta?.teamAbbr || getActiveTeamConfig()).storageKeys;
   const legacyWeeklyPracticeKey = teamStorageKeys?.weeklyPracticeLegacy || LEGACY_WEEKLY_PRACTICE_CACHE_KEY;
   const legacyWeeklyPracticeV2Key = teamStorageKeys?.weeklyPracticeLegacyV2 || LEGACY_WEEKLY_PRACTICE_V2_CACHE_KEY;
+  const legacyWeeklyPracticeV3Key = teamStorageKeys?.weeklyPracticeLegacyV3 || LEGACY_WEEKLY_PRACTICE_V3_CACHE_KEY;
   const weeklyPracticeKey = teamStorageKeys?.weeklyPractice || WEEKLY_PRACTICE_CACHE_KEY;
   const gdInactivesKey = teamStorageKeys?.gamedayInactives || GAMEDAY_INACTIVES_CACHE_KEY;
   const um = appData.scheduleMatchup?.upcomingMatchup || {};
@@ -1956,19 +1959,26 @@ export function hydrateCachedWeeklyPracticeAndInactives(appData) {
     try {
       window.localStorage.removeItem(legacyWeeklyPracticeKey);
       window.localStorage.removeItem(legacyWeeklyPracticeV2Key);
+      window.localStorage.removeItem(legacyWeeklyPracticeV3Key);
     } catch {}
     const rawPrac = window.localStorage.getItem(weeklyPracticeKey);
     if (rawPrac && week > 0 && !isBeforeWeeklyPracticeWindow(kickoffIso)) {
       const parsed = JSON.parse(rawPrac);
-      const isFresh = parsed && Date.now() - Number(parsed.savedAtMs || 0) <= 6.5 * 86_400_000;
+      const hydrateNowMs = Date.now();
+      const isFresh = parsed && hydrateNowMs - Number(parsed.savedAtMs || 0) <= 6.5 * 86_400_000;
       if (isFresh && Number(parsed.seasonYear) === seasonYear && Number(parsed.week) === week) {
+        const slotAllowed = {
+          wed: isPracticeSlotCausallyOpen('wed', kickoffIso, hydrateNowMs),
+          thu: isPracticeSlotCausallyOpen('thu', kickoffIso, hydrateNowMs),
+          fri: isPracticeSlotCausallyOpen('fri', kickoffIso, hydrateNowMs)
+        };
         const sfCache = parsed.sf || {};
         for (const p of appData.roster?.players || []) {
           if (!p?.health || !p.name) continue;
           const rec = sfCache[canonicalInjuryPlayerKey(p.name)];
           if (!rec) continue;
           for (const slot of ['wed', 'thu', 'fri']) {
-            if ((!p.health[slot] || p.health[slot] === '-') && rec[slot] && rec[slot] !== '-') {
+            if (slotAllowed[slot] && (!p.health[slot] || p.health[slot] === '-') && rec[slot] && rec[slot] !== '-') {
               p.health[slot] = rec[slot];
               p.health._practiceRestoredFromCache = true;
             }
@@ -1992,7 +2002,7 @@ export function hydrateCachedWeeklyPracticeAndInactives(appData) {
           const rec = sfCache[canonicalInjuryPlayerKey(row?.name || '')];
           if (!rec) continue;
           for (const slot of ['wed', 'thu', 'fri']) {
-            if ((!row[slot] || row[slot] === '-') && rec[slot] && rec[slot] !== '-') {
+            if (slotAllowed[slot] && (!row[slot] || row[slot] === '-') && rec[slot] && rec[slot] !== '-') {
               row[slot] = rec[slot];
             }
           }
@@ -2006,7 +2016,7 @@ export function hydrateCachedWeeklyPracticeAndInactives(appData) {
             const rec = oppCache[canonicalInjuryPlayerKey(row?.name || '')];
             if (!rec) continue;
             for (const slot of ['wed', 'thu', 'fri']) {
-              if ((!row[slot] || row[slot] === '-') && rec[slot] && rec[slot] !== '-') {
+              if (slotAllowed[slot] && (!row[slot] || row[slot] === '-') && rec[slot] && rec[slot] !== '-') {
                 row[slot] = rec[slot];
               }
             }
@@ -9384,6 +9394,7 @@ export async function hydrateLiveEspnOverlay(appData, { skipPostReconcile = fals
               shortComment: !isBareStatusPlaceholderComment(rawShortIn) ? rawShortIn : '',
               longComment: !isBareStatusPlaceholderComment(rawLongIn) ? rawLongIn : '',
               kickoffIso: nextGameKickoffIso,
+              blurbDateIso: item.date || item.notes?.items?.[0]?.date || blurbDateIso || '',
               allowHeuristicFill: false
             });
             if ((!rp.health.wed || rp.health.wed === '-') && parsedDays.wed && parsedDays.wed !== '-') {
@@ -9646,6 +9657,7 @@ export async function hydrateLiveEspnOverlay(appData, { skipPostReconcile = fals
         const freshOppProse = `${!isBareStatusPlaceholderComment(rawOppShort) ? rawOppShort : ''} ${
           !isBareStatusPlaceholderComment(rawOppLong) ? rawOppLong : ''
         }`.trim();
+        const oppBlurbDateIso = item.date || item.notes?.items?.[0]?.date || existingRep?.blurbDateIso || null;
         const parsedOppDays =
           !earlyWeekBlankPractice && (freshOppProse || !existingRep)
             ? extractPracticeDaysFromText({
@@ -9654,6 +9666,7 @@ export async function hydrateLiveEspnOverlay(appData, { skipPostReconcile = fals
                 shortComment: !isBareStatusPlaceholderComment(rawOppShort) ? rawOppShort : shortC,
                 longComment: !isBareStatusPlaceholderComment(rawOppLong) ? rawOppLong : longC,
                 kickoffIso: nextGameKickoffIso,
+                blurbDateIso: oppBlurbDateIso || '',
                 allowHeuristicFill: false
               })
             : { wed: '-', thu: '-', fri: '-' };
@@ -9717,6 +9730,7 @@ export async function hydrateLiveEspnOverlay(appData, { skipPostReconcile = fals
               : effectiveOppGameSt,
           shortComment: shortC || existingRep?.shortComment || '',
           longComment: longC || existingRep?.longComment || '',
+          blurbDateIso: oppBlurbDateIso || existingRep?.blurbDateIso || null,
           isStarter: Boolean(prevEntry?.isStarter),
           isIrReturnQuestionable: isIrRetQ,
           playProbabilityPct: prob.probabilityPct,
@@ -10585,6 +10599,7 @@ export async function hydrateLiveOpponentWeeklyPracticeWire(
             shortComment: `${headline} ${desc}`.trim(),
             longComment: story,
             kickoffIso: nextGameKickoffIso || um.kickoffIso || um.dateIso || '',
+            publishedAtMs: pubMs,
             allowHeuristicFill: false
           });
           for (const slot of ['wed', 'thu', 'fri']) {

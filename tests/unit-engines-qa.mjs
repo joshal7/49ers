@@ -28580,6 +28580,232 @@ test(
   }
 );
 
+await testAsync(
+  'No premature future practice participation (Renardo Green / 32-team speculative prose, blurbDateIso causality, domestic pre-7am guard & v4 practice cache migration)',
+  async () => {
+    const {
+      extractLivePracticeParticipationFromWire,
+      extractPracticeDaysFromText,
+      isPracticeSlotCausallyOpen
+    } = await import('../src/engine/injuryProbabilityModel.js');
+    const { ALL_NFL_TEAMS } = await import('../src/config/teamRegistry.js');
+
+    const kickoffSun105Pt = '2026-12-06T21:05:00Z'; // Sun Dec 6, 1:05 PM PT
+    const kickoffSun100Et = '2026-12-06T18:00:00Z'; // Sun Dec 6, 10:00 AM PT / 1:00 PM ET
+    const kickoffLondon = '2026-10-18T13:30:00Z';   // Sun Oct 18, 6:30 AM PT (London)
+    const fri745AmPt = Date.parse('2026-12-04T07:45:00-08:00');
+    const fri630AmPt = Date.parse('2026-12-04T06:30:00-08:00');
+    const fri1130AmPt = Date.parse('2026-12-04T11:30:00-08:00');
+
+    // 1. Exact Renardo Green Week 13 Thursday ESPN blurb evaluated Friday 7:45 AM PT (both with & without blurbDateIso)
+    const greenShort = 'Green (knee) was a limited participant at practice Thursday.';
+    const greenLong =
+      "Green was knocked out of Sunday's game versus the Seahawks early after hurting his knee, and now his status for Week 13 is uncertain. He'll probably have to log a full practice Friday to avoid carrying an injury designation into the weekend ahead of Sunday's game against the Giants.";
+    for (const blurbDateIso of ['2026-12-04T00:54:00.000+00:00', '']) {
+      assert.deepEqual(
+        extractPracticeDaysFromText({
+          statusRaw: 'Questionable',
+          injuryType: 'Knee',
+          shortComment: greenShort,
+          longComment: greenLong,
+          kickoffIso: kickoffSun105Pt,
+          blurbDateIso,
+          nowMs: fri745AmPt,
+          allowHeuristicFill: false
+        }),
+        { wed: '-', thu: 'LP', fri: '-' },
+        `Renardo Green Thursday blurb (blurbDateIso=${blurbDateIso || 'omitted'}) must NEVER fabricate fri=FP on Friday morning`
+      );
+    }
+
+    // 2. All 32-team real-world speculative / conditional / modal / obligation / game-day-noun phrasing patterns
+    const speculativeCases = [
+      {
+        label: 'NYG Tyrone Tracy Jr. ("Ideally, Tracy will upgrade to full participation in Friday\'s practice")',
+        short: "Tracy (hamstring) was a limited participant in Thursday's practice.",
+        long: "Ideally, Tracy will upgrade to full participation in Friday's practice, which would improve his odds of being activated from IR ahead of Sunday's game against the 49ers.",
+        expected: { wed: '-', thu: 'LP', fri: '-' }
+      },
+      {
+        label: 'NE Carlton Davis III ("He\'ll still likely need to upgrade to a full practice Friday")',
+        short: 'Davis (knee) was a limited participant at practice Thursday.',
+        long: "He'll still likely need to upgrade to a full practice Friday to avoid carrying an injury designation into the weekend.",
+        expected: { wed: '-', thu: 'LP', fri: '-' }
+      },
+      {
+        label: 'BUF T.J. Sanders ("If Sanders cannot log a full practice by Friday")',
+        short: "Sanders (shoulder) was a limited participant in Wednesday's practice.",
+        long: "If Sanders cannot log a full practice by Friday to avoid an injury designation heading into Sunday's game against the Patriots, he will likely play through the issue.",
+        expected: { wed: 'LP', thu: '-', fri: '-' }
+      },
+      {
+        label: 'CAR Tommy Tremble ("would assuage any concern ... by turning in a full practice Friday")',
+        short: "Tremble (knee) was a limited participant in Thursday's practice.",
+        long: "After being listed as a full participant Wednesday, Tremble took a step back Thursday. Tremble would assuage any concern about his status for Sunday's contest by turning in a full practice Friday.",
+        expected: { wed: 'FP', thu: 'LP', fri: '-' }
+      },
+      {
+        label: 'CLE Mason Graham ("has one more chance Friday to upgrade to full participation")',
+        short: 'Graham (shoulder) was a limited participant in practice Thursday.',
+        long: 'The 23-year-old has one more chance Friday to upgrade to full participation and avoid an injury designation.',
+        expected: { wed: '-', thu: 'LP', fri: '-' }
+      },
+      {
+        label: 'MIN Jordan Addison ("A full practice Friday would likely be enough")',
+        short: "Addison (thumb) was listed as a limited participant in Thursday's practice.",
+        long: 'A full practice Friday would likely be enough for Addison to head into the weekend without an injury designation.',
+        expected: { wed: '-', thu: 'LP', fri: '-' }
+      },
+      {
+        label: 'NO Juwan Johnson ("If he\'s able to upgrade to full participation in practice Friday")',
+        short: "Johnson (hamstring/wrist) was a limited participant in Thursday's practice.",
+        long: "If he's able to upgrade to full participation in practice Friday, Johnson would likely approach Sunday's game without an injury designation.",
+        expected: { wed: '-', thu: 'LP', fri: '-' }
+      },
+      {
+        label: 'PHI Tank Bigsby ("contingent on him turning in a full practice ... Friday")',
+        short: "Bigsby (abdomen) was a limited participant in Thursday's practice.",
+        long: "Bigsby's activation may be contingent on him turning in a full practice during the Eagles' final session of the week Friday.",
+        expected: { wed: '-', thu: 'LP', fri: '-' }
+      },
+      {
+        label: 'MIA Willie Gay Jr. ("will likely have to be a full participant in either Thursday or Friday\'s practice")',
+        short: "Gay (neck) was a limited participant in Miami's practice Wednesday.",
+        long: "The 2020 second-round pick will likely have to be a full participant in either Thursday or Friday's practice to avoid carrying an injury designation.",
+        expected: { wed: 'LP', thu: '-', fri: '-' }
+      },
+      {
+        label: 'PIT Cole Holcomb ("sat out Friday\'s win over the Broncos" — game reference, NOT Friday practice)',
+        short: "Holcomb was not listed on Wednesday's injury report.",
+        long: "Holcomb sat out Friday's win over the Broncos due to a heel injury he sustained earlier.",
+        expected: { wed: '-', thu: '-', fri: '-' }
+      }
+    ];
+    for (const tc of speculativeCases) {
+      assert.deepEqual(
+        extractPracticeDaysFromText({
+          statusRaw: 'Questionable',
+          shortComment: tc.short,
+          longComment: tc.long,
+          kickoffIso: kickoffSun105Pt,
+          nowMs: fri745AmPt,
+          allowHeuristicFill: false
+        }),
+        tc.expected,
+        `${tc.label} must not fabricate future practice slots`
+      );
+    }
+
+    // 3. Causal publication-timestamp guards (prior-week blurb, Thu evening blurb for 1pm ET game, pre-7am PT domestic vs London)
+    assert.deepEqual(
+      extractPracticeDaysFromText({
+        statusRaw: 'Active',
+        shortComment: 'Bozeman needed just three full practices before being activated.',
+        kickoffIso: kickoffSun105Pt,
+        blurbDateIso: '2026-11-24T00:12:00Z',
+        nowMs: fri745AmPt,
+        allowHeuristicFill: false
+      }),
+      { wed: '-', thu: '-', fri: '-' },
+      'Prior-week blurb (Nov 24) must NEVER leak into Week 13 practice slots'
+    );
+    assert.equal(
+      isPracticeSlotCausallyOpen('fri', kickoffSun100Et, Date.parse('2026-12-03T18:30:00-08:00')),
+      false,
+      'Thursday 6:30 PM PT cannot causally report Friday practice even for a 1:00 PM ET Sunday game'
+    );
+    assert.equal(
+      isPracticeSlotCausallyOpen('fri', kickoffSun105Pt, fri630AmPt),
+      false,
+      'Domestic game Friday 6:30 AM PT (9:30 AM ET) must block premature Friday practice slot'
+    );
+    assert.equal(
+      isPracticeSlotCausallyOpen('fri', kickoffSun105Pt, fri1130AmPt),
+      true,
+      'Domestic game Friday 11:30 AM PT must allow confirmed Friday practice reports'
+    );
+    assert.equal(
+      isPracticeSlotCausallyOpen('fri', kickoffLondon, Date.parse('2026-10-16T04:30:00-07:00')),
+      true,
+      'London early-kickoff game Friday 4:30 AM PT (12:30 PM London) must still allow Friday practice reports'
+    );
+
+    // 4. Positive recall guards: genuine past-tense Friday FP with trailing modal/purpose clause MUST still parse cleanly
+    assert.deepEqual(
+      extractPracticeDaysFromText({
+        statusRaw: 'Questionable',
+        shortComment: 'Purdy was limited Thursday and could play Sunday.',
+        kickoffIso: kickoffSun105Pt,
+        blurbDateIso: '2026-12-03T16:15:00-08:00',
+        nowMs: fri745AmPt,
+        allowHeuristicFill: false
+      }),
+      { wed: '-', thu: 'LP', fri: '-' },
+      'Confirmed Thursday LP followed by "and could play Sunday" must NOT be rejected'
+    );
+    assert.deepEqual(
+      extractPracticeDaysFromText({
+        statusRaw: 'Active',
+        shortComment: 'Green practiced in full Friday to avoid carrying an injury designation and should be ready for Sunday.',
+        kickoffIso: kickoffSun105Pt,
+        blurbDateIso: '2026-12-04T15:10:00-08:00',
+        nowMs: Date.parse('2026-12-04T15:30:00-08:00'),
+        allowHeuristicFill: false
+      }),
+      { wed: '-', thu: '-', fri: 'FP' },
+      'Confirmed Friday afternoon FP with trailing purpose/modal clause must parse as fri=FP'
+    );
+    assert.deepEqual(
+      extractPracticeDaysFromText({
+        statusRaw: 'Questionable',
+        shortComment: 'Green was able to log a full practice Thursday.',
+        kickoffIso: kickoffSun105Pt,
+        blurbDateIso: '2026-12-03T16:00:00-08:00',
+        nowMs: fri745AmPt,
+        allowHeuristicFill: false
+      }),
+      { wed: '-', thu: 'FP', fri: '-' },
+      'Past-tense "was able to log a full practice Thursday" must still parse as thu=FP'
+    );
+
+    // 5. Wire extractor must also reject speculative "He'll probably have to be a full participant Friday" even if published Friday morning
+    const wireRes = extractLivePracticeParticipationFromWire({
+      newsItems: [
+        {
+          id: 'espn_pwire_4427325_fri_spec',
+          publishedAt: '2026-12-04T07:40:00-08:00',
+          title: 'Green (knee) was a limited participant at practice Thursday.',
+          summary: "He'll probably have to be a full participant Friday to avoid an injury designation.",
+          wireSource: 'espn_player_wire',
+          primaryPlayer: { id: '4427325', name: 'Renardo Green' }
+        }
+      ],
+      rosterPlayers: [
+        { id: '4427325', name: 'Renardo Green', position: 'CB', rosterBucket: 'active', health: { injuryType: 'Knee' } }
+      ],
+      kickoffIso: kickoffSun105Pt,
+      lastCompletedGameEndMs: Date.parse('2026-11-30T01:00:00Z'),
+      nowMs: fri745AmPt,
+      seasonYear: 2026
+    });
+    assert.equal(wireRes.get('4427325')?.thu, 'LP', 'Wire extractor must preserve confirmed thu=LP');
+    assert.equal(wireRes.get('4427325')?.fri || null, null, 'Wire extractor must NEVER fabricate fri=FP from speculative Friday morning blurb');
+
+    // 6. All 32 teams bumped to weeklyPractice v4 + legacy v3 cleanup key
+    assert.equal(ALL_NFL_TEAMS.length, 32, 'Must verify all 32 NFL teams');
+    for (const tm of ALL_NFL_TEAMS) {
+      assert.ok(
+        String(tm.storageKeys?.weeklyPractice || '').endsWith('_weekly_practice_v4'),
+        `${tm.abbr} weeklyPractice storage key must be bumped to v4`
+      );
+      assert.ok(
+        String(tm.storageKeys?.weeklyPracticeLegacyV3 || '').endsWith('_weekly_practice_v3'),
+        `${tm.abbr} must define weeklyPracticeLegacyV3 for automatic stale cache eviction`
+      );
+    }
+  }
+);
+
 console.log(`\n======================================================`);
 console.log(`UNIT & DATA QA SUMMARY: ${passed} Passed, ${failed} Failed`);
 console.log(`======================================================\n`);

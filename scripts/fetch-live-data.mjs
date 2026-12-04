@@ -2629,6 +2629,7 @@ async function buildTeamBundle(team, leagueCtx, { geminiApiKey = '', overflowApi
           shortComment,
           longComment,
           kickoffIso: nextUnplayed?.dateIso || '',
+          blurbDateIso: espnInj?.date || inlineInj?.date || '',
           allowHeuristicFill: true
         });
         wed = extracted.wed || '-';

@@ -2606,10 +2606,96 @@ function extractPtDayMeta(epochMs) {
 }
 
 /**
+ * Returns true if the given canonical practice day slot (`'wed' | 'thu' | 'fri'`) could causally
+ * have occurred by `refMs` relative to `kickoffIso`.
+ * - For domestic NFL games (`koPt.hour >= 9` PT, non-Wed), blocks any prior calendar day AND pre-7:00 AM PT
+ *   (pre-10:00 AM ET) morning blurbs before any club practice starts.
+ * - For international games (London/Europe morning PT or Melbourne Wed), preserves timezone-tolerant hour offsets.
+ */
+export function isPracticeSlotCausallyOpen(slot = '', kickoffIso = '', refMs = Date.now()) {
+  if (!slot) return false;
+  const koMs = kickoffIso ? Date.parse(kickoffIso) : NaN;
+  const ts = Number.isFinite(refMs) ? refMs : Date.now();
+  if (!Number.isFinite(koMs) || ts >= koMs) return true;
+
+  const koPt = extractPtDayMeta(koMs);
+  const refPt = extractPtDayMeta(ts);
+  const leadDays = getPracticeReportLeadDays(koPt.weekday);
+  const isDomesticKo = koPt.weekday !== 'Wed' && koPt.minutesOfDay >= 9 * 60;
+  if (isDomesticKo) {
+    const daysUntilGame = koPt.dayIndex - refPt.dayIndex;
+    const slotMaxDays = slot === 'wed' ? leadDays : slot === 'thu' ? leadDays - 1 : leadDays - 2;
+    if (daysUntilGame > slotMaxDays) return false;
+    if (daysUntilGame === slotMaxDays && refPt.minutesOfDay < 7 * 60) return false;
+    return true;
+  }
+  const hoursBeforeKo = (koMs - ts) / 3_600_000;
+  if (slot === 'wed' && hoursBeforeKo > leadDays * 24 + 18) return false;
+  if (slot === 'thu' && hoursBeforeKo > (leadDays - 1) * 24 + 16) return false;
+  if (slot === 'fri' && hoursBeforeKo > (leadDays - 2) * 24 + 16) return false;
+  return true;
+}
+
+const PRACTICE_DAY_WORD_SRC = 'mon(?:day)?|tue(?:s(?:day)?)?|wed(?:nesday)?|thu(?:rs?(?:day)?)?|fri(?:day)?|sat(?:urday)?';
+
+const GAME_DAY_REF_MASK_RE = new RegExp(
+  `\\b(?:${PRACTICE_DAY_WORD_SRC})(?:['’]s)?\\s+(?:win|loss|tie|game|contest|matchup|showdown|bout|opener|finale|clash|meeting|victory|defeat|tilt)\\b`,
+  'gi'
+);
+
+/**
+ * Shared guard rejecting hypothetical, conditional, obligation, future-tense, and expectation prose
+ * (e.g., "He'll probably have to log a full practice Friday", "will likely need to upgrade to full participation",
+ * "A full practice Friday would likely be enough", "would assuage concern by turning in a full practice Friday",
+ * "If he's able to upgrade", "has one more chance Friday to upgrade", "contingent on him turning in a full practice")
+ * without rejecting confirmed past-tense practice reports ("was limited Thursday and could play Sunday").
+ */
+const SPECULATIVE_OR_FUTURE_PRACTICE_GUARD_RE = new RegExp(
+  [
+    `\\bassuming\\b`,
+    `\\bideally\\b`,
+    `\\bif\\s+(?:he|she|they|[a-z'.-]{2,20})(?:['’](?:s|re|d|ll))?\\s+(?:is|are|can|cannot|can['’]?t|could|couldn['’]?t|does|doesn['’]?t|do|don['’]?t|isn['’]?t|aren['’]?t|won['’]?t|manages?|logs?|practices?|participates?|gets?|remains?|upgrades?|returns?|turns?|fails?|able|unable)\\b`,
+    `\\bif\\s+(?:he['’]s|she['’]s|they['’]re)\\b`,
+    `\\bwhether\\s+(?:he|she|they|[a-z'.-]{2,20})\\b`,
+    `\\bunless\\s+(?:he|she|they|[a-z'.-]{2,20})\\b`,
+    `\\bprovided\\s+(?:that\\s+)?(?:he|she|they)\\b`,
+    `\\bbarring\\s+a\\s+setback\\b`,
+    `\\b(?:contingent|dependent|depends?|hinges?|hinging|reliant|relies?)\\s+(?:up)?on\\b`,
+    `\\bat\\s+least\\s+a\\s+(?:limited|full)\\b`,
+    `(?:\\b(?:is|are|be|being)|['’](?:s|re))\\s+able\\s+to\\s+(?:log|practice|participate|upgrade|return|get|turn\\s+in)\\b`,
+    `\\bthere['’]?s\\s+a\\s+chance\\b`,
+    `\\b(?:one\\s+more|final|last|another|a)\\s+chance\\s+(?:(?:${PRACTICE_DAY_WORD_SRC}|today)\\s+)?to\\s+(?:log|practice|participate|upgrade|be\\s+(?:a\\s+)?(?:limited|full)|turn\\s+in|return)\\b`,
+    `\\bchance\\s+(?:to|of|at|he|she|they)\\b`,
+    `\\bopportunit(?:y|ies)\\s+to\\b`,
+    `\\b(?:unlikely|likely)\\s+to\\s+(?:participate\\s+in\\s+|be\\b[^.;]{0,40}\\b)?(?:practice|participant|limited|full)\\b`,
+    `\\b(?:appears?|seems?)\\s+(?:unlikely|likely)\\s+to\\s+be\\b`,
+    `\\b(?:anything|nothing)\\s+more\\s+than\\s+a\\s+(?:limited|full)\\b`,
+    `\\bmore\\s+than\\s+a\\s+(?:limited|full)\\b`,
+    `\\bhoping\\s+to\\s+(?:be|log|practice|participate|upgrade|get|return)\\b`,
+    `\\bhope(?:s|ful)?\\s+to\\b`,
+    `\\bhope(?:s|ful)?\\b[^.;]{0,55}\\bpractice\\b`,
+    `\\bexpect(?:s|ed|ing)?\\s+to\\s+(?:be|log|practice|participate|upgrade|return|miss|sit\\s+out)\\b`,
+    `\\bexpect(?:s|ed|ing)?\\b[^.;]{0,55}\\b(?:back|at|to)\\s+practice\\b`,
+    `\\b(?:projected|slated|scheduled|in\\s+line|poised|looking|aiming|trying)\\s+to\\b`,
+    `\\bplan(?:s|ning)?\\s+to\\s+(?:practice|open|participate|log|upgrade)\\b`,
+    `\\b(?:needs?|has|have|must|required)\\s+to\\s+(?:log|practice|participate|upgrade|be\\s+(?:a\\s+)?(?:limited|full)|turn\\s+in|get\\s+(?:a\\s+)?(?:limited|full)|return\\s+to\\s+(?:limited|full|practice))\\b`,
+    `(?:\\bwill|\\bwon['’]?t|[a-z]['’]ll)\\s+(?:(?:still|likely|probably|presumably|also|potentially|almost\\s+certainly)\\s+){0,3}(?:(?:need|have)\\s+to\\s+)?(?:practice|participate|be\\s+(?:a\\s+)?(?:limited|full|able)|log\\b|upgrade\\b|return\\b|turn\\s+in\\b|get\\s+(?:a|in|on|back)\\b|not\\s+practice|miss\\b|sit\\s+out\\b)`,
+    `\\b(?:could|might|may|would|should)\\s+(?:(?:still|likely|probably|potentially|need\\s+to|have\\s+to|be\\s+able\\s+to)\\s+){0,3}(?:be\\s+(?:a\\s+)?(?:limited|full|able|contingent)|log\\b|practice\\b|participate\\b|upgrade\\b|return\\s+to\\b|turn\\s+in\\b|miss\\b|sit\\s+out\\b)`,
+    `\\b(?:full|limited)\\s+(?:practice|session|participation|participant)(?:\\s+(?:on\\s+|in\\s+)?(?:${PRACTICE_DAY_WORD_SRC}))?\\s+(?:would|could|should|might|may)\\b`,
+    `\\b(?:would|could|should|might|may)\\b[^.;]{0,75}\\bby\\s+(?:logging|turning\\s+in|practicing|participating|upgrading|being)\\b`,
+    `\\bby\\s+(?:logging|turning\\s+in|practicing|participating|upgrading)\\s+(?:a\\s+|an\\s+|to\\s+)?(?:full|limited)\\b`,
+    `\\bshould\\s+(?:give|provide|shed)\\b[^.;]{0,55}\\b(?:report|context|insight)\\b`,
+    `\\bworth\\s+(?:keeping\\s+an\\s+eye|monitoring)\\b[^.;]{0,65}\\bpractice\\b`
+  ].join('|'),
+  'i'
+);
+
+/**
  * Parses Wednesday / Thursday / Friday practice participation codes from official nflverse status,
  * slash notation (`DNP/LP/FP`), and prose beat/injury wire comments (used identically for 49ers & Opponents).
- * When `kickoffIso` is provided, never fabricates future practice days (`thu`/`fri`) that have not yet occurred
- * or invents `LP` from bare `"questionable"` placeholder strings!
+ * When `kickoffIso` is provided, enforces causal timestamp bounds using `min(blurbDateIso/publishedAtMs, nowMs)`
+ * so earlier-week or pre-practice blurbs can NEVER fabricate future practice days (`thu`/`fri`) that have not yet occurred,
+ * and never invents `LP` from bare `"questionable"` placeholder strings!
  */
 export function extractPracticeDaysFromText({
   statusRaw = '',
@@ -2618,6 +2704,8 @@ export function extractPracticeDaysFromText({
   longComment = '',
   nflversePracticeStatus = '',
   kickoffIso = '',
+  blurbDateIso = '',
+  publishedAtMs = null,
   nowMs = Date.now(),
   allowHeuristicFill = true
 } = {}) {
@@ -2670,12 +2758,7 @@ export function extractPracticeDaysFromText({
     return null;
   };
 
-  const DAY_WORD_SRC = 'mon(?:day)?|tue(?:s(?:day)?)?|wed(?:nesday)?|thu(?:rs?(?:day)?)?|fri(?:day)?|sat(?:urday)?';
-
-  const SPECULATIVE_SEG_GUARD_RE = new RegExp(
-    `\\b(?:assuming\\b|if\\s+(?:he|they|[a-z'.-]{2,20})\\s+(?:is|are|can|could|manages?|logs?|practices?|participates?|gets?|remains?)|whether\\s+(?:he|they|[a-z'.-]{2,20})|unless\\s+(?:he|they)|provided\\s+(?:that\\s+)?(?:he|they)|barring\\s+a\\s+setback|at\\s+least\\s+a\\s+(?:limited|full)|(?:is|are|be|being)\\s+able\\s+to\\s+(?:log|practice|participate|return|get)|there['’]?s\\s+a\\s+chance|chance\\s+(?:to|of|at|he|they)\\b|unlikely\\s+to\\s+be|likely\\s+to\\s+be|more\\s+than\\s+a|opportunities\\s+to|opportunity\\s+to|hoping\\s+to\\s+(?:be|log|practice|get|return)|hope(?:s|ful)?\\s+to|expect(?:s|ed|ing)?\\s+to\\s+(?:be|log|practice|participate|return|miss)|projected\\s+to|slated\\s+to|scheduled\\s+to|in\\s+line\\s+to|poised\\s+to|looking\\s+to|aiming\\s+to|trying\\s+to|needs?\\s+to\\s+(?:log|practice|participate|be)|(?:could|might|may|would|should)\\s+(?:be\\s+a|log|practice|participate|return\\s+to|miss|sit\\s+out)|plan(?:s|ning)?\\s+to\\s+(?:practice|participate|log)|will\\s+(?:likely\\s+|probably\\s+)?(?:need\\s+to\\s+|have\\s+to\\s+)?(?:practice|participate|be\\s+limited|be\\s+full|log\\s+(?:a|at\\s+least)|not\\s+practice|miss|sit\\s+out)(?:\\s+(?:in|on|at|a|at\\s+least|${DAY_WORD_SRC}))?)\\b`,
-    'i'
-  );
+  const DAY_WORD_SRC = PRACTICE_DAY_WORD_SRC;
 
   const DNP_SEG_RE = new RegExp(
     `\\b(?:did not practice|didn['’]?t practice|did not participate|didn['’]?t participate|not practicing|not participating|non-participant|no practice|was an observer|observer (?:for|at)|sidelined\\s+(?:at|for|in|from|on|${DAY_WORD_SRC})|(?:sat|sitting)\\s+out|held out(?:\\s+of)?|absent\\s+from|missed\\s+(?:(?:${DAY_WORD_SRC}|all\\s+three|consecutive|another|[\\w' -]{0,28})\\s+)?practices?|missed\\s+(?:(?:${DAY_WORD_SRC})(?:['’]?s)?\\s+)?(?:sessions?|walkthroughs?)|missing\\s+(?:(?:${DAY_WORD_SRC}|[\\w' -]{0,24})\\s+)?practices?)\\b`,
@@ -2704,26 +2787,28 @@ export function extractPracticeDaysFromText({
   const dayMatchRe = new RegExp(`\\b(${DAY_WORD_SRC})\\b`, 'gi');
   const slots = { wed: null, thu: null, fri: null };
   for (const seg of segments) {
-    if (SPECULATIVE_SEG_GUARD_RE.test(seg)) continue;
+    if (SPECULATIVE_OR_FUTURE_PRACTICE_GUARD_RE.test(seg)) continue;
 
+    // Mask game-day references ("Friday's win", "Thursday's game") so prior-game absences never map onto practice slots!
+    const segWithoutGameRefs = seg.replace(GAME_DAY_REF_MASK_RE, ' ');
     let segCode = null;
-    if (DNP_SEG_RE.test(seg)) {
+    if (DNP_SEG_RE.test(segWithoutGameRefs)) {
       segCode = isRest ? 'Vet Rest' : 'DNP';
-    } else if (FP_SEG_RE.test(seg)) {
+    } else if (FP_SEG_RE.test(segWithoutGameRefs)) {
       segCode = 'FP';
-    } else if (LP_SEG_RE.test(seg)) {
+    } else if (LP_SEG_RE.test(segWithoutGameRefs)) {
       segCode = 'LP';
     }
     if (!segCode) continue;
 
-    if (/\bwed(?:nesday)?\s+(?:through|thru|-)\s+fri(?:day)?\b|\bmon(?:day)?\s+(?:through|thru|-)\s+wed(?:nesday)?\b|\bthu(?:rs?(?:day)?)?\s+(?:through|thru|-)\s+sat(?:urday)?\b/i.test(seg)) {
+    if (/\bwed(?:nesday)?\s+(?:through|thru|-)\s+fri(?:day)?\b|\bmon(?:day)?\s+(?:through|thru|-)\s+wed(?:nesday)?\b|\bthu(?:rs?(?:day)?)?\s+(?:through|thru|-)\s+sat(?:urday)?\b/i.test(segWithoutGameRefs)) {
       slots.wed = slots.wed || segCode;
       slots.thu = slots.thu || segCode;
       slots.fri = slots.fri || segCode;
       continue;
     }
 
-    const dayMatches = [...seg.matchAll(dayMatchRe)];
+    const dayMatches = [...segWithoutGameRefs.matchAll(dayMatchRe)];
     for (const dm of dayMatches) {
       const targetSlot = mapDayWordToCanonicalSlot(dm[1]);
       if (targetSlot && !slots[targetSlot]) {
@@ -2748,24 +2833,38 @@ export function extractPracticeDaysFromText({
     fri = fri || 'FP';
   }
 
-  // Calendar-aware future-day guard when upcoming `kickoffIso` is supplied
+  // Causal calendar-aware future-day guard when upcoming `kickoffIso` is supplied:
+  // Use `min(blurbDateMs, nowMs)` so a Wednesday/Thursday/prior-week blurb can NEVER fabricate a later day's practice
+  // even when evaluated on Friday/Saturday, and domestic pre-7am PT (pre-10am ET) morning blurbs never populate that day!
   const ts = Number.isFinite(nowMs) ? nowMs : Date.now();
-  if (Number.isFinite(koMs) && ts < koMs) {
+  const blurbMs = Number.isFinite(publishedAtMs)
+    ? publishedAtMs
+    : blurbDateIso
+      ? parseFlexibleIsoMs(blurbDateIso)
+      : null;
+  const effectiveRefMs = blurbMs !== null && Number.isFinite(blurbMs) ? Math.min(blurbMs, ts) : ts;
+  if (Number.isFinite(koMs) && effectiveRefMs < koMs) {
     const koPt = extractPtDayMeta(koMs);
-    const nowPt = extractPtDayMeta(ts);
+    const refPt = extractPtDayMeta(effectiveRefMs);
     const leadDays = getPracticeReportLeadDays(koPt.weekday); // Practice Day 1 = leadDays before game
-    const daysUntilGame = koPt.dayIndex - nowPt.dayIndex;
+    const daysUntilGame = koPt.dayIndex - refPt.dayIndex;
+    const isDomesticKo = koPt.weekday !== 'Wed' && koPt.minutesOfDay >= 9 * 60;
+    const isBeforeDomesticPracticeStart = isDomesticKo && refPt.minutesOfDay < 7 * 60;
 
-    // Practice Day 1 (e.g. Wednesday for Sun game): Thu & Fri have not happened yet!
-    if (daysUntilGame >= leadDays) {
+    // Prior-week or pre-practice-week blurb (e.g. Tue or earlier for Sun game, or Wed before 7am PT): no practices have occurred yet!
+    if (daysUntilGame > leadDays || (daysUntilGame === leadDays && isBeforeDomesticPracticeStart)) {
+      return { wed: '-', thu: '-', fri: '-' };
+    }
+    // Practice Day 1 (e.g. Wednesday for Sun game) or Thursday before 7am PT: Thu & Fri have not happened yet!
+    if (daysUntilGame === leadDays || (daysUntilGame === leadDays - 1 && isBeforeDomesticPracticeStart)) {
       return {
-        wed: daysUntilGame === leadDays ? wed || '-' : '-',
+        wed: wed || '-',
         thu: '-',
         fri: '-'
       };
     }
-    // Practice Day 2 (e.g. Thursday for Sun game): Fri has not happened yet!
-    if (daysUntilGame === leadDays - 1) {
+    // Practice Day 2 (e.g. Thursday for Sun game) or Friday before 7am PT: Fri has not happened yet!
+    if (daysUntilGame === leadDays - 1 || (daysUntilGame === leadDays - 2 && isBeforeDomesticPracticeStart)) {
       return {
         wed: wed || '-',
         thu: thu || '-',
@@ -2834,8 +2933,7 @@ export function extractPracticeDaysFromText({
   return { wed, thu, fri };
 }
 
-const FUTURE_PRACTICE_EXPECTATION_GUARD_RE =
-  /\b(?:assuming\b|if\s+(?:he|they|[a-z'.-]{2,20})\s+(?:is|are|can|could|manages?|logs?|practices?|participates?|gets?)|whether\s+(?:he|they|[a-z'.-]{2,20})|at\s+least\s+a\s+(?:limited|full)|(?:is|are|be|being)\s+able\s+to\s+(?:log|practice|participate|return)|there['’]?s\s+a\s+chance|chance\s+(?:to|of|at|he|they)\b|expect(?:s|ed|ing)?\b[^.;]{0,55}\b(?:back|at|to)\s+practice|hopeful\b[^.;]{0,55}\bpractice|hopes?\s+to\b[^.;]{0,45}\bpractice|plan(?:s|ning)?\s+to\s+(?:practice|open|participate|log)|will\s+(?:likely\s+|probably\s+)?(?:practice|be\s+limited|be\s+full|log\s+(?:a|at\s+least)|not\s+practice)\s+(?:wednesday|thursday|friday|tomorrow|in|on|at|a)|should\s+(?:give|provide|shed)\b[^.;]{0,55}\b(?:report|context|insight)|worth\s+(?:keeping\s+an\s+eye|monitoring)\b[^.;]{0,65}\bpractice|unlikely\s+to\s+(?:participate\s+in\s+|be\b[^.;]{0,40}\b)?(?:practice|participant)|(?:appears?|seems?)\s+(?:unlikely|likely)\s+to\s+be\b|(?:anything|nothing)\s+more\s+than\s+a\s+limited|opportunities\s+to\s+practice|(?:could|might|may|would|should)\s+(?:return\s+to\s+practice|practice|log\s+(?:a|at\s+least)|be\s+(?:a\s+)?(?:limited|full)))\b/i;
+const FUTURE_PRACTICE_EXPECTATION_GUARD_RE = SPECULATIVE_OR_FUTURE_PRACTICE_GUARD_RE;
 
 const SIDE_FIELD_REHAB_OBSERVATION_RE =
   /\b(?:spotted\s+(?:running|sprinting|jogging|working|cutting|throwing|catching)|working\s+(?:on\s+(?:a|the)\s+(?:side|rehab)\s+field|with\s+trainers)|on\s+the\s+(?:side\s*lines?|side\s+field|rehab\s+field)|running\s+(?:on\s+the\s+side|routes\s+on\s+the\s+side|sprints))s?\b/i;
@@ -3374,23 +3472,10 @@ export function extractLivePracticeParticipationFromWire({
     return updatesByPlayerId.get(p.id);
   };
 
-  const koMsForGuard = kickoffIso ? Date.parse(kickoffIso) : NaN;
-  const koLeadDays = Number.isFinite(koMsForGuard)
-    ? getPracticeReportLeadDays(extractPtDayMeta(koMsForGuard).weekday)
-    : 4;
-
   const isSlotCausallyValid = (slot, pubMs) => {
     if (!slot) return false;
-    if (Number.isFinite(koMsForGuard)) {
-      const refMs = Number.isFinite(pubMs) && pubMs > 0 ? Math.min(pubMs, nowMs) : nowMs;
-      if (refMs < koMsForGuard) {
-        const hoursBeforeKo = (koMsForGuard - refMs) / 3_600_000;
-        if (slot === 'wed' && hoursBeforeKo > koLeadDays * 24 + 18) return false;
-        if (slot === 'thu' && hoursBeforeKo > (koLeadDays - 1) * 24 + 16) return false;
-        if (slot === 'fri' && hoursBeforeKo > (koLeadDays - 2) * 24 + 16) return false;
-      }
-    }
-    return true;
+    const refMs = Number.isFinite(pubMs) && pubMs > 0 ? Math.min(pubMs, nowMs) : nowMs;
+    return isPracticeSlotCausallyOpen(slot, kickoffIso, refMs);
   };
 
   const recordSlotCode = (p, slot, code, injHint, noteText, pubMs, sideField = false) => {
