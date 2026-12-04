@@ -2664,24 +2664,115 @@ function buildRootingGuideRow({
   };
 }
 
-function selectBalancedTwoWeekRootingRows(sorted, maxOut) {
-  if (maxOut >= 6) {
-    const distinctWeeks = [...new Set(sorted.map(r => Number(r.week || 0)).filter(Boolean))].sort(
-      (a, b) => a - b
+export const ROOTING_MIN_IMPACT_PCT = 1.0;
+export const ROOTING_MIN_PER_WEEK = 1;
+export const ROOTING_MAX_PER_WEEK = 8;
+export const ROOTING_SELECTION_VERSION = 2;
+
+/**
+ * Returns a Rooting Guide game's largest absolute marginal shift (in percentage points)
+ * across all three key playoff metrics (#1 Seed Bye, Division Title, Playoff Berth)
+ * under either a win or a loss outcome.
+ */
+export function getRootingGameMaxMetricImpact(row) {
+  if (!row || typeof row !== 'object') return 0;
+  return Math.max(
+    Math.abs(Number(row.seed1WinDeltaPct || 0)),
+    Math.abs(Number(row.divWinDeltaPct || 0)),
+    Math.abs(Number(row.berthWinDeltaPct || 0)),
+    Math.abs(Number(row.seed1LossDeltaPct || 0)),
+    Math.abs(Number(row.divLossDeltaPct || 0)),
+    Math.abs(Number(row.berthLossDeltaPct || 0)),
+    Math.abs(Number(row.primaryDeltaPct || 0)),
+    Math.abs(Number(row.primaryLossDeltaPct || 0))
+  );
+}
+
+/**
+ * Selects upcoming Rooting Guide games across the next two NFL weeks dynamically based on
+ * actual key-metric playoff impact (`>= minImpactPct`, default `1.0%`) with per-week lower/upper
+ * bounds (`[minPerWeek, maxPerWeek]`, default `[1, 8]`) instead of a fixed game count or fixed 3-game
+ * next-week cap. Always preserves the target club's own upcoming game in each week it plays.
+ */
+export function selectImpactfulTwoWeekRootingRows(
+  sorted,
+  {
+    minImpactPct = ROOTING_MIN_IMPACT_PCT,
+    minPerWeek = ROOTING_MIN_PER_WEEK,
+    maxPerWeek = ROOTING_MAX_PER_WEEK,
+    maxTotal = null
+  } = {}
+) {
+  if (!Array.isArray(sorted) || sorted.length === 0) return [];
+  const distinctWeeks = [...new Set(sorted.map(r => Number(r.week || 0)).filter(Boolean))].sort(
+    (a, b) => a - b
+  );
+  if (distinctWeeks.length === 0) {
+    const filtered = sorted.filter(r => r.isTeamGame || getRootingGameMaxMetricImpact(r) >= minImpactPct);
+    const chosen = (filtered.length >= minPerWeek ? filtered : sorted.slice(0, minPerWeek)).slice(0, maxPerWeek);
+    return maxTotal != null ? chosen.slice(0, maxTotal) : chosen;
+  }
+
+  const pickWeekRows = (wk, isPrimaryWeek) => {
+    const wkGames = sorted.filter(r => Number(r.week) === wk);
+    if (wkGames.length === 0) return [];
+    const teamGames = wkGames.filter(r => r.isTeamGame);
+    const otherImpactful = wkGames.filter(
+      r => !r.isTeamGame && getRootingGameMaxMetricImpact(r) >= minImpactPct
     );
-    if (distinctWeeks.length >= 2) {
-      const wk1 = distinctWeeks[0];
-      const wk2 = distinctWeeks[1];
-      const wk2Reserve = Math.min(3, Math.floor(maxOut / 4));
-      const wk1Picks = sorted.filter(r => Number(r.week) === wk1).slice(0, maxOut - wk2Reserve);
-      const wk2Need = Math.max(wk2Reserve, maxOut - wk1Picks.length);
-      const wk2Picks = sorted.filter(r => Number(r.week) === wk2).slice(0, wk2Need);
-      if (wk1Picks.length > 0 && wk2Picks.length > 0) {
-        return [...wk1Picks, ...wk2Picks];
+    const combined = [...teamGames, ...otherImpactful].sort(
+      (a, b) =>
+        (b.isTeamGame ? 1 : 0) - (a.isTeamGame ? 1 : 0) ||
+        b.maxSwingPct - a.maxSwingPct ||
+        b.expectedImpactScore - a.expectedImpactScore ||
+        b.totalLeverageScore - a.totalLeverageScore
+    );
+    let chosen = combined.slice(0, maxPerWeek);
+    if (chosen.length < minPerWeek) {
+      if (isPrimaryWeek) {
+        const chosenIds = new Set(chosen.map(r => r.gameId));
+        for (const cand of wkGames) {
+          if (chosen.length >= minPerWeek) break;
+          if (!chosenIds.has(cand.gameId)) {
+            chosen.push(cand);
+            chosenIds.add(cand.gameId);
+          }
+        }
+      } else {
+        // Following week: only pad with a fallback if it has at least moderate (>=0.5%) impact
+        const topCand = wkGames[0];
+        if (topCand && (getRootingGameMaxMetricImpact(topCand) >= 0.5 || Number(topCand.maxSwingPct || 0) >= 0.5)) {
+          chosen = [topCand];
+        }
+      }
+    }
+    return chosen;
+  };
+
+  const targetWeeks = distinctWeeks.slice(0, 2);
+  let wk1Picks = pickWeekRows(targetWeeks[0], true);
+  let wk2Picks = targetWeeks.length >= 2 ? pickWeekRows(targetWeeks[1], false) : [];
+
+  if (maxTotal != null && Number.isFinite(Number(maxTotal)) && maxTotal > 0) {
+    const cap = Math.max(1, Math.floor(Number(maxTotal)));
+    if (wk1Picks.length + wk2Picks.length > cap) {
+      if (wk2Picks.length === 0) {
+        wk1Picks = wk1Picks.slice(0, cap);
+      } else {
+        const halfLow = Math.floor(cap / 2);
+        const halfHigh = cap - halfLow;
+        let take1 = Math.min(wk1Picks.length, halfHigh);
+        let take2 = Math.min(wk2Picks.length, cap - take1);
+        if (take1 + take2 < cap) {
+          take1 = Math.min(wk1Picks.length, cap - take2);
+        }
+        wk1Picks = wk1Picks.slice(0, take1);
+        wk2Picks = wk2Picks.slice(0, take2);
       }
     }
   }
-  return sorted.slice(0, maxOut);
+
+  return [...wk1Picks, ...wk2Picks];
 }
 
 /**
@@ -2864,7 +2955,7 @@ export function evaluateSingleRootingGame(
  * and Playoff Berth %, plus full win-vs-loss swings for importance ranking.
  * Works identically for AFC (`BUF`, `NE`, `KC`, ...) and NFC (`SF`, `DET`, `PHI`, ...).
  */
-export function computeRootingGuideLeverage(baseConfig, targetOrMaxCount = 12, options = {}) {
+export function computeRootingGuideLeverage(baseConfig, targetOrMaxCount = null, options = {}) {
   const {
     iterations = 10000,
     seed = 492026,
@@ -2872,7 +2963,10 @@ export function computeRootingGuideLeverage(baseConfig, targetOrMaxCount = 12, o
     baselineSim = null,
     preserveOrder = false,
     fastAdaptive = false,
-    screenIterations = 1500
+    screenIterations = 1500,
+    minImpactPct = ROOTING_MIN_IMPACT_PCT,
+    minPerWeek = ROOTING_MIN_PER_WEEK,
+    maxPerWeek = ROOTING_MAX_PER_WEEK
   } = options || {};
 
   const targetAbbr = normalizeTeamAbbr(baseConfig?.targetTeam || 'SF');
@@ -2898,15 +2992,16 @@ export function computeRootingGuideLeverage(baseConfig, targetOrMaxCount = 12, o
   };
 
   let candidateGames = [];
-  let maxOut = 12;
+  let explicitMaxTotal = null;
   const isExplicitList = Array.isArray(targetOrMaxCount);
 
   if (isExplicitList) {
     const dedupedCandidates = reconcileAndDedupePlayoffGames(reconciled.completedGames, targetOrMaxCount);
     candidateGames = dedupedCandidates.remainingGames;
-    maxOut = candidateGames.length || 12;
   } else {
-    maxOut = Math.max(1, Number(targetOrMaxCount) || 12);
+    if (targetOrMaxCount != null && Number.isFinite(Number(targetOrMaxCount)) && Number(targetOrMaxCount) > 0) {
+      explicitMaxTotal = Math.floor(Number(targetOrMaxCount));
+    }
     const rem = reconciled.remainingGames;
     const confRelevantRem = rem.filter(g => {
       const h = normalizeTeamAbbr(g.home);
@@ -2924,10 +3019,12 @@ export function computeRootingGuideLeverage(baseConfig, targetOrMaxCount = 12, o
 
   const teamEloMap = buildTeamEloLookup(cleanBaseConfig, confTeamList);
 
-  // Two-stage screening when selecting top `maxOut` from a broad two-week pool at high iterations:
-  // Stage 1 ranks all ~20-26 two-week games cheaply, Stage 2 computes exact `iterations` marginal deltas on the top `maxOut`.
+  // Two-stage screening when selecting impactful games from a broad two-week pool at high iterations:
+  // Stage 1 screens all ~20-26 two-week games cheaply with a generous cushion (`minImpactPct * 0.6`),
+  // Stage 2 refines the surviving candidates at exact `iterations` (10k) and applies exact impact bounds.
   let gamesToRefine = candidateGames;
-  if (!isExplicitList && candidateGames.length > maxOut && iterations > screenIterations) {
+  const screenPerWeekCap = maxPerWeek + 2;
+  if (!isExplicitList && candidateGames.length > screenPerWeekCap && iterations > screenIterations) {
     const screenBaseSim = runPlayoffMonteCarlo({
       ...cleanBaseConfig,
       forcedWinners: { ...(cleanBaseConfig.forcedWinners || {}) },
@@ -2972,11 +3069,16 @@ export function computeRootingGuideLeverage(baseConfig, targetOrMaxCount = 12, o
         b.row.expectedImpactScore - a.row.expectedImpactScore ||
         b.row.totalLeverageScore - a.row.totalLeverageScore
     );
-    const chosenRows = selectBalancedTwoWeekRootingRows(
+    const screenChosenRows = selectImpactfulTwoWeekRootingRows(
       screened.map(s => s.row),
-      maxOut
+      {
+        minImpactPct: Math.max(0.5, minImpactPct * 0.6),
+        minPerWeek,
+        maxPerWeek: screenPerWeekCap,
+        maxTotal: null
+      }
     );
-    const chosenIds = new Set(chosenRows.map(r => r.gameId));
+    const chosenIds = new Set(screenChosenRows.map(r => r.gameId));
     gamesToRefine = screened.filter(s => chosenIds.has(s.row.gameId)).map(s => s.origGame);
   }
 
@@ -3013,10 +3115,15 @@ export function computeRootingGuideLeverage(baseConfig, targetOrMaxCount = 12, o
   );
 
   if (!isExplicitList) {
-    return selectBalancedTwoWeekRootingRows(sorted, maxOut);
+    return selectImpactfulTwoWeekRootingRows(sorted, {
+      minImpactPct,
+      minPerWeek,
+      maxPerWeek,
+      maxTotal: explicitMaxTotal
+    });
   }
 
-  return sorted.slice(0, maxOut);
+  return sorted;
 }
 
 /**
@@ -3027,7 +3134,15 @@ export function computeRootingGuideLeverage(baseConfig, targetOrMaxCount = 12, o
  */
 export function computeConferenceRootingLeverageBatch(
   confBaseConfig,
-  { maxOut = 12, iterations = 10000, seed = 492026, baselineSim = null } = {}
+  {
+    maxOut = null,
+    minImpactPct = ROOTING_MIN_IMPACT_PCT,
+    minPerWeek = ROOTING_MIN_PER_WEEK,
+    maxPerWeek = ROOTING_MAX_PER_WEEK,
+    iterations = 10000,
+    seed = 492026,
+    baselineSim = null
+  } = {}
 ) {
   const activeConf =
     String(confBaseConfig?.conference || '').toUpperCase() === 'AFC' ? 'AFC' : 'NFC';
@@ -3125,7 +3240,15 @@ export function computeConferenceRootingLeverageBatch(
         b.expectedImpactScore - a.expectedImpactScore ||
         b.totalLeverageScore - a.totalLeverageScore
     );
-    byTeamAbbr.set(targetAbbr, selectBalancedTwoWeekRootingRows(rows, maxOut));
+    byTeamAbbr.set(
+      targetAbbr,
+      selectImpactfulTwoWeekRootingRows(rows, {
+        minImpactPct,
+        minPerWeek,
+        maxPerWeek,
+        maxTotal: maxOut
+      })
+    );
   }
 
   return byTeamAbbr;

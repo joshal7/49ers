@@ -23,6 +23,7 @@ import {
 } from '../../src/config/teamRegistry.js';
 import {
   PLAYOFF_MODEL_VERSION,
+  ROOTING_SELECTION_VERSION,
   canonicalPlayoffGameKey,
   computeCalibratedTeamPowerRating,
   computeConferenceRootingLeverageBatch,
@@ -604,7 +605,6 @@ export function buildSharedLeaguePlayoffContext({
     }
     conferenceBaselines[conf] = sim;
     conferenceRootingByConf[conf] = computeConferenceRootingLeverageBatch(confSimConfig, {
-      maxOut: 12,
       iterations: 10000,
       seed: 492026,
       baselineSim: sim
@@ -683,7 +683,7 @@ export function buildPlayoffPictureForTeam(team, leagueCtx, { sources = null } =
 
   const rawRootingLeverage =
     leagueCtx.conferenceRootingByConf?.[targetConf]?.get(abbr) ||
-    computeRootingGuideLeverage(simulatorInputs, 12, {
+    computeRootingGuideLeverage(simulatorInputs, null, {
       currentSim: baselineSimulation,
       iterations: 10000,
       seed: 492026
@@ -748,6 +748,7 @@ export function buildPlayoffPictureForTeam(team, leagueCtx, { sources = null } =
     sources: resolvedSources,
     baselineSimulation,
     rootingLeverage,
+    rootingSelectionVersion: ROOTING_SELECTION_VERSION,
     seedPathCards,
     simulatorInputs,
     liveScoresByMatchup: leagueCtx.liveScoresByMatchup || {},

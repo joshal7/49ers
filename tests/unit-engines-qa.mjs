@@ -28993,6 +28993,69 @@ await testAsync(
       exactBufJump,
       `AFC BUF marginal #1 Bye gain (${bufGame.seed1WinDeltaPct}%) must match exact 10k jump (${exactBufJump}%)`
     );
+
+    // 5. Dynamic impact-driven two-week selection: drops <1% noise games, lifts old 3-game next-week cap, enforces [1, 8] bounds
+    const {
+      selectImpactfulTwoWeekRootingRows,
+      getRootingGameMaxMetricImpact,
+      ROOTING_MIN_IMPACT_PCT,
+      ROOTING_MAX_PER_WEEK
+    } = await import('../src/engine/playoffMonteCarlo.js');
+
+    // SF live seasonal: zero <1% non-team games in either week, and Week 14 has >=4 impactful games (not capped at 3)
+    const sfWeeks = [...new Set(pp.rootingLeverage.map(g => Number(g.week)))].sort((a, b) => a - b);
+    assert.equal(sfWeeks.length, 2, 'SF rooting guide should cover this week and next week');
+    const sfWk1 = pp.rootingLeverage.filter(g => Number(g.week) === sfWeeks[0]);
+    const sfWk2 = pp.rootingLeverage.filter(g => Number(g.week) === sfWeeks[1]);
+    assert.ok(sfWk2.length >= 4, `SF next week (Wk ${sfWeeks[1]}) should include >=4 impactful games, not fixed 3 (got ${sfWk2.length})`);
+    for (const rg of [...sfWk1, ...sfWk2]) {
+      if (!rg.isTeamGame) {
+        assert.ok(
+          getRootingGameMaxMetricImpact(rg) >= ROOTING_MIN_IMPACT_PCT,
+          `SF ${rg.matchupLabel} (Wk ${rg.week}) must have >= ${ROOTING_MIN_IMPACT_PCT}% impact (got ${getRootingGameMaxMetricImpact(rg)}%)`
+        );
+      }
+    }
+
+    // Synthetic bounds check: 10 impactful games per week cap at ROOTING_MAX_PER_WEEK (8), and sub-1% noise is dropped
+    const synthGames = [];
+    for (let i = 0; i < 10; i++) {
+      synthGames.push({
+        gameId: `w1_${i}`,
+        week: 13,
+        isTeamGame: i === 0,
+        primaryDeltaPct: i < 9 ? 5 - i * 0.4 : 0.3,
+        primaryLossDeltaPct: i < 9 ? -(4 - i * 0.3) : -0.2,
+        maxSwingPct: i < 9 ? 9 - i * 0.7 : 0.5,
+        expectedImpactScore: 5,
+        totalLeverageScore: 5
+      });
+      synthGames.push({
+        gameId: `w2_${i}`,
+        week: 14,
+        isTeamGame: i === 0,
+        primaryDeltaPct: i < 5 ? 4 - i * 0.5 : 0.4,
+        primaryLossDeltaPct: i < 5 ? -(3.5 - i * 0.4) : -0.3,
+        maxSwingPct: i < 5 ? 7.5 - i * 0.9 : 0.7,
+        expectedImpactScore: 4,
+        totalLeverageScore: 4
+      });
+    }
+    const sel = selectImpactfulTwoWeekRootingRows(synthGames);
+    const selW1 = sel.filter(r => r.week === 13);
+    const selW2 = sel.filter(r => r.week === 14);
+    assert.equal(selW1.length, ROOTING_MAX_PER_WEEK, 'Week 1 with 9 impactful games must cap at ROOTING_MAX_PER_WEEK (8)');
+    assert.equal(selW2.length, 5, 'Week 2 with 5 impactful games and 5 sub-1% games must return exactly 5 (not fixed 3)');
+    assert.ok(sel.every(r => r.isTeamGame || getRootingGameMaxMetricImpact(r) >= 1.0), 'Zero sub-1% non-team games may leak');
+
+    // Eliminated/low-impact lower-bound check: wk1 falls back to 1 game, wk2 with all <0.5% games is omitted cleanly
+    const zeroImpactGames = [
+      { gameId: 'z1', week: 13, isTeamGame: false, primaryDeltaPct: 0.1, primaryLossDeltaPct: -0.1, maxSwingPct: 0.2, expectedImpactScore: 0.1, totalLeverageScore: 0.1 },
+      { gameId: 'z2', week: 14, isTeamGame: false, primaryDeltaPct: 0.1, primaryLossDeltaPct: -0.1, maxSwingPct: 0.2, expectedImpactScore: 0.1, totalLeverageScore: 0.1 }
+    ];
+    const selZero = selectImpactfulTwoWeekRootingRows(zeroImpactGames);
+    assert.equal(selZero.length, 1, 'When all games are <0.5%, keep 1 lower-bound game in primary week and omit empty next week');
+    assert.equal(selZero[0].gameId, 'z1');
   }
 );
 

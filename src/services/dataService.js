@@ -38,7 +38,8 @@ import {
   reconcileLiveScoreboardIntoPlayoffGames,
   computeRootingGuideLeverage,
   reconcileAndDedupePlayoffGames,
-  PLAYOFF_MODEL_VERSION
+  PLAYOFF_MODEL_VERSION,
+  ROOTING_SELECTION_VERSION
 } from '../engine/playoffMonteCarlo.js';
 import {
   SHORT_TWEET_FULL_TEXT_LIMIT,
@@ -2590,7 +2591,8 @@ function hydrateBundlePostLoad(rawFiles) {
     const needsMarginalRootingUpgrade =
       Array.isArray(pp.rootingLeverage) &&
       pp.rootingLeverage.length > 0 &&
-      pp.rootingLeverage.some(g => typeof g?.primaryLossDeltaPct !== 'number');
+      (pp.rootingSelectionVersion !== ROOTING_SELECTION_VERSION ||
+        pp.rootingLeverage.some(g => typeof g?.primaryLossDeltaPct !== 'number'));
     if (hadDupOrOverlap || rootingHadDups || needsBootModelUpgrade || needsMarginalRootingUpgrade) {
       try {
         const bootTeam = getActiveTeamConfig();
@@ -2670,13 +2672,14 @@ function hydrateBundlePostLoad(rawFiles) {
             targetTeam: simInBoot.targetTeam || bootTeam.abbr,
             conference: simInBoot.conference || bootTeam.conference
           },
-          12,
+          null,
           { currentSim: freshBootMc, iterations: 10000, seed: 492026 }
         ).map(g => ({
           ...g,
           awayLogoUrl: g.awayLogoUrl || buildEspnTeamLogoUrl(g.away),
           homeLogoUrl: g.homeLogoUrl || buildEspnTeamLogoUrl(g.home)
         }));
+        pp.rootingSelectionVersion = ROOTING_SELECTION_VERSION;
       } catch {
         // Keep deduplicated arrays even if recompute fails
       }
@@ -9128,13 +9131,14 @@ export async function hydrateLiveEspnOverlay(appData, { skipPostReconcile = fals
               targetTeam: activeTeam.abbr,
               conference: activeTeam.conference
             },
-            12,
+            null,
             { currentSim: freshMc, iterations: 10000, seed: 492026 }
           ).map(g => ({
             ...g,
             awayLogoUrl: g.awayLogoUrl || buildEspnTeamLogoUrl(g.away),
             homeLogoUrl: g.homeLogoUrl || buildEspnTeamLogoUrl(g.home)
           }));
+          appData.seasonal.playoffPicture.rootingSelectionVersion = ROOTING_SELECTION_VERSION;
         }
       }
     } catch {

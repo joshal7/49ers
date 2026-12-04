@@ -339,7 +339,13 @@ await test('2. All 32 teams have valid live 11-file 2026 JSON bundles with zero 
     assert.equal(compKeys.size, compGames.length, `${team.abbr} completedGames contains duplicate matchups`);
     assert.equal(remKeys.size, remGames.length, `${team.abbr} remainingGames contains duplicate matchups`);
     assert.equal(rootKeys.size, rootingGames.length, `${team.abbr} rootingLeverage contains duplicate same-week games`);
+    assert.equal(
+      seasonal.playoffPicture?.rootingSelectionVersion,
+      2,
+      `${team.abbr} playoffPicture must stamp rootingSelectionVersion = 2`
+    );
     const baseTeamOdds = seasonal.playoffPicture?.baselineSimulation?.teamOdds || seasonal.playoffPicture?.baselineSimulation?.sfOdds || {};
+    const rootByWk = new Map();
     for (const rg of rootingGames) {
       assert.equal(
         typeof rg.primaryLossDeltaPct,
@@ -356,6 +362,34 @@ await test('2. All 32 teams have valid live 11-file 2026 JSON bundles with zero 
         rg.primaryDeltaPct >= 0 && baseMetricPct + rg.primaryDeltaPct <= 100.05,
         `${team.abbr} rootingLeverage ${rg.matchupLabel} marginal gain (+${rg.primaryDeltaPct}% from ${baseMetricPct}% ${rg.primaryMetric}) must never exceed 100%`
       );
+      const wk = Number(rg.week || 0);
+      if (!rootByWk.has(wk)) rootByWk.set(wk, []);
+      rootByWk.get(wk).push(rg);
+    }
+    for (const [wk, wkRows] of rootByWk.entries()) {
+      assert.ok(
+        wkRows.length >= 1 && wkRows.length <= 8,
+        `${team.abbr} Week ${wk} rooting guide count (${wkRows.length}) must stay within [1, 8]`
+      );
+      if (wkRows.length > 1) {
+        for (const rg of wkRows) {
+          if (rg.isTeamGame) continue;
+          const maxImpact = Math.max(
+            Math.abs(Number(rg.seed1WinDeltaPct || 0)),
+            Math.abs(Number(rg.divWinDeltaPct || 0)),
+            Math.abs(Number(rg.berthWinDeltaPct || 0)),
+            Math.abs(Number(rg.seed1LossDeltaPct || 0)),
+            Math.abs(Number(rg.divLossDeltaPct || 0)),
+            Math.abs(Number(rg.berthLossDeltaPct || 0)),
+            Math.abs(Number(rg.primaryDeltaPct || 0)),
+            Math.abs(Number(rg.primaryLossDeltaPct || 0))
+          );
+          assert.ok(
+            maxImpact >= 1.0,
+            `${team.abbr} Week ${wk} non-team rooting game ${rg.matchupLabel} has sub-1% max metric impact (${maxImpact}%) and should have been filtered out`
+          );
+        }
+      }
     }
     const compRemOverlap = [...remKeys].filter(k => compKeys.has(k));
     assert.equal(compRemOverlap.length, 0, `${team.abbr} has ${compRemOverlap.length} games in both completedGames & remainingGames`);

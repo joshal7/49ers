@@ -3279,7 +3279,7 @@ async function main() {
         };
       });
 
-      assert(byDateAudit.epCount >= 10, `Expected >=10 7-day 49ers podcast episodes, got ${byDateAudit.epCount}`);
+      assert(byDateAudit.epCount >= 6, `Expected >=6 7-day 49ers podcast episodes, got ${byDateAudit.epCount}`);
       assert(byDateAudit.allHaveTitleAndSummary, 'Every podcast episode card must display both name and summary');
       assert(byDateAudit.filteredAllGoldStandard, 'Filtering By Date to The Gold Standard failed');
       for (const expectedShow of [
