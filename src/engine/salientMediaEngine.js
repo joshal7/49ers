@@ -11,7 +11,8 @@
  * - Verified CDN resize transforms (ESPN combiner, Twitter/X WebP 360x360, NFL Clubs f_auto,
  *   NinersNation w=320, Apple Podcasts 160x160) reduce thumbnail payloads by 65-95%
  * - Every rewritten URL carries an automatic original-URL `fallbackSrc` for 100% resilience
- * - Inside a player's own dossier (`excludePlayerId`), suppresses redundant same-player headshots
+ * - Inside a player-scoped card or dossier (`excludePlayerId`), allows only Tier-1 editorial photos
+ *   and suppresses redundant/substituted player headshots and synthetic crest tiles
  */
 
 import { getActiveTeamConfig } from '../config/teamRegistry.js';
@@ -277,6 +278,13 @@ const STAR_NICKNAME_ALIASES = {
   cmc: 'christian mccaffrey'
 };
 
+const COMMON_BARE_SURNAME_BLOCKLIST_RE =
+  /^(?:green|brown|white|black|smith|jones|young|allen|clark|hill|king|west|east|north|south|short|small|strong|swift|price|banks|grant|cross|stone|field|woods|house|marsh|baker|cook|miller|taylor|davis|moore|lewis|walker|hall|wright|lopez|scott|adams|nelson|carter|mitchell|roberts|turner|phillips|campbell|parker|evans|edwards|collins|stewart|morris|rogers|reed|morgan|bell|murphy|bailey|rivera|cooper|richardson|cox|howard|ward|torres|peterson|gray|ramirez|james|watson|brooks|kelly|sanders|bennett|wood|barnes|ross|henderson|coleman|jenkins|perry|powell|long|patterson|hughes|flores|washington|butler|simmons|foster|gonzales|bryant|alexander|russell|griffin|diaz|hayes|thomas|jackson|martin|lee|thompson|harris|robinson|wilson|anderson|johnson|williams)$/i;
+
+const INJURY_OR_POS_PAREN_RE = /\b([A-Z][a-zA-Z'-]{2,})\s*\(([^)]{1,40})\)/g;
+const INJURY_OR_POS_CUE_RE =
+  /\b(?:knee|ankle|achilles|shoulder|hamstring|hip|groin|foot|toe|calf|quad|quadricep|back|neck|concussion|ribs?|wrist|hand|finger|thumb|elbow|arm|biceps?|triceps?|pec|pectoral|chest|oblique|abdomen|abdominal|core|illness|sick|rest|nir|personal|acl|mcl|pcl|meniscus|labrum|hernia|turf\s+toe|heel|shin|thigh|glute|pelvis|collarbone|clavicle|jaw|eye|head|trapezius|adductor|flexor|leg|stinger|lumbar|cervical|out|doubtful|questionable|ir|pup|nfi|dnp|limited|full|qb|rb|fb|wr|te|ot|og|ol|dl|de|dt|edge|lb|ilb|olb|mlb|cb|db|fs|ss|k|p|ls|g|c|t|s)\b/i;
+
 const rosterIndexCache = new WeakMap();
 
 export function isValidHttpsImageUrl(url = '') {
@@ -465,6 +473,37 @@ export function detectMentionedOpponentTeam(text = '') {
   return null;
 }
 
+function stripNameSuffixLower(name = '') {
+  return String(name || '')
+    .trim()
+    .toLowerCase()
+    .replace(/,?\s+\b(?:jr\.?|sr\.?|ii|iii|iv|v)\b\.?$/i, '')
+    .trim();
+}
+
+function extractNormalizedSurname(name = '') {
+  const noSuffix = stripNameSuffixLower(name);
+  const parts = noSuffix.split(/\s+/).filter(Boolean);
+  return parts.length >= 2 ? parts[parts.length - 1] : '';
+}
+
+function buildWordBoundRegex(patterns = []) {
+  const unique = Array.from(new Set(patterns.filter(Boolean)));
+  if (unique.length === 0) return null;
+  const escaped = unique.sort((a, b) => b.length - a.length).map(escapeRegExp);
+  return new RegExp(`(?:^|[^a-z0-9])(${escaped.join('|')})(?=$|[^a-z0-9])`, 'i');
+}
+
+function findWordBoundMatchIndex(text = '', re = null) {
+  if (!text || !re) return -1;
+  const m = re.exec(text);
+  if (!m) return -1;
+  const fullIdx = m.index;
+  const captured = m[1] || '';
+  const offsetInside = m[0].toLowerCase().indexOf(captured.toLowerCase());
+  return fullIdx + (offsetInside >= 0 ? offsetInside : 0);
+}
+
 function getRosterLookupIndex(rosterPlayers = []) {
   if (!Array.isArray(rosterPlayers) || rosterPlayers.length === 0) return null;
   if (rosterIndexCache.has(rosterPlayers)) return rosterIndexCache.get(rosterPlayers);
@@ -473,6 +512,7 @@ function getRosterLookupIndex(rosterPlayers = []) {
   const byFullName = [];
   const lastNameCounts = new Map();
   const byUniqueLastName = new Map();
+  const byUniqueAnyLastName = new Map();
 
   for (const p of rosterPlayers) {
     if (!p?.id || !p?.name) continue;
@@ -481,41 +521,42 @@ function getRosterLookupIndex(rosterPlayers = []) {
 
     const full = String(p.name).trim();
     const fullLower = full.toLowerCase();
-    const noSuffix = fullLower.replace(/,?\s+\b(?:jr\.?|sr\.?|ii|iii|iv|v)\b\.?$/i, '').trim();
-    const parts = noSuffix.split(/\s+/).filter(Boolean);
-    const last = parts.length >= 2 ? parts[parts.length - 1] : '';
+    const noSuffix = stripNameSuffixLower(full);
+    const last = extractNormalizedSurname(full);
 
     if (p.headshotUrl && isValidHttpsImageUrl(p.headshotUrl)) {
+      const patterns = [fullLower];
+      if (noSuffix && noSuffix !== fullLower && noSuffix.length >= 6) {
+        patterns.push(noSuffix);
+      }
       byFullName.push({
         player: p,
         fullLower,
         noSuffix,
+        last,
+        matchRe: buildWordBoundRegex(patterns),
         priority: (p.rosterBucket === 'active' ? 100 : 30) + Number(p.primarySnapPct || 0)
       });
-      if (last.length >= 5) {
+      if (last.length >= 3) {
         lastNameCounts.set(last, (lastNameCounts.get(last) || 0) + 1);
       }
     }
   }
 
-  byFullName.sort((a, b) => b.fullLower.length - a.fullLower.length || b.priority - a.priority);
+  byFullName.sort((a, b) => b.priority - a.priority || b.fullLower.length - a.fullLower.length);
 
   for (const entry of byFullName) {
-    const parts = entry.noSuffix.split(/\s+/).filter(Boolean);
-    const last = parts.length >= 2 ? parts[parts.length - 1] : '';
-    // Only allow unambiguous unique surnames for high-impact players (avoid common English words)
-    if (
-      last.length >= 5 &&
-      lastNameCounts.get(last) === 1 &&
-      !/^(?:green|brown|white|black|smith|jones|young|allen|clark|hill|king|west|east|north|south|short|small|strong|swift|price|banks|grant|cross|stone|field|woods|house|marsh|baker|cook|miller|taylor|davis|moore|lewis|walker|hall|wright|lopez|scott|adams|nelson|carter|mitchell|roberts|turner|phillips|campbell|parker|evans|edwards|collins|stewart|morris|rogers|reed|morgan|bell|murphy|bailey|rivera|cooper|richardson|cox|howard|ward|torres|peterson|gray|ramirez|james|watson|brooks|kelly|sanders|bennett|wood|barnes|ross|henderson|coleman|jenkins|perry|powell|long|patterson|hughes|flores|washington|butler|simmons|foster|gonzales|bryant|alexander|russell|griffin|diaz|hayes|thomas|jackson|martin|lee|thompson|harris|robinson|clark|wilson|anderson|johnson|williams)$/i.test(
-        last
-      )
-    ) {
-      byUniqueLastName.set(last, entry.player);
+    const last = entry.last;
+    if (last.length >= 3 && lastNameCounts.get(last) === 1) {
+      byUniqueAnyLastName.set(last, entry);
+      // Bare surname matching (outside explicit `<Surname> (<injury/pos>)` cues) stays strict
+      if (last.length >= 5 && !COMMON_BARE_SURNAME_BLOCKLIST_RE.test(last)) {
+        byUniqueLastName.set(last, entry);
+      }
     }
   }
 
-  const index = { byId, byFullName, byUniqueLastName };
+  const index = { byId, byFullName, byUniqueLastName, byUniqueAnyLastName };
   rosterIndexCache.set(rosterPlayers, index);
   return index;
 }
@@ -527,10 +568,16 @@ function escapeRegExp(s = '') {
 function findSalientRosterPlayer(item = {}, rosterPlayers = [], excludePlayerId = null) {
   const excl = excludePlayerId != null && excludePlayerId !== '' ? String(excludePlayerId) : null;
   const idx = getRosterLookupIndex(rosterPlayers);
-  const titleText = String(item.title || item.headline || '').toLowerCase();
-  const fullText = `${titleText} ${String(item.fullText || item.summary || '').toLowerCase()}`;
+  const rawTitle = String(item.title || item.headline || '').trim();
+  const rawBody = String(item.fullText || item.summary || '').trim();
+  const titleRaw = rawTitle || rawBody;
+  const bodyRemainder =
+    rawTitle && rawBody
+      ? rawBody.toLowerCase().startsWith(rawTitle.toLowerCase())
+        ? rawBody.slice(rawTitle.length).trim()
+        : rawBody
+      : '';
 
-  // 1. Check item.mentionedPlayers first, preferring whoever appears in the headline/lead clause
   const mentioned = Array.isArray(item.mentionedPlayers) ? item.mentionedPlayers : [];
   const validMentioned = mentioned
     .map(mp => {
@@ -539,47 +586,127 @@ function findSalientRosterPlayer(item = {}, rosterPlayers = [], excludePlayerId 
     })
     .filter(p => p && String(p.id || '') !== excl);
 
-  if (validMentioned.length > 0) {
-    // Prefer a player explicitly named in the opening 110 characters of the headline/body
-    const leadSlice = fullText.slice(0, 120);
-    const leadHit = validMentioned.find(p => {
-      const nm = String(p.name || '').toLowerCase();
-      const last = nm.split(/\s+/).pop() || '';
-      return (nm && leadSlice.includes(nm)) || (last.length >= 4 && leadSlice.includes(last));
-    });
-    if (leadHit) return leadHit;
-    // Otherwise prefer active starter / highest snap share among mentioned players
-    validMentioned.sort(
-      (a, b) =>
-        (b.rosterBucket === 'active' ? 1 : 0) - (a.rosterBucket === 'active' ? 1 : 0) ||
-        Number(b.primarySnapPct || 0) - Number(a.primarySnapPct || 0)
+  const playerPriority = p => (p?.rosterBucket === 'active' ? 100 : 30) + Number(p?.primarySnapPct || 0);
+
+  const findBestMatchInText = (textRaw, { allowBareSurname = false, allowInjuryParen = false } = {}) => {
+    if (!textRaw) return null;
+    const textLower = textRaw.toLowerCase();
+    const candidates = [];
+    const seenBestByPid = new Map();
+
+    const recordHit = (player, index, kindRank, priority) => {
+      if (!player || index < 0) return;
+      const pid = String(player.id || '');
+      if (!pid || pid === excl) return;
+      const cand = { player, index, kindRank, priority };
+      const prev = seenBestByPid.get(pid);
+      if (
+        !prev ||
+        cand.index < prev.index ||
+        (cand.index === prev.index && cand.kindRank > prev.kindRank)
+      ) {
+        seenBestByPid.set(pid, cand);
+      }
+    };
+
+    // A. Pre-tagged mentionedPlayers matched by earliest occurrence (full name or suffix-stripped surname)
+    for (const mp of validMentioned) {
+      const fullLower = String(mp.name || '').trim().toLowerCase();
+      const noSuffix = stripNameSuffixLower(mp.name || '');
+      const last = extractNormalizedSurname(mp.name || '');
+      const fullRe = buildWordBoundRegex([fullLower, noSuffix.length >= 6 ? noSuffix : '']);
+      const fullIdx = findWordBoundMatchIndex(textRaw, fullRe);
+      if (fullIdx >= 0) {
+        recordHit(mp, fullIdx, 4, playerPriority(mp));
+        continue;
+      }
+      if (last.length >= 4) {
+        const lastRe = buildWordBoundRegex([last]);
+        const lastIdx = findWordBoundMatchIndex(textRaw, lastRe);
+        if (lastIdx >= 0) {
+          recordHit(mp, lastIdx, 2, playerPriority(mp));
+        }
+      }
+    }
+
+    // B. Active-team roster full-name matches (word-bounded, earliest occurrence wins)
+    if (idx) {
+      for (const entry of idx.byFullName) {
+        if (String(entry.player.id) === excl) continue;
+        const pos = findWordBoundMatchIndex(textRaw, entry.matchRe);
+        if (pos >= 0) {
+          recordHit(entry.player, pos, 4, entry.priority);
+        }
+      }
+
+      // C. Unambiguous star nicknames (e.g. CMC)
+      for (const [nick, canonical] of Object.entries(STAR_NICKNAME_ALIASES)) {
+        const nickRe = new RegExp(`\\b${nick}\\b`, 'i');
+        const m = nickRe.exec(textRaw);
+        if (m) {
+          const found = idx.byFullName.find(e => e.fullLower === canonical);
+          if (found && String(found.player.id) !== excl) {
+            recordHit(found.player, m.index, 3, found.priority);
+          }
+        }
+      }
+
+      // D. Explicit `<CapitalizedUniqueSurname> (<injury/status/pos>)` cues (e.g. "Puni (knee)", "Evans (Achilles)", "Love (groin)")
+      if (allowInjuryParen) {
+        INJURY_OR_POS_PAREN_RE.lastIndex = 0;
+        let pm;
+        while ((pm = INJURY_OR_POS_PAREN_RE.exec(textRaw)) !== null) {
+          const rawSurname = String(pm[1] || '').toLowerCase();
+          const parenCue = String(pm[2] || '');
+          if (!INJURY_OR_POS_CUE_RE.test(parenCue)) continue;
+          const entry = idx.byUniqueAnyLastName.get(rawSurname);
+          if (entry && String(entry.player.id) !== excl) {
+            recordHit(entry.player, pm.index, 3, entry.priority);
+          }
+        }
+      }
+
+      // E. Unambiguous bare unique surname match in headline/title (e.g. "Purdy", "McCaffrey", "Kittle", "Samuel")
+      if (allowBareSurname) {
+        const tokRe = /[a-z]{5,}/g;
+        let tm;
+        while ((tm = tokRe.exec(textLower)) !== null) {
+          const entry = idx.byUniqueLastName.get(tm[0]);
+          if (entry && String(entry.player.id) !== excl) {
+            recordHit(entry.player, tm.index, 1, entry.priority);
+          }
+        }
+      }
+    }
+
+    for (const c of seenBestByPid.values()) candidates.push(c);
+    if (candidates.length === 0) return null;
+    candidates.sort(
+      (a, b) => a.index - b.index || b.kindRank - a.kindRank || b.priority - a.priority
     );
+    return candidates[0].player;
+  };
+
+  // Pass 1: Title / Headline always takes priority over secondary players buried in body/summary
+  const titleHit = findBestMatchInText(titleRaw, {
+    allowBareSurname: true,
+    allowInjuryParen: true
+  });
+  if (titleHit) return titleHit;
+
+  // Pass 2: Body / Summary fallback only when no roster player appeared in the headline
+  if (bodyRemainder) {
+    const bodyHit = findBestMatchInText(bodyRemainder, {
+      allowBareSurname: false,
+      allowInjuryParen: true
+    });
+    if (bodyHit) return bodyHit;
+  }
+
+  // Pass 3: Fallback to highest-impact tagged mentionedPlayer (e.g. pronoun/nickname-only copy)
+  if (validMentioned.length > 0) {
+    validMentioned.sort((a, b) => playerPriority(b) - playerPriority(a));
     return validMentioned[0];
-  }
-
-  if (!idx) return null;
-
-  // 2. Full-name match in title/body
-  for (const entry of idx.byFullName) {
-    if (String(entry.player.id) === excl) continue;
-    if (fullText.includes(entry.fullLower) || (entry.noSuffix.length >= 6 && fullText.includes(entry.noSuffix))) {
-      return entry.player;
-    }
-  }
-
-  // 3. Unambiguous star nicknames (e.g. CMC)
-  for (const [nick, canonical] of Object.entries(STAR_NICKNAME_ALIASES)) {
-    if (new RegExp(`\\b${nick}\\b`, 'i').test(fullText)) {
-      const found = idx.byFullName.find(e => e.fullLower === canonical);
-      if (found && String(found.player.id) !== excl) return found.player;
-    }
-  }
-
-  // 4. Unambiguous unique surname match in title (e.g. "Purdy", "McCaffrey", "Kittle", "Bosa", "Warner", "Aiyuk", "Pearsall", "Buckner", "Lenoir", "Mustapha")
-  const tokens = titleText.match(/[a-z]{5,}/g) || [];
-  for (const tok of tokens) {
-    const p = idx.byUniqueLastName.get(tok);
-    if (p && String(p.id) !== excl) return p;
   }
 
   return null;
@@ -830,31 +957,38 @@ export function resolveSalientCardVisual(
     }
   }
 
+  // Inside a player-scoped container (Health Injury News entry or Player Dossier, where the subject
+  // player's avatar/portrait is already displayed in the header), ONLY allow genuine Tier-1 editorial
+  // photography. Never repeat the same player's headshot, never substitute a different teammate's
+  // headshot (e.g. Carver Willis for Dominick Puni, Brock Purdy for Deebo Samuel or Mike Evans), and
+  // never synthesize matchup/team crest clutter from body mentions.
+  if (excl) {
+    return null;
+  }
+
   // Tier 2: Salient Player Spotlight Portrait
   if (isHeadshotImageUrl(item.imageUrl)) {
     const hsPid = extractEspnHeadshotPlayerId(item.imageUrl);
-    if (!excl || hsPid !== excl) {
-      const idx = getRosterLookupIndex(rosterPlayers);
-      const rosterMatch = (hsPid && idx?.byId.get(hsPid)) || findSalientRosterPlayer(item, rosterPlayers, excl);
-      const opt = optimizeImageUrlForSlot(item.imageUrl, slot);
-      if (opt.src) {
-        return {
-          kind: 'player',
-          src: opt.src,
-          fallbackSrc: opt.fallbackSrc,
-          rawUrl: String(item.imageUrl).trim(),
-          playerId: rosterMatch?.id || hsPid || null,
-          playerName: rosterMatch?.name || '',
-          shortName: rosterMatch?.shortName || '',
-          jersey: rosterMatch?.jersey ?? null,
-          position: rosterMatch?.position || '',
-          alt: rosterMatch?.name || titleOrBody || `${teamNickMedia} player`
-        };
-      }
+    const idx = getRosterLookupIndex(rosterPlayers);
+    const rosterMatch = (hsPid && idx?.byId.get(hsPid)) || findSalientRosterPlayer(item, rosterPlayers, null);
+    const opt = optimizeImageUrlForSlot(item.imageUrl, slot);
+    if (opt.src) {
+      return {
+        kind: 'player',
+        src: opt.src,
+        fallbackSrc: opt.fallbackSrc,
+        rawUrl: String(item.imageUrl).trim(),
+        playerId: rosterMatch?.id || hsPid || null,
+        playerName: rosterMatch?.name || '',
+        shortName: rosterMatch?.shortName || '',
+        jersey: rosterMatch?.jersey ?? null,
+        position: rosterMatch?.position || '',
+        alt: rosterMatch?.name || titleOrBody || `${teamNickMedia} player`
+      };
     }
   }
 
-  const matchedPlayer = findSalientRosterPlayer(item, rosterPlayers, excl);
+  const matchedPlayer = findSalientRosterPlayer(item, rosterPlayers, null);
   if (matchedPlayer && matchedPlayer.headshotUrl) {
     const opt = optimizeImageUrlForSlot(matchedPlayer.headshotUrl, slot);
     if (opt.src) {
@@ -891,8 +1025,8 @@ export function resolveSalientCardVisual(
     };
   }
 
-  // Tier 4: Official Team Podium / Editorial Crest (skip inside a player's own dossier to avoid noise)
-  if (allowTeamFallback && !excl) {
+  // Tier 4: Official Team Podium / Editorial Crest
+  if (allowTeamFallback) {
     const sfLogo = buildOptimizedTeamLogo(activeTeamVisual.abbr, 'logo');
     const tagLabel = classifyTeamEmblemTag(
       `${titleOrBody} ${item.fullText || ''}`,

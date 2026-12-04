@@ -28284,6 +28284,302 @@ test(
   }
 );
 
+test(
+  'Player-scoped visual suppression & headline-first player matching (never substitute Carver Willis for Puni, Purdy for Deebo/Evans; headline subject beats body mention across all 32 teams)',
+  () => {
+    const sfRoster = [
+      {
+        id: '5092959',
+        name: 'Dominick Puni',
+        shortName: 'D. Puni',
+        position: 'G',
+        jersey: 77,
+        rosterBucket: 'active',
+        primarySnapPct: 96,
+        headshotUrl: 'https://a.espncdn.com/i/headshots/nfl/players/full/5092959.png'
+      },
+      {
+        id: '4565779',
+        name: 'Carver Willis',
+        shortName: 'C. Willis',
+        position: 'OT',
+        jersey: 74,
+        rosterBucket: 'active',
+        primarySnapPct: 12,
+        headshotUrl: 'https://a.espncdn.com/i/headshots/nfl/players/full/4565779.png'
+      },
+      {
+        id: '3126486',
+        name: 'Deebo Samuel Sr.',
+        shortName: 'D. Samuel',
+        position: 'WR',
+        jersey: 19,
+        rosterBucket: 'active',
+        primarySnapPct: 82,
+        headshotUrl: 'https://a.espncdn.com/i/headshots/nfl/players/full/3126486.png'
+      },
+      {
+        id: '4361741',
+        name: 'Brock Purdy',
+        shortName: 'B. Purdy',
+        position: 'QB',
+        jersey: 13,
+        rosterBucket: 'active',
+        primarySnapPct: 99,
+        headshotUrl: 'https://a.espncdn.com/i/headshots/nfl/players/full/4361741.png'
+      },
+      {
+        id: '4241464',
+        name: 'Mac Jones',
+        shortName: 'M. Jones',
+        position: 'QB',
+        jersey: 10,
+        rosterBucket: 'active',
+        primarySnapPct: 18,
+        headshotUrl: 'https://a.espncdn.com/i/headshots/nfl/players/full/4241464.png'
+      },
+      {
+        id: '16737',
+        name: 'Mike Evans',
+        shortName: 'M. Evans',
+        position: 'WR',
+        jersey: 5,
+        rosterBucket: 'active',
+        primarySnapPct: 85,
+        headshotUrl: 'https://a.espncdn.com/i/headshots/nfl/players/full/16737.png'
+      },
+      {
+        id: '2577185',
+        name: 'Jake Brendel',
+        shortName: 'J. Brendel',
+        position: 'C',
+        jersey: 64,
+        rosterBucket: 'active',
+        primarySnapPct: 97,
+        headshotUrl: 'https://a.espncdn.com/i/headshots/nfl/players/full/2577185.png'
+      },
+      {
+        id: '3045282',
+        name: 'Demarcus Robinson',
+        shortName: 'D. Robinson',
+        position: 'WR',
+        jersey: 81,
+        rosterBucket: 'active',
+        primarySnapPct: 45,
+        headshotUrl: 'https://a.espncdn.com/i/headshots/nfl/players/full/3045282.png'
+      },
+      {
+        id: '3121544',
+        name: 'Fred Warner',
+        shortName: 'F. Warner',
+        position: 'LB',
+        jersey: 54,
+        rosterBucket: 'active',
+        primarySnapPct: 98,
+        headshotUrl: 'https://a.espncdn.com/i/headshots/nfl/players/full/3121544.png'
+      }
+    ];
+
+    const puniWireItem = {
+      id: 'espn_pwire_puni_1',
+      type: 'article',
+      wireSource: 'espn_player_wire',
+      author: 'Eric Branch',
+      title: "Puni (knee) is questionable to return to Sunday's game against the Seahawks.",
+      summary: 'With Puni on the sidelines, Carver Willis has entered the game at right guard for the 49ers. Puni has started all 11 games this season.',
+      imageUrl: 'https://a.espncdn.com/i/headshots/nfl/players/full/5092959.png',
+      mentionedPlayers: [sfRoster[0]],
+      url: 'https://www.espn.com/nfl/player/_/id/5092959/dominick-puni',
+      publishedAt: new Date().toISOString()
+    };
+
+    const barrowsMultiTweet = {
+      id: 'x_barrows_prac_1',
+      type: 'tweet',
+      author: 'Matt Barrows',
+      title: 'Like yesterday, Mac Jones was favoring his right ankle and not doing much throwing/moving. Brock Purdy, however, seems good to go for Sunday.',
+      fullText: "Like yesterday, Mac Jones was favoring his right ankle and not doing much throwing/moving. Brock Purdy, however, seems good to go for Sunday.\n\nNo Deebo Samuel (shoulder), Ji'Ayir Brown (illness) or Dom Puni (knee). Mike Evans on hand for walk-through but not the start of practice.",
+      imageUrl: '',
+      mentionedPlayers: [sfRoster[4], sfRoster[3], sfRoster[2], sfRoster[0], sfRoster[5]],
+      url: 'https://x.com/mattbarrows/status/1999999999999999999',
+      publishedAt: new Date().toISOString()
+    };
+
+    const evansWireItem = {
+      id: 'espn_pwire_evans_1',
+      type: 'article',
+      wireSource: 'espn_player_wire',
+      author: 'Cam Inman',
+      title: "San Francisco head coach Kyle Shanahan said that Evans (Achilles) won't practice Wednesday in what amounts to a maintenance day.",
+      summary: "Evans was sidelined for three straight games over four weeks due to the Achilles issue, but he's been available for both of the 49ers' last two contests and has produced an 8-148-1 receiving line on 15 targets. With Brock Purdy trending toward starting Sunday, Evans remains a focal point.",
+      imageUrl: 'https://a.espncdn.com/i/headshots/nfl/players/full/16737.png',
+      mentionedPlayers: [sfRoster[5]],
+      url: 'https://www.espn.com/nfl/player/_/id/16737/mike-evans',
+      publishedAt: new Date().toISOString()
+    };
+
+    // 1. Inside each player's own Health Injury News card / Player Dossier (`excludePlayerId` set):
+    //    NEVER substitute a different teammate's headshot (Carver Willis for Puni, Brock Purdy for Deebo/Evans)
+    assert.equal(
+      resolveSalientCardVisual(puniWireItem, { rosterPlayers: sfRoster, excludePlayerId: '5092959', allowTeamFallback: false }),
+      null,
+      'Dominick Puni scoped card must never substitute Carver Willis headshot or synthetic matchup badge'
+    );
+    assert.equal(
+      resolveSalientCardVisual(barrowsMultiTweet, { rosterPlayers: sfRoster, excludePlayerId: '3126486', allowTeamFallback: false }),
+      null,
+      'Deebo Samuel scoped card must never substitute Brock Purdy or Mac Jones headshot'
+    );
+    assert.equal(
+      resolveSalientCardVisual(evansWireItem, { rosterPlayers: sfRoster, excludePlayerId: '16737', allowTeamFallback: false }),
+      null,
+      'Mike Evans scoped card must never substitute Brock Purdy headshot from Show-More body text'
+    );
+
+    // Verify rendered HTML of Health/Dossier cards contains ZERO substituted player thumbnails
+    for (const [item, name, pid] of [
+      [puniWireItem, 'Dominick Puni', '5092959'],
+      [barrowsMultiTweet, 'Deebo Samuel Sr.', '3126486'],
+      [evansWireItem, 'Mike Evans', '16737']
+    ]) {
+      const html = renderInjuryNewsItemCardHtml(item, {
+        playerName: name,
+        excludePlayerId: pid,
+        rosterPlayers: sfRoster,
+        outerClassName: 'health-injury-news-card'
+      });
+      assert.ok(
+        !html.includes('thumb-kind-player') && !html.includes('4565779.png') && !html.includes('4361741.png'),
+        `${name} injury card HTML must not render substituted teammate headshots`
+      );
+    }
+
+    // 2. Genuine Tier-1 editorial photography MUST still render inside a player-scoped card/dossier
+    const editorialPlayerItem = {
+      ...evansWireItem,
+      imageUrl: 'https://static.clubs.nfl.com/image/upload/t_editorial_landscape_12_desktop/49ers/evans-practice-action.jpg'
+    };
+    const edInsideDossier = resolveSalientCardVisual(editorialPlayerItem, {
+      rosterPlayers: sfRoster,
+      excludePlayerId: '16737',
+      allowTeamFallback: false
+    });
+    assert.equal(edInsideDossier?.kind, 'editorial', 'Genuine Tier-1 editorial photo must still render inside player dossier');
+
+    // 3. Opponent live injury card with remote teamContext & no numeric playerId must NEVER leak home-team player headshots
+    const oppInjuryHtml = renderInjuryNewsItemCardHtml(
+      {
+        id: 'opp_live_1',
+        type: 'tweet',
+        author: 'SEA Beat Wire',
+        title: 'Jaxon Smith-Njigba (ankle) went to the medical tent after a tackle by Fred Warner.',
+        fullText: 'Jaxon Smith-Njigba (ankle) went to the medical tent after a tackle by Fred Warner.',
+        url: 'https://www.espn.com/nfl/injuries',
+        publishedAt: new Date().toISOString()
+      },
+      {
+        playerName: 'Jaxon Smith-Njigba',
+        excludePlayerId: '',
+        rosterPlayers: sfRoster,
+        teamContext: { isRemoteTeam: true, abbr: 'SEA', nickname: 'Seahawks' }
+      }
+    );
+    assert.ok(
+      !oppInjuryHtml.includes('thumb-kind-player') && !oppInjuryHtml.includes('3121544.png'),
+      'Opponent live injury card must never leak active-team Fred Warner headshot'
+    );
+
+    // 4. Main News/Home feed (`excludePlayerId: null`): headline subject ALWAYS beats secondary body mentions
+    const puniFeedNoImg = { ...puniWireItem, imageUrl: '', mentionedPlayers: [] };
+    const puniFeedVisual = resolveSalientCardVisual(puniFeedNoImg, { rosterPlayers: sfRoster });
+    assert.equal(puniFeedVisual?.kind, 'player');
+    assert.equal(puniFeedVisual?.playerId, '5092959', 'Main feed "Puni (knee)..." must pick Dominick Puni, not Carver Willis from body');
+
+    const evansFeedNoImg = { ...evansWireItem, imageUrl: '', mentionedPlayers: [] };
+    const evansFeedVisual = resolveSalientCardVisual(evansFeedNoImg, { rosterPlayers: sfRoster });
+    assert.equal(evansFeedVisual?.kind, 'player');
+    assert.equal(evansFeedVisual?.playerId, '16737', 'Main feed "Evans (Achilles)..." must pick Mike Evans, not Brock Purdy from body');
+
+    // Earliest headline occurrence beats arbitrary mentionedPlayers array order (Jake Brendel listed before Puni)
+    const maioccoOlTweet = {
+      id: 'sf_bsky_ol_1',
+      type: 'tweet',
+      title: "With Dominick Puni in the medical tent, the 49ers' offensive line is:\nLT Trent Williams\nC Jake Brendel\nRG Carver Willis",
+      fullText: "With Dominick Puni in the medical tent, the 49ers' offensive line is:\nLT Trent Williams\nC Jake Brendel\nRG Carver Willis",
+      imageUrl: '',
+      mentionedPlayers: [sfRoster[6], sfRoster[0], sfRoster[1]]
+    };
+    const olVisual = resolveSalientCardVisual(maioccoOlTweet, { rosterPlayers: sfRoster });
+    assert.equal(olVisual?.playerId, '5092959', 'Earliest mentioned player in headline (Dominick Puni) must beat earlier array element (Jake Brendel)');
+
+    // Suffix-stripped surname matching (`Deebo Samuel Sr.` -> `Samuel (shoulder)`)
+    const deeboHeadline = {
+      id: 'sf_deebo_1',
+      type: 'article',
+      title: 'Samuel (shoulder) did not practice Wednesday',
+      summary: 'Brock Purdy threw during individual drills.',
+      imageUrl: '',
+      mentionedPlayers: [sfRoster[2], sfRoster[3]]
+    };
+    assert.equal(
+      resolveSalientCardVisual(deeboHeadline, { rosterPlayers: sfRoster })?.playerId,
+      '3126486',
+      'Suffix-stripped surname "Samuel" in headline must resolve Deebo Samuel Sr.'
+    );
+
+    // Earliest full-name in headline beats longer full-name later in headline
+    const purdyToRobinson = {
+      id: 'sf_td_1',
+      type: 'article',
+      title: 'Brock Purdy connects deep with Demarcus Robinson for 45-yard touchdown',
+      imageUrl: '',
+      mentionedPlayers: []
+    };
+    assert.equal(
+      resolveSalientCardVisual(purdyToRobinson, { rosterPlayers: sfRoster })?.playerId,
+      '4361741',
+      'Earliest full name in headline (Brock Purdy) must beat longer name later in headline (Demarcus Robinson)'
+    );
+
+    // Non-SF club parity (Packers: 4-letter common-word surname "Love (groin)" beats "Malik Willis")
+    const gbRoster = [
+      {
+        id: '4036378',
+        name: 'Jordan Love',
+        shortName: 'J. Love',
+        position: 'QB',
+        jersey: 10,
+        rosterBucket: 'active',
+        primarySnapPct: 99,
+        headshotUrl: 'https://a.espncdn.com/i/headshots/nfl/players/full/4036378.png'
+      },
+      {
+        id: '4242512',
+        name: 'Malik Willis',
+        shortName: 'M. Willis',
+        position: 'QB',
+        jersey: 2,
+        rosterBucket: 'active',
+        primarySnapPct: 12,
+        headshotUrl: 'https://a.espncdn.com/i/headshots/nfl/players/full/4242512.png'
+      }
+    ];
+    const gbLoveItem = {
+      id: 'gb_inj_1',
+      type: 'article',
+      title: 'Love (groin) was limited in Wednesday practice.',
+      summary: 'Malik Willis handled extra first-team reps while Jordan Love worked on the side.',
+      imageUrl: '',
+      mentionedPlayers: []
+    };
+    assert.equal(
+      resolveSalientCardVisual(gbLoveItem, { rosterPlayers: gbRoster })?.playerId,
+      '4036378',
+      'Non-SF Packers headline "Love (groin)" must resolve Jordan Love via injury parenthetical, not Malik Willis from body'
+    );
+  }
+);
+
 console.log(`\n======================================================`);
 console.log(`UNIT & DATA QA SUMMARY: ${passed} Passed, ${failed} Failed`);
 console.log(`======================================================\n`);

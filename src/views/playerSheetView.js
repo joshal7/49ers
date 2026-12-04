@@ -137,8 +137,8 @@ export function renderInjuryNewsItemCardHtml(
   const salientVisual =
     !isVideo && !hasPlayableVideo && !mentionLinkedPreview?.imageUrl && !mentionInlineGalleryHtml
       ? resolveSalientCardVisual(n, {
-          rosterPlayers,
-          excludePlayerId,
+          rosterPlayers: teamContext?.isRemoteTeam ? [] : rosterPlayers,
+          excludePlayerId: excludePlayerId || playerName || '__player_scoped__',
           slot: 'thumb',
           allowTeamFallback: false
         })

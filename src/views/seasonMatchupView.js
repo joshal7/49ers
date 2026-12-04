@@ -1485,10 +1485,11 @@ function renderUpcomingMatchup(appData, matchupStatsUnit = 'offense', userPrefs 
                               ${renderInjuryNewsItemCardHtml(topIt, {
                                 playerName: entry.name,
                                 directPosts: [],
-                                excludePlayerId: entry.playerId || '',
-                                rosterPlayers: appData?.roster?.players || [],
+                                excludePlayerId: entry.playerId || entry.name || '__opp_player_scoped__',
+                                rosterPlayers: [],
                                 outerClassName: 'health-injury-news-card',
-                                readKeysSet: new Set(Array.isArray(userPrefs?.readItemKeys) ? userPrefs.readItemKeys : [])
+                                readKeysSet: new Set(Array.isArray(userPrefs?.readItemKeys) ? userPrefs.readItemKeys : []),
+                                teamContext: { isRemoteTeam: true, abbr: um.oppAbbr || '', nickname: um.oppName || um.oppAbbr || 'NFL' }
                               })}
                             </div>
                           `;
