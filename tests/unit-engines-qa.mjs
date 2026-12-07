@@ -29065,6 +29065,509 @@ await testAsync(
   }
 );
 
+await testAsync(
+  'Post-Game Week Rollover Isolation, Cross-Opponent Coach Guard, Game-Day Active List Authority, Gamecast Turnover Direction, iOS Bottom Dock & 2026 Record Grounding (All 32 Teams)',
+  async () => {
+    const {
+      hasCrossOpponentCoachLeak,
+      buildAuthoritativeOpponentStaffTitle,
+      getTeamByAbbr,
+      setActiveTeamConfig
+    } = await import('../src/config/teamRegistry.js');
+    const {
+      POST_GAME_SNAPSHOT_VERSION,
+      isRetrospectivePriorWeekOrPregameClearedBlurb,
+      buildPostGameInjuryReportModel,
+      buildTeamGameDayRosterModel,
+      extractLiveInGameInjurySignals
+    } = await import('../src/engine/gameDayRosterEngine.js');
+    const { parseEspnSummaryToGamecast } = await import('../src/engine/gamecastEngine.js');
+    const {
+      buildDailyMatchupIntelPrompt,
+      parseAndSanitizeDailyMatchupIntel,
+      buildDailyTopNewsBriefPrompt,
+      repairHallucinatedTeamRecordsInText,
+      repairDailyTopNewsBriefTeamRecords,
+      parseAndSanitizeDailyTopNewsBrief
+    } = await import('../src/services/aiWorkerClient.js');
+    const { persistLiveBootSnapshot, hydrateLiveBootSnapshotOnBoot } = await import('../src/services/dataService.js');
+
+    // --- 1a & 1b. Atomic Post-Game Week Rollover & Cross-Opponent Coach Leak Guard (SF & Non-SF) ---
+    assert.equal(
+      hasCrossOpponentCoachLeak(
+        'Kyle Shanahan & DC Raheem Morris vs. HC John Harbaugh, OC Matt Nagy & DC Dennard Wilson',
+        getTeamByAbbr('SF'),
+        'LAR'
+      ),
+      true,
+      'Must flag NYG coaches (John Harbaugh / Matt Nagy / Dennard Wilson) inside an SF vs LAR brief'
+    );
+    assert.equal(
+      hasCrossOpponentCoachLeak(
+        'Kyle Shanahan & DC Raheem Morris vs. HC Sean McVay, OC Nathan Scheelhaase & DC Chris Shula',
+        getTeamByAbbr('SF'),
+        'LAR'
+      ),
+      false,
+      'Must allow authoritative LAR coaching staff inside SF vs LAR brief'
+    );
+    assert.equal(
+      hasCrossOpponentCoachLeak(
+        'Nick Sirianni & DC Vic Fangio vs. HC Dan Campbell, OC Drew Petzing & DC Kelvin Sheppard',
+        getTeamByAbbr('PHI'),
+        'DAL'
+      ),
+      true,
+      'Non-SF parity: must flag DET coaches inside a PHI vs DAL brief'
+    );
+    assert.ok(
+      buildAuthoritativeOpponentStaffTitle('LAR', 'Los Angeles Rams').includes('Sean McVay') &&
+        buildAuthoritativeOpponentStaffTitle('LAR', 'Los Angeles Rams').includes('Chris Shula'),
+      'Authoritative LAR staff title must list Sean McVay and Chris Shula'
+    );
+
+    // Mock localStorage to verify applyLiveBootSnapshot atomically purges prior-opponent NYG players/coaches on Week 13 -> Week 14 rollover
+    const memStore = new Map();
+    const prevWin = globalThis.window;
+    globalThis.window = {
+      localStorage: {
+        getItem: k => (memStore.has(k) ? memStore.get(k) : null),
+        setItem: (k, v) => memStore.set(k, String(v)),
+        removeItem: k => memStore.delete(k)
+      },
+      location: { hostname: '49ers.joshal.com', search: '' }
+    };
+    try {
+      setActiveTeamConfig(getTeamByAbbr('SF'));
+      const hydratedWk14 = {
+        meta: { teamAbbr: 'SF', teamRecord: '11-1', currentWeek: 14, updatedAt: '2026-12-07T06:00:00Z', _upstreamUpdatedAt: '2026-11-30T16:00:00Z' },
+        scheduleMatchup: {
+          schedule: [
+            { id: '401873095', week: 13, seasonType: 'REG', completed: true, statusState: 'post', statusDetail: 'Final', sfScore: 34, oppScore: 16, result: 'W', dateIso: '2026-12-06T18:00Z', opponent: { abbr: 'NYG', name: 'New York Giants', record: '7-4-1' } },
+            { id: '401873110', week: 14, seasonType: 'REG', completed: false, statusState: 'pre', dateIso: '2026-12-13T21:25Z', opponent: { abbr: 'LAR', name: 'Los Angeles Rams', record: '7-5' }, venue: { name: "Levi's Stadium", city: 'Santa Clara' } }
+          ],
+          upcomingMatchup: {
+            week: 14,
+            gameId: '401873110',
+            oppAbbr: 'LAR',
+            oppName: 'Los Angeles Rams',
+            oppRecord: '7-5',
+            sfRecord: '11-1',
+            dateIso: '2026-12-13T21:25Z',
+            homeAway: 'home'
+          }
+        },
+        news: { rawStream: [] }
+      };
+      persistLiveBootSnapshot(hydratedWk14, Date.parse('2026-12-07T06:00:00Z'));
+
+      // Boot from Week 13 static JSON (NYG players, NYG coaches, Week 12 Buckner/Green sustainedInLastGame flags)
+      const staticWk13App = {
+        meta: { teamAbbr: 'SF', teamRecord: '10-1', currentWeek: 13, updatedAt: '2026-11-30T16:00:00Z' },
+        scheduleMatchup: {
+          schedule: [
+            { id: '401873095', week: 13, seasonType: 'REG', completed: false, statusState: 'pre', dateIso: '2026-12-06T18:00Z', opponent: { abbr: 'NYG', name: 'New York Giants', record: '7-3-1' } },
+            { id: '401873110', week: 14, seasonType: 'REG', completed: false, statusState: 'pre', dateIso: '2026-12-13T21:25Z', opponent: { abbr: 'LAR', name: 'Los Angeles Rams', record: '7-5' }, venue: { name: "Levi's Stadium", city: 'Santa Clara' } }
+          ],
+          upcomingMatchup: {
+            week: 13,
+            gameId: '401873095',
+            oppAbbr: 'NYG',
+            oppName: 'New York Giants',
+            oppRecord: '7-3-1',
+            dateIso: '2026-12-06T18:00Z',
+            coachingMatchup: {
+              headline: 'Kyle Shanahan & DC Raheem Morris vs. HC John Harbaugh, OC Matt Nagy & DC Dennard Wilson (Road Test)',
+              summary: 'Week 13 vs NYG',
+              bullets: ['a', 'b', 'c']
+            },
+            opponentHealth: {
+              teamAbbr: 'NYG',
+              teamName: 'New York Giants',
+              injuryReport: [
+                { name: 'Tyler Nubin', position: 'S', gameStatus: 'Out', playProbabilityPct: 0 },
+                { name: 'Cam Skattebo', position: 'RB', gameStatus: 'Questionable', playProbabilityPct: 71 }
+              ],
+              keyStartersHealthy: [{ name: 'Malik Nabers', position: 'WR' }],
+              irReserve: [],
+              activeRoster: [{ name: 'Tyler Nubin', position: 'S' }, { name: 'Cam Skattebo', position: 'RB' }]
+            }
+          }
+        },
+        roster: {
+          players: [
+            { id: '2971282', name: 'DeForest Buckner', position: 'DT', rosterBucket: 'active', health: { status: 'Questionable', injuryType: 'Stinger', sustainedInLastGame: true, blurbDateIso: '2026-11-29T23:12Z' } },
+            { id: '4431466', name: 'Jordan Watkins', position: 'WR', rosterBucket: 'active', health: { status: 'Questionable', injuryType: 'Groin', fantasyStatusAbbr: 'INACTIVE', shortComment: 'inactive', longComment: 'inactive' } }
+          ]
+        },
+        health: {
+          week: 13,
+          practiceReport: [
+            { playerId: '2971282', name: 'DeForest Buckner', injuryType: 'Stinger', gameStatus: 'Questionable', sustainedInLastGame: true }
+          ]
+        },
+        news: { rawStream: [] }
+      };
+
+      const snapApplied = hydrateLiveBootSnapshotOnBoot(staticWk13App, Date.parse('2026-12-07T07:00:00Z'));
+      assert.equal(snapApplied, true, 'Boot snapshot must apply cleanly');
+      assert.equal(staticWk13App.scheduleMatchup.upcomingMatchup.oppAbbr, 'LAR');
+      assert.equal(staticWk13App.scheduleMatchup.upcomingMatchup.opponentHealth.teamAbbr, 'LAR', 'opponentHealth.teamAbbr must roll atomically to LAR');
+      assert.equal(
+        staticWk13App.scheduleMatchup.upcomingMatchup.opponentHealth.injuryReport.length,
+        0,
+        'Prior-opponent NYG players (Tyler Nubin, Cam Skattebo) must be completely purged on rollover to LAR'
+      );
+      assert.equal(
+        staticWk13App.scheduleMatchup.upcomingMatchup.opponentHealth._needsHydrationForOpp,
+        'LAR',
+        'Must flag opponentHealth._needsHydrationForOpp so hydrateLiveEspnOverlay always fetches LAR roster/injuries'
+      );
+      assert.ok(
+        staticWk13App.scheduleMatchup.upcomingMatchup.coachingMatchup.headline.includes('Sean McVay') &&
+          !hasCrossOpponentCoachLeak(staticWk13App.scheduleMatchup.upcomingMatchup.coachingMatchup.headline, getTeamByAbbr('SF'), 'LAR'),
+        'Boot rollover must immediately replace NYG coaches with LAR coaches (Sean McVay / Chris Shula)'
+      );
+      assert.equal(
+        staticWk13App.roster.players[0].health.sustainedInLastGame,
+        false,
+        'Two-week-old Week 12 Buckner sustainedInLastGame flag must be cleared on Week 13->14 rollover'
+      );
+      assert.equal(
+        staticWk13App.roster.players[1].health.fantasyStatusAbbr,
+        '',
+        'Stale prior-week INACTIVE fantasyStatusAbbr on Jordan Watkins must be cleared on rollover'
+      );
+
+      // Daily Matchup Intel prompt & parser must NEVER accept or propagate NYG coaches for LAR
+      const promptWithStaleHeadline = buildDailyMatchupIntelPrompt({
+        meta: { teamAbbr: 'SF', seasonYear: 2026 },
+        scheduleMatchup: {
+          upcomingMatchup: {
+            week: 14,
+            oppAbbr: 'LAR',
+            oppName: 'Los Angeles Rams',
+            oppRecord: '7-5',
+            sfRecord: '11-1',
+            coachingMatchup: {
+              headline: 'Kyle Shanahan & DC Raheem Morris vs. HC John Harbaugh, OC Matt Nagy & DC Dennard Wilson'
+            }
+          }
+        },
+        roster: { players: [] }
+      });
+      assert.ok(
+        promptWithStaleHeadline.includes('Sean McVay') && !promptWithStaleHeadline.includes('John Harbaugh'),
+        'buildDailyMatchupIntelPrompt must inject authoritative LAR coaches and strip stale NYG coaches'
+      );
+      const poisonedIntel = parseAndSanitizeDailyMatchupIntel(
+        {
+          coachingMatchup: {
+            headline: 'Kyle Shanahan & DC Raheem Morris vs. HC John Harbaugh, OC Matt Nagy & DC Dennard Wilson',
+            summary: 'This NFC West clash pits Kyle Shanahan against DC Dennard Wilson and Los Angeles.',
+            bullets: [
+              'Pass-Game Efficiency & Coverage Shell Delta: Shanahan faces DC Dennard Wilson two-high coverage shells.',
+              'Trench Run-Fit & Two-Way Leverage: Raheem Morris must slow Matt Nagy ground attack for Los Angeles.',
+              'Third-Down Efficiency vs Disguised Blitz Traps: San Francisco faces John Harbaugh situational pressure.'
+            ]
+          },
+          keyMatchupsMatrix: [
+            { phaseTag: 'Air', unitMatchup: 'SF WR vs LAR CB', advantage: 'SF Edge', sfPlayers: [], statComparison: 'a|b', tacticalDetail: 'Detailed two-sided trench scouting breakdown for both sidelines.', filmTell: 'Watch safety rotation' },
+            { phaseTag: 'Run', unitMatchup: 'SF OL vs LAR DL', advantage: 'Even', sfPlayers: [], statComparison: 'a|b', tacticalDetail: 'Detailed two-sided trench scouting breakdown for both sidelines.', filmTell: 'Watch A-gap fit' },
+            { phaseTag: 'Pass Rush', unitMatchup: 'SF EDGE vs LAR OT', advantage: 'SF Edge', sfPlayers: [], statComparison: 'a|b', tacticalDetail: 'Detailed two-sided trench scouting breakdown for both sidelines.', filmTell: 'Watch Wide-9 rush' },
+            { phaseTag: 'Secondary', unitMatchup: 'SF CB vs LAR WR', advantage: 'LAR Edge', sfPlayers: [], statComparison: 'a|b', tacticalDetail: 'Detailed two-sided trench scouting breakdown for both sidelines.', filmTell: 'Watch press alignment' }
+          ]
+        },
+        { oppAbbr: 'LAR' },
+        [],
+        { team: getTeamByAbbr('SF'), oppAbbr: 'LAR' }
+      );
+      assert.equal(poisonedIntel, null, 'parseAndSanitizeDailyMatchupIntel must REJECT briefs containing NYG coaches for LAR');
+    } finally {
+      globalThis.window = prevWin;
+      setActiveTeamConfig(getTeamByAbbr('SF'));
+    }
+
+    // --- 1c. Post-Game Injury Report Prior-Week Bleed-Over Guards (Buckner & Green Week 12 vs Seahawks) ---
+    assert.ok(POST_GAME_SNAPSHOT_VERSION >= 4, 'POST_GAME_SNAPSHOT_VERSION must be >= 4 to evict legacy v3 snapshots');
+    const greenWk12Blurb =
+      'Green suffered a knee injury against the Seahawks in Week 12, which limited his practice reps both Wednesday and Thursday. He was cleared to participate in full Friday, and that was enough for him to suit up.';
+    const bucknerWk12Blurb =
+      "Buckner is set to play through a stinger injury that he picked up during the 49ers' 20-17 win over the Seahawks in Week 12. The injury limited his practice reps this past week.";
+    assert.equal(
+      isRetrospectivePriorWeekOrPregameClearedBlurb(greenWk12Blurb, { currentWeek: 13, teamAbbr: 'SF', oppAbbr: 'NYG', oppName: 'New York Giants' }),
+      true,
+      'Must reject Renardo Green Week 12 Seahawks pre-game cleared blurb in Week 13 vs NYG'
+    );
+    assert.equal(
+      isRetrospectivePriorWeekOrPregameClearedBlurb(bucknerWk12Blurb, { currentWeek: 13, teamAbbr: 'SF', oppAbbr: 'NYG', oppName: 'New York Giants' }),
+      true,
+      'Must reject DeForest Buckner Week 12 Seahawks set-to-play-through blurb in Week 13 vs NYG'
+    );
+    assert.equal(
+      isRetrospectivePriorWeekOrPregameClearedBlurb(
+        'C.J. West exited Sunday game against the Giants with a knee injury and did not return.',
+        { currentWeek: 13, teamAbbr: 'SF', oppAbbr: 'NYG', oppName: 'New York Giants' }
+      ),
+      false,
+      'Must allow genuine Week 13 Giants in-game injury exit (C.J. West)'
+    );
+
+    const wk13KoMs = Date.parse('2026-12-06T18:00:00Z');
+    const wk13CompMs = Date.parse('2026-12-06T21:20:00Z');
+    const pgModelWk13 = buildPostGameInjuryReportModel({
+      windowState: {
+        isActive: true,
+        gameId: '401873095',
+        week: 13,
+        weekLabel: 'Wk 13',
+        oppAbbr: 'NYG',
+        oppName: 'New York Giants',
+        oppShortName: 'Giants',
+        kickoffMs: wk13KoMs,
+        completedAtMs: wk13CompMs,
+        completedAtIso: new Date(wk13CompMs).toISOString(),
+        expiresAtMs: wk13CompMs + 48 * 3_600_000,
+        remainingMs: 30 * 3_600_000,
+        remainingLabel: '30h'
+      },
+      teamAbbr: 'SF',
+      teamName: 'San Francisco 49ers',
+      rosterPlayers: [
+        { id: '4427325', name: 'Renardo Green', position: 'CB', jersey: 0, rosterBucket: 'active' },
+        { id: '2971282', name: 'DeForest Buckner', position: 'DT', jersey: 99, rosterBucket: 'active' },
+        { id: '4900090', name: 'C.J. West', position: 'DT', jersey: 90, rosterBucket: 'active' }
+      ],
+      newsItems: [
+        { id: 'g12', title: greenWk12Blurb, publishedAt: new Date(wk13KoMs + 2 * 60_000).toISOString(), author: 'ESPN Injury Wire' },
+        { id: 'b12', title: bucknerWk12Blurb, publishedAt: new Date(wk13KoMs + 3 * 60_000).toISOString(), author: 'ESPN Injury Wire' },
+        { id: 'w13', title: 'C.J. West has been ruled out for the rest of the game with a knee injury.', publishedAt: new Date(wk13KoMs + 70 * 60_000).toISOString(), author: 'Nick Wagoner' }
+      ],
+      practiceReport: [
+        // Stale Week 12 Seahawks sustainedInLastGame rows (pre-kickoff blurbDateIso, no sustainedInWeek: 13)
+        {
+          playerId: '2971282',
+          name: 'DeForest Buckner',
+          position: 'DT',
+          injuryType: 'Stinger',
+          sustainedInLastGame: true,
+          blurbDateIso: '2026-11-29T23:12:00Z',
+          beatComment: "Buckner sustained a stinger in the first half of Sunday's game and entered the half listed as questionable to return."
+        },
+        {
+          playerId: '4427325',
+          name: 'Renardo Green',
+          position: 'CB',
+          injuryType: 'Knee',
+          sustainedInLastGame: true,
+          exitedPriorGameWithoutReturn: true,
+          blurbDateIso: '2026-11-29T23:48:00Z',
+          beatComment: "Green exited the second half of Sunday's game with a knee issue."
+        }
+      ],
+      nowMs: wk13CompMs + 16 * 3_600_000
+    });
+    const pgNames = pgModelWk13.entries.map(e => e.name);
+    assert.ok(pgNames.includes('C.J. West'), 'Week 13 post-game report must include C.J. West');
+    assert.ok(!pgNames.includes('DeForest Buckner'), 'Week 13 post-game report must NOT bleed Week 12 DeForest Buckner');
+    assert.ok(!pgNames.includes('Renardo Green'), 'Week 13 post-game report must NOT bleed Week 12 Renardo Green');
+
+    // --- 2. Game-Day Inactives Authority (Jordan Watkins Active when omitted from 49ers.com Official List) ---
+    const gdWindow = {
+      isActive: true,
+      phase: 'in_game',
+      week: 13,
+      kickoffMs: wk13KoMs,
+      safetyEndMs: wk13KoMs + 5 * 3_600_000,
+      hasKickoffStarted: true,
+      oppAbbr: 'NYG',
+      oppName: 'New York Giants'
+    };
+    const gdModel = buildTeamGameDayRosterModel({
+      teamAbbr: 'SF',
+      teamName: 'San Francisco 49ers',
+      activeRosterPlayers: [
+        { id: '1', name: 'Dominick Puni', position: 'G', jersey: 77, rosterBucket: 'active' },
+        { id: '2', name: 'Deebo Samuel Sr.', position: 'WR', jersey: 1, rosterBucket: 'active' },
+        { id: '3', name: 'Khalid Kareem', position: 'DE', jersey: 95, rosterBucket: 'active' },
+        { id: '4', name: 'Ephesians Prysock', position: 'CB', jersey: 30, rosterBucket: 'active' },
+        { id: '5', name: 'Kurtis Rourke', position: 'QB', jersey: 14, rosterBucket: 'active' },
+        {
+          id: '4431466',
+          name: 'Jordan Watkins',
+          position: 'WR',
+          jersey: 82,
+          rosterBucket: 'active',
+          health: { status: 'Out', injuryType: 'Groin', shortComment: 'inactive' }
+        }
+      ],
+      injuryReport: [
+        { playerId: '1', name: 'Dominick Puni', position: 'G', injuryType: 'Knee', gameStatus: 'Out' },
+        { playerId: '2', name: 'Deebo Samuel Sr.', position: 'WR', injuryType: 'Shoulder', gameStatus: 'Out' },
+        { playerId: '4431466', name: 'Jordan Watkins', position: 'WR', injuryType: 'Groin', gameStatus: 'Out', beatComment: 'inactive' }
+      ],
+      liveFeedData: {
+        officialPosted: true,
+        sourceRank: 4,
+        sourceLabel: '49ers.com Official',
+        inactives: [
+          { name: 'Dominick Puni', position: 'G', reason: 'Knee' },
+          { name: 'Deebo Samuel Sr.', position: 'WR', reason: 'Shoulder' },
+          { name: 'Khalid Kareem', position: 'DE', reason: '' },
+          { name: 'Ephesians Prysock', position: 'CB', reason: '' },
+          { name: 'Kurtis Rourke', position: 'QB', reason: '' }
+        ]
+      },
+      livePlayedPlayerIds: [], // BEFORE Jordan Watkins records any live boxscore stat!
+      windowState: gdWindow
+    });
+    assert.equal(gdModel.inactives.length, 5, 'Official 5-man inactives list must stay strictly 5 (not 6)');
+    assert.ok(
+      !gdModel.inactives.some(p => p.name === 'Jordan Watkins'),
+      'Jordan Watkins omitted from official T-90m 49ers.com list MUST NOT appear in Declared Inactives'
+    );
+    assert.ok(
+      gdModel.activeByUnit.Offense.some(p => p.name === 'Jordan Watkins'),
+      'Jordan Watkins MUST appear in Active Offense for the full pregame & live-game window'
+    );
+
+    // --- 3. Gamecast Turnover-on-Downs Possession & Drive Direction Reset (Img 5) ---
+    const turnoverSummary = {
+      header: {
+        id: '401873095',
+        week: 13,
+        competitions: [
+          {
+            id: '401873095',
+            status: { period: 3, displayClock: '7:53', type: { state: 'in', completed: false, shortDetail: '7:53 - 3rd' } },
+            competitors: [
+              { id: '19', homeAway: 'home', score: '16', team: { id: '19', abbreviation: 'NYG', displayName: 'New York Giants', shortDisplayName: 'Giants' } },
+              { id: '25', homeAway: 'away', score: '20', team: { id: '25', abbreviation: 'SF', displayName: 'San Francisco 49ers', shortDisplayName: '49ers' } }
+            ],
+            situation: {
+              possession: '25', // SF took over on downs!
+              down: 1,
+              distance: 10,
+              shortDownDistanceText: '1st & 10',
+              possessionText: 'SF 35',
+              yardLine: 35,
+              yardsToEndzone: 65,
+              lastPlay: { id: 'p_to', text: 'Official Timeout at 07:53.', type: { text: 'Official Timeout' } }
+            }
+          }
+        ]
+      },
+      drives: {
+        current: {
+          id: 'd_nyg_ended',
+          team: { id: '19', abbreviation: 'NYG', displayName: 'New York Giants', shortDisplayName: 'Giants' },
+          description: '10 plays, 35 yards, 3:58',
+          start: { yardLine: 30, text: 'NYG 30' },
+          plays: [
+            {
+              id: 'p_4th',
+              period: { number: 3 },
+              clock: { displayValue: '7:53' },
+              type: { text: 'Pass Incompletion' },
+              text: '(7:53) (Shotgun) J.Dart pass incomplete short middle. TURNOVER ON DOWNS.',
+              statYardage: 0,
+              start: { down: 4, distance: 3, yardLine: 35, yardsToEndzone: 35, possessionText: 'SF 35', team: { id: '19' } },
+              end: { down: 1, distance: 10, yardLine: 35, yardsToEndzone: 65, possessionText: 'SF 35', team: { id: '25' } }
+            },
+            {
+              id: 'p_to',
+              period: { number: 3 },
+              clock: { displayValue: '7:53' },
+              type: { text: 'Official Timeout' },
+              text: 'Official Timeout at 07:53.',
+              statYardage: 0,
+              start: { down: 0, distance: 0, yardLine: 35, yardsToEndzone: 0, possessionText: '', team: { id: '25' } },
+              end: { down: 1, distance: 10, yardLine: 35, yardsToEndzone: 65, possessionText: 'SF 35', team: { id: '25' } }
+            }
+          ]
+        },
+        previous: []
+      }
+    };
+    const gcTo = parseEspnSummaryToGamecast(turnoverSummary, { activeTeam: getTeamByAbbr('SF') });
+    assert.equal(gcTo.situation.possessionSide, 'away', 'SF (away) must hold possession after NYG turnover on downs');
+    assert.equal(gcTo.situation.possessionAbbr, 'SF');
+    assert.equal(gcTo.situation.currentDriveTeamAbbr, 'SF', 'CURRENT DRIVE header must flip to SF, not stay NYG');
+    assert.equal(gcTo.situation.currentDriveSummary, '0 plays, 0 yards', 'New SF drive summary must reset to 0 plays, 0 yards');
+    assert.equal(gcTo.situation.ballPos0to100, 35, 'Ball must sit at SF 35 (u=35)');
+    assert.equal(gcTo.situation.driveStartPos0to100, 35, 'Drive start must reset to SF 35 (u=35), NOT stay at NYG 30 (u=70)');
+    assert.equal(gcTo.situation.prevPos0to100, 35, 'prevPos must equal ballPos so zero backwards Giants drive line renders');
+    assert.equal(gcTo.situation.firstDownPos0to100, 45, 'First down line must point rightward toward NYG endzone at SF 45 (u=45)');
+
+    // --- 4. iOS Fixed Bottom-Nav Compositor Hardening ---
+    const cssSrc = fs.readFileSync(path.join(rootDir, 'src/styles.css'), 'utf8');
+    const bottomNavCssMatch = cssSrc.match(/\.bottom-nav\s*\{[\s\S]*?\}/);
+    assert.ok(bottomNavCssMatch, '.bottom-nav CSS rule must exist');
+    assert.ok(
+      /backdrop-filter:\s*none/.test(bottomNavCssMatch[0]) &&
+        /transform:\s*translate3d\(0,\s*0,\s*0\)/.test(bottomNavCssMatch[0]) &&
+        /isolation:\s*isolate/.test(bottomNavCssMatch[0]),
+      '.bottom-nav must use solid GPU-pinned layer (backdrop-filter: none + translate3d + isolation) to prevent iOS mid-screen drift'
+    );
+
+    // --- 5. Authoritative 2026 Team Record Grounding & Hallucination Repair (Giants 2-10 -> 7-4-1) ---
+    const mockRecAppData = {
+      meta: { teamAbbr: 'SF', teamRecord: '11-1', currentWeek: 14, seasonYear: 2026, standingSummary: '1st in NFC West • #1 Seed in NFC' },
+      scheduleMatchup: {
+        schedule: [
+          { id: '401873095', week: 13, seasonType: 'REG', completed: true, sfScore: 34, oppScore: 16, result: 'W', dateIso: '2026-12-06T18:00Z', opponent: { abbr: 'NYG', name: 'New York Giants', record: '7-4-1' } },
+          { id: '401873110', week: 14, seasonType: 'REG', completed: false, dateIso: '2026-12-13T21:25Z', opponent: { abbr: 'LAR', name: 'Los Angeles Rams', record: '7-5' } }
+        ],
+        upcomingMatchup: { week: 14, oppAbbr: 'LAR', oppName: 'Los Angeles Rams', oppRecord: '7-5', sfRecord: '11-1' }
+      },
+      seasonal: {
+        playoffPicture: {
+          simulatorInputs: {
+            conferenceTeams: [
+              { abbr: 'SF', wins: 11, losses: 1, ties: 0 },
+              { abbr: 'NYG', wins: 7, losses: 4, ties: 1 },
+              { abbr: 'LAR', wins: 7, losses: 5, ties: 0 },
+              { abbr: 'SEA', wins: 7, losses: 5, ties: 0 }
+            ],
+            otherConferenceStandings: { KC: { wins: 9, losses: 3, ties: 0 } }
+          }
+        }
+      },
+      roster: { players: [] },
+      health: { practiceReport: [], irAndReserveTracker: [] },
+      news: { rawStream: [] }
+    };
+
+    const briefPrompt = buildDailyTopNewsBriefPrompt(mockRecAppData, [], Date.parse('2026-12-07T07:00:00Z'));
+    assert.ok(
+      briefPrompt.includes('New York Giants to 7-4-1') && briefPrompt.includes('NYG 7-4-1'),
+      'Post-game Daily Top-News Brief prompt must inject authoritative 2026 Giants record (7-4-1)'
+    );
+    assert.equal(
+      repairHallucinatedTeamRecordsInText(
+        'They surrendered 226 passing yards and two touchdowns to a 2-10 Giants offense after a 20-17 win over the Seahawks.',
+        mockRecAppData
+      ),
+      'They surrendered 226 passing yards and two touchdowns to a 7-4-1 Giants offense after a 20-17 win over the Seahawks.',
+      'Must repair hallucinated "2-10 Giants" -> "7-4-1 Giants" while preserving game score "20-17 win over the Seahawks"'
+    );
+    assert.equal(
+      repairHallucinatedTeamRecordsInText('Facing a 7-3-1 Giants club entering Sunday.', mockRecAppData),
+      'Facing a 7-3-1 Giants club entering Sunday.',
+      'Must preserve valid 1-game pre-game record (7-3-1 vs 7-4-1)'
+    );
+    const repairedCached = repairDailyTopNewsBriefTeamRecords(
+      {
+        headline: '49ers Beat 2-10 Giants to Reach 11-1',
+        bullets: ['Defense: Surrendered two touchdowns to a 2-10 Giants offense despite forcing two picks.']
+      },
+      mockRecAppData
+    );
+    assert.equal(repairedCached.mutated, true);
+    assert.ok(repairedCached.brief.bullets[0].includes('7-4-1 Giants'), 'Cached brief self-healing must fix 2-10 Giants -> 7-4-1 Giants');
+  }
+);
+
 console.log(`\n======================================================`);
 console.log(`UNIT & DATA QA SUMMARY: ${passed} Passed, ${failed} Failed`);
 console.log(`======================================================\n`);

@@ -20,7 +20,7 @@ import {
   setCurrentNavigationContext
 } from './services/crossTeamLinkService.js';
 
-const RUNNING_APP_ASSET_VERSION = '207';
+const RUNNING_APP_ASSET_VERSION = '208';
 
 const ACTIVE_TEAM =
   typeof window !== 'undefined' && window.location
@@ -412,19 +412,51 @@ function fetchWithAbortTimeout(url, init = {}, timeoutMs = 5000) {
   return fetch(url, { ...init, signal: ctrl.signal }).finally(() => clearTimeout(timer));
 }
 
+let reanchorBottomDockRaf = 0;
+
+function reanchorBottomFixedChrome(force = false) {
+  if (typeof window === 'undefined' || typeof document === 'undefined') return;
+  const root = document.documentElement;
+  if (!root || root.classList.contains('is-virtual-keyboard-open')) return;
+  const nav = document.querySelector('.bottom-nav');
+  if (!nav) return;
+  const layoutH = window.innerHeight || root.clientHeight || 0;
+  if (layoutH <= 0) return;
+  const rect = nav.getBoundingClientRect();
+  const drifted = Math.abs(rect.bottom - layoutH) > 4;
+  if (!force && !drifted) return;
+  if (reanchorBottomDockRaf) cancelAnimationFrame(reanchorBottomDockRaf);
+  // Nudge WebKit's fixed-layer ScrollingTree cleanly back to bottom: 0 without layout jump
+  nav.style.transform = 'translate3d(0, 0.01px, 0)';
+  const mini = document.getElementById('miniPlayer');
+  if (mini && !mini.hidden) mini.style.transform = 'translate3d(0, 0.01px, 0)';
+  reanchorBottomDockRaf = requestAnimationFrame(() => {
+    reanchorBottomDockRaf = 0;
+    nav.style.transform = '';
+    if (mini) mini.style.transform = '';
+  });
+}
+
 function syncVisualViewportVars() {
   if (typeof window === 'undefined' || typeof document === 'undefined') return;
   const root = document.documentElement;
   if (!root) return;
+  const wasKbOpen = root.classList.contains('is-virtual-keyboard-open');
   const vv = window.visualViewport;
   const layoutH = window.innerHeight || root.clientHeight || 0;
   const vvH = vv && Number.isFinite(vv.height) && vv.height > 120 ? Math.round(vv.height) : layoutH;
   const vvTop = vv && Number.isFinite(vv.offsetTop) ? Math.max(0, Math.round(vv.offsetTop)) : 0;
   const keyboardInset = vv ? Math.max(0, Math.round(layoutH - vv.height - vv.offsetTop)) : 0;
+  const isKbOpen = keyboardInset > 110;
   if (vvH > 0) root.style.setProperty('--vv-height', `${vvH}px`);
   root.style.setProperty('--vv-offset-top', `${vvTop}px`);
   root.style.setProperty('--vv-keyboard-inset', `${keyboardInset}px`);
-  root.classList.toggle('is-virtual-keyboard-open', keyboardInset > 110);
+  root.classList.toggle('is-virtual-keyboard-open', isKbOpen);
+  if (wasKbOpen && !isKbOpen) {
+    reanchorBottomFixedChrome(true);
+  } else if (!isKbOpen) {
+    reanchorBottomFixedChrome(false);
+  }
 }
 
 const state = {
@@ -2795,6 +2827,7 @@ function closeImageLightbox() {
     img.removeAttribute('data-fallback-src');
   }
   document.body.style.overflow = '';
+  reanchorBottomFixedChrome(true);
 }
 
 function renderImageLightbox() {
@@ -3300,6 +3333,7 @@ function renderSheet({ preserveScroll = false } = {}) {
     syncCurrentNavContext();
     syncLiveWireButtonsDom();
     syncPendingNewsUpdatesPillDom();
+    reanchorBottomFixedChrome(true);
     return;
   }
   syncCurrentNavContext();
@@ -4045,18 +4079,52 @@ function bindEvents() {
       setTimeout(() => {
         syncTopHeaderHeight();
         syncVisualViewportVars();
+        reanchorBottomFixedChrome(true);
       }, 120),
     { passive: true }
   );
+  window.addEventListener(
+    'pageshow',
+    () => {
+      syncTopHeaderHeight();
+      syncVisualViewportVars();
+      reanchorBottomFixedChrome(true);
+    },
+    { passive: true }
+  );
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) {
+      setTimeout(() => {
+        syncTopHeaderHeight();
+        syncVisualViewportVars();
+        reanchorBottomFixedChrome(true);
+      }, 80);
+    }
+  });
+  let scrollSettleReanchorTimer = 0;
+  window.addEventListener(
+    'scroll',
+    () => {
+      if (scrollSettleReanchorTimer) clearTimeout(scrollSettleReanchorTimer);
+      scrollSettleReanchorTimer = setTimeout(() => {
+        scrollSettleReanchorTimer = 0;
+        reanchorBottomFixedChrome(false);
+      }, 220);
+    },
+    { passive: true }
+  );
   document.addEventListener('focusin', e => {
-    if (e.target?.id === 'universalSearchInput') {
+    if (e.target?.id === 'universalSearchInput' || e.target?.matches?.('input, textarea')) {
       syncVisualViewportVars();
       setTimeout(syncVisualViewportVars, 180);
     }
   });
   document.addEventListener('focusout', e => {
-    if (e.target?.id === 'universalSearchInput') {
-      setTimeout(syncVisualViewportVars, 120);
+    if (e.target?.id === 'universalSearchInput' || e.target?.matches?.('input, textarea')) {
+      setTimeout(() => {
+        syncVisualViewportVars();
+        reanchorBottomFixedChrome(true);
+      }, 150);
     }
   });
 

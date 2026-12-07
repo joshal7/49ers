@@ -2847,6 +2847,9 @@ async function buildTeamBundle(team, leagueCtx, { geminiApiKey = '', overflowApi
           fantasyStatusAbbr: irFantasyAbbr,
           isIrReturnQuestionable,
           sustainedInLastGame: earlySustainedInLastGame,
+          ...(earlySustainedInLastGame && latestCompletedGame?.week
+            ? { sustainedInWeek: Number(latestCompletedGame.week) }
+            : {}),
           exitedPriorGameWithoutReturn: earlyExitedWithoutReturn,
           missedPriorGame:
             earlyRoll && !earlyRoll.skip && earlyRoll.missedPriorGameKnown ? Boolean(earlyRoll.missedPriorGame) : undefined,
@@ -3272,6 +3275,9 @@ async function buildTeamBundle(team, leagueCtx, { geminiApiKey = '', overflowApi
       rosterBucket: p.rosterBucket,
       isIrReturnWindow: Boolean(p.rosterBucket === 'ir' && (p.health.isPracticeWindowOpen || p.health.isIrReturnQuestionable)),
       sustainedInLastGame: Boolean(p.health.sustainedInLastGame),
+      ...(p.health.sustainedInWeek ? { sustainedInWeek: Number(p.health.sustainedInWeek) } : {}),
+      blurbDateIso: p.health.blurbDateIso || null,
+      exitedPriorGameWithoutReturn: Boolean(p.health.exitedPriorGameWithoutReturn),
       wed: p.health.wed || '-',
       thu: p.health.thu || '-',
       fri: p.health.fri || '-',

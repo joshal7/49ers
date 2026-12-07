@@ -110,18 +110,21 @@ function formatPodcastEpisodeDate(isoStr = '') {
 function filterEpisodesLast7Days(episodes = [], referenceUpdatedAt = '') {
   if (!Array.isArray(episodes) || episodes.length === 0) return [];
   const nowMs = Date.now();
+  const refMs = referenceUpdatedAt ? new Date(referenceUpdatedAt).getTime() : NaN;
   const liveWindow = episodes.filter(ep => {
     const ms = ep?.publishedAt ? new Date(ep.publishedAt).getTime() : 0;
     return ms > 0 && nowMs - ms <= SEVEN_DAYS_MS + 3_600_000;
   });
-  if (liveWindow.length > 0) {
+  const isStaleOfflineBundle =
+    Number.isFinite(refMs) && nowMs - refMs > 4 * 86_400_000 && liveWindow.length < Math.min(6, episodes.length);
+  if (liveWindow.length > 0 && !isStaleOfflineBundle) {
     return liveWindow.sort((a, b) => new Date(b.publishedAt).getTime() - new Date(a.publishedAt).getTime());
   }
-  const refMs = referenceUpdatedAt ? new Date(referenceUpdatedAt).getTime() : nowMs;
+  const anchorMs = Number.isFinite(refMs) ? refMs : nowMs;
   return episodes
     .filter(ep => {
       const ms = ep?.publishedAt ? new Date(ep.publishedAt).getTime() : 0;
-      return ms > 0 && refMs - ms <= SEVEN_DAYS_MS + 3_600_000;
+      return ms > 0 && anchorMs - ms <= SEVEN_DAYS_MS + 3_600_000;
     })
     .sort((a, b) => new Date(b.publishedAt).getTime() - new Date(a.publishedAt).getTime());
 }

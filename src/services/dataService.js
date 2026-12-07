@@ -137,6 +137,7 @@ import { selectBestEspnArticleImage } from '../engine/salientMediaEngine.js';
 import {
   buildDeterministicCoachingMatchup,
   getActiveTeamConfig,
+  hasCrossOpponentCoachLeak,
   isNflHubMode,
   resolveTeamConfig,
   resolveTeamDataBasePath
@@ -955,6 +956,7 @@ export function hydrateLiveBootSnapshotOnBoot(appData, nowMs = Date.now()) {
     );
 
     if (um && (umPatchAdvancedWeek || umNowCompletedOnSched)) {
+      const prevUmOppAbbr = normalizeTeamAbbrClient(um.oppAbbr || '');
       const nextUnfinished = schedList.find(g => g && !g.completed && !g.isByeWeek) || null;
       const targetWk = Number(umPatch?.week || nextUnfinished?.week || appData.meta.currentWeek || um.week);
       const nextOppAbbr = normalizeTeamAbbrClient(
@@ -962,6 +964,7 @@ export function hydrateLiveBootSnapshotOnBoot(appData, nowMs = Date.now()) {
       );
       const nextOppName =
         (umPatchAdvancedWeek ? umPatch.oppName : '') || nextUnfinished?.opponent?.name || nextOppAbbr || um.oppName;
+      const nextIsTbdOpp = !nextOppAbbr || nextOppAbbr === 'TBD' || nextOppAbbr === 'BYE';
       const nextDateIso = (umPatchAdvancedWeek ? umPatch.dateIso : null) || nextUnfinished?.dateIso || um.dateIso;
       const formatSchedVenue = v =>
         typeof v === 'string'
@@ -988,6 +991,7 @@ export function hydrateLiveBootSnapshotOnBoot(appData, nowMs = Date.now()) {
       if (nextOppName) um.oppName = nextOppName;
       if (umPatchAdvancedWeek && umPatch.oppLogoUrl) um.oppLogoUrl = umPatch.oppLogoUrl;
       else if (nextUnfinished?.opponent?.logoUrl) um.oppLogoUrl = nextUnfinished.opponent.logoUrl;
+      else if (!nextIsTbdOpp) um.oppLogoUrl = buildEspnTeamLogoUrl(nextOppAbbr);
       um.homeAway = (umPatchAdvancedWeek && umPatch.homeAway) || nextUnfinished?.homeAway || um.homeAway;
       if (umPatchAdvancedWeek && umPatch.oppRecord) um.oppRecord = umPatch.oppRecord;
       else if (nextUnfinished?.opponent?.record) um.oppRecord = nextUnfinished.opponent.record;
@@ -1006,30 +1010,134 @@ export function hydrateLiveBootSnapshotOnBoot(appData, nowMs = Date.now()) {
       um.sfScore = null;
       um.oppScore = null;
       um.result = null;
+      um.weather = null;
       um.statusDetail = (umPatchAdvancedWeek && umPatch.statusDetail) || nextUnfinished?.statusDetail || '';
       if (umPatchAdvancedWeek && umPatch.betting && um.betting) {
         um.betting = { ...um.betting, ...umPatch.betting };
       }
+
+      // Atomically purge prior-opponent coaching matchup, key matchups, franchise history, and opponentHealth
+      // so Week N-1 players/coaches (e.g. Giants players/Harbaugh staff) NEVER bleed into Week N (e.g. Rams)!
+      const oppChangedOnBoot = Boolean(nextOppAbbr && nextOppAbbr !== prevUmOppAbbr);
+      if (oppChangedOnBoot || hasCrossOpponentCoachLeak(um.coachingMatchup?.headline || '', activeTeam, nextOppAbbr)) {
+        um.aiMatchupMeta = null;
+        um.coachingMatchup = buildDeterministicCoachingMatchup({
+          team: activeTeam,
+          metaCoaches: appData.meta?.coaches || null,
+          week: targetWk,
+          oppAbbr: nextOppAbbr,
+          oppName: um.oppName,
+          oppRecord: um.oppRecord,
+          oppCoachName: nextUnfinished?.opponent?.coach || '',
+          homeAway: um.homeAway || 'home'
+        });
+        um.keyMatchupsMatrix = [];
+        if (um.franchiseHistory && !nextIsTbdOpp) {
+          um.franchiseHistory = resolveLiveFranchiseHistoryForOpponent(um.franchiseHistory, {
+            teamAbbr: activeTeam.abbr,
+            teamNickname: activeTeam.nickname,
+            oppAbbr: nextOppAbbr,
+            oppShortName: nextUnfinished?.opponent?.shortName || um.oppName,
+            scheduleGames: schedList,
+            pfrQueryUrl: buildPfrHeadToHeadUrl(activeTeam.abbr, nextOppAbbr),
+            keepExistingGames: false
+          });
+        }
+      }
+      if (um.opponentHealth && (oppChangedOnBoot || normalizeTeamAbbrClient(um.opponentHealth.teamAbbr || '') !== nextOppAbbr)) {
+        um.opponentHealth.teamAbbr = nextOppAbbr;
+        um.opponentHealth.teamName = um.oppName;
+        um.opponentHealth.teamInjuriesUrl = nextIsTbdOpp
+          ? 'https://www.espn.com/nfl/injuries'
+          : buildEspnTeamInjuriesUrl(nextOppAbbr);
+        um.opponentHealth.gameDayRoster = null;
+        um.opponentHealth.liveInGameInjuries = [];
+        um.opponentHealth._hasLiveOfficialCurrentWeekReport = false;
+        um.opponentHealth._officialCoveredSlots = {};
+        um.opponentHealth._hasOfficialGameDesignations = false;
+        delete um.opponentHealth._preGameInjuryReport;
+        delete um.opponentHealth._preGameKeyStartersHealthy;
+        um.opponentHealth.injuryReport = [];
+        um.opponentHealth.keyStartersHealthy = [];
+        um.opponentHealth.irReserve = [];
+        um.opponentHealth.activeRoster = [];
+        um.opponentHealth.summary = computeTeamHealthSummary({
+          injuryReport: [],
+          irReserve: [],
+          totalStarters: 22
+        });
+        um.opponentHealth._needsHydrationForOpp = nextOppAbbr;
+      }
+      appData.liveGameDay = null;
+      appData._oppNewsWire = [];
+
       if (appData.meta.currentWeek && targetWk > Number(appData.meta.currentWeek)) {
         appData.meta.currentWeek = targetWk;
       }
-      // Roll stale static pre-game health forward on boot so prior-week DNP/LP rows (e.g. Week 12 Wed report
-      // for players who played vs Seahawks) never appear as "Postgame Health" before live overlay finishes!
+      // Roll stale static pre-game health forward on boot so prior-week DNP/LP rows AND two-week-old
+      // `sustainedInLastGame` flags (e.g. Week 12 Seahawks injuries on a Week 13 static bundle) never bleed into Week 14!
       if (appData.health && Number(appData.health.week || 0) < targetWk) {
+        const priorHealthWk = Number(appData.health.week || 0);
+        const justCompletedWk = targetWk - 1;
         appData.health.week = targetWk;
+        appData.health.gameDayRoster = null;
+        delete appData.health._preGamePracticeReport;
+        delete appData.health._liveSustainedInGameRows;
+
+        // Purge stale `sustainedInLastGame` / `exitedPriorGameWithoutReturn` / `INACTIVE` flags from static roster
+        // that belonged to an earlier week (`priorHealthWk - 1`, NOT the just-completed `justCompletedWk`!).
+        for (const rp of appData.roster?.players || []) {
+          if (!rp?.health) continue;
+          const sustWk = Number(rp.health.sustainedInWeek || 0);
+          if (rp.health.sustainedInLastGame && (!sustWk || sustWk < justCompletedWk)) {
+            rp.health.sustainedInLastGame = false;
+            rp.health.exitedPriorGameWithoutReturn = false;
+          }
+          if (rp.rosterBucket === 'active') {
+            rp.health.wed = '-';
+            rp.health.thu = '-';
+            rp.health.fri = '-';
+            if (String(rp.health.fantasyStatusAbbr || '').toUpperCase() === 'INACTIVE') {
+              rp.health.fantasyStatusAbbr = '';
+            }
+            if (/^inactive$/i.test(String(rp.health.shortComment || '').trim())) {
+              rp.health.shortComment = '';
+            }
+            if (/^inactive$/i.test(String(rp.health.longComment || '').trim())) {
+              rp.health.longComment = '';
+            }
+          }
+        }
+
         const playedSet = new Set((appData._livePlayedPlayerIds || []).map(String));
         const prevRows = Array.isArray(appData.health.practiceReport) ? appData.health.practiceReport : [];
-        const filteredRows = prevRows.filter(r => {
-          if (!r) return false;
-          if (r.sustainedInLastGame || r.isInGameInjury) return true;
-          const pid = String(r.playerId || '');
-          if (pid && playedSet.has(pid)) return false;
-          // Without played-ID confirmation, still drop players who had Vet Rest / cleared status
-          if (/vet\s*rest|not\s+injury\s+related|\bnir\b/i.test(`${r.injuryType || ''} ${r.wed || ''} ${r.thu || ''} ${r.fri || ''}`)) {
-            return false;
-          }
-          return true;
-        });
+        const filteredRows = prevRows
+          .map(r => {
+            if (!r) return null;
+            const sustWk = Number(r.sustainedInWeek || 0);
+            const isStalePriorSustained = Boolean(r.sustainedInLastGame) && (!sustWk || sustWk < justCompletedWk);
+            if (!isStalePriorSustained) return r;
+            return {
+              ...r,
+              sustainedInLastGame: false,
+              exitedPriorGameWithoutReturn: false
+            };
+          })
+          .filter(r => {
+            if (!r) return false;
+            if (r.isInGameInjury || (r.sustainedInLastGame && Number(r.sustainedInWeek || 0) >= justCompletedWk)) {
+              return true;
+            }
+            const pid = String(r.playerId || '');
+            if (pid && playedSet.has(pid)) return false;
+            // Without played-ID confirmation, drop players who had Vet Rest / cleared status
+            if (/vet\s*rest|not\s+injury\s+related|\bnir\b/i.test(`${r.injuryType || ''} ${r.wed || ''} ${r.thu || ''} ${r.fri || ''}`)) {
+              return false;
+            }
+            // Drop rows whose static `priorHealthWk` is older than the just-completed week unless still confirmed
+            if (priorHealthWk > 0 && priorHealthWk < justCompletedWk) return false;
+            return true;
+          });
         appData.health.practiceReport = rolloverPracticeReportForUpcomingWeek(filteredRows, {
           clearPracticeDays: true,
           upcomingWeek: targetWk
@@ -6665,9 +6773,19 @@ export async function hydrateLiveGameDayRosters(appData, nowMs = Date.now(), opt
         ? appData.health._liveSustainedInGameRows
         : [];
       const sustainedByNorm = new Map();
+      // Strictly capture ONLY genuine current-game in-game injuries (`isInGameInjury` / `isInGameReturned`
+      // or explicitly stamped `sustainedInWeek === activeGdWeek`), NEVER prior-week `sustainedInLastGame` carryover!
       for (const r of [...cachedSustained, ...liveSfRows]) {
-        if (!r || !(r.sustainedInLastGame || r.isInGameInjury || r.isInGameReturned)) continue;
-        sustainedByNorm.set(normalizeLookupName(r.name), r);
+        if (!r) continue;
+        const isCurrentGameInGame =
+          Boolean(r.isInGameInjury || r.isInGameReturned) ||
+          (Boolean(r.sustainedInLastGame) && activeGdWeek > 0 && Number(r.sustainedInWeek || 0) === activeGdWeek);
+        if (!isCurrentGameInGame) continue;
+        sustainedByNorm.set(normalizeLookupName(r.name), {
+          ...r,
+          sustainedInLastGame: true,
+          ...(activeGdWeek > 0 ? { sustainedInWeek: activeGdWeek } : {})
+        });
       }
       const sustainedSfRows = [...sustainedByNorm.values()];
       const capturedPregameInactives =
@@ -7153,7 +7271,12 @@ export async function hydrateLiveGameDayRosters(appData, nowMs = Date.now(), opt
     });
 
     const sfInGameSignals = windowState.hasKickoffStarted
-      ? extractLiveInGameInjurySignals(sfNews, sfActivePlayers, windowState, sfModel.inactiveKeySet)
+      ? extractLiveInGameInjurySignals(
+          sfNews,
+          sfActivePlayers,
+          { ...windowState, teamAbbr: activeTeamGd.abbr },
+          sfModel.inactiveKeySet
+        )
       : { byKey: new Map(), list: [] };
     sfModel.inGameSignals = sfInGameSignals;
     appData.health.gameDayRoster = sfModel;
@@ -7163,13 +7286,18 @@ export async function hydrateLiveGameDayRosters(appData, nowMs = Date.now(), opt
       activeRosterPlayers: sfActivePlayers
     });
 
-    // Persist newly sustained mid-game injuries separately so an immediate post-Final ESPN `/injuries`
-    // refresh (which doesn't include them yet) can NEVER wipe them before Week N+1 rollover!
+    // Persist ONLY genuinely observed mid-game injuries (`isInGameInjury` / `isInGameReturned`) separately
+    // so an immediate post-Final ESPN `/injuries` refresh can never wipe them — and NEVER pull prior-week
+    // `sustainedInLastGame` rows from static pre-game JSON into today's live in-game list!
     const liveSustainedSf = appData.health.practiceReport.filter(
-      r => Boolean(r?.sustainedInLastGame || r?.isInGameInjury || r?.isInGameReturned)
+      r => Boolean(r?.isInGameInjury || r?.isInGameReturned)
     );
     if (liveSustainedSf.length > 0) {
-      appData.health._liveSustainedInGameRows = liveSustainedSf.map(r => ({ ...r, sustainedInLastGame: true }));
+      appData.health._liveSustainedInGameRows = liveSustainedSf.map(r => ({
+        ...r,
+        sustainedInLastGame: true,
+        ...(windowState.week ? { sustainedInWeek: Number(windowState.week) } : {})
+      }));
     }
 
     const byId = new Map(appData.health.practiceReport.map(r => [String(r.playerId || ''), r]));
@@ -7219,8 +7347,9 @@ export async function hydrateLiveGameDayRosters(appData, nowMs = Date.now(), opt
         p.health.playBadgeLabel = reportMatch.playBadgeLabel || reportMatch.badgeLabel || p.health.playBadgeLabel;
         p.health.isInGameInjury = Boolean(reportMatch.isInGameInjury);
         p.health.isInGameReturned = Boolean(reportMatch.isInGameReturned);
-        if (reportMatch.sustainedInLastGame || reportMatch.isInGameInjury || reportMatch.isInGameReturned) {
+        if (reportMatch.isInGameInjury || reportMatch.isInGameReturned) {
           p.health.sustainedInLastGame = true;
+          if (windowState.week) p.health.sustainedInWeek = Number(windowState.week);
           if (reportMatch.beatComment) {
             p.health.shortComment = reportMatch.beatComment;
             p.health.longComment = reportMatch.beatComment;
@@ -8371,68 +8500,109 @@ export async function hydrateLiveEspnOverlay(appData, { skipPostReconcile = fals
         um.sfRecord = `${appData.meta.teamRecord} (${divOrdPart})`;
       }
 
-      if (weekAdvanced) {
-        const dt = nextGame.dateIso ? new Date(nextGame.dateIso) : null;
-        const tz = activeTeam.timezone || 'America/Los_Angeles';
-        const tzShort = tz === 'America/Los_Angeles' ? 'PT' : tz === 'America/New_York' || tz === 'America/Detroit' ? 'ET' : tz === 'America/Chicago' ? 'CT' : tz === 'America/Denver' ? 'MT' : 'ET';
-        const kickoffFmt = dt && !Number.isNaN(dt.getTime())
-          ? `${dt.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', timeZone: tz })} • ${dt.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', timeZone: tz })} ${tzShort} (${nextGame.broadcast || 'NFL'})`
-          : nextGame.statusDetail || '';
+      const oppHealthTeamAbbr = normalizeTeamAbbrClient(um.opponentHealth?.teamAbbr || '');
+      const oppHealthNeedsReset = Boolean(
+        um.opponentHealth &&
+          !isTbdOpponent &&
+          (oppHealthTeamAbbr !== oppAbbr || um.opponentHealth._needsHydrationForOpp === oppAbbr)
+      );
+      const oppHealthNeedsRosterFetch = Boolean(
+        um.opponentHealth &&
+          !isTbdOpponent &&
+          (weekAdvanced || oppHealthNeedsReset || (um.opponentHealth.activeRoster || []).length === 0)
+      );
+      const coachingNeedsRebuild = Boolean(
+        weekAdvanced ||
+          oppHealthNeedsReset ||
+          hasCrossOpponentCoachLeak(
+            [um.coachingMatchup?.headline, um.coachingMatchup?.summary, ...(um.coachingMatchup?.bullets || [])].join(' '),
+            activeTeam,
+            oppAbbr
+          )
+      );
 
-        um.week = nextWk;
-        um.gameId = nextGame.id || um.gameId;
-        um.gameUrl = nextGame.gameUrl || um.gameUrl;
-        um.oppAbbr = oppAbbr;
-        um.oppName = nextGame.opponent?.name || oppAbbr;
-        um.oppLogoUrl = isTbdOpponent ? '' : nextGame.opponent?.logoUrl || buildEspnTeamLogoUrl(oppAbbr);
-        um.homeAway = nextGame.homeAway || 'home';
-        um.dateIso = nextGame.dateIso || um.dateIso || um.kickoffIso;
-        um.kickoffIso = nextGame.dateIso || um.kickoffIso;
-        um.kickoffDisplay = kickoffFmt;
-        um.venue = `${nextGame.venue?.name || ''}${nextGame.venue?.city ? ` (${nextGame.venue.city})` : ''} • ${nextGame.venue?.surface || 'Grass'}`;
-        um.aiMatchupMeta = null;
-        um.coachingMatchup = buildDeterministicCoachingMatchup({
-          team: activeTeam,
-          metaCoaches: appData.meta?.coaches || null,
-          week: nextWk,
-          oppAbbr,
-          oppName: um.oppName,
-          oppRecord: um.oppRecord,
-          oppCoachName: nextGame.opponent?.coach || '',
-          homeAway: nextGame.homeAway || 'home'
-        });
-        um.keyMatchupsMatrix = [];
-        if (um.franchiseHistory && !isTbdOpponent) {
-          um.franchiseHistory = resolveLiveFranchiseHistoryForOpponent(um.franchiseHistory, {
-            teamAbbr: activeTeam.abbr,
-            teamNickname: activeTeam.nickname,
-            oppAbbr,
-            oppShortName: nextGame.opponent?.shortName || um.oppName,
-            scheduleGames: appData.scheduleMatchup.schedule || [],
-            pfrQueryUrl: buildPfrHeadToHeadUrl(activeTeam.abbr, oppAbbr),
-            keepExistingGames: oppAbbr === initialOppAbbr
-          });
-        }
-        if (um.opponentHealth) {
-          um.opponentHealth.teamAbbr = oppAbbr;
-          um.opponentHealth.teamName = um.oppName;
-          um.opponentHealth.teamInjuriesUrl = isTbdOpponent ? 'https://www.espn.com/nfl/injuries' : buildEspnTeamInjuriesUrl(oppAbbr);
-          um.opponentHealth.gameDayRoster = null;
-          um.opponentHealth.liveInGameInjuries = [];
-          delete um.opponentHealth._preGameInjuryReport;
-          delete um.opponentHealth._preGameKeyStartersHealthy;
+      if (weekAdvanced || coachingNeedsRebuild || oppHealthNeedsRosterFetch) {
+        if (weekAdvanced) {
+          const dt = nextGame.dateIso ? new Date(nextGame.dateIso) : null;
+          const tz = activeTeam.timezone || 'America/Los_Angeles';
+          const tzShort = tz === 'America/Los_Angeles' ? 'PT' : tz === 'America/New_York' || tz === 'America/Detroit' ? 'ET' : tz === 'America/Chicago' ? 'CT' : tz === 'America/Denver' ? 'MT' : 'ET';
+          const kickoffFmt = dt && !Number.isNaN(dt.getTime())
+            ? `${dt.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', timeZone: tz })} • ${dt.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', timeZone: tz })} ${tzShort} (${nextGame.broadcast || 'NFL'})`
+            : nextGame.statusDetail || '';
+
+          um.week = nextWk;
+          um.gameId = nextGame.id || um.gameId;
+          um.gameUrl = nextGame.gameUrl || um.gameUrl;
+          um.oppAbbr = oppAbbr;
+          um.oppName = nextGame.opponent?.name || oppAbbr;
+          um.oppLogoUrl = isTbdOpponent ? '' : nextGame.opponent?.logoUrl || buildEspnTeamLogoUrl(oppAbbr);
+          um.homeAway = nextGame.homeAway || 'home';
+          um.dateIso = nextGame.dateIso || um.dateIso || um.kickoffIso;
+          um.kickoffIso = nextGame.dateIso || um.kickoffIso;
+          um.kickoffDisplay = kickoffFmt;
+          um.venue = `${nextGame.venue?.name || ''}${nextGame.venue?.city ? ` (${nextGame.venue.city})` : ''} • ${nextGame.venue?.surface || 'Grass'}`;
+          um.weather = null;
           appData.liveGameDay = null;
-          um.opponentHealth.injuryReport = [];
-          um.opponentHealth.keyStartersHealthy = [];
-          um.opponentHealth.irReserve = [];
-          um.opponentHealth.activeRoster = [];
+          appData._oppNewsWire = [];
+        }
+
+        if (coachingNeedsRebuild) {
+          um.aiMatchupMeta = null;
+          um.coachingMatchup = buildDeterministicCoachingMatchup({
+            team: activeTeam,
+            metaCoaches: appData.meta?.coaches || null,
+            week: nextWk,
+            oppAbbr,
+            oppName: um.oppName || nextGame.opponent?.name || oppAbbr,
+            oppRecord: um.oppRecord,
+            oppCoachName: nextGame.opponent?.coach || '',
+            homeAway: nextGame.homeAway || um.homeAway || 'home'
+          });
+          um.keyMatchupsMatrix = [];
+          if (um.franchiseHistory && !isTbdOpponent) {
+            um.franchiseHistory = resolveLiveFranchiseHistoryForOpponent(um.franchiseHistory, {
+              teamAbbr: activeTeam.abbr,
+              teamNickname: activeTeam.nickname,
+              oppAbbr,
+              oppShortName: nextGame.opponent?.shortName || um.oppName,
+              scheduleGames: appData.scheduleMatchup.schedule || [],
+              pfrQueryUrl: buildPfrHeadToHeadUrl(activeTeam.abbr, oppAbbr),
+              keepExistingGames: oppAbbr === initialOppAbbr && !oppHealthNeedsReset
+            });
+          }
+          mutated = true;
+        }
+
+        if (um.opponentHealth && (weekAdvanced || oppHealthNeedsRosterFetch)) {
+          const isDifferentOppTeam = weekAdvanced || oppHealthTeamAbbr !== oppAbbr || um.opponentHealth._needsHydrationForOpp === oppAbbr;
+          if (isDifferentOppTeam) {
+            um.opponentHealth.teamAbbr = oppAbbr;
+            um.opponentHealth.teamName = um.oppName || nextGame.opponent?.name || oppAbbr;
+            um.opponentHealth.teamInjuriesUrl = isTbdOpponent
+              ? 'https://www.espn.com/nfl/injuries'
+              : buildEspnTeamInjuriesUrl(oppAbbr);
+            um.opponentHealth.gameDayRoster = null;
+            um.opponentHealth.liveInGameInjuries = [];
+            um.opponentHealth._hasLiveOfficialCurrentWeekReport = false;
+            um.opponentHealth._officialCoveredSlots = {};
+            um.opponentHealth._hasOfficialGameDesignations = false;
+            delete um.opponentHealth._preGameInjuryReport;
+            delete um.opponentHealth._preGameKeyStartersHealthy;
+            delete um.opponentHealth._needsHydrationForOpp;
+            appData.liveGameDay = null;
+            um.opponentHealth.injuryReport = [];
+            um.opponentHealth.keyStartersHealthy = [];
+            um.opponentHealth.irReserve = [];
+            um.opponentHealth.activeRoster = [];
+            mutated = true;
+          }
 
           if (!isTbdOpponent) {
             const oppSlug = toEspnTeamSlugClient(oppAbbr);
             const [oppRosterRaw, oppDepthRaw, nextOppInjRaw] = await Promise.all([
               fetchCorsJson(`https://site.web.api.espn.com/apis/site/v2/sports/football/nfl/teams/${oppSlug}/roster`).catch(() => null),
               fetchCorsJson(`https://site.web.api.espn.com/apis/site/v2/sports/football/nfl/teams/${oppSlug}/depthcharts`).catch(() => null),
-              oppAbbr !== initialOppAbbr
+              oppAbbr !== initialOppAbbr || !oppInjuriesRaw
                 ? fetchCorsJson(
                     `https://site.web.api.espn.com/apis/site/v2/sports/football/nfl/injuries?team=${encodeURIComponent(oppSlug)}`
                   ).catch(() => null)
@@ -8515,6 +8685,7 @@ export async function hydrateLiveEspnOverlay(appData, { skipPostReconcile = fals
                 irReserve: irList,
                 totalStarters: 22
               });
+              mutated = true;
             }
           }
         }
@@ -9232,12 +9403,27 @@ export async function hydrateLiveEspnOverlay(appData, { skipPostReconcile = fals
             liveInjuredKeys.add(k);
           }
         }
+        const latestCompWk = Number(latestCompletedSchedGame?.week || 0);
         for (const p of appData.roster.players) {
           if (!p?.health) continue;
           const k = normPlayerNameKey(p.name);
           const wasVetRest =
             p.health.wed === 'Vet Rest' ||
             /not injury related|nir\s*-?\s*rest|\brest\b|coach'?s decision|healthy scratch/i.test(p.health.injuryType || '');
+          // Clear stale prior-week `sustainedInLastGame` / `exitedPriorGameWithoutReturn` flags when the player's
+          // injury blurb/stamp predates the just-completed game (e.g. Week 12 Seahawks injuries after Week 13 Giants!).
+          const blurbMsCheck = p.health.blurbDateIso ? Date.parse(p.health.blurbDateIso) : NaN;
+          const isStalePriorWeekSustained =
+            Boolean(p.health.sustainedInLastGame) &&
+            !p.health.isInGameInjury &&
+            ((latestCompWk > 0 && Number(p.health.sustainedInWeek || 0) > 0 && Number(p.health.sustainedInWeek) < latestCompWk) ||
+              (Number.isFinite(latestCompletedKickoffMsForOverlay) &&
+                Number.isFinite(blurbMsCheck) &&
+                blurbMsCheck < latestCompletedKickoffMsForOverlay - 12 * 3_600_000));
+          if (isStalePriorWeekSustained) {
+            p.health.sustainedInLastGame = false;
+            p.health.exitedPriorGameWithoutReturn = false;
+          }
           if (earlyWeekBlankPractice) {
             p.health.wed = '-';
             p.health.thu = '-';
@@ -9258,7 +9444,8 @@ export async function hydrateLiveEspnOverlay(appData, { skipPostReconcile = fals
             const hasActiveDesig = ['out', 'doubtful', 'questionable'].includes(
               String(p.health.status || '').toLowerCase()
             );
-            if (weekAdvancedFlag || wasVetRest || !hasActiveDesig) {
+            const playedCleanlyInLastGame = Boolean(p.id && playedInCompletedGameIds.has(String(p.id)));
+            if (weekAdvancedFlag || wasVetRest || !hasActiveDesig || playedCleanlyInLastGame) {
               p.health.isOnPracticeReport = false;
               p.health.status = 'Active';
               p.health.injuryType = '';
@@ -9496,7 +9683,11 @@ export async function hydrateLiveEspnOverlay(appData, { skipPostReconcile = fals
           rp.health.exitedPriorGameWithoutReturn = false;
         } else if (hasPostKickoffInjurySignal) {
           rp.health.sustainedInLastGame = true;
+          if (latestCompletedSchedGame?.week) rp.health.sustainedInWeek = Number(latestCompletedSchedGame.week);
           if (postKoSig?.exitedWithoutReturn) rp.health.exitedPriorGameWithoutReturn = true;
+        } else if (sfEarlyRoll?.sustainedInLastGame && latestCompletedSchedGame?.week) {
+          rp.health.sustainedInLastGame = true;
+          rp.health.sustainedInWeek = Number(latestCompletedSchedGame.week);
         }
         if (sfEarlyRoll?.missedPriorGameKnown) {
           rp.health.missedPriorGame = Boolean(sfEarlyRoll.missedPriorGame);
@@ -9553,6 +9744,10 @@ export async function hydrateLiveEspnOverlay(appData, { skipPostReconcile = fals
             playBadgeLabel: p.health.playBadgeLabel,
             archetypeNote: p.health.archetypeNote || '',
             factors: p.health.factors || [],
+            blurbDateIso: p.health.blurbDateIso || null,
+            sustainedInLastGame: Boolean(p.health.sustainedInLastGame),
+            ...(p.health.sustainedInWeek ? { sustainedInWeek: Number(p.health.sustainedInWeek) } : {}),
+            exitedPriorGameWithoutReturn: Boolean(p.health.exitedPriorGameWithoutReturn),
             beatComment: pickMeaningfulInjuryComment(p.health.longComment, p.health.shortComment, p.health.irBeatNote)
           }));
         if (Array.isArray(appData.health._preGamePracticeReport)) {
@@ -9567,9 +9762,36 @@ export async function hydrateLiveEspnOverlay(appData, { skipPostReconcile = fals
 
     if (oppTeamInj?.injuries && appData.scheduleMatchup.upcomingMatchup?.opponentHealth) {
       const oh = appData.scheduleMatchup.upcomingMatchup.opponentHealth;
+      const ohMatchesActiveOpp =
+        !activeOppAbbr || !oh.teamAbbr || normalizeTeamAbbrClient(oh.teamAbbr) === activeOppAbbr;
+      if (!ohMatchesActiveOpp) {
+        oh.teamAbbr = activeOppAbbr;
+        oh.teamName = activeOppName || activeOppAbbr;
+        oh.injuryReport = [];
+        oh.keyStartersHealthy = [];
+        oh.irReserve = [];
+        oh.activeRoster = [];
+        delete oh._preGameInjuryReport;
+        delete oh._preGameKeyStartersHealthy;
+      }
+      // Roster membership cross-check so players from a prior week's opponent (e.g. Giants players inside Rams table)
+      // can NEVER survive in `existingReportByKey` when the active opponent's live roster is loaded!
+      const liveOppRosterKeySet =
+        Array.isArray(oh.activeRoster) && oh.activeRoster.length >= 25
+          ? new Set(
+              [
+                ...oh.activeRoster.map(p => normPlayerNameKey(p?.name || '')),
+                ...(oh.irReserve || []).map(p => normPlayerNameKey(p?.name || '')),
+                ...oppTeamInj.injuries.map(it => normPlayerNameKey(it?.athlete?.displayName || ''))
+              ].filter(Boolean)
+            )
+          : null;
       const existingReportByKey = new Map(
-        (oh.injuryReport || [])
+        (ohMatchesActiveOpp ? oh.injuryReport || [] : [])
           .filter(p => {
+            if (!p?.name) return false;
+            const nk = normPlayerNameKey(p.name);
+            if (liveOppRosterKeySet && !liveOppRosterKeySet.has(nk)) return false;
             if (!earlyWeekBlankPractice && !weekAdvancedFlag) return true;
             const stL = String(p.preGameStatus || p.gameStatus || '').toLowerCase();
             const injL = String(p.injuryType || '').toLowerCase();

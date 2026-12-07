@@ -10,7 +10,7 @@ import {
   scopeBeatTextToPlayer
 } from './injuryProbabilityModel.js';
 import { decodeHtmlEntities, sanitizePlayerDisplayName, stripHtmlAndDecodeEntities } from './linkIntegrity.js';
-import { getActiveTeamConfig, resolveTeamConfig } from '../config/teamRegistry.js';
+import { ALL_NFL_TEAMS, getActiveTeamConfig, resolveTeamConfig } from '../config/teamRegistry.js';
 
 export { getPracticeReportLeadDays };
 
@@ -1394,6 +1394,71 @@ function clauseStartsWithDifferentPlayerSurname(clause = '', activeSubjects = []
   return allMatchers.some(m => m.lastNameLower === leadLower && !activeSurnames.has(leadLower));
 }
 
+const PREGAME_ACTIVE_OR_CLEARED_BLURB_RE =
+  /\b(?:(?:is\s+)?set\s+to\s+play(?:\s+through)?|will\s+play\s+through|expected\s+to\s+play\s+through|cleared\s+to\s+(?:participate\s+in\s+full|play|suit\s+up)|was\s+cleared\s+to\s+participate|limited\s+(?:his|her)\s+practice\s+reps|participat(?:ed|ing)\s+in\s+(?:full\s+)?practice|practiced\s+in\s+full|avoided\s+an?\s+injury\s+designation|off\s+the\s+injury\s+report|carries\s+no\s+injury\s+designation|is\s+active\s+for\s+(?:sunday|monday|thursday|saturday|today|tonight)['’]?s?\s+(?:game|contest|matchup)|will\s+suit\s+up|good\s+to\s+go\s+for\s+(?:sunday|monday|thursday|saturday))\b/i;
+
+const FRESH_CURRENT_GAME_EXIT_CUE_RE =
+  /\b(?:re-?aggravat|aggravated\s+(?:his|her|the)\b|re-?injur|ruled\s+out\s+for\s+the\s+(?:rest|remainder)|did\s+not\s+return|will\s+not\s+return|won['’]?t\s+return|blue\s+medical\s+tent|medical\s+tent|went\s+to\s+the\s+locker\s+room|headed\s+to\s+the\s+locker\s+room|carted\s+off|exited\s+(?:today|tonight)['’]?s?\s+(?:game|contest|win|loss))\b/i;
+
+/**
+ * Returns `true` when an injury wire blurb/clause is clearly a retrospective prior-week recap
+ * (e.g. "suffered a knee injury against the Seahawks in Week 12, which limited his practice reps
+ * both Wednesday and Thursday. He was cleared to participate in full Friday...") or a pre-game
+ * active/cleared note ("is set to play through a stinger injury that he picked up during the
+ * 49ers' 20-17 win over the Seahawks in Week 12") rather than a new injury sustained in the
+ * current/just-completed game (`currentWeek`, `oppAbbr`/`oppName`). Works across ALL 32 NFL clubs.
+ */
+export function isRetrospectivePriorWeekOrPregameClearedBlurb(
+  text = '',
+  { currentWeek = null, teamAbbr = '', oppAbbr = '', oppName = '' } = {}
+) {
+  const s = String(text || '').trim();
+  if (!s) return false;
+  const curWk = Number(currentWeek || 0);
+
+  // 1. Pre-game active / cleared / weekly practice-rep summary without a fresh in-game exit
+  if (PREGAME_ACTIVE_OR_CLEARED_BLURB_RE.test(s) && !FRESH_CURRENT_GAME_EXIT_CUE_RE.test(s)) {
+    return true;
+  }
+
+  // 2. Explicit reference to an EARLIER NFL week (e.g. "in Week 12" when current/completed game is Week 13)
+  //    unless the blurb also explicitly reports a fresh re-aggravation/exit in the current week
+  if (curWk >= 2) {
+    const wkMatches = [...s.matchAll(/\bweek\s*(\d{1,2})\b/gi)].map(m => Number(m[1])).filter(Number.isFinite);
+    if (wkMatches.length > 0 && wkMatches.every(w => w > 0 && w < curWk)) {
+      if (!/\b(?:re-?aggravat|aggravated|re-?injur|exited\s+(?:today|tonight|sunday|monday|thursday|saturday)['’]?s?\s+game\s+early|did\s+not\s+return\s+(?:sunday|today|tonight)|ruled\s+out\s+for\s+the\s+(?:rest|remainder))\b/i.test(s)) {
+        return true;
+      }
+    }
+  }
+
+  // 3. Explicit attribution of the injury to a DIFFERENT NFL opponent (e.g. "against the Seahawks"
+  //    or "win over the Seahawks" when the current/completed game was against the Giants)
+  const normSelf = normalizeCanonicalTeamAbbr(teamAbbr || '');
+  const normOpp = normalizeCanonicalTeamAbbr(oppAbbr || '');
+  if (normOpp && normOpp !== 'TBD' && normOpp !== 'BYE') {
+    const oppLower = String(oppName || '').toLowerCase();
+    for (const t of ALL_NFL_TEAMS || []) {
+      const ab = normalizeCanonicalTeamAbbr(t.abbr || '');
+      if (!ab || ab === normSelf || ab === normOpp) continue;
+      const nick = String(t.nickname || '').trim();
+      if (!nick || nick.length < 4) continue;
+      if (oppLower && oppLower.includes(nick.toLowerCase())) continue;
+      const otherOppRe = new RegExp(
+        `\\b(?:against|vs\\.?|versus|over|to)\\s+(?:the\\s+)?(?:${nick.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')})\\b`,
+        'i'
+      );
+      if (otherOppRe.test(s)) {
+        if (!FRESH_CURRENT_GAME_EXIT_CUE_RE.test(s)) {
+          return true;
+        }
+      }
+    }
+  }
+
+  return false;
+}
+
 /**
  * Evaluates live post-kickoff beat tweets & wire blurbs (`[Kickoff, Final)`) to track real-time
  * in-game injuries and return probabilities for ANY active 49ers or Opponent player:
@@ -1454,6 +1519,17 @@ export function extractLiveInGameInjurySignals(
   for (const { item, pubMs, text } of relevantItems) {
     // Skip pre-game inactive list recaps posted right around kickoff
     if (/\b(?:today'?s|official|week\s*\d+|game[\s-]?day)\s+inactives\b/i.test(text)) continue;
+    // Skip retrospective prior-week or pre-game active/cleared blurbs (e.g. Week 12 Seahawks blurbs published around Week 13 kickoff!)
+    if (
+      isRetrospectivePriorWeekOrPregameClearedBlurb(text, {
+        currentWeek: windowState.week,
+        teamAbbr: windowState.teamAbbr || '',
+        oppAbbr: windowState.oppAbbr || '',
+        oppName: windowState.oppName || ''
+      })
+    ) {
+      continue;
+    }
 
     const clauses = splitTextIntoInjuryClauses(text);
     let activeSubjectMatchers = [];
@@ -2243,11 +2319,18 @@ export function buildTeamGameDayRosterModel({
       extractMedicalInjuryFromNotes(compRow?.reason || '') ||
       extractMedicalInjuryFromNotes(combinedNote);
 
+    const noteHasNonRetrospectiveRuledOut =
+      /\b(?:ruled\s+out|will\s+not\s+play)\b/i.test(combinedNote) &&
+      !/\b(?:not|never|wasn['’]?t|isn['’]?t|won['’]?t\s+be)\s+ruled\s+out\b/i.test(combinedNote) &&
+      !isRetrospectivePriorWeekOrPregameClearedBlurb(combinedNote, {
+        currentWeek: effectiveWindow.week,
+        teamAbbr,
+        oppAbbr: effectiveWindow.oppAbbr || '',
+        oppName: effectiveWindow.oppName || ''
+      });
     const isPreDeclaredOut =
       !injRow?.isInGameInjury &&
-      (statusLower === 'out' ||
-        statusLower === 'inactive' ||
-        /\bruled out\b|\bwill not play\b/i.test(combinedNote));
+      (statusLower === 'out' || statusLower === 'inactive' || noteHasNonRetrospectiveRuledOut);
 
     const isWireInactive = wireSignals.inactiveKeys.has(k);
     const isLateWarmupScratch = Boolean(wireSignals.lateOverrideInactiveKeys?.has(k));
@@ -2274,15 +2357,16 @@ export function buildTeamGameDayRosterModel({
         combinedNote
       );
 
-    // When an authoritative official inactive list (Club Official / RotoWire / ESPN Official) is already posted,
-    // NEVER allow ambiguous non-warmup wire prose or stale non-medical pre-declared status to tack extra "Healthy Scratches"
-    // onto the official list (e.g. Nate Hobbs after IR activation!). Only explicit late warmup scratches or verified
-    // pre-declared medical Outs may supplement an official list — and anyone actively playing on-field is ALWAYS Active.
+    // When an authoritative official T-90m inactive list (Club Official / RotoWire / ESPN Official) is posted,
+    // it is COMPLETE & EXHAUSTIVE for all 53 active-roster players (both injured Outs and healthy scratches).
+    // NEVER allow stale prior-week ESPN `INACTIVE` tags, stale Friday Out notes, or ambiguous non-warmup wire prose
+    // (e.g. Jordan Watkins active for Week 13 after missing Week 12!) to tack extra inactives onto the official list.
+    // Only explicit post-T-90m warmup scratches may supplement an official list — and players active on-field are ALWAYS Active.
     const effectiveWireInactive = hasAuthoritativeOfficialList
       ? isLateWarmupScratch
       : isWireInactive;
     const effectivePreDeclaredOut = hasAuthoritativeOfficialList
-      ? isPreDeclaredOut && Boolean(medicalInjuryType)
+      ? false
       : isPreDeclaredOut;
 
     if (!isLivePlayedOnField && (isCompInactive || effectiveWireInactive || effectivePreDeclaredOut) && !isWireActive) {
@@ -4437,7 +4521,7 @@ function extractPostGameSourceMeta(item = {}, fallbackLabel = 'Beat Wire') {
   return { sourceName, sourceHandle, sourceUrl };
 }
 
-export const POST_GAME_SNAPSHOT_VERSION = 3;
+export const POST_GAME_SNAPSHOT_VERSION = 4;
 
 const POSTGAME_ORIGIN_RE =
   /\b(?:suffered\s+(?:a|an|his|her)\s+(?:[a-z0-9 -]{0,24}\s+)?(?:injur\w*|sprain|strain|tear|fracture|concussion|stinger|bruise|spasm|contusion|dislocation|issue)|sustained\s+(?:a|an|his|her)\s+(?:[a-z0-9 -]{0,24}\s+)?(?:injur\w*|sprain|strain|tear|fracture|concussion|stinger|bruise|spasm|contusion|dislocation)|(?:injured|hurt|tweaked|aggravated|re-?aggravated)\s+(?:his|her)\s+[a-z0-9 -]{2,24}|(?:exited|left)\s+(?:sunday|monday|thursday|saturday|tonight|yesterday|the)['’]?s?\s*(?:game|win|loss|contest|matchup)\s+(?:early\s+)?(?:with|due\s+to)|(?:exited|left)\s+in\s+the\s+(?:1st|2nd|3rd|4th|first|second|third|fourth)\s+(?:quarter|half)|questionable\s+to\s+return|doubtful\s+to\s+return|did(?:n['’]?t|\s+not)\s+return|will\s+not\s+return|won['’]?t\s+return|ruled\s+out\s+for\s+the\s+(?:rest|remainder)|carted\s+off|blue\s+medical\s+tent|medical\s+tent|concussion\s+protocol|evaluated\s+for\s+(?:a|an)\s+(?:concussion|head\s+injury)|underwent\s+(?:an?\s+)?(?:mri|x-?ray)|scheduled\s+for\s+(?:an?\s+)?(?:mri|x-?ray)|mri\s+(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday|tomorrow|today|results?|was|came\s+back|showed|revealed|confirmed)|x-?rays?\s+(?:were|came\s+back|showed|negative|positive)|post-?game\s+injury|undergo(?:es|ing)?\s+further\s+evaluation|slow\s+to\s+get\s+up)\b/i;
@@ -4748,6 +4832,10 @@ export function buildPostGameInjuryReportModel({
     {
       isActive: true,
       hasKickoffStarted: true,
+      week: windowState.week || null,
+      teamAbbr,
+      oppAbbr: windowState.oppAbbr || '',
+      oppName: windowState.oppName || '',
       kickoffMs,
       safetyEndMs: Math.min(ts, completedAtMs + 90 * 60_000),
       isExplicitLive: true
@@ -4873,6 +4961,16 @@ export function buildPostGameInjuryReportModel({
         : lead;
     if (!combined) continue;
     if (/\b(?:today'?s|official|week\s*\d+|game[\s-]?day)\s+inactives\b/i.test(combined)) continue;
+    if (
+      isRetrospectivePriorWeekOrPregameClearedBlurb(combined, {
+        currentWeek: windowState.week,
+        teamAbbr,
+        oppAbbr: windowState.oppAbbr || '',
+        oppName: windowState.oppName || ''
+      })
+    ) {
+      continue;
+    }
     chronologicalItems.push({ item, pubMs, text: combined });
   }
   chronologicalItems.sort((a, b) => a.pubMs - b.pubMs);
@@ -5060,11 +5158,47 @@ export function buildPostGameInjuryReportModel({
     }
   }
 
-  // 5. Merge any `practiceReport` rows explicitly marked `sustainedInLastGame`
+  // 5. Merge any `practiceReport` rows explicitly confirmed as sustained in THIS completed game
+  //    (NEVER pull stale prior-week `sustainedInLastGame` flags from an earlier week like Week 12 Seahawks into Week 13 Giants!)
+  const targetCompWeek = Number(windowState.week || 0);
   for (const row of practiceReport || []) {
     if (!row || !row.sustainedInLastGame) continue;
     const k = normalizeLookupName(row.name || '');
     if (!k || isExcludedPregameNonParticipant(k)) continue;
+    const rowSustWeek = Number(row.sustainedInWeek || 0);
+    if (rowSustWeek > 0 && targetCompWeek > 0 && rowSustWeek !== targetCompWeek) {
+      continue;
+    }
+    const note = String(row.shortComment || row.beatComment || row.longComment || '').trim();
+    const blurbMs = row.blurbDateIso ? Date.parse(row.blurbDateIso) : NaN;
+    const hasPostKickoffBlurb = Number.isFinite(blurbMs) && blurbMs >= kickoffMs - 5 * 60_000;
+    // Reject rows with a pre-kickoff blurb timestamp (e.g. 7 days prior) or retrospective prior-week/pre-game-cleared prose!
+    if (Number.isFinite(blurbMs) && blurbMs < kickoffMs - 5 * 60_000) {
+      continue;
+    }
+    if (
+      note &&
+      isRetrospectivePriorWeekOrPregameClearedBlurb(note, {
+        currentWeek: targetCompWeek,
+        teamAbbr,
+        oppAbbr: windowState.oppAbbr || '',
+        oppName: windowState.oppName || ''
+      })
+    ) {
+      continue;
+    }
+    // Require explicit current-game provenance: either stamped `sustainedInWeek === targetCompWeek`,
+    // an explicit `isInGameInjury`/`isInGameReturned` live flag, or a post-kickoff `blurbDateIso`!
+    if (
+      !(
+        (rowSustWeek > 0 && rowSustWeek === targetCompWeek) ||
+        row.isInGameInjury ||
+        row.isInGameReturned ||
+        hasPostKickoffBlurb
+      )
+    ) {
+      continue;
+    }
     const rec = ensureEntry(k, {
       playerId: row.playerId || row.id || '',
       name: row.name,
@@ -5079,7 +5213,6 @@ export function buildPostGameInjuryReportModel({
     if (row.injuryType && (!rec.injuryType || rec.injuryType === 'In-Game Injury')) {
       rec.injuryType = row.injuryType;
     }
-    const note = String(row.shortComment || row.beatComment || row.longComment || '').trim();
     if (note) {
       const scoped = scopeBeatTextToPlayer(note, rec.name) || note;
       const noteDetail = extractPostGameInjuryDetail(scoped, rec.injuryType);
@@ -5092,13 +5225,12 @@ export function buildPostGameInjuryReportModel({
         applyReturnOutcome(rec, 'returned', 2);
       }
       const diag = extractPostGameDiagnosticUpdate(scoped, rec.injuryType);
-      const blurbMs = row.blurbDateIso ? Date.parse(row.blurbDateIso) : NaN;
       appendPlayerUpdate(rec, {
         text: scoped,
         diagnosticLabel: diag?.label || '',
         diagnosticTone: diag?.tone || 'neutral',
         severityRank: diag?.severityRank || 0,
-        pubMs: Number.isFinite(blurbMs) && blurbMs >= kickoffMs ? blurbMs : completedAtMs + 15 * 60_000,
+        pubMs: hasPostKickoffBlurb ? blurbMs : completedAtMs + 15 * 60_000,
         sourceName: 'ESPN Injury Wire',
         sourceHandle: '',
         sourceUrl: row.espnUrl || '',

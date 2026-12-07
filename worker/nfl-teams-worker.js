@@ -28,6 +28,7 @@ import {
   buildNflHubManifest,
   buildTeamCssVarsStyleBlock,
   getTeamByAbbr,
+  hasCrossOpponentCoachLeak,
   hasCrossTeam49ersLeak,
   isNflHubHost,
   isOfficialTeamHost,
@@ -406,6 +407,7 @@ function isCacheableStructuredIntel(rawText = '', team = null, oppAbbr = '') {
   const s = String(rawText || '').trim();
   if (s.length < 80) return false;
   if (team && hasCrossTeam49ersLeak(s, team, oppAbbr)) return false;
+  if (team && oppAbbr && hasCrossOpponentCoachLeak(s, team, oppAbbr)) return false;
   const start = s.indexOf('{');
   const end = s.lastIndexOf('}');
   if (start < 0 || end <= start) return false;
@@ -2694,7 +2696,8 @@ export default {
       if (
         existing &&
         !body.forceRefresh &&
-        !hasCrossTeam49ersLeak(existing.rawText || JSON.stringify(existing.data || ''), team, oppAbbr)
+        !hasCrossTeam49ersLeak(existing.rawText || JSON.stringify(existing.data || ''), team, oppAbbr) &&
+        !hasCrossOpponentCoachLeak(existing.rawText || JSON.stringify(existing.data || ''), team, oppAbbr)
       ) {
         return jsonResp({ cached: true, teamAbbr: team.abbr, ...existing }, 200, cors);
       }

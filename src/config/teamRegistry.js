@@ -2477,6 +2477,32 @@ export function getTeamCoaches(teamOrAbbr = null, metaCoaches = null) {
   };
 }
 
+export function buildAuthoritativeOpponentStaffTitle(oppAbbr = '', oppName = 'Opponent', oppCoachName = '') {
+  const cleanOppAbbr = String(oppAbbr || '').toUpperCase().trim();
+  const oppSeed =
+    cleanOppAbbr && cleanOppAbbr !== 'TBD' && cleanOppAbbr !== 'BYE' ? NFL_COACHES_SEED[cleanOppAbbr] || null : null;
+  if (oppCoachName) return String(oppCoachName).trim();
+  if (!oppSeed) return `${oppName || cleanOppAbbr || 'Opponent'} Staff`;
+  const oppSameHcDc = oppSeed.hc && oppSeed.dc && oppSeed.hc.toLowerCase() === oppSeed.dc.toLowerCase();
+  const oppSameHcOc = oppSeed.hc && oppSeed.oc && oppSeed.hc.toLowerCase() === oppSeed.oc.toLowerCase();
+  if (oppSameHcDc) {
+    return [`HC/DC ${oppSeed.hc}`, oppSeed.oc && !oppSameHcOc ? `OC ${oppSeed.oc}` : '']
+      .filter(Boolean)
+      .join(' & ');
+  }
+  if (oppSameHcOc) {
+    return [`HC/OC ${oppSeed.hc}`, oppSeed.dc ? `DC ${oppSeed.dc}` : ''].filter(Boolean).join(' & ');
+  }
+  return [
+    oppSeed.hc ? `HC ${oppSeed.hc}` : '',
+    oppSeed.oc ? `OC ${oppSeed.oc}` : '',
+    oppSeed.dc ? `DC ${oppSeed.dc}` : ''
+  ]
+    .filter(Boolean)
+    .join(', ')
+    .replace(/, ([^,]+)$/, ' & $1');
+}
+
 export function buildDeterministicCoachingMatchup({
   team = null,
   metaCoaches = null,
@@ -2489,36 +2515,7 @@ export function buildDeterministicCoachingMatchup({
 } = {}) {
   const activeTeam = resolveTeamConfig(team || getActiveTeamConfig());
   const coaches = getTeamCoaches(activeTeam, metaCoaches);
-  const cleanOppAbbr = String(oppAbbr || '').toUpperCase().trim();
-  const oppSeed = cleanOppAbbr && cleanOppAbbr !== 'TBD' && cleanOppAbbr !== 'BYE' ? NFL_COACHES_SEED[cleanOppAbbr] || null : null;
-  const oppSameHcDc = oppSeed?.hc && oppSeed?.dc && oppSeed.hc.toLowerCase() === oppSeed.dc.toLowerCase();
-  const oppSameHcOc = oppSeed?.hc && oppSeed?.oc && oppSeed.hc.toLowerCase() === oppSeed.oc.toLowerCase();
-  const oppStaffTitle = oppCoachName
-    ? oppCoachName
-    : oppSeed
-      ? oppSameHcDc
-        ? [
-            `HC/DC ${oppSeed.hc}`,
-            oppSeed.oc && !oppSameHcOc ? `OC ${oppSeed.oc}` : ''
-          ]
-            .filter(Boolean)
-            .join(' & ')
-        : oppSameHcOc
-          ? [
-              `HC/OC ${oppSeed.hc}`,
-              oppSeed.dc ? `DC ${oppSeed.dc}` : ''
-            ]
-              .filter(Boolean)
-              .join(' & ')
-          : [
-              oppSeed.hc ? `HC ${oppSeed.hc}` : '',
-              oppSeed.oc ? `OC ${oppSeed.oc}` : '',
-              oppSeed.dc ? `DC ${oppSeed.dc}` : ''
-            ]
-              .filter(Boolean)
-              .join(', ')
-              .replace(/, ([^,]+)$/, ' & $1')
-      : `${oppName} Staff`;
+  const oppStaffTitle = buildAuthoritativeOpponentStaffTitle(oppAbbr, oppName, oppCoachName);
   const venueTag = homeAway === 'home' ? activeTeam.stadium : 'Road Test';
   const oppRecTag = oppRecord && oppRecord !== '—' ? ` (${oppRecord})` : '';
 
@@ -2553,4 +2550,49 @@ export function hasCrossTeam49ersLeak(text = '', teamInput = null, oppAbbr = '')
   return /\b(?:kyle\s+shanahan|raheem\s+morris|klay\s+kubiak|john\s+lynch|levi['’]?s\s+stadium|san\s+francisco\s+49ers|49ers\s+faithful|49ers\.joshal\.com|overthecap\.com\/salary-cap\/san-francisco-49ers)\b/i.test(
     hay
   );
+}
+
+const OTHER_COACH_REGEX_CACHE = new Map();
+
+/**
+ * Detects cross-opponent coaching bleed-over across ALL 32 NFL clubs (e.g., Week 14 SF vs. LAR
+ * accidentally inheriting Week 13 NYG coaches John Harbaugh / Matt Nagy / Dennard Wilson).
+ * Checks full HC/OC/DC names from `NFL_COACHES_SEED` for every franchise EXCEPT `activeTeam` and `oppAbbr`.
+ */
+export function hasCrossOpponentCoachLeak(text = '', teamInput = null, oppAbbr = '') {
+  const hay = String(text || '').trim();
+  if (!hay) return false;
+  const activeTeam = resolveTeamConfig(teamInput || getActiveTeamConfig());
+  const cleanSelf = String(activeTeam?.abbr || '').toUpperCase().trim();
+  const cleanOpp = String(oppAbbr || '').toUpperCase().trim();
+  if (!cleanOpp || cleanOpp === 'TBD' || cleanOpp === 'BYE') return false;
+
+  const allowedAbbrs = new Set([cleanSelf, cleanOpp]);
+  const allowedNames = new Set();
+  for (const ab of allowedAbbrs) {
+    const seed = NFL_COACHES_SEED[ab];
+    if (!seed) continue;
+    for (const role of ['hc', 'oc', 'dc']) {
+      const nm = String(seed[role] || '').trim().toLowerCase();
+      if (nm) allowedNames.add(nm);
+    }
+  }
+
+  for (const [abbr, seed] of Object.entries(NFL_COACHES_SEED)) {
+    if (allowedAbbrs.has(abbr) || !seed) continue;
+    for (const role of ['hc', 'oc', 'dc']) {
+      const fullName = String(seed[role] || '').trim();
+      if (!fullName || fullName.split(/\s+/).length < 2) continue;
+      const lower = fullName.toLowerCase();
+      if (allowedNames.has(lower)) continue;
+      let rx = OTHER_COACH_REGEX_CACHE.get(lower);
+      if (!rx) {
+        const escaped = fullName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '\\s+');
+        rx = new RegExp(`\\b${escaped}\\b`, 'i');
+        OTHER_COACH_REGEX_CACHE.set(lower, rx);
+      }
+      if (rx.test(hay)) return true;
+    }
+  }
+  return false;
 }

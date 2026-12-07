@@ -48,8 +48,10 @@ import {
 import { formatCompletedGameRecapForPrompt } from '../engine/gameDayRosterEngine.js';
 import {
   ALL_NFL_TEAMS,
+  buildAuthoritativeOpponentStaffTitle,
   getActiveTeamConfig,
   getTeamCoaches,
+  hasCrossOpponentCoachLeak,
   hasCrossTeam49ersLeak,
   isNflHubHost,
   isOfficialTeamHost,
@@ -3345,18 +3347,24 @@ export function buildDailyMatchupIntelPrompt(appData) {
 
   const spreadCal = describeSpreadCalibration(um.betting?.spread || '', oppName, um.oppRecord || '', activeTeam);
   const balancedComparison = buildBalancedLeagueComparisonBlock(appData, { compact: true });
-  const defaultHeadline = `${coaches.hc} & DC ${coaches.dc} vs. ${oppName} Staff`;
+  const sameHcDc = coaches.hc && coaches.dc && coaches.hc.toLowerCase() === coaches.dc.toLowerCase();
+  const ourLead = sameHcDc ? `HC/DC ${coaches.hc}` : `${coaches.hc} & DC ${coaches.dc}`;
+  const oppStaffTitle = buildAuthoritativeOpponentStaffTitle(oppAbbr, oppName);
+  const authoritativeHeadline = `${ourLead} vs. ${oppStaffTitle}`;
   const existingHeadline =
-    um.coachingMatchup?.headline && !hasCrossTeam49ersLeak(um.coachingMatchup.headline, activeTeam, oppAbbr)
+    um.coachingMatchup?.headline &&
+    !hasCrossTeam49ersLeak(um.coachingMatchup.headline, activeTeam, oppAbbr) &&
+    !hasCrossOpponentCoachLeak(um.coachingMatchup.headline, activeTeam, oppAbbr)
       ? um.coachingMatchup.headline
-      : defaultHeadline;
+      : authoritativeHeadline;
   const ourStaffDesc = [coaches.hc, coaches.oc && coaches.oc !== coaches.hc ? `OC ${coaches.oc}` : '', `DC ${coaches.dc}`]
     .filter(Boolean)
     .join(', ');
 
   return [
     `DAILY_MATCHUP_INTEL_JSON — Synthesize today's impartial, two-sided All-22 film & situational preview for Week ${um.week || ''} ${teamFull} (${um.sfRecord || ''}) vs. ${oppName} (${um.oppRecord || ''}).`,
-    `Current Coaching Headline to preserve/refine (keep salient HC/OC/DC names): "${existingHeadline}"`,
+    `AUTHORITATIVE 2026 COACHING STAFFS (MANDATORY — NEVER SUBSTITUTE ANOTHER TEAM'S COACHES): ${teamAbbr}: ${ourStaffDesc} | ${oppAbbr} (${oppName}): ${oppStaffTitle}.`,
+    `Current Coaching Headline to preserve/refine (keep exact authoritative HC/OC/DC names for BOTH teams): "${existingHeadline}"`,
     `Venue & Line: ${formatBriefVenueString(um.venue)} | Spread ${um.betting?.spread || '—'}, O/U ${um.betting?.overUnder || '—'}, ${um.betting?.restAdvantage || ''}`,
     `SPREAD & IMPARTIALITY CALIBRATION: ${spreadCal.guidanceLine}`,
     balancedComparison ? `LEAGUE-WIDE SYMMETRIC COMPARISON (BOTH SIDES' STRENGTHS & WEAKNESSES):\n${balancedComparison}` : '',
@@ -3415,7 +3423,10 @@ export function parseAndSanitizeDailyMatchupIntel(rawTextOrObj, um = {}, rosterP
   if (bullets.length < 3) return null;
 
   const combinedCoachText = [headline, summary, ...bullets].join(' ');
-  if (hasCrossTeam49ersLeak(combinedCoachText, activeTeam, oppAbbr)) {
+  if (
+    hasCrossTeam49ersLeak(combinedCoachText, activeTeam, oppAbbr) ||
+    hasCrossOpponentCoachLeak(combinedCoachText, activeTeam, oppAbbr)
+  ) {
     return null;
   }
 
@@ -3466,7 +3477,10 @@ export function hydrateCachedDailyMatchupIntel(appData) {
     cached.coachingMatchup?.summary,
     ...(cached.coachingMatchup?.bullets || [])
   ].join(' ');
-  if (hasCrossTeam49ersLeak(cachedCoachText, activeTeam, oppAbbr)) {
+  if (
+    hasCrossTeam49ersLeak(cachedCoachText, activeTeam, oppAbbr) ||
+    hasCrossOpponentCoachLeak(cachedCoachText, activeTeam, oppAbbr)
+  ) {
     safeDeleteLocalKey(cacheKey);
     return false;
   }
@@ -3532,6 +3546,11 @@ export async function refreshDailyMatchupIntelIfDue({
       Number(um.aiMatchupMeta?.week) === Number(um.week) &&
       String(um.aiMatchupMeta?.oppAbbr || '').toUpperCase() === oppAbbr &&
       !hasCrossTeam49ersLeak(
+        [um.coachingMatchup?.headline, um.coachingMatchup?.summary, ...(um.coachingMatchup?.bullets || [])].join(' '),
+        activeTeam,
+        oppAbbr
+      ) &&
+      !hasCrossOpponentCoachLeak(
         [um.coachingMatchup?.headline, um.coachingMatchup?.summary, ...(um.coachingMatchup?.bullets || [])].join(' '),
         activeTeam,
         oppAbbr
@@ -4108,6 +4127,189 @@ export function hasActiveCapOrTransactionStoryline(appData, sourceCandidates = [
   return { active: hasFreshCapWire, isOffseason: false, freshMoves: [] };
 }
 
+function parseWltRecordTriple(recStr = '') {
+  const m = String(recStr || '')
+    .trim()
+    .match(/^(\d{1,2})-(\d{1,2})(?:-(\d))?$/);
+  if (!m) return null;
+  const w = Number(m[1]);
+  const l = Number(m[2]);
+  const t = m[3] != null ? Number(m[3]) : 0;
+  if (!Number.isFinite(w) || !Number.isFinite(l) || !Number.isFinite(t)) return null;
+  if (w + l + t > 18 || w > 17 || l > 17 || t > 3) return null;
+  return { w, l, t, display: t > 0 ? `${w}-${l}-${t}` : `${w}-${l}` };
+}
+
+/**
+ * Collects authoritative 2026 W-L(-T) records for all 32 NFL clubs from live standings,
+ * Monte Carlo simulator inputs, schedule, and team metadata.
+ */
+export function collectAuthoritative2026TeamRecords(appData = null) {
+  const byAbbr = new Map();
+  if (!appData || typeof appData !== 'object') return byAbbr;
+
+  const setRec = (rawAbbr, w, l, t = 0) => {
+    const ab = String(rawAbbr || '')
+      .toUpperCase()
+      .trim()
+      .replace(/^WSH$/, 'WAS')
+      .replace(/^JAC$/, 'JAX');
+    if (!ab || ab === 'TBD' || ab === 'BYE') return;
+    const nw = Number(w);
+    const nl = Number(l);
+    const nt = Number(t || 0);
+    if (!Number.isFinite(nw) || !Number.isFinite(nl) || nw < 0 || nl < 0 || nw + nl + nt > 18) return;
+    byAbbr.set(ab, {
+      abbr: ab,
+      w: nw,
+      l: nl,
+      t: nt,
+      gamesPlayed: nw + nl + nt,
+      display: nt > 0 ? `${nw}-${nl}-${nt}` : `${nw}-${nl}`
+    });
+  };
+
+  const simIn = appData.seasonal?.playoffPicture?.simulatorInputs || null;
+  const confLists = [
+    ...(Array.isArray(simIn?.conferenceTeams) ? simIn.conferenceTeams : []),
+    ...(Array.isArray(simIn?.nfcTeams) ? simIn.nfcTeams : [])
+  ];
+  for (const team of confLists) {
+    if (team?.abbr && (team.wins != null || team.losses != null)) {
+      setRec(team.abbr, team.wins || 0, team.losses || 0, team.ties || 0);
+    }
+  }
+  for (const mapObj of [simIn?.otherConferenceStandings, simIn?.afcStandings]) {
+    if (!mapObj || typeof mapObj !== 'object') continue;
+    for (const [ab, st] of Object.entries(mapObj)) {
+      if (st && (st.wins != null || st.losses != null)) {
+        setRec(ab, st.wins || 0, st.losses || 0, st.ties || 0);
+      }
+    }
+  }
+  for (const g of appData.scheduleMatchup?.schedule || []) {
+    const ab = g?.opponent?.abbr;
+    const parsed = parseWltRecordTriple(g?.opponent?.record);
+    if (ab && parsed && (!byAbbr.has(ab) || parsed.w + parsed.l + parsed.t > (byAbbr.get(ab)?.gamesPlayed || 0))) {
+      setRec(ab, parsed.w, parsed.l, parsed.t);
+    }
+  }
+  const um = appData.scheduleMatchup?.upcomingMatchup;
+  if (um?.oppAbbr && um?.oppRecord) {
+    const parsed = parseWltRecordTriple(um.oppRecord);
+    if (parsed && (!byAbbr.has(um.oppAbbr) || parsed.w + parsed.l + parsed.t >= (byAbbr.get(um.oppAbbr)?.gamesPlayed || 0))) {
+      setRec(um.oppAbbr, parsed.w, parsed.l, parsed.t);
+    }
+  }
+  const activeAbbr = resolveTeamConfig(appData.meta?.teamAbbr || getActiveTeamConfig()).abbr;
+  const parsedSelf = parseWltRecordTriple(appData.meta?.teamRecord);
+  if (activeAbbr && parsedSelf) {
+    setRec(activeAbbr, parsedSelf.w, parsedSelf.l, parsedSelf.t);
+  }
+  return byAbbr;
+}
+
+const TEAM_RECORD_PATTERNS_CACHE = (() => {
+  const escRe = s => String(s || '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return (ALL_NFL_TEAMS || []).map(t => {
+    const names = [t.fullName, t.nickname].filter(Boolean);
+    const pat = names.map(escRe).join('|');
+    return {
+      abbr: t.abbr,
+      prefixRe: new RegExp(
+        `(\\b(?:a|an|the|now|at|over|against|versus|vs\\.?|facing|hosting|visiting)\\s+)(\\d{1,2}-\\d{1,2}(?:-\\d)?)(\\s+(?:${pat})\\b)`,
+        'gi'
+      ),
+      parenRe: new RegExp(`(\\b(?:${pat})\\s*\\()(\\d{1,2}-\\d{1,2}(?:-\\d)?)(\\))`, 'gi'),
+      postVerbRe: new RegExp(
+        `(\\b(?:${pat})(?:,?\\s+now|\\s+(?:dropped|fell|slid|improved|moved)\\s+to|\\s+sit(?:s|ting)?\\s+at|\\s+are)\\s+)(\\d{1,2}-\\d{1,2}(?:-\\d)?)\\b`,
+        'gi'
+      )
+    };
+  });
+})();
+
+function recordNeedsAnArticle(recDisplay = '') {
+  return /^(?:8|11|18)-/.test(String(recDisplay || ''));
+}
+
+function fixIndefiniteArticleBeforeRecord(leadStr = '', newRec = '') {
+  const needsAn = recordNeedsAnArticle(newRec);
+  return String(leadStr || '').replace(/\b(a|an)(\s+)$/i, (m, art, sp) => {
+    const isCap = art[0] === art[0].toUpperCase();
+    const nextArt = needsAn ? (isCap ? 'An' : 'an') : isCap ? 'A' : 'a';
+    return `${nextArt}${sp}`;
+  });
+}
+
+/**
+ * Deterministically repairs impossible prior-season W-L record hallucinations (e.g. "2-10 Giants"
+ * from 2024/2025 memory when live 2026 standings have the Giants at 7-4-1) across ALL 32 NFL clubs,
+ * while preserving exact matches, 1-game pre-vs-post-game deltas (e.g. 7-3-1 -> 7-4-1), and game scores.
+ */
+export function repairHallucinatedTeamRecordsInText(text = '', appData = null) {
+  const raw = String(text || '');
+  if (!raw || !appData) return raw;
+  const recordsByAbbr = collectAuthoritative2026TeamRecords(appData);
+  if (recordsByAbbr.size === 0) return raw;
+
+  let out = raw;
+  for (const tp of TEAM_RECORD_PATTERNS_CACHE) {
+    const auth = recordsByAbbr.get(tp.abbr);
+    if (!auth || auth.gamesPlayed < 2) continue;
+
+    const shouldReplace = citedStr => {
+      const parsed = parseWltRecordTriple(citedStr);
+      if (!parsed) return false;
+      const delta = Math.abs(parsed.w - auth.w) + Math.abs(parsed.l - auth.l) + Math.abs(parsed.t - auth.t);
+      // Allow exact match (0) or 1-game pre-game vs post-game delta (1); repair impossible >=2-game errors (e.g. 2-10 vs 7-4-1)
+      return delta >= 2;
+    };
+
+    out = out.replace(tp.prefixRe, (m, lead, rec, tail) => {
+      if (!shouldReplace(rec)) return m;
+      return `${fixIndefiniteArticleBeforeRecord(lead, auth.display)}${auth.display}${tail}`;
+    });
+    out = out.replace(tp.parenRe, (m, lead, rec, tail) => {
+      if (!shouldReplace(rec)) return m;
+      return `${lead}${auth.display}${tail}`;
+    });
+    out = out.replace(tp.postVerbRe, (m, lead, rec) => {
+      if (!shouldReplace(rec)) return m;
+      return `${lead}${auth.display}`;
+    });
+  }
+  return out;
+}
+
+export function repairDailyTopNewsBriefTeamRecords(brief = null, appData = null) {
+  if (!brief || typeof brief !== 'object' || !appData) {
+    return { brief, mutated: false };
+  }
+  let mutated = false;
+  const nextHeadline = repairHallucinatedTeamRecordsInText(brief.headline || '', appData);
+  if (nextHeadline !== (brief.headline || '')) mutated = true;
+  const nextSummary = brief.summary ? repairHallucinatedTeamRecordsInText(brief.summary, appData) : brief.summary;
+  if (nextSummary !== brief.summary) mutated = true;
+  const nextBullets = Array.isArray(brief.bullets)
+    ? brief.bullets.map(b => {
+        const rep = repairHallucinatedTeamRecordsInText(b, appData);
+        if (rep !== b) mutated = true;
+        return rep;
+      })
+    : brief.bullets;
+  if (!mutated) return { brief, mutated: false };
+  return {
+    brief: {
+      ...brief,
+      headline: nextHeadline,
+      ...(brief.summary !== undefined ? { summary: nextSummary } : {}),
+      bullets: nextBullets
+    },
+    mutated: true
+  };
+}
+
 export function buildDailyTopNewsBriefPrompt(
   appData,
   sourceCandidates = [],
@@ -4122,6 +4324,7 @@ export function buildDailyTopNewsBriefPrompt(
   const capYr = String(meta.seasonYear || 2026);
   const nextYr = String(Number(capYr) + 1);
   const capStatus = hasActiveCapOrTransactionStoryline(appData, sourceCandidates, nowMs);
+  const authRecords2026 = collectAuthoritative2026TeamRecords(appData);
 
   const sfPr = (appData?.health?.practiceReport || [])
     .slice(0, 10)
@@ -4164,9 +4367,15 @@ export function buildDailyTopNewsBriefPrompt(
     const boxscoreText = recapMatchesTarget ? formatCompletedGameRecapForPrompt(completedRecap) : '';
 
     const nextGamePromptInfo = resolveNextUpcomingGameForBrief(appData, tg);
+    const tgOppAbbr = String(tg.opponent?.abbr || '').toUpperCase();
+    const tgOppRecAuth = authRecords2026.get(tgOppAbbr)?.display || tg.opponent?.record || '';
+    const nextOppRecAuth =
+      authRecords2026.get(String(nextGamePromptInfo.oppAbbr || '').toUpperCase())?.display ||
+      nextGamePromptInfo.oppRecord ||
+      '';
     postGameDossierBlock = [
       `COMPLETED GAME PRIMARY LEAD (GAME IS FINAL — DO NOT WRITE ABOUT ${tgOpp.toUpperCase()} IN FUTURE TENSE):`,
-      `Week ${tg.week} Final — ${activeTeam.fullName} ${hasScore ? `${tg.sfScore}, ${tgOpp} ${tg.oppScore}` : `vs. ${tgOpp}`}${resStr ? ` (${resStr})` : ''}, moving ${activeTeam.city} to ${meta.teamRecord || ''}${meta.standingSummary ? ` (${meta.standingSummary})` : ''}. Next game: Week ${nextGamePromptInfo.week || meta.currentWeek || ''} ${nextGamePromptInfo.homeAway === 'away' ? 'at' : 'vs.'} ${nextGamePromptInfo.oppName || nextGamePromptInfo.oppAbbr || 'Opponent'}${nextGamePromptInfo.venue ? ` (${nextGamePromptInfo.venue})` : ''}.`,
+      `Week ${tg.week} Final — ${activeTeam.fullName} ${hasScore ? `${tg.sfScore}, ${tgOpp} ${tg.oppScore}` : `vs. ${tgOpp}`}${resStr ? ` (${resStr})` : ''}, moving ${activeTeam.city} to ${meta.teamRecord || ''}${meta.standingSummary ? ` (${meta.standingSummary})` : ''}${tgOppRecAuth ? ` and ${tgOpp} to ${tgOppRecAuth}` : ''}. Next game: Week ${nextGamePromptInfo.week || meta.currentWeek || ''} ${nextGamePromptInfo.homeAway === 'away' ? 'at' : 'vs.'} ${nextGamePromptInfo.oppName || nextGamePromptInfo.oppAbbr || 'Opponent'}${nextOppRecAuth ? ` (${nextOppRecAuth})` : ''}${nextGamePromptInfo.venue ? ` (${nextGamePromptInfo.venue})` : ''}.`,
       boxscoreText
         ? `AUTHORITATIVE COMPLETED GAME BOX SCORE & RECAP DOSSIER:\n${boxscoreText}`
         : `Verify full-game team & player stats (total yards, QB passing, top scrimmage/TD stars, debuts, defensive yards/takeaways/sacks, penalties, and in-game injuries) via Google Search Grounding so single mid-game tweets never distort the macro game story.`
@@ -4217,10 +4426,26 @@ export function buildDailyTopNewsBriefPrompt(
     .join('\n');
 
   const balancedLeagueBlock = buildBalancedLeagueComparisonBlock(appData, { compact: true });
+  const keyRecordAbbrs = Array.from(
+    new Set(
+      [
+        activeTeam.abbr,
+        String(tg?.opponent?.abbr || '').toUpperCase(),
+        String(um?.oppAbbr || '').toUpperCase(),
+        ...(activeTeam.divisionRivals || [])
+      ].filter(ab => ab && authRecords2026.has(ab))
+    )
+  );
+  const keyRecordsLine = keyRecordAbbrs
+    .map(ab => `${ab} ${authRecords2026.get(ab).display}`)
+    .join(' | ');
 
   return [
     `DAILY_TOP_NEWS_BRIEF_JSON — Act as an impartial national NFL Editor-in-Chief for "${activeTeam.brandName}" and synthesize today's ${activeTeam.fullName} (${meta.teamRecord || ''}${meta.standingSummary ? `, ${meta.standingSummary}` : ''}, Week ${meta.currentWeek || ''}, next vs. ${um.oppName || um.oppAbbr || 'Opponent'}) Top News Brief.`,
     postGameDossierBlock,
+    keyRecordsLine
+      ? `AUTHORITATIVE ${capYr} TEAM RECORDS (GROUND TRUTH — NEVER USE 2024/2025 RECORDS FROM MEMORY OR SEARCH): ${keyRecordsLine}`
+      : '',
     previousBriefLine,
     nfcContenders ? `${activeTeam.conference} Standings & Seed Context: ${nfcContenders}` : '',
     balancedLeagueBlock ? `LEAGUE-WIDE & MATCHUP BALANCE CONTEXT (USE FOR OBJECTIVE PROPORTION — DO NOT FORCE IRRELEVANT STATS):\n${balancedLeagueBlock}` : '',
@@ -4458,15 +4683,21 @@ export function parseAndSanitizeDailyTopNewsBrief(
     .replace(/\*\*/g, '')
     .replace(/\.{3,}|…+/g, '')
     .trim();
-  const headline = sanitizeHallucinatedRosterText(rawHeadline, rosterPlayers);
+  const headline = repairHallucinatedTeamRecordsInText(
+    sanitizeHallucinatedRosterText(rawHeadline, rosterPlayers),
+    appData
+  );
   const hasExplicitSummary = typeof parsed.summary === 'string' && parsed.summary.trim().length > 0;
   const summary = hasExplicitSummary
-    ? sanitizeBriefInlineLinksAndRoster(
-        parsed.summary,
-        byRefId,
-        sourceCandidates,
-        rosterPlayers,
-        citedRefIds
+    ? repairHallucinatedTeamRecordsInText(
+        sanitizeBriefInlineLinksAndRoster(
+          parsed.summary,
+          byRefId,
+          sourceCandidates,
+          rosterPlayers,
+          citedRefIds
+        ),
+        appData
       )
     : '';
 
@@ -4477,12 +4708,15 @@ export function parseAndSanitizeDailyTopNewsBrief(
   let bullets = parsed.bullets
     .map(b =>
       trimBulletToMaxWordsPreservingLinks(
-        sanitizeBriefInlineLinksAndRoster(
-          coerceBriefBulletEntryToString(b),
-          byRefId,
-          sourceCandidates,
-          rosterPlayers,
-          citedRefIds
+        repairHallucinatedTeamRecordsInText(
+          sanitizeBriefInlineLinksAndRoster(
+            coerceBriefBulletEntryToString(b),
+            byRefId,
+            sourceCandidates,
+            rosterPlayers,
+            citedRefIds
+          ),
+          appData
         ),
         86
       )
@@ -5743,7 +5977,8 @@ export function mergeDailyTopNewsBriefOnUpstreamRefresh(
 export function hydrateCachedDailyTopNewsBrief(appData, nowMs = Date.now()) {
   if (!appData?.news) return false;
   if (appData.news.dailyTopNewsBrief) {
-    appData.news.dailyTopNewsBrief = repairDailyTopNewsBriefLinks(appData.news.dailyTopNewsBrief).brief;
+    const linkRepUp = repairDailyTopNewsBriefLinks(appData.news.dailyTopNewsBrief).brief;
+    appData.news.dailyTopNewsBrief = repairDailyTopNewsBriefTeamRecords(linkRepUp, appData).brief;
   }
 
   const activeTeam = resolveTeamConfig(appData?.meta?.teamAbbr || getActiveTeamConfig());
@@ -5756,6 +5991,11 @@ export function hydrateCachedDailyTopNewsBrief(appData, nowMs = Date.now()) {
 
   const rawCached = safeReadLocalJson(briefCacheKey);
   let { brief: cached, mutated: cacheMutated } = repairDailyTopNewsBriefLinks(rawCached);
+  if (cached) {
+    const recRep = repairDailyTopNewsBriefTeamRecords(cached, appData);
+    cached = recRep.brief;
+    if (recRep.mutated) cacheMutated = true;
+  }
   if (cacheMutated && cached) {
     safeWriteLocalJson(briefCacheKey, cached);
   }

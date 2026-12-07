@@ -2197,7 +2197,22 @@ export function parseEspnSummaryToGamecast(summaryJson, { gameMeta = {}, activeT
       : { headline: '', tone: 'neu' };
 
   const possessingTeamObj = possessionSide === 'away' ? away : home;
-  const activeFieldDrive = isFieldGoalLastPlay && effectiveDrive ? effectiveDrive : latestDrive;
+  const rawActiveFieldDrive = isFieldGoalLastPlay && effectiveDrive ? effectiveDrive : latestDrive;
+  // When possession has flipped (e.g. turnover on downs, INT, fumble, punt, missed FG) before ESPN
+  // opens the new team's drive object, `latestDrive` still belongs to the PRIOR team (`teamSide !== possessionSide`).
+  // Reset field drive origin, prevPos, and Current Drive header to the new possessing team so the prior
+  // team's drive zone/shaft/logo NEVER lingers pointing in the opposite direction!
+  const driveMatchesPossession = Boolean(
+    !rawActiveFieldDrive ||
+      !rawActiveFieldDrive.teamSide ||
+      scoringPlayType ||
+      isFieldGoalLastPlay ||
+      rawActiveFieldDrive.teamSide === possessionSide
+  );
+  const activeFieldDrive = driveMatchesPossession ? rawActiveFieldDrive : null;
+  if (!driveMatchesPossession) {
+    prevPos = ballPos;
+  }
   const lastPlayIsKickoff = Boolean(
     effectivePlay?.isKickoff &&
       !hasTrailingAdminStoppage &&
@@ -2240,27 +2255,32 @@ export function parseEspnSummaryToGamecast(summaryJson, { gameMeta = {}, activeT
     ballPos0to100: Math.max(0, Math.min(100, ballPos)),
     prevPos0to100: Math.max(0, Math.min(100, prevPos)),
     driveStartPos0to100:
-      activeFieldDrive?.driveStartPos != null
+      driveMatchesPossession && activeFieldDrive?.driveStartPos != null
         ? Math.max(0, Math.min(100, activeFieldDrive.driveStartPos))
-        : Math.max(0, Math.min(100, prevPos)),
+        : Math.max(0, Math.min(100, ballPos)),
     firstDownPos0to100: Math.max(0, Math.min(100, firstDownPos)),
     lastPlayId: String(latestPlay?.id || rawSit?.lastPlay?.id || ''),
     lastPlayText,
     lastPlayHeadline: lastPlayHeadlineObj.headline,
     lastPlayHeadlineTone: lastPlayHeadlineObj.tone,
-    lastPlayIsPass: Boolean(effectivePlay?.isPass && !hasTrailingAdminStoppage),
-    lastPlayIsRun: Boolean(effectivePlay?.isRun && !hasTrailingAdminStoppage),
-    lastPlayIsSack: Boolean(effectivePlay?.isSack && !hasTrailingAdminStoppage),
-    lastPlayIsIncomplete: Boolean(effectivePlay?.isIncomplete && !hasTrailingAdminStoppage),
+    lastPlayIsPass: Boolean(driveMatchesPossession && effectivePlay?.isPass && !hasTrailingAdminStoppage),
+    lastPlayIsRun: Boolean(driveMatchesPossession && effectivePlay?.isRun && !hasTrailingAdminStoppage),
+    lastPlayIsSack: Boolean(driveMatchesPossession && effectivePlay?.isSack && !hasTrailingAdminStoppage),
+    lastPlayIsIncomplete: Boolean(driveMatchesPossession && effectivePlay?.isIncomplete && !hasTrailingAdminStoppage),
     lastPlayIsTurnover: Boolean(effectivePlay?.isTurnover && !hasTrailingAdminStoppage),
     lastPlayIsKickoff,
     kickoffGeometry,
     lastPlayIsStoppage: isAdminStoppageLastPlay,
     lastPlayYards: effectivePlay?.yards ?? 0,
-    currentDriveSummary: activeFieldDrive?.summary || '',
-    currentDriveTeamAbbr: activeFieldDrive?.teamAbbr || possessingTeamObj.abbr || possessionAbbr,
-    currentDriveTeamLogo: activeFieldDrive?.teamLogoUrl || possessingTeamObj.logoUrl || buildEspnTeamLogoUrl(possessionAbbr),
-    currentDriveTeamName: activeFieldDrive?.teamName || possessingTeamObj.shortName || possessionAbbr
+    currentDriveSummary: driveMatchesPossession ? activeFieldDrive?.summary || '' : '0 plays, 0 yards',
+    currentDriveTeamAbbr:
+      (driveMatchesPossession ? activeFieldDrive?.teamAbbr : '') || possessingTeamObj.abbr || possessionAbbr,
+    currentDriveTeamLogo:
+      (driveMatchesPossession ? activeFieldDrive?.teamLogoUrl : '') ||
+      possessingTeamObj.logoUrl ||
+      buildEspnTeamLogoUrl(possessionAbbr),
+    currentDriveTeamName:
+      (driveMatchesPossession ? activeFieldDrive?.teamName : '') || possessingTeamObj.shortName || possessionAbbr
   };
 
   // Quarter filter ordering
