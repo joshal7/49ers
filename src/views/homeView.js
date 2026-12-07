@@ -56,6 +56,8 @@ import {
   buildMockDraftTeamUrl,
   buildPfrTeamDraftUrl,
   formatWireSourceDisplayName,
+  isCommercialFantasyOrBettingFiller,
+  isGenericLeagueWideRoundupWithoutTeam,
   isPaywalledPublisher,
   sanitizeExternalUrl
 } from '../engine/linkIntegrity.js';
@@ -161,7 +163,12 @@ function renderSingleDashboardCard({
       const prioritizedHomeStream = sortNewsWithBreakingPriority(
         filterFreshVideosForCurrentSlate(
           filterOutCompletedGameAvailabilityItems(
-            (filteredRawItems || appData?.news?.rawStream || []).filter(i => !i?.filmOnlyScope),
+            (filteredRawItems || appData?.news?.rawStream || []).filter(i => {
+              if (!i || i.filmOnlyScope) return false;
+              if (isCommercialFantasyOrBettingFiller(i.title, i.summary, i.url)) return false;
+              if (isGenericLeagueWideRoundupWithoutTeam(i.title, i.summary, activeTeam)) return false;
+              return true;
+            }),
             appData,
             nowHomeMs
           ),
@@ -577,11 +584,19 @@ function renderSingleDashboardCard({
             ${iconSvg('stadium', 14)}
             <span>${esc(homeKickoffSub)}${!um.completed && um.betting?.restAdvantage ? ` • <strong>${esc(um.betting.restAdvantage)}</strong>` : ''}</span>
           </div>
-          <span class="badge badge-positive mono">${esc(um.betting?.spread || 'Pick')} • O/U ${esc(um.betting?.overUnder || '—')}</span>
+          ${
+            !um.completed
+              ? `<span class="badge badge-positive mono">${esc(um.betting?.spread || 'Pick')} • O/U ${esc(um.betting?.overUnder || '—')}</span>`
+              : `<span class="badge badge-neutral mono">Final</span>`
+          }
         </div>
-        <div class="subcard-panel" style="font-size:12.5px;margin-bottom:7px">
-          <strong>Coaching Matchup:</strong> ${escJargon(um.coachingMatchup?.headline || '')}
-        </div>
+        ${
+          !um.completed && um.coachingMatchup?.headline
+            ? `<div class="subcard-panel" style="font-size:12.5px;margin-bottom:7px">
+                 <strong>Coaching Matchup:</strong> ${escJargon(um.coachingMatchup.headline)}
+               </div>`
+            : ''
+        }
         <div class="subcard-panel" style="font-size:12px">
           <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:${oppInj.length ? '5px' : '0'}">
             ${(() => {

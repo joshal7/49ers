@@ -268,7 +268,10 @@ const OFFICIAL_GAMEDAY_INACTIVES_REGEX =
   /\b(official(?:ly)?\s+(?:week\s+\d+\s+)?inactives?\b|inactives?\s+(?:vs\.?|versus|against|at|for\s+week\s+\d+)|week\s+\d+\s+inactives?\b|declared\s+inactive|officially\s+inactive|officially\s+active|active\s+(?:vs\.?|versus|against)\b|inactives?\s*[:—–-])\b/i;
 
 const LEAD_PERMANENT_OR_POSTGAME_EXCLUSION_REGEX =
-  /\b(arrested|taken into custody|charged with|indicted|suspended|commissioner['’]?s exempt|under (?:nfl |league |police |federal )?investigation|lawsuit|\btrade[!: ]|agree[sd]? to (?:a )?trade|completing a trade|finalizing a trade|sending [\s\S]{0,60}to (?:the )?(?:49ers|san francisco|niners)|traded (?:to|for)|(?:49ers|san francisco|niners) (?:officially )?(?:acquire[sd]?|acquiring|re-acquir(?:e[sd]?|ing)|trade[sd]? for)|has been traded|agreed to terms|contract extension|signed a \d+-year|signs a \d+-year|restructured his contract|reinstat(?:e|ed|ement)|left squad|hires? [a-z .'-]+ as agent|eyes return to (?:the )?nfl|bonus (?:repayment|forfeiture)|placed on injured reserve|placed [a-z .'()-]+ on (?:injured reserve|ir)\b|put [a-z .'()-]+ on ir\b|lose [a-z .'()-]+ to (?:ir|season-ending)|designate[sd]? (?:dt |wr |rb |cb |lb |te |ol |de |qb |s )?[a-z .'-]{2,28} (?:for|to) return|open(?:ed|s|ing)? [a-z .'-]{0,32}(?:21-day )?practice window|21-day (?:practice )?window|activated (?:[a-z .'-]{2,28} )?(?:from|off) (?:ir|injured reserve)|\bwaived\b|officially released|has been released|have released|49ers roster move:|roster moves?:|signed [a-z .'()-]+ to (?:the )?(?:active roster|53-man roster|practice squad)|out for (?:the )?(?:rest of (?:the )?)?(?:\d{4} )?season|miss the (?:remainder|rest) of the (?:\d{4} )?season|season-ending|done for the season|season likely over|fractured|broken (?:ankle|leg|arm|foot|collarbone|wrist|hand|fibula|tibia)|torn (?:acl|achilles|pectoral|meniscus|patellar)|carted (?:off|to|away|from|back|into|down)|(?:onto|on|into)\s+(?:a|the)\s+(?:medical\s+)?cart|cart\s+(?:is\s+)?(?:coming\s+)?out|air\s*cast|questionable to return|doubtful to return|ruled out for the rest|will not return|won['’]?t return|did not return|left (?:sunday|monday|thursday|saturday|the )['’]?s? game|exited (?:sunday|monday|thursday|saturday|the )['’]?s? game|suffered (?:a|an|injuries)\b|sustained (?:a|an)\b|\d+-\d+ (?:win|loss|victory)|beat(?:s)? (?:the )?[a-z]+|blowout\s+(?:week\s+\d+\s+)?win|dismantl(?:e|es|ed|ing)|franchise history|pff\s+grades?|snap\s+counts?|reaches career milestone|amid [a-z]+ game|notebook:|reacts? to (?:bounce-back )?win|react following)\b/i;
+  /\b(arrested|taken into custody|charged with|indicted|suspended|commissioner['’]?s exempt|under (?:nfl |league |police |federal )?investigation|lawsuit|ownership|fired|relieved of (?:his|their) duties|hired as|named (?:head coach|offensive coordinator|defensive coordinator|gm|general manager)|\btrade[!: ]|agree[sd]? to (?:a )?trade|completing a trade|finalizing a trade|sending [\s\S]{0,60}to (?:the )?[a-z0-9 .'-]{2,28}|traded (?:to|for)|officially (?:acquire[sd]?|acquiring|re-acquir(?:e[sd]?|ing)|trade[sd]? for)|has been traded|agreed to terms|contract extension|signed a \d+-year|signs a \d+-year|restructured his contract|salary cap|cap space|reinstat(?:e|ed|ement)|left squad|hires? [a-z .'-]+ as agent|eyes return to (?:the )?nfl|bonus (?:repayment|forfeiture)|placed on injured reserve|placed [a-z .'()-]+ on (?:injured reserve|ir)\b|put [a-z .'()-]+ on ir\b|lose [a-z .'()-]+ to (?:ir|season-ending)|designate[sd]? (?:dt |wr |rb |cb |lb |te |ol |de |qb |s )?[a-z .'-]{2,28} (?:for|to) return|open(?:ed|s|ing)? [a-z .'-]{0,32}(?:21-day )?practice window|21-day (?:practice )?window|activated (?:[a-z .'-]{2,28} )?(?:from|off) (?:ir|injured reserve)|\bwaived\b|officially released|has been released|have released|roster moves?:|signed [a-z .'()-]+ to (?:the )?(?:active roster|53-man roster|practice squad)|out for (?:the )?(?:rest of (?:the )?)?(?:\d{4} )?season|miss the (?:remainder|rest) of the (?:\d{4} )?season|season-ending|done for the season|season likely over|undergo(?:ing|es)? (?:season-ending )?surgery|needs? surgery|fractured|broken (?:ankle|leg|arm|foot|collarbone|wrist|hand|fibula|tibia)|torn (?:acl|achilles|pectoral|meniscus|patellar)|carted (?:off|to|away|from|back|into|down)|(?:onto|on|into)\s+(?:a|the)\s+(?:medical\s+)?cart|cart\s+(?:is\s+)?(?:coming\s+)?out|air\s*cast|questionable to return|doubtful to return|ruled out for the rest|will not return|won['’]?t return|did not return|left (?:sunday|monday|thursday|saturday|the )['’]?s? game|exited (?:sunday|monday|thursday|saturday|the )['’]?s? game|suffered (?:a|an|injuries)\b|sustained (?:a|an)\b|\d+-\d+ (?:win|loss|victory)|(?<!\bto\s)(?<!\bcan\s)(?<!\bcould\s)(?<!\bwill\s)(?<!\bmust\s)(?<!\bshould\s)beat(?:s)? (?:the )?[a-z]+|blowout\s+(?:week\s+\d+\s+)?win|dismantl(?:e|es|ed|ing)|franchise history|pff\s+grades?|snap\s+counts?|postgame\s+(?:grades?|takeaways?|recap|transcript|press)|game\s+recap|reaches career milestone|amid [a-z]+ game|reacts? to (?:bounce-back )?win|react following)\b/i;
+
+const EPHEMERAL_PRE_GAME_SLATE_NOISE_REGEX =
+  /\b(how to watch|where to watch|ways to watch|watch,?\s*listen|tv,?\s*stream|viewing guide|broadcast (?:info|crew|team|map)|tv channel|live stream|announcers? (?:for|announced)|referee assignment|officiating crew|game preview|matchup preview|previewing week \d+|previews? week \d+|week \d+ preview|bold predictions?|score predictions?|staff predictions?|expert picks|against the spread|best bets|betting odds|point spread|over\/under picks?|moneyline|odds,?\s*picks|keys to (?:victory|winning|beat(?:ing)?|a win)|how (?:the )?[a-z0-9 .'-]{2,28}\s+can beat|things to watch (?:for )?(?:in|ahead of|before|vs\.?|against)|matchups? to watch|players? to watch|what to watch for|uniform combination|wearing (?:red|white|black|blue|green|gold|throwback|color rush|all-white|all-black|alternate) (?:jerseys?|uniforms?)|weather forecast (?:for|ahead of)|game-?day weather|kickoff weather|speak(?:s|ing)? ahead of|talks? ahead of|preview(?:s|ing)? (?:sunday|monday|thursday|saturday|week \d+))\b/i;
 
 const PRE_GAME_PLAY_AVAILABILITY_REGEX =
   /\b(inactives?\b|officially inactive|declared inactive|is inactive|are inactive|as inactive|officially active|active vs\.?|active against|expected to be active|will be active|won['’]?t play|will not play|not playing today|not playing tonight|unlikely to play|likely to play|expected to play|could play|hopes to play|hoping to play|planning to play|plans to play|set to play|good to go|cleared to play|cleared for week \d+|prepared to return (?:sunday|monday|thursday|saturday|today|tonight)|to return in week \d+|welcoming back [a-z0-9 -]+ for [a-z0-9 .'-]+ game|ruled out|rule[sd]? out (?:one|two|three|four|five|\d+)|will miss (?:sunday|monday|thursday|saturday|today|tonight|week \d+)|won['’]?t be available (?:sunday|monday|thursday|saturday|today|tonight|in week \d+)|expect [a-z .'-]+ to be available (?:sunday|monday|thursday|saturday|today|tonight)|listed as (?:questionable|doubtful|out)|deemed (?:questionable|doubtful|out)|questionable (?:designation|game status|for (?:sunday|monday|thursday|saturday|today|tonight|week \d+))|doubtful for (?:sunday|monday|thursday|saturday|today|tonight|week \d+)|game-time decision|expected to take on a full workload|full workload (?:sunday|monday|thursday|saturday|today|tonight|against|vs)|doesn['’]?t have a (?:game |injury )?designation|does not carry an? (?:official )?(?:injury |game )?designation|carries no (?:game |injury )?designation|no (?:injury |game )?designation for|questionable (?:designation|game status)[\s\S]{0,25}removed|off the injury report|didn['’]?t activate|did not activate|not activated from|remains on injured reserve|(?:final )?(?:injury|availability|status) updates?\b[\s\S]{0,45}\b(?:before|ahead of|on\b)|final updates? ahead of (?:week \d+|sunday|monday|thursday|saturday)|makes?\s+(?:an?\s+)?(?:[a-z0-9 .'-]{0,40}\s+)?announcement\s+(?:on\s+[a-z0-9 .'-]{2,45}\s+)?(?:before|ahead of)\s+[a-z0-9 .'-]{2,25}\s+game|suffers? [a-z ]*injury ahead of [a-z0-9 .'-]+ game|limited (?:at|in) (?:wednesday|thursday|friday|today)['’]?s? practice|limited at practice today|practiced on a limited basis|didn['’]?t (?:participate in(?: [a-z]+['’]?s?)? practice|practice (?:wednesday|thursday|friday|today))|did not participate in practice|will not practice today|not practicing (?:wednesday|thursday|friday|today)|not seen at practice|not going today but hopefully a chance tomorrow|returns? to full practice ahead of|eyes return[\s\S]{0,60}\b(?:could play|questionable|hamstring|ankle|knee|injury|sunday|week \d+)|hoping['"“”‘’]?\s+(?:to['"“”‘’]?\s+have\s+)?[a-z0-9 .()'-]{0,44}\b(?:returns?|back)\s+(?:to|at|in)\s+practice|hopes?\s+(?:to\s+(?:have|get)\s+)?[a-z0-9 .()'-]{0,44}\b(?:returns?|back)\s+(?:to|at|in)\s+practice|hopeful\s+to\s+(?:get|have)\s+[a-z0-9 .()'-]{0,44}\b(?:back|return)\s+(?:to|at|in)\s+practice|(?:could|might|expected|set|unlikely|not expected)\s+(?:to\s+)?(?:return\s+to\s+practice|practice\s+(?:this\s+week|wednesday|thursday|friday))|not\s+expect(?:ed|ing)\s+[a-z0-9 .()'-]{0,40}(?:to\s+(?:practice|play|be\s+ready)|this\s+week)|(?:still\s+)?too\s+early\s+to\s+(?:tell|know|say)[\s\S]{0,50}\b(?:practice|play|return|status|week|sunday|monday|thursday)|(?:practice|return|play|status)[\s\S]{0,50}\b(?:still\s+)?too\s+early\s+to\s+(?:tell|know|say)|further\s+assess\s+[a-z .'-]{0,20}\s+on\s+(?:wednesday|thursday|friday)|trending\s+toward\s+(?:playing|returning|missing)|optimistic\s+(?:about\s+)?[a-z0-9 .()'-]{0,40}\b(?:will\s+play|can\s+play|playing|returns?\s+to\s+practice|chances?\s+to\s+play)|chance\s+to\s+(?:play|return\s+(?:to\s+practice|this\s+week|sunday|monday|thursday|week\s+\d+))|status\s+(?:for\s+(?:week\s+\d+|sunday|monday|thursday|saturday|tonight|today)|remains?\s+up\s+in\s+the\s+air)|rehabbing\s+[a-z0-9 .'-]{0,28}\s+(?:will\s+)?fly(?:ing)?\s+(?:to|into)|flying\s+(?:to|into)\s+[a-z ]{2,24}\s+tonight\s+to\s+be\s+with)\b/i;
@@ -634,6 +637,26 @@ export function isPreGamePlayAvailabilityItem(item = {}) {
   return PRE_GAME_PLAY_AVAILABILITY_REGEX.test(combinedCheck);
 }
 
+/**
+ * Returns true if `item` is ephemeral single-game pre-kickoff slate filler (game/matchup previews,
+ * keys to victory/beat, bold/score predictions, betting spreads/picks, how-to-watch/TV/stream guides,
+ * weather/uniform previews) that is strictly superseded once that game completes — while preserving
+ * permanent multi-week news (trades, signings, extensions, cap moves, season-ending IR, coaching/FO news).
+ */
+export function isEphemeralPreGamePreviewOrGuideItem(item = {}) {
+  if (!item || typeof item !== 'object') return false;
+  const rawLead = extractPrimaryClaimText(item);
+  const titleText = String(item.title || item.headline || '').trim();
+  const checkLead = `${titleText} ${rawLead}`.trim();
+  if (!checkLead) return false;
+  if (LEAD_PERMANENT_OR_POSTGAME_EXCLUSION_REGEX.test(checkLead)) {
+    return false;
+  }
+  const summaryLead =
+    item.type === 'video' ? '' : extractFirstLeadSentence(item.summary || item.externalTitle || '');
+  return EPHEMERAL_PRE_GAME_SLATE_NOISE_REGEX.test(`${checkLead} ${summaryLead}`.trim());
+}
+
 function decayPriority(base, ageHours, halfLifeHours = 10) {
   if (!Number.isFinite(ageHours) || ageHours <= 0) return Number(base.toFixed(3));
   return Number((base * Math.pow(0.5, ageHours / halfLifeHours)).toFixed(3));
@@ -691,10 +714,14 @@ export function resolveGameNewsContext(appData = null, nowMs = Date.now()) {
       stateLower === 'in' ||
       Boolean(g.isLive) ||
       /\b(q1|q2|q3|q4|1st|2nd|3rd|4th|halftime|in progress|ot|overtime|end of (?:1st|2nd|3rd|4th))\b/.test(statusLower);
-    if (!isTbd && !isDelayedOrCancelled && !statusIndicatesLive && Number.isFinite(koMs) && ts > koMs + 5.5 * 3600_000) {
-      if (koMs > latestElapsedKoMs) latestElapsedKoMs = koMs;
+    const isElapsedFinished =
+      !isTbd && !isDelayedOrCancelled && !statusIndicatesLive && Number.isFinite(koMs) && ts > koMs + 5.5 * 3600_000;
+    if (isElapsedFinished && koMs > latestElapsedKoMs) {
+      latestElapsedKoMs = koMs;
     }
-    if (!g.completed) continue;
+    const isEffectivelyCompleted =
+      Boolean(g.completed) || stateLower === 'post' || /\bfinal\b/i.test(statusLower);
+    if (!isEffectivelyCompleted) continue;
     const wkNum = Number(g.week);
     if (
       String(g.seasonType || 'REG').toUpperCase() !== 'PRE' &&
@@ -2220,12 +2247,16 @@ export function isStaleCompletedGameAvailabilityItem(item = {}, appData = null, 
   if (!item || !appData || typeof appData !== 'object') return false;
   const ctx = resolveGameNewsContext(appData, nowMs);
   if (!ctx.completedWeeks || ctx.completedWeeks.length === 0) return false;
-  if (!isPreGamePlayAvailabilityItem(item)) return false;
+  if (!isPreGamePlayAvailabilityItem(item) && !isEphemeralPreGamePreviewOrGuideItem(item)) return false;
 
   const completedSet = new Set(ctx.completedWeeks);
   const upcomingWk = ctx.upcomingWeek && !completedSet.has(ctx.upcomingWeek) ? ctx.upcomingWeek : null;
   const upcomingNick = ctx.upcomingOppNickname || '';
-  const latestCompKoMs = ctx.latestCompletedKickoffMs;
+  const latestCompKoMs =
+    Number.isFinite(ctx.latestElapsedKickoffMs) &&
+    (!Number.isFinite(ctx.latestCompletedKickoffMs) || ctx.latestElapsedKickoffMs > ctx.latestCompletedKickoffMs)
+      ? ctx.latestElapsedKickoffMs
+      : ctx.latestCompletedKickoffMs;
   const latestCompEndMs = ctx.latestCompletedEndMs;
   const latestCompNick = ctx.latestCompletedOppNickname || '';
 
@@ -6674,16 +6705,27 @@ export function isStalePriorGameVideo(item = {}, appData = null, nowMs = Date.no
 export function filterFreshVideosForCurrentSlate(items = [], appData = null, nowMs = Date.now()) {
   if (!Array.isArray(items) || items.length === 0) return items;
   let fresh = items.filter(it => !isStalePriorGameVideo(it, appData, nowMs));
-  // Safety floor right after final whistle (while ESPN/49ers.com clips are transcoding or on stadium Wi-Fi)
+  // Safety floor right after final whistle (while ESPN/club clips are transcoding or on stadium Wi-Fi)
   // and during Bye / offseason lulls: never drop `Highlights & Videos` or `Film & Trench` videos to 0 items
-  // when recent clips exist in `items`.
+  // when recent non-ephemeral clips exist in `items`, while NEVER re-injecting stale pre-game preview/injury videos!
+  const ctx = appData ? resolveGameNewsContext(appData, nowMs) : null;
+  const latestCompKoMs = ctx?.latestCompletedKickoffMs ?? null;
+  const isStalePreGameFloorVideo = it => {
+    if (isPreGamePlayAvailabilityItem(it) || isEphemeralPreGamePreviewOrGuideItem(it)) {
+      const pMs = resolveEffectivePublishTimestampMs(it, nowMs);
+      if (Number.isFinite(latestCompKoMs) && Number.isFinite(pMs) && pMs < latestCompKoMs + 20 * 60_000) {
+        return true;
+      }
+    }
+    return false;
+  };
   const isVid = it => it?.type === 'video' || Boolean(it?.videoId) || Boolean(it?.videoStreamUrl);
   const isHighlightVid = it => isVid(it) && it?.category !== 'film';
   const isFilmVid = it => isVid(it) && it?.category === 'film';
   if (!fresh.some(isHighlightVid) && items.some(isHighlightVid)) {
     const recentHighlights = items
       .filter(it => {
-        if (!isHighlightVid(it)) return false;
+        if (!isHighlightVid(it) || isStalePreGameFloorVideo(it)) return false;
         const pMs = resolveEffectivePublishTimestampMs(it, nowMs);
         return Number.isFinite(pMs) && nowMs - pMs <= 14 * 86_400_000;
       })
@@ -6696,7 +6738,7 @@ export function filterFreshVideosForCurrentSlate(items = [], appData = null, now
   if (!fresh.some(isFilmVid) && items.some(isFilmVid)) {
     const recentFilm = items
       .filter(it => {
-        if (!isFilmVid(it)) return false;
+        if (!isFilmVid(it) || isStalePreGameFloorVideo(it)) return false;
         const pMs = resolveEffectivePublishTimestampMs(it, nowMs);
         return Number.isFinite(pMs) && nowMs - pMs <= 45 * 86_400_000;
       })
@@ -6751,7 +6793,10 @@ export function scoreHighlightAndTeamVideoSalience(item = {}, appData = null, no
     score += 48;
   } else if (HIGHLIGHT_AND_TEAM_INTEREST_VIDEO_REGEX.test(title) || SALIENT_INTERVIEW_OR_FEATURE_REGEX.test(title)) {
     score += 24;
-  } else if (/\b(preview|talk new additions|speak ahead)\b/i.test(title)) {
+  } else if (
+    /\b(preview|talk new additions|speak ahead)\b/i.test(title) &&
+    !(ctx?.latestCompletedKickoffMs && Number.isFinite(pubMs) && pubMs < ctx.latestCompletedKickoffMs - 45 * 60_000)
+  ) {
     score += 10;
   }
 
@@ -6955,9 +7000,10 @@ function collectScheduleGamesForBrief(appData = null) {
     if (seenKeys.has(key)) continue;
     seenKeys.add(key);
 
-    // Merge freshest live flags from `upcomingMatchup` if it matches this scheduled week
+    // Merge freshest live flags from `upcomingMatchup` if it matches this scheduled week & seasonType
     let effectiveGame = g;
-    if (um && umWeek && wk === umWeek && st === 'REG') {
+    const umSeasonType = String(um?.seasonType || 'REG').toUpperCase();
+    if (um && umWeek && wk === umWeek && st === umSeasonType) {
       const mergedCompleted = Boolean(
         g.completed ||
           String(g.statusState || '').toLowerCase() === 'post' ||
@@ -7203,8 +7249,8 @@ export function isAppDataAwaitingLivePostGameHydration(appData = null, nowMs = D
 
   for (const { game, koMs } of games) {
     const completedFlag = Boolean(game.completed) || /\bfinal\b/i.test(String(game.statusDetail || ''));
-    // 1. Game kicked off >= 3.25h ago, but `appData` still shows `completed: false` with <2 post-game items
-    if (!completedFlag && ts >= koMs + 3.25 * 3600_000 && ts <= koMs + 96 * 3600_000) {
+    // 1. Game kicked off >= 3.25h ago (and within 6h), but `appData` still shows `completed: false` with <2 post-game items
+    if (!completedFlag && ts >= koMs + 3.25 * 3600_000 && ts <= koMs + 6 * 3600_000) {
       let postGameItems = 0;
       for (const it of rawStream) {
         const pMs = resolveEffectivePublishTimestampMs(it, ts);
@@ -7331,7 +7377,8 @@ export function isDailyBriefStaleForLiveState(brief = null, appData = null, nowM
   const games = collectScheduleGamesForBrief(appData);
   if (games.length === 0) return false;
 
-  // Find the most recent game that has already completed (or passed kickoff + 5.5h when NOT live/delayed) within the last 42h
+  // Find the most recent game that has already completed (or passed kickoff + 5.5h when NOT live/delayed) within 7 days.
+  // Eliminates the 42h cliff so a pre-game brief from Friday/Saturday NEVER resurfaces on Tuesday+ after Sunday's game!
   let recentFinished = null;
   for (const entry of games) {
     const stDetail = String(entry.game.statusDetail || '');
@@ -7345,12 +7392,13 @@ export function isDailyBriefStaleForLiveState(brief = null, appData = null, nowM
         /\b(1st|2nd|3rd|4th|q[1-4]|halftime|in progress|ot|overtime|delayed|weather delay|lightning delay|suspended)\b/i.test(
           stDetail
         ));
-    const completedFlag =
+    const explicitFinal =
       Boolean(entry.game.completed) ||
       stState === 'post' ||
-      /\bfinal\b/i.test(stDetail) ||
-      (!isStillLiveOrDelayed && ts >= entry.koMs + 5.5 * 3600_000);
-    if (completedFlag && ts >= entry.koMs + 3.25 * 3600_000 && ts - entry.koMs <= 42 * 3600_000) {
+      /\bfinal\b/i.test(stDetail);
+    const elapsedFinal = !isStillLiveOrDelayed && ts >= entry.koMs + 5.5 * 3600_000;
+    const minPostKoReady = explicitFinal ? entry.koMs + 2.0 * 3600_000 : entry.koMs + 5.5 * 3600_000;
+    if ((explicitFinal || elapsedFinal) && ts >= minPostKoReady && ts - entry.koMs <= 168 * 3600_000) {
       recentFinished = entry;
     }
   }
@@ -7367,6 +7415,11 @@ export function isDailyBriefStaleForLiveState(brief = null, appData = null, nowM
     .filter(Number.isFinite);
   if (srcTimes.length > 0 && Math.max(...srcTimes) < compKoMs) {
     return true;
+  }
+
+  // Remaining text/recap-upgrade checks apply within 48h of kickoff
+  if (ts - compKoMs > 48 * 3600_000) {
+    return false;
   }
 
   const compOppNick = extractTeamNickname(compGame.opponent?.name || '');
@@ -7435,8 +7488,9 @@ export function isPostGameBriefFormedForGame(
     return false;
   }
 
-  const gameDatePt = getPacificClockParts(koMs).dateKey;
-  const expectedPostGameKey = `${gameDatePt}@postgame-${formatGameBriefCycleSlug(game)}`;
+  const activeTeamFormed = resolveTeamConfig(appData?.meta?.teamAbbr || getActiveTeamConfig());
+  const gameDateLocal = getTeamClockParts(koMs, activeTeamFormed.timezone || 'America/Los_Angeles').dateKey;
+  const expectedPostGameKey = `${gameDateLocal}@postgame-${formatGameBriefCycleSlug(game)}`;
 
   if (dailyBrief.cycleKey === expectedPostGameKey) {
     return true;
@@ -7498,8 +7552,9 @@ export function evaluateGameDayAboveBriefWindow(
   const formed = isPostGameBriefFormedForGame(dailyBrief, game, appData, ts, { requireAiSource });
   if (formed) return inactive;
 
-  const gameDatePt = getPacificClockParts(koMs).dateKey;
-  const expectedPostGameCycleKey = `${gameDatePt}@postgame-${formatGameBriefCycleSlug(game)}`;
+  const activeTeamWin = resolveTeamConfig(appData?.meta?.teamAbbr || getActiveTeamConfig());
+  const gameDateLocalWin = getTeamClockParts(koMs, activeTeamWin.timezone || 'America/Los_Angeles').dateKey;
+  const expectedPostGameCycleKey = `${gameDateLocalWin}@postgame-${formatGameBriefCycleSlug(game)}`;
   const statusStr = String(game.statusDetail || '');
   const stateLower = String(game.statusState || '').toLowerCase();
   const completedFlag = Boolean(game.completed) || stateLower === 'post' || /\bfinal\b/i.test(statusStr);

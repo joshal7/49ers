@@ -743,23 +743,87 @@ async function callGeminiSinglePass(
   }
 }
 
-async function handleCachedEdgeGet(request, teamAbbr, cacheTtlSec, fetcherFn) {
+async function handleCachedEdgeGet(request, teamAbbr, cacheTtlSec, fetcherFn, corsHeaders = null) {
   const cache = typeof caches !== 'undefined' ? caches.default : null;
   const scopedUrl = new URL(request.url);
   if (teamAbbr) scopedUrl.searchParams.set('__team', String(teamAbbr).toUpperCase());
   const cacheKey = new Request(scopedUrl.toString(), { method: 'GET' });
+  const applyFreshCors = baseResp => {
+    if (!corsHeaders || !baseResp) return baseResp;
+    const out = new Response(baseResp.body, baseResp);
+    for (const [k, v] of Object.entries(corsHeaders)) {
+      out.headers.set(k, v);
+    }
+    return out;
+  };
   if (cache) {
     const hit = await cache.match(cacheKey);
-    if (hit) return hit;
+    if (hit) return applyFreshCors(hit);
   }
   const resp = await fetcherFn();
   if (cache && resp && resp.ok) {
+    const customTtl = Number(resp.headers.get('X-Edge-TTL'));
+    const effectiveTtl = Number.isFinite(customTtl) && customTtl > 0 ? Math.round(customTtl) : cacheTtlSec;
     const cloned = new Response(resp.body, resp);
-    cloned.headers.set('Cache-Control', `public, max-age=${cacheTtlSec}`);
+    cloned.headers.set('Cache-Control', `public, max-age=${effectiveTtl}`);
     await cache.put(cacheKey, cloned.clone());
-    return cloned;
+    return applyFreshCors(cloned);
   }
-  return resp;
+  return applyFreshCors(resp);
+}
+
+/**
+ * Prevents `daily_news_brief_latest_v7:<TEAM>` from regressing backwards to an older pre-game cycle
+ * (e.g. a delayed client seeding Friday's `@17PT` after Sunday's `@postgame-wkN` already published).
+ */
+export function shouldAdvanceLatestBriefPointer(existingLatest = null, incoming = null) {
+  if (!incoming || typeof incoming !== 'object') return false;
+  if (!existingLatest || typeof existingLatest !== 'object') return true;
+  const exCycle = String(existingLatest.cycleKey || '');
+  const inCycle = String(incoming.cycleKey || '');
+  const exDate = exCycle.slice(0, 10);
+  const inDate = inCycle.slice(0, 10);
+  if (/^\d{4}-\d{2}-\d{2}$/.test(exDate) && /^\d{4}-\d{2}-\d{2}$/.test(inDate)) {
+    if (inDate < exDate) return false;
+    if (inDate === exDate && /@postgame-/i.test(exCycle) && !/@postgame-/i.test(inCycle)) {
+      return false;
+    }
+  }
+  const exGenMs = existingLatest.generatedAt ? Date.parse(existingLatest.generatedAt) : NaN;
+  const inGenMs = incoming.generatedAt ? Date.parse(incoming.generatedAt) : NaN;
+  if (Number.isFinite(exGenMs) && Number.isFinite(inGenMs) && inGenMs < exGenMs - 60_000) {
+    return false;
+  }
+  return true;
+}
+
+/**
+ * Resolves the Matchup Intel KV slot using the team's local timezone (default Pacific)
+ * instead of UTC so Thursday 4:00 PM PT never prematurely locks out Friday injury designations!
+ */
+export function resolveMatchupIntelSlot(team = null, datePt = '', nowMs = Date.now()) {
+  if (String(team?.abbr || '').toUpperCase() === 'SF') {
+    return String(datePt || new Date(nowMs).toISOString().slice(0, 10)).replace(/[^0-9-]/g, '');
+  }
+  try {
+    const tz = team?.timezone || 'America/Los_Angeles';
+    const parts = new Intl.DateTimeFormat('en-US', {
+      timeZone: tz,
+      weekday: 'short',
+      hour: 'numeric',
+      hour12: false
+    }).formatToParts(new Date(nowMs));
+    const wd = parts.find(p => p.type === 'weekday')?.value || '';
+    const hr = Number(parts.find(p => p.type === 'hour')?.value || 0);
+    // Switch to `fri-final` on Friday >= 13:00 local (after official final injury designations), Sat, or Sun
+    if (wd === 'Sat' || wd === 'Sun' || (wd === 'Fri' && hr >= 13)) {
+      return 'fri-final';
+    }
+    return 'tue-preview';
+  } catch {
+    const d = new Date(nowMs - 8 * 3_600_000).getUTCDay();
+    return d === 5 || d === 6 || d === 0 ? 'fri-final' : 'tue-preview';
+  }
 }
 
 function decodeWorkerXml(str = '') {
@@ -1519,7 +1583,10 @@ export default {
         const kickoffMs = Date.parse(comp?.date || '');
         const isImminentPreKickoff =
           st === 'pre' && Number.isFinite(kickoffMs) && Date.now() >= kickoffMs - 15 * 60_000;
-        const summaryTtlSec = st === 'post' ? 3600 : st === 'pre' ? (isImminentPreKickoff ? 3 : 30) : 3;
+        const isNewlyPostSettling =
+          st === 'post' && Number.isFinite(kickoffMs) && Date.now() - kickoffMs <= 6 * 3_600_000;
+        const summaryTtlSec =
+          st === 'post' ? (isNewlyPostSettling ? 45 : 3600) : st === 'pre' ? (isImminentPreKickoff ? 3 : 30) : 3;
 
         // Populate shared `summary` edge cache when fetched on behalf of `mode=situation`
         if (mode === 'situation' && !summaryCacheReused && edgeCache && rawText) {
@@ -2256,7 +2323,7 @@ export default {
           200,
           cors
         );
-      });
+      }, cors);
     }
 
     // 4b. Shortened URL Expander (0 KV writes — uses unlimited `caches.default` + 13-host allowlist + UTM strip)
@@ -2326,7 +2393,7 @@ export default {
 
     // 5. Short-TTL Edge-Cached Game-Day Inactives (0 KV writes! Canonical Club RSS + RotoWire + ESPN Core Roster)
     if (request.method === 'GET' && url.pathname === '/api/gameday-inactives') {
-      return handleCachedEdgeGet(request, team.abbr, 120, async () => {
+      return handleCachedEdgeGet(request, team.abbr, 90, async () => {
         const teamsParam = String(url.searchParams.get('teams') || team.abbr)
           .split(',')
           .map(s => normalizeAnyTeamAbbr(s.trim()))
@@ -2481,6 +2548,7 @@ export default {
           );
         }
 
+        const allRequestedPosted = Boolean(primaryOut?.officialPosted && (!oppOut || oppOut.officialPosted));
         return jsonResp(
           {
             ok: true,
@@ -2492,9 +2560,10 @@ export default {
             injuries: injJson?.injuries || []
           },
           200,
-          cors
+          cors,
+          { 'X-Edge-TTL': allRequestedPosted ? '90' : '15' }
         );
-      });
+      }, cors);
     }
 
     // 6. Allowlisted Inline MP4 Video Relay (Referer-free + post-redirect SSRF guard + explicit headers)
@@ -2552,7 +2621,16 @@ export default {
         }
         if (allowLatest) {
           const latest = await env.SHARED_CACHE?.get(latestKvKey, 'json');
-          if (latest && !hasCrossTeam49ersLeak(latest.rawText || JSON.stringify(latest.data || ''), team)) {
+          const requestedPostGame = /@postgame-/i.test(cycleKey);
+          const latestIsSameOrNewerPostGame =
+            !requestedPostGame ||
+            (/@postgame-/i.test(String(latest?.cycleKey || '')) &&
+              String(latest?.cycleKey || '').slice(0, 10) >= cycleKey.slice(0, 10));
+          if (
+            latest &&
+            latestIsSameOrNewerPostGame &&
+            !hasCrossTeam49ersLeak(latest.rawText || JSON.stringify(latest.data || ''), team)
+          ) {
             return jsonResp(
               { cached: true, latestFallback: true, teamAbbr: team.abbr, ...latest },
               200,
@@ -2619,9 +2697,13 @@ export default {
           if (serializedSeed.length > 32_000) {
             return jsonResp({ error: 'Daily news brief seed exceeds size cap' }, 413, cors, noStoreHeaders);
           }
+          const existingLatestSeed = await env.SHARED_CACHE?.get(latestKvKey, 'json').catch(() => null);
+          const shouldPromoteSeedLatest = shouldAdvanceLatestBriefPointer(existingLatestSeed, seeded);
           await Promise.all([
             env.SHARED_CACHE?.put(kvKey, serializedSeed, { expirationTtl: briefTtlSec }),
-            env.SHARED_CACHE?.put(latestKvKey, serializedSeed, { expirationTtl: briefTtlSec })
+            ...(shouldPromoteSeedLatest
+              ? [env.SHARED_CACHE?.put(latestKvKey, serializedSeed, { expirationTtl: briefTtlSec })]
+              : [])
           ]);
           return jsonResp({ cached: false, seeded: true, ...seeded }, 200, cors, noStoreHeaders);
         }
@@ -2664,9 +2746,13 @@ export default {
           };
           if (isCacheableStructuredIntel(gen.rawText, team)) {
             const serializedOut = JSON.stringify(payloadOut);
+            const existingLatestGen = await env.SHARED_CACHE?.get(latestKvKey, 'json').catch(() => null);
+            const shouldPromoteGenLatest = shouldAdvanceLatestBriefPointer(existingLatestGen, payloadOut);
             await Promise.all([
               env.SHARED_CACHE?.put(kvKey, serializedOut, { expirationTtl: briefTtlSec }),
-              env.SHARED_CACHE?.put(latestKvKey, serializedOut, { expirationTtl: briefTtlSec })
+              ...(shouldPromoteGenLatest
+                ? [env.SHARED_CACHE?.put(latestKvKey, serializedOut, { expirationTtl: briefTtlSec })]
+                : [])
             ]);
           }
           return jsonResp({ cached: false, ...payloadOut }, 200, cors, noStoreHeaders);
@@ -2688,8 +2774,7 @@ export default {
       const week = Number(body.week || 1);
       const oppAbbr = String(body.oppAbbr || 'OPP').replace(/[^A-Za-z0-9]/g, '').toUpperCase();
       const datePt = String(body.datePt || new Date().toISOString().slice(0, 10)).replace(/[^0-9-]/g, '');
-      const dayOfWeek = new Date().getUTCDay();
-      const slot = team.abbr === 'SF' ? datePt : dayOfWeek >= 5 || dayOfWeek === 0 ? 'fri-final' : 'tue-preview';
+      const slot = resolveMatchupIntelSlot(team, datePt, Date.now());
       const cacheTtlSec = team.abbr === 'SF' ? 60 * 60 * 26 : 60 * 60 * 84;
       const kvKey = `matchup_intel_v6:${team.abbr}:${seasonYear}:wk${week}:${oppAbbr}:${slot}`;
       const existing = await env.SHARED_CACHE?.get(kvKey, 'json');

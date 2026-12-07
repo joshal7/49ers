@@ -447,7 +447,7 @@ function renderDepthSlotLabelHtml(rawSlotLabel = '') {
 
 function renderDualDepthChart({ appData, depthMode }) {
   const units = appData?.depthChart?.units || [];
-  const depthWk = appData?.depthChart?.week || appData?.meta?.currentWeek || '';
+  const depthWk = Math.max(Number(appData?.depthChart?.week || 0), Number(appData?.meta?.currentWeek || 0)) || '';
 
   const headerCard = `
     <div class="card">

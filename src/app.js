@@ -20,7 +20,7 @@ import {
   setCurrentNavigationContext
 } from './services/crossTeamLinkService.js';
 
-const RUNNING_APP_ASSET_VERSION = '208';
+const RUNNING_APP_ASSET_VERSION = '209';
 
 const ACTIVE_TEAM =
   typeof window !== 'undefined' && window.location
@@ -614,11 +614,9 @@ function pruneStalePlayoffOverrides(appData) {
   if (keys.length === 0) return false;
   const pp = appData?.seasonal?.playoffPicture;
   const rem = pp?.simulatorInputs?.remainingGames;
-  if (!Array.isArray(rem) || rem.length === 0) return false;
+  if (!Array.isArray(rem)) return false;
+  // Strictly validate overrides against remaining unfinished games (if 0 remaining after Week 18, prune all!)
   const validIds = new Set(rem.map(g => String(g?.id ?? '')).filter(Boolean));
-  for (const r of pp?.rootingLeverage || []) {
-    if (r?.gameId != null) validIds.add(String(r.gameId));
-  }
   let removed = false;
   for (const gid of keys) {
     if (!validIds.has(String(gid))) {
@@ -3922,7 +3920,8 @@ function ensureGamecastHydratedAndPolling({ forceRefresh = false, skipFetchIfLoa
   }
   const { gameId, meta } = getActiveGamecastTarget();
   if (!gameId || !meta) return;
-  state.gamecastGameId = gameId;
+  // Do NOT pin auto-defaulted `gameId` onto `state.gamecastGameId` so a post-boot live overlay
+  // advancing `listInfo.defaultGameId` to a live or newly finished game updates automatically.
   const seq = gamecastPollSeq;
   gamecastSituationTickCount = 0;
 
@@ -6630,24 +6629,46 @@ function mergeRuntimeStateIntoUpstreamBundle(prevData, nextData) {
       nextData.news.dailyTopNewsBrief = mergedBrief;
     }
   }
-  if (Array.isArray(prevData._livePlayedPlayerIds) && !nextData._livePlayedPlayerIds) {
+  const nextLastCompGame = [...(nextData.scheduleMatchup?.schedule || [])]
+    .reverse()
+    .find(g => g && !g.isByeWeek && g.completed);
+  const prevLastCompGame = [...(prevData.scheduleMatchup?.schedule || [])]
+    .reverse()
+    .find(g => g && !g.isByeWeek && g.completed);
+  const nextLastCompWk = Number(nextLastCompGame?.week || 0);
+  const prevLastCompWk = Number(prevLastCompGame?.week || 0);
+  const sameCompletedWeek = !nextLastCompWk || !prevLastCompWk || nextLastCompWk === prevLastCompWk;
+
+  if (sameCompletedWeek && Array.isArray(prevData._livePlayedPlayerIds) && !nextData._livePlayedPlayerIds) {
     nextData._livePlayedPlayerIds = prevData._livePlayedPlayerIds;
   }
-  if (Array.isArray(prevData._liveDnpPlayerIds) && !nextData._liveDnpPlayerIds) {
+  if (sameCompletedWeek && Array.isArray(prevData._liveDnpPlayerIds) && !nextData._liveDnpPlayerIds) {
     nextData._liveDnpPlayerIds = prevData._liveDnpPlayerIds;
   }
-  if (prevData.health?._postGameInjurySnapshot && nextData.health && !nextData.health._postGameInjurySnapshot) {
+  if (
+    prevData.health?._postGameInjurySnapshot &&
+    nextData.health &&
+    !nextData.health._postGameInjurySnapshot &&
+    (!nextLastCompWk || Number(prevData.health._postGameInjurySnapshot.week || 0) === nextLastCompWk)
+  ) {
     nextData.health._postGameInjurySnapshot = prevData.health._postGameInjurySnapshot;
   }
-  if (prevData.health?.postGameInjuryReport && nextData.health && !nextData.health.postGameInjuryReport) {
+  if (
+    prevData.health?.postGameInjuryReport &&
+    nextData.health &&
+    !nextData.health.postGameInjuryReport &&
+    (!nextLastCompWk || Number(prevData.health.postGameInjuryReport.week || 0) === nextLastCompWk)
+  ) {
     nextData.health.postGameInjuryReport = prevData.health.postGameInjuryReport;
   }
+  const prevRecap = prevData.scheduleMatchup?.lastCompletedGameRecap;
+  const nextRecap = nextData.scheduleMatchup?.lastCompletedGameRecap;
   if (
-    prevData.scheduleMatchup?.lastCompletedGameRecap &&
+    prevRecap &&
     nextData.scheduleMatchup &&
-    !nextData.scheduleMatchup.lastCompletedGameRecap
+    (!nextRecap || Number(prevRecap.week || 0) > Number(nextRecap.week || 0))
   ) {
-    nextData.scheduleMatchup.lastCompletedGameRecap = prevData.scheduleMatchup.lastCompletedGameRecap;
+    nextData.scheduleMatchup.lastCompletedGameRecap = prevRecap;
   }
   if (
     prevData.liveGameDay &&
@@ -6663,13 +6684,26 @@ function mergeRuntimeStateIntoUpstreamBundle(prevData, nextData) {
     nextData._oppNewsWire = prevData._oppNewsWire;
     nextData._oppNewsWireKey = prevData._oppNewsWireKey;
   }
-  // Preserve live Gamecast / ESPN in-progress scores and scoreboard overlays across upstream JSON swaps
+  // Preserve live Gamecast / ESPN in-progress scores strictly for games still in `remainingGames`
   if (
     prevData.seasonal?.playoffPicture?.liveScoresByMatchup &&
     nextData.seasonal?.playoffPicture &&
     !nextData.seasonal.playoffPicture.liveScoresByMatchup
   ) {
-    nextData.seasonal.playoffPicture.liveScoresByMatchup = prevData.seasonal.playoffPicture.liveScoresByMatchup;
+    const nextCompletedSet = new Set(
+      (nextData.seasonal.playoffPicture.simulatorInputs?.completedGames || [])
+        .map(g => (g?.week && g?.away && g?.home ? `${g.week}_${g.away}_${g.home}` : ''))
+        .filter(Boolean)
+    );
+    const filteredLive = {};
+    for (const [k, v] of Object.entries(prevData.seasonal.playoffPicture.liveScoresByMatchup)) {
+      const canonicalK = v?.week && v?.away && v?.home ? `${v.week}_${v.away}_${v.home}` : k;
+      if (nextCompletedSet.has(canonicalK)) continue;
+      filteredLive[k] = v;
+    }
+    if (Object.keys(filteredLive).length > 0) {
+      nextData.seasonal.playoffPicture.liveScoresByMatchup = filteredLive;
+    }
   }
   const prevUm = prevData.scheduleMatchup?.upcomingMatchup;
   const nextUm = nextData.scheduleMatchup?.upcomingMatchup;
@@ -6966,7 +7000,9 @@ async function refreshLiveFeedsInBackground(forceFull = false) {
     lastWirePollMs = Date.now();
     state.appData._awaitingInitialLiveWireSync = false;
     syncHealthDeltaSnapshots(state.appData);
-    persistLiveBootSnapshot(state.appData);
+    if (espnMutated || addedLivePosts > 0 || hasNewUpstreamData) {
+      persistLiveBootSnapshot(state.appData);
+    }
 
     const briefHydratedChanged = hydrateCachedDailyTopNewsBrief(state.appData);
 

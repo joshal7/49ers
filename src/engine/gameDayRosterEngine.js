@@ -119,6 +119,7 @@ export function evaluateGameDayWindow(scheduleOrGame = [], upcomingMatchupOrNow 
 
   const ts = Number.isFinite(nowMs) ? nowMs : Date.now();
   const umWeek = Number(upcomingMatchup?.week || 0) || null;
+  const umSeasonType = String(upcomingMatchup?.seasonType || '').toUpperCase();
   const umGameId = upcomingMatchup?.gameId || upcomingMatchup?.id ? String(upcomingMatchup.gameId || upcomingMatchup.id) : null;
   const umDateIso = upcomingMatchup?.dateIso || upcomingMatchup?.kickoffIso || '';
   const umStatusDetail = String(upcomingMatchup?.statusDetail || '').trim();
@@ -127,10 +128,12 @@ export function evaluateGameDayWindow(scheduleOrGame = [], upcomingMatchupOrNow 
   const candidates = schedule.map(rawG => {
     if (!rawG || typeof rawG !== 'object') return rawG;
     const gWeek = Number(rawG.week || 0) || null;
+    const gSeasonType = String(rawG.seasonType || 'REG').toUpperCase();
     const gId = rawG.id || rawG.gameId ? String(rawG.id || rawG.gameId) : null;
+    const seasonTypeCompatible = !umSeasonType || umSeasonType === gSeasonType;
     const matchesUm =
       Boolean(upcomingMatchup) &&
-      ((umGameId && gId && umGameId === gId) || (umWeek && gWeek && umWeek === gWeek));
+      ((umGameId && gId && umGameId === gId) || (seasonTypeCompatible && umWeek && gWeek && umWeek === gWeek));
     if (!matchesUm) return rawG;
 
     const gStatusState = String(rawG.statusState || '').toLowerCase();
@@ -3396,13 +3399,28 @@ export function rolloverPracticeReportForUpcomingWeek(
       ...cleanRest
     } = r;
 
+    const effectiveSustained = earlyRoll.missedPriorGame
+      ? false
+      : Boolean(sustainedInGame || earlyRoll.sustainedInLastGame);
+    const cleanedComment = clearPracticeDays
+      ? earlyRoll.beatNoteForModel || ''
+      : r.shortComment || r.beatNote || r.beatComment || '';
+
     nextRows.push({
       ...cleanRest,
-      sustainedInLastGame: sustainedInGame,
+      sustainedInLastGame: effectiveSustained,
       wed,
       thu,
       fri,
       gameStatus: cleanStatus,
+      ...(clearPracticeDays
+        ? {
+            shortComment: cleanedComment,
+            longComment: cleanedComment,
+            beatComment: cleanedComment,
+            beatNote: cleanedComment
+          }
+        : {}),
       playProbabilityPct: prob.probabilityPct,
       tier: prob.tier,
       playTier: prob.tier,
@@ -3941,6 +3959,7 @@ export function evaluatePostGameInjuryWindow(scheduleOrGame = [], upcomingMatchu
   }
 
   const umWeek = Number(upcomingMatchup?.week || 0) || null;
+  const umSeasonType = String(upcomingMatchup?.seasonType || '').toUpperCase();
   const umGameId =
     upcomingMatchup?.gameId || upcomingMatchup?.id ? String(upcomingMatchup.gameId || upcomingMatchup.id) : null;
   const umStatusDetail = String(upcomingMatchup?.statusDetail || '').trim();
@@ -3949,10 +3968,12 @@ export function evaluatePostGameInjuryWindow(scheduleOrGame = [], upcomingMatchu
   const mergedCandidates = schedule.map(rawG => {
     if (!rawG || typeof rawG !== 'object') return rawG;
     const gWeek = Number(rawG.week || 0) || null;
+    const gSeasonType = String(rawG.seasonType || 'REG').toUpperCase();
     const gId = rawG.id || rawG.gameId ? String(rawG.id || rawG.gameId) : null;
+    const seasonTypeCompatible = !umSeasonType || umSeasonType === gSeasonType;
     const matchesUm =
       Boolean(upcomingMatchup) &&
-      ((umGameId && gId && umGameId === gId) || (umWeek && gWeek && umWeek === gWeek));
+      ((umGameId && gId && umGameId === gId) || (seasonTypeCompatible && umWeek && gWeek && umWeek === gWeek));
     if (!matchesUm) return rawG;
     const gStatusState = String(rawG.statusState || '').toLowerCase();
     const gStatusDetail = String(rawG.statusDetail || '').trim();

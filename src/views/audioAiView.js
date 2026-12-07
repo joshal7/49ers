@@ -802,11 +802,26 @@ function renderPodcastStudio({
   const isPodBusy = Boolean(jobStatus?.active && (!jobStatus.kind || jobStatus.kind === 'podcast'));
   const podError = !jobStatus?.active && (!jobStatus?.kind || jobStatus?.kind === 'podcast') ? jobStatus?.error : '';
   const um = appData?.scheduleMatchup?.upcomingMatchup || {};
-  const wkLabel = um.week ? `Week ${um.week}` : `Week ${appData?.meta?.currentWeek || ''}`.trim();
-  const oppShort = (um.oppName || 'Opponent').split(' ').slice(-1)[0] || 'Matchup';
+  const schedPod = Array.isArray(appData?.scheduleMatchup?.schedule) ? appData.scheduleMatchup.schedule : [];
+  const umIsFinal = Boolean(um.completed || /\bfinal\b/i.test(String(um.statusDetail || '')));
+  const nextUnfinishedPod = umIsFinal
+    ? schedPod.find(g => g && !g.isByeWeek && !g.completed) || null
+    : null;
+  const lastCompletedPod = [...schedPod].reverse().find(g => g && !g.isByeWeek && g.completed) || null;
+  const lastCompKoMs = lastCompletedPod?.dateIso ? Date.parse(lastCompletedPod.dateIso) : NaN;
+  const isFreshPostGame48h = Number.isFinite(lastCompKoMs) && Date.now() - lastCompKoMs <= 48 * 3_600_000;
+  const effNextWk = !umIsFinal ? um.week : nextUnfinishedPod?.week || appData?.meta?.currentWeek || '';
+  const effNextOppName = !umIsFinal ? um.oppName : nextUnfinishedPod?.opponent?.name || '';
+  const wkLabel = effNextWk ? `Week ${effNextWk}` : `Week ${appData?.meta?.currentWeek || ''}`.trim();
+  const oppShort = (effNextOppName || 'Opponent').split(' ').slice(-1)[0] || 'Matchup';
   const activeTeamPod = getActiveTeamConfig();
+  const lastOppShort = (lastCompletedPod?.opponent?.name || lastCompletedPod?.opponent?.abbr || '').split(' ').slice(-1)[0] || '';
+  const leadPodChip =
+    isFreshPostGame48h && lastOppShort
+      ? `Week ${lastCompletedPod.week} ${activeTeamPod.nickname} vs. ${lastOppShort} Post-Game Film Recap & Key Takeaways`
+      : `${wkLabel} ${activeTeamPod.nickname} vs. ${oppShort}: Balanced Matchup, Spread & Keys for Both Teams`.trim();
   const topicChips = [
-    `${wkLabel} ${activeTeamPod.nickname} vs. ${oppShort}: Balanced Matchup, Spread & Keys for Both Teams`.trim(),
+    leadPodChip,
     `${activeTeamPod.nickname} Passing Game & Receiver Room: Injury Timeline, Target Share & Cap Math`,
     `${activeTeamPod.nickname} Pass Rush & Defense Reality Check vs. League Benchmarks`,
     `Calibrated #1 ${activeTeamPod.conference} Seed Odds (${appData?.seasonal?.playoffPicture?.baselineSimulation?.sfOdds?.seed1ByePct ?? 0}%) & Conference Contenders`
@@ -1165,11 +1180,25 @@ function renderDeepAnalysisRunner({
   const analysisError =
     !jobStatus?.active && (!jobStatus?.kind || jobStatus?.kind === 'analysis') ? jobStatus?.error : '';
   const um = appData?.scheduleMatchup?.upcomingMatchup || {};
-  const wkLabel = um.week ? `Week ${um.week}` : 'upcoming';
-  const oppLabel = um.oppName || 'opponent';
+  const schedAn = Array.isArray(appData?.scheduleMatchup?.schedule) ? appData.scheduleMatchup.schedule : [];
+  const umAnDone = Boolean(um.completed || /\bfinal\b/i.test(String(um.statusDetail || '')));
+  const nextUnfinishedAn = umAnDone
+    ? schedAn.find(g => g && !g.isByeWeek && !g.completed) || null
+    : null;
+  const lastCompletedAn = [...schedAn].reverse().find(g => g && !g.isByeWeek && g.completed) || null;
+  const lastAnKoMs = lastCompletedAn?.dateIso ? Date.parse(lastCompletedAn.dateIso) : NaN;
+  const isAnPostGame48h = Number.isFinite(lastAnKoMs) && Date.now() - lastAnKoMs <= 48 * 3_600_000;
+  const effAnWk = !umAnDone ? um.week : nextUnfinishedAn?.week || '';
+  const effAnOpp = !umAnDone ? um.oppName : nextUnfinishedAn?.opponent?.name || '';
+  const wkLabel = effAnWk ? `Week ${effAnWk}` : 'upcoming';
+  const oppLabel = effAnOpp || 'opponent';
   const activeTeamAnalysis = getActiveTeamConfig();
+  const leadAnalysisPrompt =
+    isAnPostGame48h && lastCompletedAn?.opponent?.name
+      ? `Week ${lastCompletedAn.week} ${activeTeamAnalysis.nickname} vs. ${lastCompletedAn.opponent.name} post-game breakdown: film takeaways, EPA/unit shifts & Week ${effAnWk || 'next'} outlook`
+      : `Balanced ${wkLabel} ${activeTeamAnalysis.nickname} vs. ${oppLabel} scouting breakdown: unit edges, vulnerabilities & paths to win for both teams`;
   const quickPrompts = [
-    `Balanced ${wkLabel} ${activeTeamAnalysis.nickname} vs. ${oppLabel} scouting breakdown: unit edges, vulnerabilities & paths to win for both teams`,
+    leadAnalysisPrompt,
     `Deep dive on ${activeTeamAnalysis.nickname} offensive playmakers: active depth, IR/Out timelines, target share & 2027 cap math`,
     `Assess ${activeTeamAnalysis.nickname} 2026 trade & roster needs, realistic targets, draft capital & multi-year OverTheCap flexibility`,
     `Honest league-wide check on ${activeTeamAnalysis.nickname} pass rush, pass defense & special teams vs. ${activeTeamAnalysis.conference} contenders`

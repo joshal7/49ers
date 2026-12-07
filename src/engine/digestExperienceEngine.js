@@ -14,10 +14,12 @@
 
 import { computeNewsSalienceScore } from './antiFluffFilter.js';
 import {
+  isEphemeralPreGamePreviewOrGuideItem,
   isOfficialGameDayInactivesAnnouncement,
   isPreGamePlayAvailabilityItem,
   isStaleCompletedGameAvailabilityItem,
   isUrgentBreakingBadge,
+  resolveGameNewsContext,
   stripRedundantAuthorBoilerplate
 } from './breakingClassifier.js';
 import {
@@ -284,8 +286,15 @@ export function extractTrendingTopicChips(
 
   const chips = [];
 
-  // 1. Opponent / Matchup chip if upcoming opponent has >=2 mentions
-  const oppFull = String(appData?.scheduleMatchup?.upcomingMatchup?.oppName || '').trim();
+  // 1. Opponent / Matchup chip: use upcoming unfinished opponent (avoid pinning a completed game's matchup chip once rolled over)
+  const umChip = appData?.scheduleMatchup?.upcomingMatchup || {};
+  const umChipDone = Boolean(umChip.completed || /\bfinal\b/i.test(String(umChip.statusDetail || '')));
+  const nextUnfinishedSched = umChipDone
+    ? (appData?.scheduleMatchup?.schedule || []).find(g => g && !g.isByeWeek && !g.completed)
+    : null;
+  const oppFull = String(
+    (!umChipDone ? umChip.oppName : nextUnfinishedSched?.opponent?.name) || ''
+  ).trim();
   const oppShort = oppFull ? oppFull.split(/\s+/).pop() : '';
   if (oppShort && oppShort.length >= 4 && !/^tbd$/i.test(oppShort)) {
     const oppKey = `topic:opp:${oppShort.toLowerCase()}`;
@@ -793,10 +802,12 @@ function getActivePresserSpeakers(team = null, rosterPlayers = []) {
 
 export function extractPresserTakeaways(
   rawItems = [],
-  { nowMs = Date.now(), maxWindowHours = 42, maxTakeaways = 5, team = null, rosterPlayers = [] } = {}
+  { nowMs = Date.now(), maxWindowHours = 42, maxTakeaways = 5, team = null, rosterPlayers = [], appData = null } = {}
 ) {
   const list = Array.isArray(rawItems) ? rawItems : [];
-  const cutoffMs = nowMs - maxWindowHours * 3_600_000;
+  const baseCutoffMs = nowMs - maxWindowHours * 3_600_000;
+  const gameCtx = appData ? resolveGameNewsContext(appData, nowMs) : null;
+  const latestCompKoMs = Number.isFinite(gameCtx?.latestCompletedKickoffMs) ? gameCtx.latestCompletedKickoffMs : null;
   const activeTeam = team || getActiveTeamConfig();
   const { speakers, leadShortNames, colonRe } = getActivePresserSpeakers(activeTeam, rosterPlayers);
   const candidates = [];
@@ -804,7 +815,16 @@ export function extractPresserTakeaways(
   for (const item of list) {
     if (!item || item.type === 'video') continue;
     const pubMs = getItemTimestampMs(item);
-    if (!pubMs || pubMs < cutoffMs) continue;
+    if (!pubMs || pubMs < baseCutoffMs) continue;
+    // Drop superseded pre-game practice/availability/preview quotes once the game has finished
+    if (appData && isStaleCompletedGameAvailabilityItem(item, appData, nowMs)) continue;
+    if (
+      latestCompKoMs !== null &&
+      pubMs < latestCompKoMs - 15 * 60_000 &&
+      (isPreGamePlayAvailabilityItem(item) || isEphemeralPreGamePreviewOrGuideItem(item))
+    ) {
+      continue;
+    }
 
     const activeTeamNick = activeTeam?.nickname || '49ers';
     const rawAuthor = item.author || item.reporterName || item.outletName || `${activeTeamNick} Beat`;
@@ -815,6 +835,17 @@ export function extractPresserTakeaways(
       rawAuthor
     ).trim();
     if (rawBody.length < 35) continue;
+
+    // Exclude Friday/Saturday pre-game matchup prep quotes once the game has finished
+    if (
+      latestCompKoMs !== null &&
+      pubMs < latestCompKoMs - 15 * 60_000 &&
+      /\b(ahead of (?:sunday|monday|thursday|saturday|week \d+)|game-?time decision|practiced|practice report|expected to play|preparing for|previewing|this sunday|sunday['’]?s game)\b/i.test(
+        rawBody
+      )
+    ) {
+      continue;
+    }
 
     const speaker = speakers.find(s => s.re.test(rawBody) && (!s.rejectRe || !s.rejectRe.test(rawBody)));
     if (!speaker) continue;
@@ -873,10 +904,17 @@ export function extractPresserTakeaways(
     });
   }
 
-  candidates.sort((a, b) => b.priorityScore - a.priorityScore || b.pubMs - a.pubMs);
+  // Post-game freshness guard: once at least 2 post-game quotes exist after the most recent completed kickoff,
+  // restrict Presser Takeaways to post-game quotes so Fri/Sat pre-game quotes never linger into Monday morning!
+  const effectiveCandidates =
+    latestCompKoMs !== null && candidates.filter(c => c.pubMs >= latestCompKoMs).length >= 2
+      ? candidates.filter(c => c.pubMs >= latestCompKoMs)
+      : candidates;
+
+  effectiveCandidates.sort((a, b) => b.priorityScore - a.priorityScore || b.pubMs - a.pubMs);
 
   const selected = [];
-  for (const cand of candidates) {
+  for (const cand of effectiveCandidates) {
     const isDup = selected.some(existing => {
       if (existing.speaker !== cand.speaker) return false;
       const overlap = cand.tokens.filter(t => existing.tokens.includes(t)).length;

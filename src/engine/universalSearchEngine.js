@@ -11,10 +11,17 @@
  *  - Players, News & Film (Tweets/Articles/Videos), Sources, Podcasts & AI, NFL Glossary & Quick Jumps
  */
 
-import { formatWireSourceDisplayName, sanitizeExternalUrl } from './linkIntegrity.js';
+import {
+  formatWireSourceDisplayName,
+  isCommercialFantasyOrBettingFiller,
+  sanitizeExternalUrl
+} from './linkIntegrity.js';
 import { resolveOriginalTweetUrl } from './beatAttributionEngine.js';
 import { JARGON_GLOSSARY } from './jargonGlossary.js';
-import { isUrgentBreakingBadge } from './breakingClassifier.js';
+import {
+  filterOutCompletedGameAvailabilityItems,
+  isUrgentBreakingBadge
+} from './breakingClassifier.js';
 import { getActiveTeamConfig } from '../config/teamRegistry.js';
 
 export const QUICK_SECTION_TARGETS = [
@@ -492,10 +499,14 @@ export function buildUniversalSearchLexicon({
   allEpisodes = [],
   allAnalyses = []
 } = {}) {
-  const newsSource =
+  const rawNewsSource =
     Array.isArray(filteredRawItems) && filteredRawItems.length > 0
       ? filteredRawItems
       : appData?.news?.rawStream || [];
+  const newsSource = filterOutCompletedGameAvailabilityItems(
+    rawNewsSource.filter(it => it && !isCommercialFantasyOrBettingFiller(it.title, it.summary, it.url)),
+    appData
+  );
 
   const sig = computeLexiconSignature(appData, newsSource, allEpisodes, allAnalyses);
   if (_cachedLexicon && _cachedLexiconSig === sig) {
@@ -1663,10 +1674,14 @@ export function runUniversalSearch(
 ) {
   const qRaw = String(rawQuery || '').trim();
   const activeScope = SEARCH_SCOPES.some(s => s.key === scope) ? scope : 'all';
-  const newsSource =
+  const rawNewsSource =
     Array.isArray(filteredRawItems) && filteredRawItems.length > 0
       ? filteredRawItems
       : appData?.news?.rawStream || [];
+  const newsSource = filterOutCompletedGameAvailabilityItems(
+    rawNewsSource.filter(it => it && !isCommercialFantasyOrBettingFiller(it.title, it.summary, it.url)),
+    appData
+  );
 
   const lexicon = buildUniversalSearchLexicon({ appData, filteredRawItems: newsSource, allEpisodes, allAnalyses });
 

@@ -47,7 +47,8 @@ import {
   filterOutCompletedGameAvailabilityItems,
   filterFreshVideosForCurrentSlate,
   scoreHighlightAndTeamVideoSalience,
-  partitionBreakingNewsAboveBrief
+  partitionBreakingNewsAboveBrief,
+  resolveNewsBriefCycleState
 } from '../engine/breakingClassifier.js';
 import {
   decodeHtmlEntities,
@@ -126,7 +127,7 @@ function decodeInlineEntities(str = '') {
  * Resolves and sanitizes the source list for the Daily Top News Brief, ensuring direct
  * X/Bluesky permalinks for tweets, HTTPS-only URLs, zero paywalls, and zero stale pre-game noise.
  */
-export function resolveDailyBriefSafeSources(dailyBrief, rawStream = [], appData = null) {
+export function resolveDailyBriefSafeSources(dailyBrief, rawStream = [], appData = null, nowMs = Date.now()) {
   const rawSources = Array.isArray(dailyBrief?.sources) ? dailyBrief.sources : [];
   const seen = new Set();
   const safeList = [];
@@ -175,7 +176,8 @@ export function resolveDailyBriefSafeSources(dailyBrief, rawStream = [], appData
           url: sl.url || '',
           publishedAt: sl.publishedAt || null
         },
-        appData
+        appData,
+        nowMs
       )
     ) {
       continue;
@@ -342,7 +344,10 @@ function formatDailyBriefBulletHtml(bullet = '', seenJargon = null, urlUpgradeMa
  */
 export function resolveDeterministicDailyTopNewsBriefMemo(appData, fallbackRawStream = [], nowMs = Date.now()) {
   const streamArr = Array.isArray(appData?.news?.rawStream) ? appData.news.rawStream : fallbackRawStream;
-  const detCacheKey = `${streamArr.length}|${streamArr[0]?.id || ''}|${appData?.meta?.updatedAt || ''}`;
+  const schedArr = Array.isArray(appData?.scheduleMatchup?.schedule) ? appData.scheduleMatchup.schedule : [];
+  const completedCount = schedArr.filter(g => g?.completed).length;
+  const cycleKey = appData ? resolveNewsBriefCycleState(nowMs, appData)?.activeCycleKey || '' : '';
+  const detCacheKey = `${streamArr.length}|${streamArr[0]?.id || ''}|${appData?.meta?.updatedAt || ''}|${completedCount}|${appData?.meta?.teamRecord || ''}|${appData?.scheduleMatchup?.lastCompletedGameRecap?.week || ''}|${cycleKey}`;
   const cachedDet = appData?.news?._deterministicBriefMemo;
   if (cachedDet && cachedDet.key === detCacheKey && cachedDet.brief) {
     return cachedDet.brief;
@@ -356,17 +361,17 @@ export function resolveDeterministicDailyTopNewsBriefMemo(appData, fallbackRawSt
 
 export function renderDailyTopNewsBriefHtml(
   dailyBrief,
-  { rawStream = [], appData = null, asSubcard = false, readKeysSet = null } = {}
+  { rawStream = [], appData = null, asSubcard = false, readKeysSet = null, nowMs = Date.now() } = {}
 ) {
   const rawBrief =
     dailyBrief && typeof dailyBrief === 'object' && Array.isArray(dailyBrief.bullets) && dailyBrief.bullets.length > 0
       ? dailyBrief
-      : resolveDeterministicDailyTopNewsBriefMemo(appData, rawStream);
+      : resolveDeterministicDailyTopNewsBriefMemo(appData, rawStream, nowMs);
   const { brief } = repairDailyTopNewsBriefLinks(rawBrief);
   if (!brief) return '';
 
   const seenJargon = new Set();
-  const safeSources = resolveDailyBriefSafeSources(brief, rawStream, appData);
+  const safeSources = resolveDailyBriefSafeSources(brief, rawStream, appData, nowMs);
   const urlUpgradeMap = new Map();
   for (const it of Array.isArray(rawStream) ? rawStream : []) {
     if (it?.promotedFromSocialUrl && it?.url && it.promotedFromSocialUrl !== it.url) {
@@ -388,7 +393,7 @@ export function renderDailyTopNewsBriefHtml(
     const genIso = String(b?.generatedAt || '');
     let cycleLabel = '';
     const postM = ck.match(/^(\d{4})-(\d{2})-(\d{2})@postgame-([a-z0-9_-]+)$/i);
-    const dailyM = ck.match(/^(\d{4})-(\d{2})-(\d{2})@(\d{1,2})PT$/i);
+    const dailyM = ck.match(/^(\d{4})-(\d{2})-(\d{2})@(\d{1,2})(PT|ET|CT|MT)$/i);
     if (postM) {
       const slug = postM[4].toUpperCase().replace(/^WK/, 'Week ');
       cycleLabel = `Post-Game ${slug} cycle`;
@@ -404,7 +409,8 @@ export function renderDailyTopNewsBriefHtml(
       const hr = Number(dailyM[4]);
       const hr12 = hr % 12 || 12;
       const ampm = hr >= 12 ? 'PM' : 'AM';
-      cycleLabel = `${dayLbl} ${hr12}:00 ${ampm} PT cycle`;
+      const tzLbl = String(dailyM[5] || 'PT').toUpperCase();
+      cycleLabel = `${dayLbl} ${hr12}:00 ${ampm} ${tzLbl} cycle`;
     }
     const genLabel = genIso ? `Generated ${genIso}` : '';
     return [cycleLabel, genLabel].filter(Boolean).join(' • ');
@@ -422,7 +428,7 @@ export function renderDailyTopNewsBriefHtml(
     if (it?.externalUrl) rawByLowerUrl.set(String(it.externalUrl).trim().toLowerCase(), it);
     if (it?.promotedFromSocialUrl) rawByLowerUrl.set(String(it.promotedFromSocialUrl).trim().toLowerCase(), it);
   }
-  const briefHero = resolveDailyBriefHeroMedia(brief, rawStream, { rosterPlayers });
+  const briefHero = resolveDailyBriefHeroMedia(brief, rawStream, { rosterPlayers, appData, nowMs });
   const briefHeroHtml = briefHero
     ? renderSalientHeroBannerHtml(briefHero, {
         compact: asSubcard,
@@ -1517,11 +1523,13 @@ export function renderNewsViewHtml({
       rawStream: teamScopedPrioritizedRaw,
       appData,
       asSubcard: false,
-      readKeysSet
+      readKeysSet,
+      nowMs
     });
 
     const presserTakeaways = extractPresserTakeaways(teamScopedPrioritizedRaw, {
       nowMs,
+      appData,
       rosterPlayers: appData?.roster?.players || []
     });
     const presserStripHtml = renderPresserTakeawaysStripHtml(presserTakeaways);

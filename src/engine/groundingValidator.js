@@ -103,8 +103,32 @@ export function validateNoHallucinatedRosterClaims(text = '', rosterPlayers = []
   if (disallowed.length === 0) return { valid: true, ok: true, violations: [] };
   const formerCoachSet = isSf ? new Set(KNOWN_FORMER_49ERS_COACHES) : new Set();
   const violations = [];
-  const historicalOrExternalContextRe =
-    /\b(retired|former|departed|ex-49er|no longer|not currently on|not on the active|not on the 2026|not on the live|waived|released|signed elsewhere|free agency departure|dead\s*cap|dead\s*money|post-june|void\s*year|trade\s*target|trade\s*candidate|trade\s*fit|seller|49ers|niners|san\s*francisco|patriots|new\s*england|raiders|las\s*vegas|rams|los\s*angeles|chargers|cowboys|dallas|eagles|philadelphia|commanders|washington|giants|new\s*york|jets|lions|detroit|buccaneers|tampa|panthers|carolina|cardinals|arizona|chiefs|kansas\s*city|broncos|denver|bills|buffalo|dolphins|miami|ravens|baltimore|bengals|cincinnati|browns|cleveland|steelers|pittsburgh|saints|new\s*orleans|colts|indianapolis|vikings|minnesota|texans|houston|falcons|atlanta|bears|chicago|titans|tennessee|jaguars|jacksonville|seahawks|seattle|packers|green\s*bay)\b/i;
+  // Build external-team exemption list EXCLUDING the active team's own name/city/aliases,
+  // so citing a departed player alongside the active team's own name ("The 49ers rely on Bryce Huff")
+  // is properly caught as a roster hallucination while citing them on another NFL club is allowed!
+  const escapeRe = s => String(s || '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '\\s+');
+  const activeOwnTokens = new Set(
+    [
+      String(team.nickname || '').toLowerCase(),
+      String(team.city || '').toLowerCase(),
+      ...(isSf ? ['49ers', 'niners', 'san francisco'] : [])
+    ].filter(Boolean)
+  );
+  const externalClubTokens = [
+    '49ers', 'niners', 'san francisco', 'patriots', 'new england', 'raiders', 'las vegas',
+    'rams', 'los angeles', 'chargers', 'cowboys', 'dallas', 'eagles', 'philadelphia',
+    'commanders', 'washington', 'giants', 'new york', 'jets', 'lions', 'detroit',
+    'buccaneers', 'tampa', 'panthers', 'carolina', 'cardinals', 'arizona', 'chiefs', 'kansas city',
+    'broncos', 'denver', 'bills', 'buffalo', 'dolphins', 'miami', 'ravens', 'baltimore',
+    'bengals', 'cincinnati', 'browns', 'cleveland', 'steelers', 'pittsburgh', 'saints', 'new orleans',
+    'colts', 'indianapolis', 'vikings', 'minnesota', 'texans', 'houston', 'falcons', 'atlanta',
+    'bears', 'chicago', 'titans', 'tennessee', 'jaguars', 'jacksonville', 'seahawks', 'seattle',
+    'packers', 'green bay'
+  ].filter(tok => !activeOwnTokens.has(tok));
+  const historicalOrExternalContextRe = new RegExp(
+    `\\b(retired|former|departed|ex-${escapeRe(team.nickname || '49er')}|ex-49er|no longer|not currently on|not on the active|not on the 2026|not on the live|waived|released|signed elsewhere|free agency departure|dead\\s*cap|dead\\s*money|post-june|void\\s*year|trade\\s*target|trade\\s*candidate|trade\\s*fit|seller|${externalClubTokens.map(escapeRe).join('|')})\\b`,
+    'i'
+  );
   const strictDisallowedOnlyRe =
     /\b(not on the|no longer|former|departed|disallowed|never on|ex-49er|previously)\b/i;
   const externalTeamCoachRoleRe =
@@ -625,6 +649,112 @@ export function buildLiveGroundingSystemPrompt(appData = null) {
   ].join('\n');
 }
 
+function buildPromptScheduleAndRecordsLines(appData = {}, team = null) {
+  const activeTeam = team || resolveTeamConfig(appData?.meta?.teamAbbr || appData?.meta?.teamSlug || getActiveTeamConfig());
+  const meta = appData?.meta || {};
+  const seasonYr = String(meta.seasonYear || 2026);
+  const sched = Array.isArray(appData?.scheduleMatchup?.schedule) ? appData.scheduleMatchup.schedule : [];
+  const um = appData?.scheduleMatchup?.upcomingMatchup || {};
+  const recap = appData?.scheduleMatchup?.lastCompletedGameRecap || null;
+
+  const isDone = g =>
+    Boolean(g && (g.completed || String(g.statusState || '').toLowerCase() === 'post' || /\bfinal\b/i.test(String(g.statusDetail || ''))));
+
+  // 1. Most recent completed game (FINAL)
+  const completedNonBye = sched.filter(g => g && !g.isByeWeek && isDone(g));
+  const latestComp = completedNonBye[completedNonBye.length - 1] || null;
+  let lastGameLine = '';
+  if (latestComp || recap?.oppAbbr) {
+    const oppName = recap && (!latestComp || Number(recap.week) === Number(latestComp.week))
+      ? (recap.oppName || latestComp?.opponent?.name || recap.oppAbbr)
+      : (latestComp?.opponent?.name || latestComp?.opponent?.abbr || 'Opponent');
+    const wk = latestComp?.week || recap?.week || '';
+    const sfScore = latestComp?.sfScore ?? recap?.sfScore ?? null;
+    const oppScore = latestComp?.oppScore ?? recap?.oppScore ?? null;
+    const res = latestComp?.result || recap?.result || (sfScore != null && oppScore != null ? (Number(sfScore) > Number(oppScore) ? 'W' : Number(sfScore) < Number(oppScore) ? 'L' : 'T') : '');
+    const scorePart = sfScore != null && oppScore != null ? `${activeTeam.abbr} ${sfScore}, ${oppName} ${oppScore}${res ? ` (${res})` : ''}` : `vs. ${oppName}${res ? ` (${res})` : ''}`;
+    const recapBits = [];
+    if (recap && (!latestComp || Number(recap.week) === Number(latestComp.week))) {
+      const qb = recap.teamPassers?.[0] || recap.sfPassers?.[0];
+      if (qb?.name) recapBits.push(`${qb.name} ${qb.statLine || ''}`.trim());
+      const rb = recap.teamRushers?.[0] || recap.sfRushers?.[0];
+      if (rb?.name && rb.name !== qb?.name) recapBits.push(`${rb.name} ${rb.statLine || ''}`.trim());
+      const wr = recap.teamReceivers?.[0] || recap.sfReceivers?.[0];
+      if (wr?.name) recapBits.push(`${wr.name} ${wr.statLine || ''}`.trim());
+      if (recap.headline) recapBits.push(recap.headline);
+    }
+    lastGameLine = `MOST RECENT COMPLETED GAME (FINAL — DO NOT TREAT AS UPCOMING): Week ${wk} ${scorePart}${recapBits.length ? ` | Key Recap: ${recapBits.slice(0, 3).join('; ')}` : ''}`;
+  }
+
+  // 2. True next unfinished game (never emit a completed game as UPCOMING)
+  const umDone = isDone(um);
+  const nextSched = sched.find(g => g && !g.isByeWeek && !isDone(g)) || null;
+  const nextGame = !umDone && um.oppAbbr
+    ? {
+        week: um.week || meta.currentWeek || '',
+        homeAway: um.homeAway || 'home',
+        oppAbbr: String(um.oppAbbr || '').toUpperCase(),
+        oppName: um.oppName || um.oppAbbr || 'TBD',
+        oppRecord: um.oppRecord || '',
+        kickoffDisplay: um.kickoffDisplay || 'TBD',
+        venue: typeof um.venue === 'string'
+          ? um.venue
+          : [um.venue?.name, um.venue?.city ? `(${um.venue.city})` : ''].filter(Boolean).join(' '),
+        spread: um.betting?.spread || '',
+        overUnder: um.betting?.overUnder || ''
+      }
+    : nextSched
+      ? {
+          week: nextSched.week || meta.currentWeek || '',
+          homeAway: nextSched.isHome ? 'home' : 'away',
+          oppAbbr: String(nextSched.opponent?.abbr || '').toUpperCase(),
+          oppName: nextSched.opponent?.name || nextSched.opponent?.abbr || 'TBD',
+          oppRecord: nextSched.opponent?.record || '',
+          kickoffDisplay: nextSched.kickoffDisplay || nextSched.dateLabel || 'TBD',
+          venue: typeof nextSched.venue === 'string'
+            ? nextSched.venue
+            : [nextSched.venue?.name, nextSched.venue?.city ? `(${nextSched.venue.city})` : ''].filter(Boolean).join(' '),
+          spread: '',
+          overUnder: ''
+        }
+      : null;
+
+  // 3. Compact Authoritative 2026 Team Records (prevents 2024/2025 model-weight hallucinations)
+  const recMap = new Map();
+  const fmtRec = (w, l, t) => (Number(t || 0) > 0 ? `${w}-${l}-${t}` : `${w}-${l}`);
+  const simInputs = appData?.seasonal?.playoffPicture?.simulatorInputs || {};
+  for (const t of [...(simInputs.conferenceTeams || []), ...(simInputs.nfcTeams || [])]) {
+    if (t?.abbr && t.wins != null && t.losses != null) {
+      recMap.set(String(t.abbr).toUpperCase(), fmtRec(t.wins, t.losses, t.ties));
+    }
+  }
+  for (const [ab, st] of Object.entries(simInputs.otherConferenceStandings || simInputs.afcStandings || {})) {
+    if (ab && st?.wins != null && st?.losses != null) {
+      recMap.set(String(ab).toUpperCase(), fmtRec(st.wins, st.losses, st.ties));
+    }
+  }
+  if (meta.teamRecord) recMap.set(activeTeam.abbr, String(meta.teamRecord));
+  if (nextGame?.oppAbbr && !recMap.has(nextGame.oppAbbr) && nextGame.oppRecord) {
+    recMap.set(nextGame.oppAbbr, String(nextGame.oppRecord));
+  }
+  const relevantAbbrs = Array.from(
+    new Set(
+      [
+        activeTeam.abbr,
+        String(latestComp?.opponent?.abbr || recap?.oppAbbr || '').toUpperCase(),
+        String(nextGame?.oppAbbr || '').toUpperCase(),
+        ...(activeTeam.divisionRivals || [])
+      ].filter(ab => ab && recMap.has(ab))
+    )
+  );
+  const recordsLine = relevantAbbrs.length > 0
+    ? `AUTHORITATIVE ${seasonYr} TEAM RECORDS (GROUND TRUTH — NEVER USE 2024/2025 RECORDS): ${relevantAbbrs.map(ab => `${ab} ${recMap.get(ab)}`).join(' | ')}`
+    : '';
+
+  const latestCompKoMs = latestComp?.dateIso || latestComp?.kickoffIso ? Date.parse(latestComp.dateIso || latestComp.kickoffIso) : NaN;
+  return { lastGameLine, nextGame, recordsLine, latestCompKoMs };
+}
+
 /**
  * Builds a comprehensive, up-to-the-minute live data context block injected into
  * every LLM prompt so the model has exact current roster, trades, injuries, cap, picks, and calibrated playoff odds.
@@ -761,16 +891,39 @@ export function buildAuthoritativeLiveContextSnapshot(appData = {}, { compactFor
       ? `COACHING STAFF: HC ${coaches.hc} | OC ${coaches.oc} | DC ${coaches.dc} (Wide-9 4-3 / Nickel 4-2-5 disguised split-safety)`
       : `COACHING STAFF: HC ${coaches.hc} | OC ${coaches.oc} | DC ${coaches.dc}${coaches.gm ? ` | GM ${coaches.gm}` : ''}`;
 
-  const matchupVenueStr =
-    typeof matchup.venue === 'string'
-      ? matchup.venue
-      : [matchup.venue?.name, matchup.venue?.city ? `(${matchup.venue.city})` : ''].filter(Boolean).join(' ');
+  const schedCtx = buildPromptScheduleAndRecordsLines(appData, team);
+  const preGameNoiseWireRe = /\b(injury\s+report|inactive|active\s+for\s+(?:sunday|monday|thursday)|ruled\s+out|questionable|doubtful|how\s+to\s+watch|tv\s+channel|keys\s+to\s+(?:victory|beat)|score\s+prediction|bold\s+prediction|game\s+preview|matchup\s+preview|betting\s+odds|point\s+spread)\b/i;
+  const filteredWire = rawStream
+    .filter(item => {
+      if (!item) return false;
+      if (Number.isFinite(schedCtx.latestCompKoMs) && item.publishedAt) {
+        const pubMs = Date.parse(item.publishedAt);
+        if (Number.isFinite(pubMs) && pubMs < schedCtx.latestCompKoMs - 10 * 60_000) {
+          if (preGameNoiseWireRe.test(`${item.title || ''} ${item.summary || ''}`)) return false;
+        }
+      }
+      return true;
+    })
+    .slice(0, 8);
+  const filteredLatestWireLines = filteredWire
+    .map(
+      item =>
+        `  - [${item.type?.toUpperCase() || 'NEWS'} • ${item.reporterName || item.outletName} • ${item.publishedAt}] ${item.title}`
+    )
+    .join('\n');
+
+  const nextLine = schedCtx.nextGame
+    ? `UPCOMING MATCHUP: Week ${schedCtx.nextGame.week || meta.currentWeek || ''} ${schedCtx.nextGame.homeAway === 'away' ? '@' : 'vs.'} ${schedCtx.nextGame.oppName} (${schedCtx.nextGame.oppRecord || '—'}) | Kickoff: ${schedCtx.nextGame.kickoffDisplay} | Venue: ${schedCtx.nextGame.venue || 'TBD'} | Spread: ${schedCtx.nextGame.spread || 'TBD'} | Total: ${schedCtx.nextGame.overUnder || 'TBD'}`
+    : '';
+
   return [
     `LIVE TIMESTAMP: ${meta.updatedAt || new Date().toISOString()}`,
     coachingStaffLine,
-    `SEASON & RECORD: ${meta.seasonYear || 2026} NFL Season • Week ${meta.currentWeek || 9} • ${team.nickname} Record: ${meta.teamRecord || '—'} (${meta.standingSummary || team.division}, Point Diff: ${meta.pointDifferential || ''})`,
+    `SEASON & RECORD: ${meta.seasonYear || 2026} NFL Season • Week ${meta.currentWeek || ''} • ${team.nickname} Record: ${meta.teamRecord || '—'} (${meta.standingSummary || team.division}, Point Diff: ${meta.pointDifferential || ''})`,
+    schedCtx.lastGameLine,
+    schedCtx.recordsLine,
     `CALIBRATED 10,000-RUN PLAYOFF SIMULATION (EMPIRICAL-BAYES + EPA + SOS + NFL SEC. 16 TIEBREAKERS): ${team.abbr} Projected Wins: ${teamOdds.projectedWins ?? '—'} | Playoff Berth: ${teamOdds.makePlayoffsPct ?? '—'}% | Win ${team.division}: ${teamOdds.winDivisionPct ?? '—'}% | #1 Seed First-Round Bye: ${teamOdds.seed1ByePct ?? '—'}%${topNfcContenders ? `\n  ${team.conference} Race Context: ${topNfcContenders}` : ''}`,
-    `UPCOMING MATCHUP: Week ${matchup.week || meta.currentWeek || 9} ${matchup.homeAway === 'away' ? '@' : 'vs.'} ${matchup.oppName || ''} (${matchup.oppRecord || ''}) | Kickoff: ${matchup.kickoffDisplay || ''} | Venue: ${matchupVenueStr} | Spread: ${matchup.betting?.spread || ''} | Total: ${matchup.betting?.overUnder || ''}`,
+    nextLine,
     balancedLeagueBlock,
     `SALARY CAP & MULTI-YEAR HORIZON (OVERTHECAP LIVE): ${seasonYr} Gross Cap Space: $${(cap26.teamCapSpace || 0).toLocaleString()} | ${seasonYr} Effective Space: $${(cap26.effectiveCapSpace || 0).toLocaleString()} | ${seasonYr} Dead Money: $${curDeadMoney.toLocaleString()} | ${nextYr} Projected Cap Space: $${(cap27.teamCapSpace || 0).toLocaleString()} (Article 13 rollover applies to ${seasonYr} → ${nextYr})`,
     pickLines
@@ -796,8 +949,8 @@ export function buildAuthoritativeLiveContextSnapshot(appData = {}, { compactFor
     depthStarterSummary ? `PROJECTED STARTING LINEUP SNAPSHOT:\n${depthStarterSummary}` : '',
     activeRosterLines ? `AUTHORITATIVE LIVE ${teamNickUp} ACTIVE 53-MAN ROSTER (USE ONLY THESE PLAYERS FOR ACTIVE ROTATIONS):\n${activeRosterLines}` : '',
     irNames ? `${teamNickUp} INJURED RESERVE / OUT LIST: ${irNames}` : '',
-    injuryLines ? `UP-TO-THE-MINUTE WEEK ${meta.currentWeek || 9} INJURY & PRACTICE REPORT:\n${injuryLines}` : '',
-    !compactForDossier && latestWireLines ? `LATEST LIVE BEAT TWEETS & NEWS WIRE:\n${latestWireLines}` : '',
+    injuryLines ? `UP-TO-THE-MINUTE WEEK ${meta.currentWeek || ''} INJURY & PRACTICE REPORT:\n${injuryLines}` : '',
+    !compactForDossier && filteredLatestWireLines ? `LATEST LIVE BEAT TWEETS & NEWS WIRE:\n${filteredLatestWireLines}` : '',
     disallowed ? `DO NOT CITE AS ACTIVE ${teamNickUp} (RETIRED / DEPARTED): ${disallowed}` : ''
   ]
     .filter(Boolean)
@@ -832,11 +985,16 @@ export function buildDeduplicatedAnalysisContext({
   const pickInventory = appData?.seasonal?.draftPrep2027?.pickInventory || [];
   const tradedPicksNote = appData?.seasonal?.draftPrep2027?.tradedPicksNote || '';
 
+  const schedCtxDedup = buildPromptScheduleAndRecordsLines(appData, team);
   const lines = [
-    `SYNC: ${meta.updatedAt || new Date().toISOString()} | ${seasonYr} Week ${meta.currentWeek || 9} | ${team.fullName} (${meta.teamRecord || '—'}, ${meta.standingSummary || team.division}${meta.pointDifferential ? `, PtDiff ${meta.pointDifferential}` : ''})`,
-    `NEXT GAME: Wk ${matchup.week || meta.currentWeek || 9} ${matchup.homeAway === 'away' ? '@' : 'vs.'} ${matchup.oppName || 'TBD'} (${matchup.oppRecord || '—'}) | ${matchup.kickoffDisplay || 'TBD'} | Spread: ${matchup.betting?.spread || 'TBD'} | O/U: ${matchup.betting?.overUnder || 'TBD'}`,
+    `SYNC: ${meta.updatedAt || new Date().toISOString()} | ${seasonYr} Week ${meta.currentWeek || ''} | ${team.fullName} (${meta.teamRecord || '—'}, ${meta.standingSummary || team.division}${meta.pointDifferential ? `, PtDiff ${meta.pointDifferential}` : ''})`,
+    schedCtxDedup.lastGameLine,
+    schedCtxDedup.recordsLine,
+    schedCtxDedup.nextGame
+      ? `NEXT GAME: Wk ${schedCtxDedup.nextGame.week || meta.currentWeek || ''} ${schedCtxDedup.nextGame.homeAway === 'away' ? '@' : 'vs.'} ${schedCtxDedup.nextGame.oppName} (${schedCtxDedup.nextGame.oppRecord || '—'}) | ${schedCtxDedup.nextGame.kickoffDisplay || 'TBD'} | Spread: ${schedCtxDedup.nextGame.spread || 'TBD'} | O/U: ${schedCtxDedup.nextGame.overUnder || 'TBD'}`
+      : '',
     `PLAYOFF ODDS: Proj Wins ${teamOdds.projectedWins ?? '—'} | Playoffs ${teamOdds.makePlayoffsPct ?? '—'}% | Div ${teamOdds.winDivisionPct ?? '—'}% | #1 Bye ${teamOdds.seed1ByePct ?? '—'}%`
-  ];
+  ].filter(Boolean);
 
   const balancedBlock =
     dossier?.balancedLeagueBlock || buildBalancedLeagueComparisonBlock(appData, { compact: !isDeep });
@@ -918,7 +1076,7 @@ export function buildDeduplicatedAnalysisContext({
   }
   if (practiceReport.length > 0) {
     lines.push(
-      `WK ${meta.currentWeek || 9} INJURY REPORT: ${practiceReport
+      `WK ${meta.currentWeek || ''} INJURY REPORT: ${practiceReport
         .slice(0, isDeep ? 14 : 10)
         .map(p => `${p.name} (${p.position}: ${p.gameStatus}, ${p.injuryType}, ${p.wed}/${p.thu}/${p.fri}, ${p.playBadgeLabel})`)
         .join('; ')}`

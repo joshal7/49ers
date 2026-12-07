@@ -403,13 +403,14 @@ export function buildOpponentSeedPlayer({
   const team = resolveNflTeamMeta(teamMeta);
   const oh = matchupData?.opponentHealth || {};
   const gdr = oh.gameDayRoster || {};
+  const gdrActiveNow = Boolean(gdr.isActive);
   const pools = [
     ...(Array.isArray(oh.injuryReport) ? oh.injuryReport.map(r => ({ src: 'injury', rec: r })) : []),
     ...(Array.isArray(oh.irReserve) ? oh.irReserve.map(r => ({ src: 'ir', rec: r })) : []),
     ...(Array.isArray(oh.keyStartersHealthy) ? oh.keyStartersHealthy.map(r => ({ src: 'starter', rec: r })) : []),
     ...(Array.isArray(oh.activeRoster) ? oh.activeRoster.map(r => ({ src: 'active', rec: r })) : []),
-    ...(Array.isArray(gdr.inactives) ? gdr.inactives.map(r => ({ src: 'gd_inactive', rec: r })) : []),
-    ...(Array.isArray(gdr.actives) ? gdr.actives.map(r => ({ src: 'gd_active', rec: r })) : [])
+    ...(gdrActiveNow && Array.isArray(gdr.inactives) ? gdr.inactives.map(r => ({ src: 'gd_inactive', rec: r })) : []),
+    ...(gdrActiveNow && Array.isArray(gdr.actives) ? gdr.actives.map(r => ({ src: 'gd_active', rec: r })) : [])
   ];
 
   const cleanId = String(playerId || extractEspnPlayerIdFromRecord(extraSeed) || '').trim();
@@ -659,29 +660,35 @@ export function mergeRemoteAndLocalOpponentPlayer({
       (sh.wed && sh.wed !== '-') || (sh.thu && sh.thu !== '-') || (sh.fri && sh.fri !== '-');
     const remoteHasPracticeSignal =
       (rh.wed && rh.wed !== '-') || (rh.thu && rh.thu !== '-') || (rh.fri && rh.fri !== '-');
+    // If local matchup seed has rolled cleanly to blank W/T/F for a newer week while remote static JSON is behind,
+    // prefer the live-rolled local health telemetry over stale static remote practice tags!
+    const remoteHealthWk = Number(remoteAppData?.health?.week || remoteAppData?.meta?.currentWeek || 0);
+    const localSeedWeek = Number(seedPlayer?._matchupWeek || 0);
+    const localIsNewerWeek = localSeedWeek > 0 && remoteHealthWk > 0 && localSeedWeek > remoteHealthWk;
+    const preferLocalPractice = localHasPracticeSignal || localIsNewerWeek;
 
     const effectiveHealth = {
       ...rh,
-      wed: remoteHasPracticeSignal ? rh.wed : sh.wed || rh.wed || '-',
-      thu: remoteHasPracticeSignal ? rh.thu : sh.thu || rh.thu || '-',
-      fri: remoteHasPracticeSignal ? rh.fri : sh.fri || rh.fri || '-',
+      wed: preferLocalPractice ? sh.wed || '-' : remoteHasPracticeSignal ? rh.wed : sh.wed || rh.wed || '-',
+      thu: preferLocalPractice ? sh.thu || '-' : remoteHasPracticeSignal ? rh.thu : sh.thu || rh.thu || '-',
+      fri: preferLocalPractice ? sh.fri || '-' : remoteHasPracticeSignal ? rh.fri : sh.fri || rh.fri || '-',
       injuryType:
-        localHasLiveGameDay || (rh.injuryType === 'Healthy' && sh.injuryType && sh.injuryType !== 'Healthy')
+        localHasLiveGameDay || localIsNewerWeek || (rh.injuryType === 'Healthy' && sh.injuryType && sh.injuryType !== 'Healthy')
           ? sh.injuryType || rh.injuryType
           : rh.injuryType || sh.injuryType || 'Healthy',
-      status: localHasLiveGameDay ? sh.status || rh.status : rh.status || sh.status || 'Active',
+      status: localHasLiveGameDay || localIsNewerWeek ? sh.status || rh.status : rh.status || sh.status || 'Active',
       playProbabilityPct:
-        localHasLiveGameDay && sh.playProbabilityPct != null
+        (localHasLiveGameDay || localIsNewerWeek) && sh.playProbabilityPct != null
           ? sh.playProbabilityPct
           : rh.playProbabilityPct != null
             ? rh.playProbabilityPct
             : sh.playProbabilityPct ?? 99,
       playBadgeLabel:
-        localHasLiveGameDay && sh.playBadgeLabel
+        (localHasLiveGameDay || localIsNewerWeek) && sh.playBadgeLabel
           ? sh.playBadgeLabel
           : rh.playBadgeLabel || sh.playBadgeLabel || '99% • Cleared',
       factors:
-        localHasLiveGameDay && Array.isArray(sh.factors) && sh.factors.length
+        (localHasLiveGameDay || localIsNewerWeek) && Array.isArray(sh.factors) && sh.factors.length
           ? sh.factors
           : Array.isArray(rh.factors) && rh.factors.length
             ? rh.factors

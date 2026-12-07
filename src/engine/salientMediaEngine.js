@@ -44,7 +44,7 @@ const DEPARTED_PLAYER_PHOTO_TITLE_RE =
 const RIVAL_TROLL_TITLE_RE =
   /\b(?:jab\s+at|poke(?:s|d)?\s+fun\s+at|troll(?:s|ed|ing)?|mocks?|mocked|roast(?:s|ed)?)\b/i;
 const GENERIC_CLUB_GRAPHIC_TITLE_RE =
-  /\b(?:power\s+rankings?|how\s+to\s+watch|where\s+to\s+watch|watch,?\s*listen|tv,?\s*stream|ways\s+to\s+watch|where\s+the\s+[a-z0-9\s]+\s+stand|viewing\s+guide|broadcast\s+info|injury\s+report|practice\s+report|game\s+status(?:\s+report)?|game\s+designations?|inactives?(?:\s+list|\s+report)?|depth\s+chart|roster\s+moves?|transactions?|waiver\s+claims?|uniform\s+combination|release\s+uniform|schedule\s+release|mailbag|wallpaper|sweepstakes|giveaway|foodie\s+passport|small\s+business|community\s+(?:support|event|clinic|outreach)|cheerleaders?|junior\s+cheer|cheer\s+clinic|off\s+the\s+field|mock\s+draft|betting\s+odds|point\s+spreads?|s\d+\s*ep\.?\s*\d+|season\s+\d+\s*,?\s*ep(?:isode)?\.?\s*\d+|the\s+sound\s+of\s+the\s+)\b/i;
+  /\b(?:power\s+rankings?|how\s+to\s+watch|where\s+to\s+watch|watch,?\s*listen|tv,?\s*stream|ways\s+to\s+watch|where\s+the\s+[a-z0-9\s]+\s+stand|viewing\s+guide|broadcast\s+info|game\s+preview|matchup\s+preview|keys\s+to\s+(?:victory|winning|beat(?:ing)?)|bold\s+predictions?|score\s+predictions?|staff\s+predictions?|expert\s+picks|injury\s+report|practice\s+report|game\s+status(?:\s+report)?|game\s+designations?|inactives?(?:\s+list|\s+report)?|depth\s+chart|roster\s+moves?|transactions?|waiver\s+claims?|uniform\s+combination|release\s+uniform|schedule\s+release|mailbag|wallpaper|sweepstakes|giveaway|foodie\s+passport|small\s+business|community\s+(?:support|event|clinic|outreach)|cheerleaders?|junior\s+cheer|cheer\s+clinic|off\s+the\s+field|mock\s+draft|betting\s+odds|point\s+spreads?|s\d+\s*ep\.?\s*\d+|season\s+\d+\s*,?\s*ep(?:isode)?\.?\s*\d+|the\s+sound\s+of\s+the\s+)\b/i;
 const GENERIC_CLUB_GRAPHIC_URL_RE =
   /(?:[/_-])(?:injury-report|practice-report|game-status|inactives|how-to-watch|where-to-watch|broadcast-info|viewing-guide|power-rankings|depth-chart|roster-moves|transactions|uniform-combination|schedule-release|mailbag|betting-odds)(?:[/_.-]|$)/i;
 const BRANDED_LOWER_THIRD_TITLE_RE =
@@ -1056,7 +1056,7 @@ export function resolveSalientCardVisual(
 export function resolveDailyBriefHeroMedia(
   dailyBrief = null,
   rawStream = [],
-  { rosterPlayers = [], nowMs = null, teamConfig = null } = {}
+  { rosterPlayers = [], nowMs = null, teamConfig = null, appData = null } = {}
 ) {
   const stream = Array.isArray(rawStream) ? rawStream : [];
   if (stream.length === 0) return null;
@@ -1075,6 +1075,24 @@ export function resolveDailyBriefHeroMedia(
       ? Number(nowMs)
       : Date.now();
   const rosterIdx = getRosterLookupIndex(rosterPlayers);
+
+  // Detect recent completed game kickoff so post-game briefs strongly favor post-game action photos over pre-game previews
+  let recentCompletedKoMs = null;
+  const schedListHero = Array.isArray(appData?.scheduleMatchup?.schedule) ? appData.scheduleMatchup.schedule : [];
+  for (const g of schedListHero) {
+    if (!g || g.isByeWeek) continue;
+    const ko = g.dateIso || g.kickoffIso ? Date.parse(g.dateIso || g.kickoffIso) : NaN;
+    if (!Number.isFinite(ko) || ko > refNowMs) continue;
+    const isDone = Boolean(g.completed || String(g.statusState || '').toLowerCase() === 'post' || /\bfinal\b/i.test(String(g.statusDetail || '')));
+    if (isDone && refNowMs - ko <= 72 * 3_600_000) {
+      if (recentCompletedKoMs === null || ko > recentCompletedKoMs) recentCompletedKoMs = ko;
+    }
+  }
+  const isPostGameHeroContext = Boolean(
+    recentCompletedKoMs !== null ||
+      dailyBrief?.isPostGame ||
+      /@postgame-/i.test(String(dailyBrief?.cycleKey || ''))
+  );
 
   const normalizeKey = u => String(u || '').trim().toLowerCase().replace(/\/+$/, '');
   const byUrl = new Map();
@@ -1260,6 +1278,14 @@ export function resolveDailyBriefHeroMedia(
 
     // Embedded CDN photo date freshness guard (rewards latest-week photos & catches archival/evergreen photos!)
     const photoDateMs = extractPhotoDateMsFromUrl(rawUrl);
+    const itemPubMsHero = item.publishedAt ? Date.parse(item.publishedAt) : NaN;
+    if (isPostGameHeroContext && recentCompletedKoMs !== null) {
+      if (Number.isFinite(itemPubMsHero) && itemPubMsHero < recentCompletedKoMs - 15 * 60_000) {
+        score -= 48;
+      } else if (Number.isFinite(itemPubMsHero) && itemPubMsHero >= recentCompletedKoMs) {
+        score += 22;
+      }
+    }
     if (photoDateMs != null && Number.isFinite(refNowMs) && photoDateMs <= refNowMs + 2 * 86_400_000) {
       const ageDays = Math.max(0, (refNowMs - photoDateMs) / 86_400_000);
       if (ageDays <= 4) score += 20;

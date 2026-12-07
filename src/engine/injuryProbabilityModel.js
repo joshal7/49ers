@@ -6398,15 +6398,20 @@ export function reconcileRosterAndHealthWithNews(appData = {}, { nowMs = Date.no
       if (diff === leadDays) return nowPt.minutesOfDay < 12 * 60 + 15;
       return false;
     })();
+    // Only consider W/T/F observed for the CURRENT week when liveWirePracticeMap has current-week entries
+    // OR the team's health.week matches currentWeek AND practiceReport wasn't carried over unrolled from a prior week.
+    const healthWeekAligned = Number(appData.health?.week || 0) === Number(currentWeek || 0);
     const hasObservedCurrentWeekPractice =
       liveWirePracticeMap.size > 0 ||
-      rosterPlayers.some(
-        rp =>
-          rp.health?.isOnPracticeReport &&
-          ((rp.health.wed && rp.health.wed !== '-') ||
-            (rp.health.thu && rp.health.thu !== '-') ||
-            (rp.health.fri && rp.health.fri !== '-'))
-      );
+      (!isCalendarBeforePractice &&
+        healthWeekAligned &&
+        rosterPlayers.some(
+          rp =>
+            rp.health?.isOnPracticeReport &&
+            ((rp.health.wed && rp.health.wed !== '-') ||
+              (rp.health.thu && rp.health.thu !== '-') ||
+              (rp.health.fri && rp.health.fri !== '-'))
+        ));
     const shouldBlankEarlyWeek = isCalendarBeforePractice && !hasObservedCurrentWeekPractice;
 
     const prevReportSig = Array.isArray(appData.health.practiceReport)
@@ -6595,8 +6600,11 @@ export function reconcileRosterAndHealthWithNews(appData = {}, { nowMs = Date.no
   }
 
   // Synchronize Upcoming Opponent Injury Report, Practice Participation, Trending News & IR 21-Day Windows
+  const umOppAbbrNorm = String(appData?.scheduleMatchup?.upcomingMatchup?.oppAbbr || '').toUpperCase();
   const oppHealth = appData?.scheduleMatchup?.upcomingMatchup?.opponentHealth;
-  if (oppHealth && !oppHealth.gameDayRoster?.isActive) {
+  const oppHealthTeamNorm = String(oppHealth?.teamAbbr || '').toUpperCase();
+  const oppHealthMatchesUpcoming = !oppHealthTeamNorm || !umOppAbbrNorm || oppHealthTeamNorm === umOppAbbrNorm;
+  if (oppHealth && oppHealthMatchesUpcoming && !oppHealth.gameDayRoster?.isActive) {
     const oppWirePool = [];
     const seenOppWireKeys = new Set();
     const oppWireSources = [
@@ -7032,14 +7040,19 @@ export function reconcileRosterAndHealthWithNews(appData = {}, { nowMs = Date.no
     }
   }
 
-  // Keep Projected Active Depth Chart synchronized with updated play probabilities
+  // Keep Projected Active Depth Chart synchronized with updated play probabilities (with canonical-name fallback)
   if (Array.isArray(appData?.depthChart?.units)) {
     const byId = new Map(rosterPlayers.map(p => [String(p.id), p]));
+    const byNormName = new Map();
+    for (const p of rosterPlayers) {
+      const nk = canonicalInjuryPlayerKey(p?.name || '');
+      if (nk && !byNormName.has(nk)) byNormName.set(nk, p);
+    }
     for (const unit of appData.depthChart.units) {
       for (const row of unit.rows || []) {
         if (!Array.isArray(row.baselineChain)) continue;
         row.baselineChain = row.baselineChain.map(entry => {
-          const rp = byId.get(String(entry.playerId));
+          const rp = byId.get(String(entry.playerId)) || byNormName.get(canonicalInjuryPlayerKey(entry.name || ''));
           if (!rp?.health) return entry;
           const prob = rp.health.playProbabilityPct ?? entry.playProbabilityPct ?? 95;
           const isAvailable =

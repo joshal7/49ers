@@ -29568,6 +29568,356 @@ await testAsync(
   }
 );
 
+{
+  const { getTeamByAbbr } = await import('../src/config/teamRegistry.js');
+  const {
+    isEphemeralPreGamePreviewOrGuideItem
+  } = await import('../src/engine/breakingClassifier.js');
+  const {
+    repairDailyTopNewsBriefTeamRecords,
+    shouldUseGoogleSearchForAnalysis
+  } = await import('../src/services/aiWorkerClient.js');
+  const {
+    computeMatchupBettingFields,
+    selfHealEarlyWeekStaleOutRowsOnBoot
+  } = await import('../src/services/dataService.js');
+  const { resolveConsistentPowerRankings } = await import('../src/engine/powerRankingsEngine.js');
+  const { extractLiveScoreboardMap } = await import('../src/engine/teamDeepDiveEngine.js');
+  const {
+    shouldAdvanceLatestBriefPointer,
+    resolveMatchupIntelSlot
+  } = await import('../worker/nfl-teams-worker.js');
+
+  test(
+    'Code-Wide Post-Game Freshness, Record Sync (7-3-1 -> 7-4-1), Pre-Game Bleed-Over Scrub & Edge Worker Guards (All 32 Teams)',
+    () => {
+
+    // 1. Post-game strict 1-game record normalization (NYG 7-3-1 -> 7-4-1 while preserving "entering at 7-3-1")
+    const postGameRecData = {
+      meta: { teamAbbr: 'SF', teamRecord: '11-1', currentWeek: 14, seasonYear: 2026 },
+      scheduleMatchup: {
+        schedule: [
+          {
+            id: '401873095',
+            week: 13,
+            seasonType: 'REG',
+            completed: true,
+            sfScore: 34,
+            oppScore: 16,
+            result: 'W',
+            dateIso: '2026-12-06T18:00:00Z',
+            opponent: { abbr: 'NYG', name: 'New York Giants', record: '7-4-1' }
+          },
+          {
+            id: '401873110',
+            week: 14,
+            seasonType: 'REG',
+            completed: false,
+            dateIso: '2026-12-13T21:25:00Z',
+            opponent: { abbr: 'LAR', name: 'Los Angeles Rams', record: '7-5' }
+          }
+        ],
+        upcomingMatchup: { week: 14, oppAbbr: 'LAR', oppName: 'Los Angeles Rams', oppRecord: '7-5', sfRecord: '11-1' },
+        lastCompletedGameRecap: { week: 13, oppAbbr: 'NYG', oppName: 'New York Giants', sfScore: 34, oppScore: 16, result: 'W' }
+      },
+      seasonal: {
+        playoffPicture: {
+          simulatorInputs: {
+            conferenceTeams: [
+              { abbr: 'SF', wins: 11, losses: 1, ties: 0 },
+              { abbr: 'NYG', wins: 7, losses: 4, ties: 1 },
+              { abbr: 'LAR', wins: 7, losses: 5, ties: 0 }
+            ]
+          }
+        }
+      },
+      roster: { players: [] },
+      health: { practiceReport: [], irAndReserveTracker: [] },
+      news: { rawStream: [] }
+    };
+
+    const strictPostRep = repairDailyTopNewsBriefTeamRecords(
+      {
+        cycleKey: '2026-12-06@postgame-wk13',
+        isPostGame: true,
+        headline: 'Purdy Leads 11-1 49ers Past Giants',
+        bullets: [
+          'Defense: They surrendered 226 passing yards and two touchdowns to a 7-3-1 Giants offense.',
+          'Context: New York entered the game at 7-3-1 before falling in Santa Clara.'
+        ]
+      },
+      postGameRecData
+    );
+    assert.equal(strictPostRep.mutated, true, 'Post-game brief must repair stale pre-game "7-3-1 Giants" to "7-4-1 Giants"');
+    assert.ok(strictPostRep.brief.bullets[0].includes('7-4-1 Giants'), 'Must rewrite "to a 7-3-1 Giants offense" -> "7-4-1 Giants"');
+    assert.ok(strictPostRep.brief.bullets[1].includes('7-3-1'), 'Must preserve explicit pre-game framing ("entered the game at 7-3-1")');
+
+    // 2. Ephemeral pre-game preview/watch-guide/odds pruning vs permanent pre-game news preservation
+    const postGameNow = Date.parse('2026-12-07T16:00:00Z');
+    const stalePreGamePreview = {
+      id: 'pre_preview_1',
+      type: 'article',
+      title: 'Week 13 49ers vs. Giants game preview: Keys to beat New York, bold predictions & how to watch',
+      summary: 'TV channel, live stream, point spread and score predictions ahead of Sunday.',
+      url: 'https://www.espn.com/nfl/story/pre-preview-1',
+      publishedAt: '2026-12-05T18:00:00Z'
+    };
+    const permanentPreGameTrade = {
+      id: 'perm_trade_1',
+      type: 'article',
+      title: 'Chiefs officially acquire veteran cornerback in blockbuster trade ahead of deadline',
+      summary: 'Kansas City agreed to a trade sending a third-round pick for defensive reinforcement.',
+      url: 'https://www.espn.com/nfl/story/perm-trade-1',
+      publishedAt: '2026-12-04T19:00:00Z'
+    };
+    const permanentPreGameIr = {
+      id: 'perm_ir_1',
+      type: 'article',
+      title: '49ers place veteran linebacker on season-ending IR after torn ACL surgery',
+      summary: 'He will miss the remainder of the 2026 season.',
+      url: 'https://www.espn.com/nfl/story/perm-ir-1',
+      publishedAt: '2026-12-04T20:00:00Z'
+    };
+    const nextWeekPreview = {
+      id: 'next_wk_preview_1',
+      type: 'article',
+      title: 'Week 14 49ers vs. Rams early game preview and keys to victory',
+      summary: 'Early look at Sunday NFC West showdown.',
+      url: 'https://www.espn.com/nfl/story/next-wk-14',
+      publishedAt: '2026-12-07T14:00:00Z'
+    };
+    assert.equal(isEphemeralPreGamePreviewOrGuideItem(stalePreGamePreview), true, 'Must classify pre-game preview/keys/watch guide as ephemeral');
+    assert.equal(isEphemeralPreGamePreviewOrGuideItem(permanentPreGameTrade), false, 'Must NEVER classify permanent trade as ephemeral pre-game noise');
+    assert.equal(isEphemeralPreGamePreviewOrGuideItem(permanentPreGameIr), false, 'Must NEVER classify season-ending IR as ephemeral pre-game noise');
+    const filteredPostFeed = filterOutCompletedGameAvailabilityItems(
+      [stalePreGamePreview, permanentPreGameTrade, permanentPreGameIr, nextWeekPreview],
+      postGameRecData,
+      postGameNow
+    );
+    assert.deepEqual(
+      filteredPostFeed.map(x => x.id),
+      ['perm_trade_1', 'perm_ir_1', 'next_wk_preview_1'],
+      'Post-game filter must drop stale Week 13 pre-game preview while keeping permanent pre-game trade/IR and fresh Week 14 preview'
+    );
+
+    // 3. 42h+ Brief Staleness Cliff Fix (Tuesday 60h after Sunday game must STILL mark Friday pre-game brief stale!)
+    const tuesdayMorningMs = Date.parse('2026-12-09T04:00:00Z'); // ~58h after Sunday Dec 6 kickoff
+    const fridayPreGameBrief = {
+      cycleKey: '2026-12-04@17PT',
+      generatedAt: '2026-12-05T01:00:00Z',
+      headline: '49ers Prepare for Week 13 Clash vs. Giants',
+      bullets: ['Injury Watch: Checking Friday practice ahead of Sunday.', 'Matchup: Previewing New York.'],
+      sources: [{ publishedAt: '2026-12-04T22:00:00Z', url: 'https://www.espn.com/nfl/a' }]
+    };
+    assert.equal(
+      isDailyBriefStaleForLiveState(fridayPreGameBrief, postGameRecData, tuesdayMorningMs),
+      true,
+      'Pre-game Friday brief must STILL be marked stale 58h+ after Sunday kickoff (no 42h cliff)'
+    );
+
+    // 4. Video safety floor must NOT re-inject pre-game preview videos post-game
+    const preGameVid = {
+      id: 'vid_pre_1',
+      type: 'video',
+      category: 'news',
+      videoId: 'abc12345678',
+      title: 'Week 13 Game Preview: 49ers Speak Ahead of Giants Matchup',
+      publishedAt: '2026-12-05T20:00:00Z'
+    };
+    const filteredVids = filterFreshVideosForCurrentSlate([preGameVid], postGameRecData, postGameNow);
+    assert.equal(filteredVids.length, 0, 'Video safety floor must NOT re-inject stale pre-game preview videos after game completes');
+
+    // 5. Presser Takeaways post-game cutoff (prefer post-game quotes over Fri/Sat pre-game prep quotes)
+    const presserItems = [
+      {
+        id: 'pr_pre_1',
+        type: 'tweet',
+        author: 'Matt Barrows',
+        fullText: 'Kyle Shanahan said ahead of Sunday\'s game against the Giants that Trent Williams practiced in full.',
+        url: 'https://x.com/mattbarrows/status/100001',
+        publishedAt: '2026-12-05T21:00:00Z'
+      },
+      {
+        id: 'pr_post_1',
+        type: 'tweet',
+        author: 'Matt Barrows',
+        fullText: 'Kyle Shanahan said "Brock Purdy was locked in from the opening drive in our win over the Giants."',
+        url: 'https://x.com/mattbarrows/status/100002',
+        publishedAt: '2026-12-07T00:15:00Z'
+      },
+      {
+        id: 'pr_post_2',
+        type: 'tweet',
+        author: 'Nick Wagoner',
+        fullText: 'Brock Purdy noted "Our offensive line gave us clean pockets all afternoon against New York."',
+        url: 'https://x.com/nwagoner/status/100003',
+        publishedAt: '2026-12-07T00:35:00Z'
+      }
+    ];
+    const takeaways = extractPresserTakeaways(presserItems, {
+      nowMs: postGameNow,
+      appData: postGameRecData,
+      rosterPlayers: [{ name: 'Brock Purdy', position: 'QB', primarySnapPct: 100 }]
+    });
+    assert.equal(takeaways.length, 2, 'Should surface the 2 post-game presser takeaways');
+    assert.ok(takeaways.every(t => t.id !== 'pr_pre_1'), 'Pre-game Friday practice quote must be excluded post-game');
+
+    // 6. Active-team own-name hallucination validator fix (`validateNoHallucinatedRosterClaims`)
+    const hallucinationCheck = validateNoHallucinatedRosterClaims(
+      'The 49ers defense leans heavily on Javon Hargrave and Talanoa Hufanga every Sunday.',
+      [{ name: 'Nick Bosa' }, { name: 'Fred Warner' }],
+      { team: getTeamByAbbr('SF') }
+    );
+    assert.equal(
+      hallucinationCheck.valid,
+      false,
+      'Naming active team ("49ers") alongside departed players must NOT exempt them from roster hallucination detection'
+    );
+    assert.ok(hallucinationCheck.violations.includes('Javon Hargrave'));
+
+    // 7. Grounding snapshot includes MOST RECENT COMPLETED GAME & AUTHORITATIVE 2026 TEAM RECORDS
+    const authSnap = buildAuthoritativeLiveContextSnapshot(postGameRecData);
+    assert.ok(authSnap.includes('MOST RECENT COMPLETED GAME (FINAL'), 'Live context snapshot must include latest completed game');
+    assert.ok(authSnap.includes('NYG 7-4-1'), 'Live context snapshot must include authoritative 2026 team records');
+    assert.equal(
+      shouldUseGoogleSearchForAnalysis('What happened in last week game recap?', postGameRecData, 'fast'),
+      true,
+      'Fast-mode post-game recap questions must enable Google Search grounding'
+    );
+
+    // 8. Opponent early-week self-heal path fix (`upcomingMatchup.opponentHealth`) & Betting stale-spread guard
+    const oppSelfHealBundle = {
+      meta: { teamAbbr: 'KC', currentWeek: 14, seasonYear: 2026 },
+      health: { week: 14, practiceReport: [] },
+      roster: { players: [] },
+      scheduleMatchup: {
+        schedule: [
+          { week: 13, seasonType: 'REG', completed: true, dateIso: '2026-12-06T18:00:00Z', opponent: { abbr: 'LV', name: 'Las Vegas Raiders' } },
+          { week: 14, seasonType: 'REG', completed: false, dateIso: '2026-12-13T21:25:00Z', opponent: { abbr: 'BUF', name: 'Buffalo Bills' } }
+        ],
+        upcomingMatchup: {
+          week: 14,
+          oppAbbr: 'BUF',
+          oppName: 'Buffalo Bills',
+          dateIso: '2026-12-13T21:25:00Z',
+          opponentHealth: {
+            teamAbbr: 'BUF',
+            injuryReport: [
+              {
+                name: 'Josh Allen',
+                position: 'QB',
+                gameStatus: 'Out',
+                injuryType: 'Ankle',
+                wed: 'DNP',
+                thu: 'DNP',
+                fri: 'DNP',
+                playProbabilityPct: 0,
+                shortComment: 'Ruled out for Week 13 against the Dolphins.'
+              }
+            ],
+            summary: { injuredCount: 1, irCount: 0 }
+          }
+        }
+      }
+    };
+    selfHealEarlyWeekStaleOutRowsOnBoot(oppSelfHealBundle, Date.parse('2026-12-08T18:00:00Z'));
+    const healedOppRow = oppSelfHealBundle.scheduleMatchup.upcomingMatchup.opponentHealth.injuryReport[0];
+    assert.equal(healedOppRow.wed, '-', 'Early-week opponent self-heal must blank prior-week W/T/F on upcomingMatchup.opponentHealth');
+    assert.ok(healedOppRow.playProbabilityPct > 0, 'Early-week opponent self-heal must heal stale prior-week 0% Out before Wednesday practice');
+
+    const safeBet = computeMatchupBettingFields({
+      teamAbbr: 'SF',
+      oppAbbr: 'LAR',
+      isHome: true,
+      spreadRaw: 'NYG +6.5',
+      restAdvantageRaw: '+4 Days Rest Advantage (stale)',
+      restAdvantageDays: -3
+    });
+    assert.equal(safeBet.spread, 'TBD', 'Must reject stale prior-opponent spread string ("NYG +6.5") on LAR matchup');
+    assert.ok(safeBet.restAdvantage.includes('-3 Days'), 'Numeric restAdvantageDays must override stale restAdvantageRaw text');
+
+    // 9. Power Rankings real schedule schema alignment & same-day date-only freshness guard
+    const prCheck = resolveConsistentPowerRankings(
+      {
+        allSources: [
+          { outlet: 'ESPN', rank: 2, asOfIso: '2026-12-06', verified: true },
+          { outlet: 'NFL.com', rank: 1, asOfIso: '2026-12-08', verified: true }
+        ]
+      },
+      [
+        {
+          week: 13,
+          seasonType: 'REG',
+          completed: true,
+          result: 'W',
+          sfScore: 34,
+          oppScore: 16,
+          dateIso: '2026-12-06T18:00:00Z',
+          completedAt: '2026-12-06T21:15:00Z',
+          opponent: { abbr: 'NYG', name: 'New York Giants' }
+        }
+      ],
+      { nowMs: Date.parse('2026-12-08T18:00:00Z'), sfRecord: '11-1', teamAbbr: 'SF' }
+    );
+    assert.equal(prCheck.sources.length, 1, 'Date-only same-day 2026-12-06 ranking must be excluded post-game while 2026-12-08 passes');
+    assert.equal(prCheck.sources[0].outlet, 'NFL.com');
+
+    // 10. Live Scoreboard Map skips postseason events (`season.type === 3`) so playoff games never collide with REG rooting keys
+    const sbMap = extractLiveScoreboardMap({
+      season: { type: 3 },
+      week: { number: 1 },
+      events: [
+        {
+          id: '401999999',
+          season: { type: 3 },
+          week: { number: 1 },
+          competitions: [
+            {
+              status: { type: { state: 'post', completed: true, shortDetail: 'Final' } },
+              competitors: [
+                { homeAway: 'away', team: { abbreviation: 'LAR' }, score: '20' },
+                { homeAway: 'home', team: { abbreviation: 'SF' }, score: '27' }
+              ]
+            }
+          ]
+        }
+      ]
+    });
+    assert.equal(Object.keys(sbMap).length, 0, 'Postseason scoreboard events must not pollute REG rooting map');
+
+    // 11. Edge Worker monotonic latest-brief pointer & timezone-aware Matchup Intel slot
+    assert.equal(
+      shouldAdvanceLatestBriefPointer(
+        { cycleKey: '2026-12-06@postgame-wk13', generatedAt: '2026-12-07T00:30:00Z' },
+        { cycleKey: '2026-12-06@17PT', generatedAt: '2026-12-07T01:00:00Z' }
+      ),
+      false,
+      'Worker latestKvKey must NEVER regress from same-day postgame brief back to pre-game daily cycle'
+    );
+    assert.equal(
+      shouldAdvanceLatestBriefPointer(
+        { cycleKey: '2026-12-06@postgame-wk13', generatedAt: '2026-12-07T00:30:00Z' },
+        { cycleKey: '2026-12-07@17PT', generatedAt: '2026-12-08T01:05:00Z' }
+      ),
+      true,
+      'Worker latestKvKey must advance cleanly to next day 5 PM PT brief'
+    );
+    // Thursday 2026-12-10 at 5:00 PM PT = Friday 01:00 UTC -> must STILL be `tue-preview`, NOT `fri-final`!
+    const thu5pmPtMs = Date.parse('2026-12-11T01:00:00Z');
+    assert.equal(
+      resolveMatchupIntelSlot(getTeamByAbbr('BUF'), '2026-12-10', thu5pmPtMs),
+      'tue-preview',
+      'Thursday 8 PM ET / 5 PM PT (Friday 01:00 UTC) must stay tue-preview so Friday final injury designations are not locked out'
+    );
+    const fri3pmEtMs = Date.parse('2026-12-11T20:00:00Z');
+    assert.equal(
+      resolveMatchupIntelSlot(getTeamByAbbr('BUF'), '2026-12-11', fri3pmEtMs),
+      'fri-final',
+      'Friday 3 PM ET must switch to fri-final slot'
+    );
+  });
+}
+
 console.log(`\n======================================================`);
 console.log(`UNIT & DATA QA SUMMARY: ${passed} Passed, ${failed} Failed`);
 console.log(`======================================================\n`);

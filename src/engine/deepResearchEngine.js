@@ -449,11 +449,26 @@ export function compileDeepResearchDossier({ query = '', appData = {}, liveSearc
   const balancedLeagueBlock = buildBalancedLeagueComparisonBlock(appData, { compact: true });
 
   const resolvedMatchedGroups = intent.matchedGroups.map(g => resolveGroupForTeam(g, activeTeamDossier));
+  const schedList = Array.isArray(appData?.scheduleMatchup?.schedule) ? appData.scheduleMatchup.schedule : [];
+  const isGameDone = g => Boolean(g && (g.completed || String(g.statusState || '').toLowerCase() === 'post' || /\bfinal\b/i.test(String(g.statusDetail || ''))));
+  const latestCompGame = [...schedList].reverse().find(g => g && !g.isByeWeek && isGameDone(g)) || null;
+  const lastRecap = appData?.scheduleMatchup?.lastCompletedGameRecap || null;
+  const lastGameSummaryLine = latestCompGame
+    ? `Most Recent Final: Week ${latestCompGame.week} ${activeTeamDossier.abbr} ${latestCompGame.sfScore ?? '—'} vs. ${latestCompGame.opponent?.name || latestCompGame.opponent?.abbr || 'Opponent'} ${latestCompGame.oppScore ?? '—'}${latestCompGame.result ? ` (${latestCompGame.result})` : ''}${lastRecap?.headline && Number(lastRecap.week) === Number(latestCompGame.week) ? ` — ${lastRecap.headline}` : ''}`
+    : '';
+  const umIsDone = isGameDone(matchup);
+  const nextSchedUnfinished = schedList.find(g => g && !g.isByeWeek && !isGameDone(g)) || null;
+  const nextMatchupLine = !umIsDone && matchup.oppName
+    ? `Next Game: Week ${matchup.week || appData?.meta?.currentWeek || ''} ${matchup.homeAway === 'away' ? '@' : 'vs.'} ${matchup.oppName} (${matchup.oppRecord || 'NFL'}, Line: ${matchup.betting?.spread || 'TBD'})`
+    : nextSchedUnfinished
+      ? `Next Game: Week ${nextSchedUnfinished.week} ${nextSchedUnfinished.isHome ? 'vs.' : '@'} ${nextSchedUnfinished.opponent?.name || nextSchedUnfinished.opponent?.abbr || 'TBD'} (${nextSchedUnfinished.opponent?.record || 'NFL'})`
+      : '';
   // Build text summary for LLM prompts or grounding logs
   const summaryLines = [
     `DEEP RESEARCH DOSSIER FOR TOPIC: "${query}"`,
     `Primary Focus: ${resolvedMatchedGroups.map(g => g.label).join(', ') || `Full-Team ${activeTeamDossier.nickname} Roster, Scheme & Cap Synthesis`}`,
-    `Team Standing: ${appData?.meta?.teamRecord || '0-0'} (${appData?.meta?.standingSummary || activeTeamDossier.division}) | Week ${matchup.week || appData?.meta?.currentWeek || 1} vs. ${matchup.oppName || 'Opponent'} (${matchup.oppRecord || 'NFL'}, Line: ${matchup.betting?.spread || 'TBD'})`,
+    `Team Standing: ${appData?.meta?.teamRecord || '0-0'} (${appData?.meta?.standingSummary || activeTeamDossier.division})${nextMatchupLine ? ` | ${nextMatchupLine}` : ''}`,
+    ...(lastGameSummaryLine ? [lastGameSummaryLine] : []),
     ...(balancedLeagueBlock ? [balancedLeagueBlock] : []),
     `Active Available Contributors (${activeHealthyDossiers.length}):`,
     ...activeHealthyDossiers.map(

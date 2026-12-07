@@ -886,6 +886,7 @@ function renderMatchupTeamStatsComparison(appData, matchupStatsUnit = 'offense')
 
   const um = appData?.scheduleMatchup?.upcomingMatchup || {};
   const oppAbbr = String(um.oppAbbr || 'OPP').toUpperCase();
+  if (!oppAbbr || oppAbbr === 'TBD' || oppAbbr === 'BYE' || oppAbbr === 'OPP' || um.isTbd) return '';
   const oppShortName = (um.oppName || oppAbbr).split(' ').slice(-1)[0] || oppAbbr;
   const activeUnit = units.find(u => u.id === matchupStatsUnit) || units[0];
 
@@ -1281,8 +1282,14 @@ function renderUpcomingMatchup(appData, matchupStatsUnit = 'offense', userPrefs 
       </div>
 
       ${(() => {
+        const umStNorm = String(um.seasonType || '').toUpperCase();
         const matchedSchedGame = (appData?.scheduleMatchup?.schedule || []).find(
-          g => g && !g.isByeWeek && ((um.gameId && String(g.id) === String(um.gameId)) || Number(g.week) === Number(um.week))
+          g =>
+            g &&
+            !g.isByeWeek &&
+            ((um.gameId && String(g.id) === String(um.gameId)) ||
+              (Number(g.week) === Number(um.week) &&
+                (!umStNorm || String(g.seasonType || 'REG').toUpperCase() === umStNorm)))
         );
         const resolvedBet = computeMatchupBettingFields({
           teamAbbr: activeTeamMatchup.abbr || 'SF',
@@ -1894,7 +1901,13 @@ function renderTeamHealthAndIr(appData, userPrefs = null, reportersById = null) 
           <tbody>
             ${sfReport
               .map(p => {
-                const healthSnapMap = userPrefs?.deltaSnapshots?.healthByPlayer || {};
+                const snapWeek = Number(userPrefs?.deltaSnapshots?.healthWeek || 0);
+                const curHealthWeek = Number(h.week || 0);
+                const snapMatchesWeek = !curHealthWeek || !snapWeek || snapWeek === curHealthWeek;
+                const healthSnapMap =
+                  snapMatchesWeek && !h.gameDayRoster?.isActive
+                    ? userPrefs?.deltaSnapshots?.healthByPlayer || {}
+                    : {};
                 const delta = computePracticeTrajectoryDelta(p, healthSnapMap[String(p.playerId)] || null);
                 const trajArrowHtml = delta
                   ? ` <span class="delta-chip ${delta.tone} mono" data-health-delta title="${esc(delta.tooltipLabel || delta.displayLabel)}">${esc(delta.compactLabel || delta.displayLabel)}</span>`
@@ -2592,7 +2605,7 @@ function renderTradeWindow(appData) {
 
   const { recentTrades, archivedTrades } = partitionCompletedTradesByWindow(
     tw.completed2026Moves || [],
-    appData?.meta?.updatedAt || Date.now(),
+    appData?.meta?.now || Date.now(),
     30
   );
 
@@ -3343,10 +3356,25 @@ function renderPlayoffSimulator(
 
   const byWeek = new Map();
   const seenRootingKeys = new Set();
-  const activeRootingList =
+  const liveScoresMap = pp.liveScoresByMatchup || null;
+  const completedSimKeys = new Set(
+    (pp.simulatorInputs?.completedGames || []).map(cg => canonicalPlayoffGameKey(cg)).filter(Boolean)
+  );
+  const activeRootingList = (
     Array.isArray(dynamicRootingLeverage) && dynamicRootingLeverage.length > 0
       ? dynamicRootingLeverage
-      : pp.rootingLeverage || [];
+      : pp.rootingLeverage || []
+  ).filter(g => {
+    if (!g) return false;
+    if (g.completed || String(g.statusState || g.state || '').toLowerCase() === 'post') return false;
+    const ck = canonicalPlayoffGameKey(g);
+    if (ck && completedSimKeys.has(ck)) return false;
+    const liveEntry = lookupRootingGameLiveScore(g, liveScoresMap);
+    if (liveEntry && (liveEntry.completed || String(liveEntry.state || '').toLowerCase() === 'post')) {
+      return false;
+    }
+    return true;
+  });
   for (const g of activeRootingList) {
     const dedupeKey = canonicalPlayoffGameKey(g);
     if (dedupeKey && seenRootingKeys.has(dedupeKey)) continue;
@@ -3355,7 +3383,6 @@ function renderPlayoffSimulator(
     if (!byWeek.has(wk)) byWeek.set(wk, []);
     byWeek.get(wk).push(g);
   }
-  const liveScoresMap = pp.liveScoresByMatchup || null;
   const sortedRootingWeeks = [...byWeek.keys()].sort((a, b) => a - b);
   const rootingWeekCardsHtml = sortedRootingWeeks
     .map((wk, idx) => {

@@ -1319,6 +1319,8 @@ export function extractLiveScoreboardMap(espnScoreboardJson = {}) {
   const byMatchup = {};
 
   for (const ev of events) {
+    const sbSeasonType = Number(ev?.season?.type ?? espnScoreboardJson?.season?.type ?? 2);
+    if (sbSeasonType !== 2) continue;
     const comp = ev?.competitions?.[0];
     if (!comp) continue;
     const comps = Array.isArray(comp.competitors) ? comp.competitors : [];

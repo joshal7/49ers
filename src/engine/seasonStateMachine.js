@@ -546,6 +546,12 @@ export function normalizeScheduleGameItem(rawGame = {}, seasonYear = 2026) {
     seasonType = 'POST';
   }
 
+  const inferredCompleted = Boolean(
+    rawGame.completed ||
+      String(rawGame.statusState || '').toLowerCase() === 'post' ||
+      /\bfinal\b/i.test(String(rawGame.statusDetail || ''))
+  );
+
   if (seasonType === 'PRE') {
     const labelMatch = rawLabel.match(/(\d+)/);
     const preWk =
@@ -564,7 +570,7 @@ export function normalizeScheduleGameItem(rawGame = {}, seasonYear = 2026) {
       week: normWeek,
       weekLabel: rawLabel || `PRE ${preWk}`,
       roundBadgeLabel: rawGame.roundBadgeLabel || 'Preseason',
-      completed: Boolean(rawGame.completed)
+      completed: inferredCompleted
     };
   }
 
@@ -628,7 +634,7 @@ export function normalizeScheduleGameItem(rawGame = {}, seasonYear = 2026) {
       weekLabel: rawLabel || meta.weekLabel,
       roundBadgeLabel: rawGame.roundBadgeLabel || meta.roundBadgeLabel,
       roundTitle: rawGame.roundTitle || meta.roundTitle,
-      completed: Boolean(rawGame.completed),
+      completed: inferredCompleted,
       opponent,
       venue: rawGame.venue || {
         name: activeTeam.stadium || "Levi's Stadium",
@@ -679,7 +685,7 @@ export function normalizeScheduleGameItem(rawGame = {}, seasonYear = 2026) {
     seasonType: 'REG',
     week: rawWk,
     weekLabel: rawLabel || `WK ${rawWk}`,
-    completed: Boolean(rawGame.completed)
+    completed: inferredCompleted
   };
 }
 
@@ -1167,6 +1173,23 @@ export function resolveCompleteScheduleModel(appData = {}, mcSimResult = null) {
   }
 
   postGames.sort((a, b) => (a.week || 0) - (b.week || 0));
+
+  // Mark regular-season Bye weeks completed once any later regular-season game is completed or live
+  const maxActiveOrDoneRegWk = regGames.reduce((mx, g) => {
+    if (!g || g.isByeWeek) return mx;
+    const isDoneOrLive = Boolean(
+      g.completed ||
+        g.isLive ||
+        String(g.statusState || '').toLowerCase() === 'in' ||
+        String(g.statusState || '').toLowerCase() === 'post'
+    );
+    return isDoneOrLive ? Math.max(mx, Number(g.week || 0)) : mx;
+  }, 0);
+  for (const g of regGames) {
+    if (g && g.isByeWeek && !g.completed && maxActiveOrDoneRegWk > Number(g.week || 0)) {
+      g.completed = true;
+    }
+  }
 
   const allGames = [...preGames, ...regGames, ...postGames];
   const previousGames = allGames.filter(g => Boolean(g.completed));

@@ -67,15 +67,18 @@ export function parseRecordGamesCount(recordStr) {
  * @returns {boolean}
  */
 function isCompletedGameEntry(g, nowMs) {
-  if (!g || g.isBye || g.oppAbbr === 'BYE') return false;
+  if (!g || g.isBye || g.isByeWeek || g.oppAbbr === 'BYE' || String(g.opponent?.abbr || '').toUpperCase() === 'BYE') return false;
+  if (g.completed === true) return true;
   const res = String(g.result || '').trim().toUpperCase();
   if (res === 'W' || res === 'L' || res === 'T') return true;
-  const status = String(g.status || '').trim().toLowerCase();
+  const status = String(g.status || g.statusState || '').trim().toLowerCase();
   if (status === 'final' || status === 'completed' || status === 'post') return true;
+  if (/\bfinal\b/i.test(String(g.statusDetail || ''))) return true;
   const scoreStr = String(g.scoreDisplay || '').trim();
   if (/^[WLT]\s+\d+\s*[-–]\s*\d+/i.test(scoreStr)) return true;
-  if (Number.isFinite(g.sfScore) && Number.isFinite(g.oppScore) && g.kickoffIso) {
-    const kickMs = Date.parse(g.kickoffIso);
+  const koIso = g.kickoffIso || g.dateIso || '';
+  if (Number.isFinite(g.sfScore) && Number.isFinite(g.oppScore) && koIso) {
+    const kickMs = Date.parse(koIso);
     if (Number.isFinite(kickMs) && kickMs + DEFAULT_GAME_DURATION_HOURS * 3600_000 <= nowMs) {
       return true;
     }
@@ -114,7 +117,7 @@ export function resolveLatestCompletedSfGame(
 
   const allCompleted = [...regCompleted, ...postCompleted];
   const sortKey = g => {
-    const kickMs = Date.parse(g.completedAtIso || g.kickoffIso || g.dateIso || '');
+    const kickMs = Date.parse(g.completedAtIso || g.completedAt || g.kickoffIso || g.dateIso || '');
     if (Number.isFinite(kickMs)) return kickMs;
     const stOffset = String(g.seasonType || 'REG').toUpperCase() === 'POST' ? 100 : 0;
     return stOffset + (Number(g.week) || 0);
@@ -135,7 +138,7 @@ export function resolveLatestCompletedSfGame(
   let gameEndMs = null;
   let kickoffMs = null;
   if (latestGame) {
-    const compMs = Date.parse(latestGame.completedAtIso || '');
+    const compMs = Date.parse(latestGame.completedAtIso || latestGame.completedAt || '');
     const kMs = Date.parse(latestGame.kickoffIso || latestGame.dateIso || '');
     kickoffMs = Number.isFinite(kMs) ? kMs : null;
     if (Number.isFinite(compMs)) {
@@ -361,7 +364,8 @@ export function evaluatePowerRankingSourceFreshness(source, gameContext) {
     const isoStr = String(source.asOfIso).trim();
     if (/^\d{4}-\d{2}-\d{2}$/.test(isoStr)) {
       const gameYmd = toPacificYmd(gameContext.gameEndMs);
-      const ok = gameYmd != null ? isoStr >= gameYmd : false;
+      // Date-only `YYYY-MM-DD` cannot prove post-game on the SAME day (could be 7 AM pre-kickoff); require strictly AFTER game day!
+      const ok = gameYmd != null ? isoStr > gameYmd : false;
       return {
         includesLatestGame: ok,
         reason: ok ? 'date_verified' : 'date_behind',
