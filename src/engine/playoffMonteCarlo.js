@@ -2219,44 +2219,967 @@ export function runPlayoffMonteCarlo(config = {}) {
     // (Implicitly tracked via iterations - playoffCount below)
   }
 
-  // Deterministic mathematical clinch bounds after applying any user-forced outcomes.
-  // Ensures Monte Carlo never rounds an unclinched 99.96% or 10000/10000 sample up to a false "100%"
-  // while still honoring genuine mathematical clinches (including 0 unforced games remaining).
-  const hasForcedOverrides = Object.keys(forcedWinners || {}).length > 0;
-  const detW = new Int16Array(nTeams);
-  const detL = new Int16Array(nTeams);
-  const detT = new Int16Array(nTeams);
-  const remUnforced = new Int16Array(nTeams);
-  for (let i = 0; i < nTeams; i++) {
+  // Exact NFL mathematical clinch verification (Division `y`, Playoffs `x`, #1 Seed Bye `z`)
+  // after applying any user-forced outcomes.
+  // - Guarantees Monte Carlo never rounds an unclinched 99.96% or 10000/10000 sample up to a false "100%".
+  // - Accurately proves genuine mathematical clinches including H2H, Division/Conference/Common-Games/SOV
+  //   tiebreakers (2-club and 3+-club NFL rules) and schedule-coupled rival mutual exclusion via integer Max-Flow.
+  // - Fast-paths in O(1) whenever a Monte Carlo sample already witnessed a failure (`count < iterations`).
+  const detW = new Int16Array(totalTeams);
+  const detL = new Int16Array(totalTeams);
+  const detT = new Int16Array(totalTeams);
+  const detDivW = new Int16Array(nTeams);
+  const detDivL = new Int16Array(nTeams);
+  const detDivT = new Int16Array(nTeams);
+  const detConfW = new Int16Array(nTeams);
+  const detConfL = new Int16Array(nTeams);
+  const detConfT = new Int16Array(nTeams);
+  const detH2hPts = new Uint8Array(baseH2hPts);
+  const detH2hGames = new Uint8Array(baseH2hGames);
+  const detH2hBeatWins = new Uint8Array(baseH2hBeatWins);
+  const remUnforcedAll = new Int16Array(totalTeams);
+  const remDivUnforced = new Int16Array(nTeams);
+  const remConfUnforced = new Int16Array(nTeams);
+  const unforcedGames = [];
+  const unforcedPairCount = new Uint8Array(nTeams * nTeams);
+
+  for (let i = 0; i < totalTeams; i++) {
     detW[i] = baseW[i];
     detL[i] = baseL[i];
     detT[i] = baseT[i];
   }
-  let totalUnforcedConfGames = 0;
+  for (let i = 0; i < nTeams; i++) {
+    detDivW[i] = baseDivW[i];
+    detDivL[i] = baseDivL[i];
+    detDivT[i] = baseDivT[i];
+    detConfW[i] = baseConfW[i];
+    detConfL[i] = baseConfL[i];
+    detConfT[i] = baseConfT[i];
+  }
+
+  // Check whether each conference club has 100% of its completed games recorded in `baseH2hGames`
+  const hasCompleteBaseHistory = new Uint8Array(nTeams);
+  for (let i = 0; i < nTeams; i++) {
+    let recG = 0;
+    const off = i * STRIDE;
+    for (let opp = 0; opp < totalTeams; opp++) recG += baseH2hGames[off + opp];
+    hasCompleteBaseHistory[i] = recG === baseW[i] + baseL[i] + baseT[i] ? 1 : 0;
+  }
+
   for (let gIdx = 0; gIdx < nGames; gIdx++) {
     const g = compiledGames[gIdx];
+    const hi = g.hi;
+    const ai = g.ai;
     if (g.forcedCode === 1) {
-      if (g.hi < nTeams) detW[g.hi]++;
-      if (g.ai < nTeams) detL[g.ai]++;
+      detW[hi]++;
+      detL[ai]++;
+      if (hi < nTeams) {
+        detH2hGames[hi * STRIDE + ai]++;
+        detH2hPts[hi * STRIDE + ai] += 2;
+        detH2hBeatWins[hi * STRIDE + ai]++;
+        if (g.bothNfc) {
+          detConfW[hi]++;
+          if (g.sameDiv) detDivW[hi]++;
+        }
+      }
+      if (ai < nTeams) {
+        detH2hGames[ai * STRIDE + hi]++;
+        if (g.bothNfc) {
+          detConfL[ai]++;
+          if (g.sameDiv) detDivL[ai]++;
+        }
+      }
     } else if (g.forcedCode === 2) {
-      if (g.ai < nTeams) detW[g.ai]++;
-      if (g.hi < nTeams) detL[g.hi]++;
+      detW[ai]++;
+      detL[hi]++;
+      if (ai < nTeams) {
+        detH2hGames[ai * STRIDE + hi]++;
+        detH2hPts[ai * STRIDE + hi] += 2;
+        detH2hBeatWins[ai * STRIDE + hi]++;
+        if (g.bothNfc) {
+          detConfW[ai]++;
+          if (g.sameDiv) detDivW[ai]++;
+        }
+      }
+      if (hi < nTeams) {
+        detH2hGames[hi * STRIDE + ai]++;
+        if (g.bothNfc) {
+          detConfL[hi]++;
+          if (g.sameDiv) detDivL[hi]++;
+        }
+      }
     } else if (g.forcedCode === 3) {
-      if (g.hi < nTeams) detT[g.hi]++;
-      if (g.ai < nTeams) detT[g.ai]++;
+      detT[hi]++;
+      detT[ai]++;
+      if (hi < nTeams) {
+        detH2hGames[hi * STRIDE + ai]++;
+        detH2hPts[hi * STRIDE + ai] += 1;
+        if (g.bothNfc) {
+          detConfT[hi]++;
+          if (g.sameDiv) detDivT[hi]++;
+        }
+      }
+      if (ai < nTeams) {
+        detH2hGames[ai * STRIDE + hi]++;
+        detH2hPts[ai * STRIDE + hi] += 1;
+        if (g.bothNfc) {
+          detConfT[ai]++;
+          if (g.sameDiv) detDivT[ai]++;
+        }
+      }
     } else {
-      if (g.hi < nTeams || g.ai < nTeams) totalUnforcedConfGames++;
-      if (g.hi < nTeams) remUnforced[g.hi]++;
-      if (g.ai < nTeams) remUnforced[g.ai]++;
+      unforcedGames.push(g);
+      remUnforcedAll[hi]++;
+      remUnforcedAll[ai]++;
+      if (g.bothNfc) {
+        remConfUnforced[hi]++;
+        remConfUnforced[ai]++;
+        unforcedPairCount[hi * nTeams + ai]++;
+        unforcedPairCount[ai * nTeams + hi]++;
+        if (g.sameDiv) {
+          remDivUnforced[hi]++;
+          remDivUnforced[ai]++;
+        }
+      }
     }
   }
-  const minFinalPct = new Float64Array(nTeams);
-  const maxFinalPct = new Float64Array(nTeams);
-  for (let i = 0; i < nTeams; i++) {
-    const totG = detW[i] + detL[i] + detT[i] + remUnforced[i];
-    minFinalPct[i] = totG > 0 ? (detW[i] + 0.5 * detT[i]) / totG : 0;
-    maxFinalPct[i] = totG > 0 ? (detW[i] + remUnforced[i] + 0.5 * detT[i]) / totG : 1;
+
+  const totGAll = new Int16Array(totalTeams);
+  for (let c = 0; c < totalTeams; c++) {
+    totGAll[c] = detW[c] + detL[c] + detT[c] + remUnforcedAll[c];
   }
+
+  const filterBestExactRatio = (clubs, ratioFn) => {
+    let bestNum = -1;
+    let bestDen = 1;
+    const nums = new Array(clubs.length);
+    const dens = new Array(clubs.length);
+    for (let idx = 0; idx < clubs.length; idx++) {
+      const [num, den] = ratioFn(clubs[idx]);
+      nums[idx] = num;
+      dens[idx] = den;
+      if (idx === 0 || num * bestDen > bestNum * den) {
+        bestNum = num;
+        bestDen = den;
+      }
+    }
+    const winners = [];
+    for (let idx = 0; idx < clubs.length; idx++) {
+      if (nums[idx] * bestDen === bestNum * dens[idx]) winners.push(clubs[idx]);
+    }
+    return winners;
+  };
+
+  /**
+   * Evaluates whether club `ci` is mathematically GUARANTEED to win the official NFL tiebreaker
+   * among `G = [ci, ...rivals]` when `ci` loses all its remaining unforced games and every `r` in
+   * `rivals` wins all its remaining unforced games (requires no unforced games between any two
+   * clubs in `rivals`). Returns `true` ONLY when `ci` wins under ALL legal third-party outcomes.
+   */
+  const doesClubGuaranteedWinFixedTieGroup = (ci, rivals, isDivision) => {
+    const group = [ci, ...rivals];
+    const inRivals = new Uint8Array(totalTeams);
+    for (let k = 0; k < rivals.length; k++) inRivals[rivals[k]] = 1;
+
+    const fDivW = new Int16Array(detDivW);
+    const fDivL = new Int16Array(detDivL);
+    const fDivT = new Int16Array(detDivT);
+    const fConfW = new Int16Array(detConfW);
+    const fConfL = new Int16Array(detConfL);
+    const fConfT = new Int16Array(detConfT);
+    const fH2hPts = new Uint8Array(detH2hPts);
+    const fH2hGames = new Uint8Array(detH2hGames);
+    const fH2hBeatWins = new Uint8Array(detH2hBeatWins);
+    const oppFixedH = new Int16Array(totalTeams);
+    for (let c = 0; c < totalTeams; c++) oppFixedH[c] = 2 * detW[c] + detT[c];
+
+    const thirdPartyGames = [];
+    for (let gIdx = 0; gIdx < unforcedGames.length; gIdx++) {
+      const g = unforcedGames[gIdx];
+      const hi = g.hi;
+      const ai = g.ai;
+      let winner = -1;
+      let loser = -1;
+      if (hi === ci) {
+        winner = ai;
+        loser = hi;
+      } else if (ai === ci) {
+        winner = hi;
+        loser = ai;
+      } else if (inRivals[hi]) {
+        winner = hi;
+        loser = ai;
+      } else if (inRivals[ai]) {
+        winner = ai;
+        loser = hi;
+      }
+      if (winner >= 0) {
+        oppFixedH[winner] += 2;
+        if (winner < nTeams) {
+          fH2hGames[winner * STRIDE + loser]++;
+          fH2hPts[winner * STRIDE + loser] += 2;
+          fH2hBeatWins[winner * STRIDE + loser]++;
+          if (g.bothNfc) {
+            fConfW[winner]++;
+            if (g.sameDiv) fDivW[winner]++;
+          }
+        }
+        if (loser < nTeams) {
+          fH2hGames[loser * STRIDE + winner]++;
+          if (g.bothNfc) {
+            fConfL[loser]++;
+            if (g.sameDiv) fDivL[loser]++;
+          }
+        }
+      } else {
+        thirdPartyGames.push(g);
+      }
+    }
+
+    let clubs = group;
+    while (clubs.length > 1) {
+      const startLen = clubs.length;
+
+      // Step 1: Head-to-Head
+      const h2hMinGames = isDivision ? 2 : 1;
+      let h2hComplete = true;
+      for (let aIdx = 0; aIdx < clubs.length && h2hComplete; aIdx++) {
+        const a = clubs[aIdx];
+        for (let bIdx = aIdx + 1; bIdx < clubs.length; bIdx++) {
+          const b = clubs[bIdx];
+          if (fH2hGames[a * STRIDE + b] < h2hMinGames && !(hasCompleteBaseHistory[a] && hasCompleteBaseHistory[b])) {
+            h2hComplete = false;
+            break;
+          }
+        }
+      }
+      if (!h2hComplete) return false;
+
+      if (isDivision) {
+        const h2hBest = filterBestExactRatio(clubs, c => {
+          let pts = 0;
+          let gms = 0;
+          const off = c * STRIDE;
+          for (let k = 0; k < clubs.length; k++) {
+            const o = clubs[k];
+            if (o === c) continue;
+            pts += fH2hPts[off + o];
+            gms += fH2hGames[off + o];
+          }
+          return gms > 0 ? [pts, 2 * gms] : [1, 2];
+        });
+        if (!h2hBest.includes(ci)) return false;
+        if (h2hBest.length === 1) return true;
+        if (h2hBest.length < startLen) {
+          clubs = h2hBest;
+          continue;
+        }
+      } else if (clubs.length === 2) {
+        const a = clubs[0];
+        const b = clubs[1];
+        if (fH2hGames[a * STRIDE + b] > 0) {
+          const aPts = fH2hPts[a * STRIDE + b];
+          const bPts = fH2hPts[b * STRIDE + a];
+          if (aPts > bPts) return a === ci;
+          if (bPts > aPts) return b === ci;
+        }
+      } else {
+        // 3+ clubs Conference H2H Sweep / Swept-by-all rule
+        for (let k = 0; k < clubs.length; k++) {
+          const c = clubs[k];
+          let beatAll = true;
+          for (let m = 0; m < clubs.length; m++) {
+            if (k === m) continue;
+            const o = clubs[m];
+            const gm = fH2hGames[c * STRIDE + o];
+            if (gm === 0 || fH2hBeatWins[c * STRIDE + o] < gm) {
+              beatAll = false;
+              break;
+            }
+          }
+          if (beatAll) return c === ci;
+        }
+        const survivors = clubs.filter(c => {
+          let lostToAll = true;
+          for (let m = 0; m < clubs.length; m++) {
+            const o = clubs[m];
+            if (o === c) continue;
+            const gm = fH2hGames[o * STRIDE + c];
+            if (gm === 0 || fH2hBeatWins[o * STRIDE + c] < gm) {
+              lostToAll = false;
+              break;
+            }
+          }
+          return !lostToAll;
+        });
+        if (!survivors.includes(ci)) return false;
+        if (survivors.length === 1) return true;
+        if (survivors.length < startLen) {
+          clubs = survivors;
+          continue;
+        }
+      }
+
+      // Step 2: Division Win% (for division ties) OR Conference Win% (for conference ties)
+      if (isDivision) {
+        const divBest = filterBestExactRatio(clubs, c => {
+          const g = fDivW[c] + fDivL[c] + fDivT[c];
+          return g > 0 ? [2 * fDivW[c] + fDivT[c], 2 * g] : [1, 2];
+        });
+        if (!divBest.includes(ci)) return false;
+        if (divBest.length === 1) return true;
+        if (divBest.length < startLen) {
+          clubs = divBest;
+          continue;
+        }
+      } else {
+        const confBest = filterBestExactRatio(clubs, c => {
+          const g = fConfW[c] + fConfL[c] + fConfT[c];
+          return g > 0 ? [2 * fConfW[c] + fConfT[c], 2 * g] : [1, 2];
+        });
+        if (!confBest.includes(ci)) return false;
+        if (confBest.length === 1) return true;
+        if (confBest.length < startLen) {
+          clubs = confBest;
+          continue;
+        }
+      }
+
+      // Steps 3+ require complete game history for every remaining tied club
+      if (!clubs.every(c => hasCompleteBaseHistory[c])) return false;
+
+      // Step 3: Common Games Win% (minimum 4 games)
+      const commonOpps = [];
+      for (let opp = 0; opp < totalTeams; opp++) {
+        let allPlayed = true;
+        for (let k = 0; k < clubs.length; k++) {
+          const c = clubs[k];
+          if (c === opp || fH2hGames[c * STRIDE + opp] === 0) {
+            allPlayed = false;
+            break;
+          }
+        }
+        if (allPlayed) commonOpps.push(opp);
+      }
+      if (commonOpps.length > 0) {
+        let meetsMin4 = true;
+        const comRatios = new Map();
+        for (let k = 0; k < clubs.length; k++) {
+          const c = clubs[k];
+          let pts = 0;
+          let gms = 0;
+          const off = c * STRIDE;
+          for (let m = 0; m < commonOpps.length; m++) {
+            const opp = commonOpps[m];
+            pts += fH2hPts[off + opp];
+            gms += fH2hGames[off + opp];
+          }
+          if (gms < 4) {
+            meetsMin4 = false;
+            break;
+          }
+          comRatios.set(c, [pts, 2 * gms]);
+        }
+        if (meetsMin4) {
+          const comBest = filterBestExactRatio(clubs, c => comRatios.get(c));
+          if (!comBest.includes(ci)) return false;
+          if (comBest.length === 1) return true;
+          if (comBest.length < startLen) {
+            clubs = comBest;
+            continue;
+          }
+        }
+      }
+
+      // Step 4 (Division only): Conference Win%
+      if (isDivision) {
+        const confBest = filterBestExactRatio(clubs, c => {
+          const g = fConfW[c] + fConfL[c] + fConfT[c];
+          return g > 0 ? [2 * fConfW[c] + fConfT[c], 2 * g] : [1, 2];
+        });
+        if (!confBest.includes(ci)) return false;
+        if (confBest.length === 1) return true;
+        if (confBest.length < startLen) {
+          clubs = confBest;
+          continue;
+        }
+      }
+
+      // Step 5 (Division) / Step 4 (Conference): Exact Global-Minimum Strength of Victory (SOV) proof.
+      // For each rival `rj` still tied with `ci`, `SOV(ci) > SOV(rj)` iff `D_j * N_i - D_i * N_j > 0`,
+      // which is linear in all 32 teams' final half-wins and minimized independently per third-party game!
+      let allDefeatedOppsValid = true;
+      const sovDen = new Map();
+      for (let k = 0; k < clubs.length; k++) {
+        const c = clubs[k];
+        let den = 0;
+        const off = c * STRIDE;
+        for (let opp = 0; opp < totalTeams; opp++) {
+          const bw = fH2hBeatWins[off + opp];
+          if (bw > 0) {
+            if (totGAll[opp] <= 0) {
+              allDefeatedOppsValid = false;
+              break;
+            }
+            den += bw * totGAll[opp];
+          }
+        }
+        if (!allDefeatedOppsValid) break;
+        sovDen.set(c, den);
+      }
+      if (allDefeatedOppsValid) {
+        const dI = sovDen.get(ci) || 0;
+        if (dI > 0) {
+          let beatsAllOnSov = true;
+          for (let k = 0; k < clubs.length; k++) {
+            const rj = clubs[k];
+            if (rj === ci) continue;
+            const dJ = sovDen.get(rj) || 0;
+            if (dJ === 0) continue;
+            const coeff = new Float64Array(totalTeams);
+            let minDiff = 0;
+            for (let opp = 0; opp < totalTeams; opp++) {
+              const wOpp = dJ * fH2hBeatWins[ci * STRIDE + opp] - dI * fH2hBeatWins[rj * STRIDE + opp];
+              coeff[opp] = wOpp;
+              if (wOpp !== 0) minDiff += wOpp * oppFixedH[opp];
+            }
+            for (let gIdx = 0; gIdx < thirdPartyGames.length; gIdx++) {
+              const tg = thirdPartyGames[gIdx];
+              minDiff += 2 * Math.min(coeff[tg.hi], coeff[tg.ai]);
+            }
+            if (!(minDiff > 0)) {
+              beatsAllOnSov = false;
+              break;
+            }
+          }
+          if (beatsAllOnSov) return true;
+        }
+      }
+
+      // Past SOV (SOS, Net Points, Coin Toss) or unresolved SOV: conservatively not clinched.
+      return false;
+    }
+    return clubs[0] === ci;
+  };
+
+  /**
+   * Exact integer Max-Flow feasibility check for schedule-coupled rivals:
+   * Returns `true` iff there exists a legal assignment of `{HOME (+2/0), AWAY (0/+2), TIE (+1/+1)}`
+   * to `unforcedNonIGames` such that every rival `r` in `rivalIndices` finishes with `>= needHByTeam[r]`.
+   */
+  const canRivalsSimultaneouslyReach = (rivalIndices, needHByTeam, detH_B, unforcedNonIGames) => {
+    const k = rivalIndices.length;
+    if (k === 0) return true;
+    const inRival = new Int8Array(totalTeams);
+    inRival.fill(-1);
+    for (let idx = 0; idx < k; idx++) inRival[rivalIndices[idx]] = idx;
+
+    const availH = new Int16Array(k);
+    for (let idx = 0; idx < k; idx++) availH[idx] = detH_B[rivalIndices[idx]];
+
+    const internalGames = [];
+    for (let gIdx = 0; gIdx < unforcedNonIGames.length; gIdx++) {
+      const g = unforcedNonIGames[gIdx];
+      const hu = inRival[g.hi];
+      const au = inRival[g.ai];
+      if (hu >= 0 && au >= 0) {
+        internalGames.push([hu, au]);
+      } else if (hu >= 0) {
+        availH[hu] += 2;
+      } else if (au >= 0) {
+        availH[au] += 2;
+      }
+    }
+
+    const deficit = new Int16Array(k);
+    let totalDeficit = 0;
+    for (let idx = 0; idx < k; idx++) {
+      const d = needHByTeam[rivalIndices[idx]] - availH[idx];
+      if (d > 0) {
+        deficit[idx] = d;
+        totalDeficit += d;
+      }
+    }
+    if (totalDeficit === 0) return true;
+    if (totalDeficit > 2 * internalGames.length) return false;
+
+    const m = internalGames.length;
+    const S = 0;
+    const T = m + k + 1;
+    const V = T + 1;
+    const adj = Array.from({ length: V }, () => []);
+    const addEdge = (u, v, cap) => {
+      adj[u].push({ to: v, rev: adj[v].length, cap });
+      adj[v].push({ to: u, rev: adj[u].length - 1, cap: 0 });
+    };
+    for (let e = 0; e < m; e++) {
+      const gNode = 1 + e;
+      const [u, v] = internalGames[e];
+      addEdge(S, gNode, 2);
+      addEdge(gNode, 1 + m + u, 2);
+      addEdge(gNode, 1 + m + v, 2);
+    }
+    for (let idx = 0; idx < k; idx++) {
+      if (deficit[idx] > 0) addEdge(1 + m + idx, T, deficit[idx]);
+    }
+
+    let flow = 0;
+    const parentNode = new Int16Array(V);
+    const parentEdge = new Int16Array(V);
+    const queue = new Int16Array(V);
+    while (flow < totalDeficit) {
+      parentNode.fill(-1);
+      parentNode[S] = S;
+      let qHead = 0;
+      let qTail = 0;
+      queue[qTail++] = S;
+      while (qHead < qTail && parentNode[T] === -1) {
+        const u = queue[qHead++];
+        const edges = adj[u];
+        for (let ei = 0; ei < edges.length; ei++) {
+          const ed = edges[ei];
+          if (ed.cap > 0 && parentNode[ed.to] === -1) {
+            parentNode[ed.to] = u;
+            parentEdge[ed.to] = ei;
+            queue[qTail++] = ed.to;
+          }
+        }
+      }
+      if (parentNode[T] === -1) break;
+      let push = totalDeficit - flow;
+      for (let v = T; v !== S; v = parentNode[v]) {
+        const u = parentNode[v];
+        const ed = adj[u][parentEdge[v]];
+        if (ed.cap < push) push = ed.cap;
+      }
+      for (let v = T; v !== S; v = parentNode[v]) {
+        const u = parentNode[v];
+        const ed = adj[u][parentEdge[v]];
+        ed.cap -= push;
+        adj[v][ed.rev].cap += push;
+      }
+      flow += push;
+    }
+    return flow === totalDeficit;
+  };
+
+  /**
+   * Builds the worst-case floor state `B_i` where club `ci` loses ALL its remaining unforced games
+   * (proven WLOG for Division, Playoffs, and #1 Seed Bye clinching).
+   */
+  const buildClubWorstCaseFloorState = ci => {
+    const detH_B = new Int16Array(totalTeams);
+    const rem_B = new Int16Array(totalTeams);
+    const divW_B = new Int16Array(detDivW);
+    const divL_B = new Int16Array(detDivL);
+    const divT_B = new Int16Array(detDivT);
+    const confW_B = new Int16Array(detConfW);
+    const confL_B = new Int16Array(detConfL);
+    const confT_B = new Int16Array(detConfT);
+    const remDiv_B = new Int16Array(remDivUnforced);
+    const remConf_B = new Int16Array(remConfUnforced);
+    const h2hPts_B = new Uint8Array(detH2hPts);
+    const h2hGames_B = new Uint8Array(detH2hGames);
+    const h2hBeatWins_B = new Uint8Array(detH2hBeatWins);
+    const unforcedNonIGames = [];
+
+    for (let c = 0; c < totalTeams; c++) {
+      detH_B[c] = 2 * detW[c] + detT[c];
+      rem_B[c] = remUnforcedAll[c];
+    }
+
+    for (let gIdx = 0; gIdx < unforcedGames.length; gIdx++) {
+      const g = unforcedGames[gIdx];
+      const hi = g.hi;
+      const ai = g.ai;
+      if (hi === ci || ai === ci) {
+        const opp = hi === ci ? ai : hi;
+        detH_B[opp] += 2;
+        rem_B[ci]--;
+        rem_B[opp]--;
+        h2hGames_B[ci * STRIDE + opp]++;
+        if (opp < nTeams) {
+          h2hGames_B[opp * STRIDE + ci]++;
+          h2hPts_B[opp * STRIDE + ci] += 2;
+          h2hBeatWins_B[opp * STRIDE + ci]++;
+        }
+        if (g.bothNfc) {
+          confL_B[ci]++;
+          confW_B[opp]++;
+          remConf_B[ci]--;
+          remConf_B[opp]--;
+          if (g.sameDiv) {
+            divL_B[ci]++;
+            divW_B[opp]++;
+            remDiv_B[ci]--;
+            remDiv_B[opp]--;
+          }
+        }
+      } else {
+        unforcedNonIGames.push(g);
+      }
+    }
+
+    const maxH_B = new Int16Array(nTeams);
+    for (let c = 0; c < nTeams; c++) maxH_B[c] = detH_B[c] + 2 * rem_B[c];
+
+    return {
+      minH_i: detH_B[ci],
+      totG_i: totGAll[ci],
+      detH_B,
+      maxH_B,
+      rem_B,
+      divW_B,
+      divL_B,
+      divT_B,
+      confW_B,
+      confL_B,
+      confT_B,
+      remDiv_B,
+      remConf_B,
+      h2hPts_B,
+      h2hGames_B,
+      h2hBeatWins_B,
+      unforcedNonIGames
+    };
+  };
+
+  const evaluateMathematicalClinchForClub = (ci, { checkDiv, checkPlayoffs, checkSeed1 }) => {
+    if (!checkDiv && !checkPlayoffs && !checkSeed1) {
+      return { div: false, playoffs: false, seed1: false };
+    }
+    const st = buildClubWorstCaseFloorState(ci);
+    const { minH_i, totG_i, detH_B, maxH_B, divW_B, divL_B, divT_B, confW_B, confL_B, confT_B, remDiv_B, remConf_B, h2hPts_B, h2hGames_B, unforcedNonIGames } = st;
+    if (totG_i <= 0) return { div: false, playoffs: false, seed1: false };
+
+    const myDiv = divIndexOf[ci];
+    const geHOf = j => Math.floor((minH_i * totGAll[j] + totG_i - 1) / totG_i);
+    const gtHOf = j => Math.floor((minH_i * totGAll[j]) / totG_i) + 1;
+
+    // 1. Exact Mathematical Division Clinch (`y`)
+    let divClinched = false;
+    if (checkDiv) {
+      let strictlyBeatable = false;
+      const exactTieDivRivals = [];
+      for (const j of divRosters[myDiv]) {
+        if (j === ci) continue;
+        const gtH = gtHOf(j);
+        const geH = geHOf(j);
+        if (maxH_B[j] >= gtH) {
+          strictlyBeatable = true;
+          break;
+        }
+        if (maxH_B[j] >= geH) {
+          exactTieDivRivals.push(j);
+        }
+      }
+      if (!strictlyBeatable) {
+        if (exactTieDivRivals.length === 0) {
+          divClinched = true;
+        } else {
+          // Test every non-empty mutually feasible subset `S` of `exactTieDivRivals` (at most 2^3 - 1 = 7 subsets)
+          let anyTieCanLose = false;
+          const m = exactTieDivRivals.length;
+          for (let mask = 1; mask < 1 << m; mask++) {
+            const sub = [];
+            for (let b = 0; b < m; b++) if (mask & (1 << b)) sub.push(exactTieDivRivals[b]);
+            let conflict = false;
+            for (let a = 0; a < sub.length && !conflict; a++) {
+              for (let b = a + 1; b < sub.length; b++) {
+                if (unforcedPairCount[sub[a] * nTeams + sub[b]] > 0) {
+                  conflict = true;
+                  break;
+                }
+              }
+            }
+            if (conflict) continue;
+            if (!doesClubGuaranteedWinFixedTieGroup(ci, sub, true)) {
+              anyTieCanLose = true;
+              break;
+            }
+          }
+          divClinched = !anyTieCanLose;
+        }
+      }
+    }
+
+    // 2. Exact Mathematical #1 Seed Bye Clinch (`z`)
+    let seed1Clinched = false;
+    if (checkSeed1 && divClinched) {
+      let strictlyBeatableOther = false;
+      const tieByOtherDiv = [];
+      for (let d = 0; d < divRosters.length; d++) {
+        if (d === myDiv) continue;
+        const divTies = [];
+        for (const j of divRosters[d]) {
+          const gtH = gtHOf(j);
+          const geH = geHOf(j);
+          if (maxH_B[j] >= gtH) {
+            strictlyBeatableOther = true;
+            break;
+          }
+          if (maxH_B[j] >= geH) {
+            divTies.push(j);
+          }
+        }
+        if (strictlyBeatableOther) break;
+        tieByOtherDiv.push(divTies);
+      }
+      if (!strictlyBeatableOther) {
+        const totalTieCands = tieByOtherDiv.reduce((acc, arr) => acc + arr.length, 0);
+        if (totalTieCands === 0) {
+          seed1Clinched = true;
+        } else {
+          // Enumerate all non-empty choices picking at most 1 division winner from each of the 3 other divisions
+          let anyOtherCanBeat = false;
+          const d0 = [null, ...(tieByOtherDiv[0] || [])];
+          const d1 = [null, ...(tieByOtherDiv[1] || [])];
+          const d2 = [null, ...(tieByOtherDiv[2] || [])];
+          outerSeed1: for (const c0 of d0) {
+            for (const c1 of d1) {
+              for (const c2 of d2) {
+                const sub = [];
+                if (c0 !== null) sub.push(c0);
+                if (c1 !== null) sub.push(c1);
+                if (c2 !== null) sub.push(c2);
+                if (sub.length === 0) continue;
+                let conflict = false;
+                for (let a = 0; a < sub.length && !conflict; a++) {
+                  for (let b = a + 1; b < sub.length; b++) {
+                    if (unforcedPairCount[sub[a] * nTeams + sub[b]] > 0) {
+                      conflict = true;
+                      break;
+                    }
+                  }
+                }
+                if (conflict) continue;
+                if (!doesClubGuaranteedWinFixedTieGroup(ci, sub, false)) {
+                  anyOtherCanBeat = true;
+                  break outerSeed1;
+                }
+              }
+            }
+          }
+          seed1Clinched = !anyOtherCanBeat;
+        }
+      }
+    }
+
+    // 3. Exact Mathematical Playoff Berth Clinch (`x`)
+    let playoffsClinched = false;
+    if (checkPlayoffs) {
+      if (divClinched) {
+        playoffsClinched = true;
+      } else {
+        const needWcPlusDiv = activePlayoffSpots - 3; // 4 for 7-team playoffs (1 div + 3 WC), 3 for 6-team playoffs
+        const needHByTeam = new Int16Array(nTeams);
+        const candsByDiv = Array.from({ length: divRosters.length }, () => []);
+
+        const iDivDen = 2 * (divW_B[ci] + divL_B[ci] + divT_B[ci]);
+        const iDivNum = 2 * divW_B[ci] + divT_B[ci];
+        const iConfDen = 2 * (confW_B[ci] + confL_B[ci] + confT_B[ci]);
+        const iConfNum = 2 * confW_B[ci] + confT_B[ci];
+
+        // Track which non-`myDiv` rivals can land exactly at `geH` (for 2-way vs 3+-way Wild Card tie safety)
+        const otherDivCanTieAtFloor = [];
+        for (let j = 0; j < nTeams; j++) {
+          if (j === ci || divIndexOf[j] === myDiv) continue;
+          const geH = geHOf(j);
+          if (detH_B[j] <= geH && maxH_B[j] >= geH) otherDivCanTieAtFloor.push(j);
+        }
+
+        for (let j = 0; j < nTeams; j++) {
+          if (j === ci) continue;
+          const geH = geHOf(j);
+          const gtH = gtHOf(j);
+          if (maxH_B[j] < geH) continue;
+
+          let reqH = geH;
+          if (geH === gtH) {
+            reqH = gtH;
+          } else if (divIndexOf[j] === myDiv) {
+            // Same-division rival: check if `j` is guaranteed to lose ANY division tie with `ci` at `geH`
+            const divTeammatesCanTie = divRosters[myDiv].filter(
+              k => k !== ci && k !== j && detH_B[k] <= geHOf(k) && maxH_B[k] >= geHOf(k)
+            );
+            let canBeatInTie = false;
+            if (maxH_B[j] === geH && divTeammatesCanTie.length === 0) {
+              // Exact 2-way division tie `{ci, j}` with `j` winning out
+              canBeatInTie = !doesClubGuaranteedWinFixedTieGroup(ci, [j], true);
+            } else {
+              // Check every possible subset of teammates `M` that could also tie at `geH`
+              const jMaxDivDen = 2 * (divW_B[j] + divL_B[j] + divT_B[j] + remDiv_B[j]);
+              const jMaxDivNum = 2 * (divW_B[j] + remDiv_B[j]) + divT_B[j];
+              const iBeatsJMaxDiv = iDivDen > 0 && jMaxDivDen > 0 && iDivNum * jMaxDivDen > jMaxDivNum * iDivDen;
+              const mLen = divTeammatesCanTie.length;
+              for (let mask = 0; mask < 1 << mLen; mask++) {
+                const mates = [];
+                for (let b = 0; b < mLen; b++) if (mask & (1 << b)) mates.push(divTeammatesCanTie[b]);
+                const group = [ci, j, ...mates];
+                let h2hKnown = true;
+                for (let a = 0; a < group.length && h2hKnown; a++) {
+                  for (let b = a + 1; b < group.length; b++) {
+                    const u = group[a];
+                    const v = group[b];
+                    const totPairG = h2hGames_B[u * STRIDE + v] + unforcedPairCount[u * nTeams + v];
+                    if (totPairG < 2 && !(hasCompleteBaseHistory[u] && hasCompleteBaseHistory[v])) {
+                      h2hKnown = false;
+                      break;
+                    }
+                  }
+                }
+                if (!h2hKnown) {
+                  canBeatInTie = true;
+                  break;
+                }
+                let iPts = 0;
+                let iGms = 0;
+                let jMaxPts = h2hPts_B[j * STRIDE + ci];
+                let jGms = h2hGames_B[j * STRIDE + ci];
+                for (const x of [j, ...mates]) {
+                  iPts += h2hPts_B[ci * STRIDE + x];
+                  iGms += h2hGames_B[ci * STRIDE + x];
+                }
+                for (const x of mates) {
+                  const unp = unforcedPairCount[j * nTeams + x];
+                  jMaxPts += h2hPts_B[j * STRIDE + x] + 2 * unp;
+                  jGms += h2hGames_B[j * STRIDE + x] + unp;
+                }
+                const jStrictlyWorseH2h = iGms > 0 && jGms > 0 && jMaxPts * iGms < iPts * jGms;
+                const jTiedH2h = iGms > 0 && jGms > 0 && jMaxPts * iGms === iPts * jGms;
+                if (!(jStrictlyWorseH2h || (jTiedH2h && iBeatsJMaxDiv))) {
+                  canBeatInTie = true;
+                  break;
+                }
+              }
+            }
+            if (!canBeatInTie) reqH = gtH;
+          } else {
+            // Non-same-division rival: multi-way-safe Conference Tiebreaker dominance check
+            const h2hKnown =
+              h2hGames_B[ci * STRIDE + j] >= 1 || (hasCompleteBaseHistory[ci] && hasCompleteBaseHistory[j]);
+            const jDidNotBeatI = h2hKnown && h2hPts_B[j * STRIDE + ci] <= h2hGames_B[j * STRIDE + ci];
+            const jMaxConfDen = 2 * (confW_B[j] + confL_B[j] + confT_B[j] + remConf_B[j]);
+            const jMaxConfNum = 2 * (confW_B[j] + remConf_B[j]) + confT_B[j];
+            const iBeatsJMaxConf = iConfDen > 0 && jMaxConfDen > 0 && iConfNum * jMaxConfDen > jMaxConfNum * iConfDen;
+
+            if (jDidNotBeatI && iBeatsJMaxConf) {
+              reqH = gtH;
+            } else if (
+              maxH_B[j] === geH &&
+              otherDivCanTieAtFloor.length === 1 &&
+              otherDivCanTieAtFloor[0] === j &&
+              doesClubGuaranteedWinFixedTieGroup(ci, [j], false)
+            ) {
+              reqH = gtH;
+            }
+          }
+
+          if (reqH <= maxH_B[j]) {
+            needHByTeam[j] = reqH;
+            candsByDiv[divIndexOf[j]].push(j);
+          }
+        }
+
+        const myDivCands = candsByDiv[myDiv];
+        const otherDivIndices = [];
+        for (let d = 0; d < divRosters.length; d++) if (d !== myDiv) otherDivIndices.push(d);
+
+        const maxPossibleScore =
+          myDivCands.length +
+          otherDivIndices.reduce((sum, d) => sum + Math.max(0, candsByDiv[d].length - 1), 0);
+
+        if (myDivCands.length === 0 || maxPossibleScore < needWcPlusDiv) {
+          playoffsClinched = true;
+        } else {
+          // Pre-compute feasible subsets per division sorted by largest slack first (fast witness discovery!)
+          const getSubsetsOfSize = (arr, size) => {
+            const out = [];
+            const cur = [];
+            const dfs = start => {
+              if (cur.length === size) {
+                if (canRivalsSimultaneouslyReach(cur, needHByTeam, detH_B, unforcedNonIGames)) {
+                  let slack = 0;
+                  for (let idx = 0; idx < cur.length; idx++) slack += maxH_B[cur[idx]] - needHByTeam[cur[idx]];
+                  out.push({ list: [...cur], slack });
+                }
+                return;
+              }
+              for (let idx = start; idx <= arr.length - (size - cur.length); idx++) {
+                cur.push(arr[idx]);
+                dfs(idx + 1);
+                cur.pop();
+              }
+            };
+            if (size === 0) return [{ list: [], slack: 0 }];
+            if (size <= arr.length) dfs(0);
+            out.sort((a, b) => b.slack - a.slack);
+            return out;
+          };
+
+          const myDivSubs = [
+            [],
+            getSubsetsOfSize(myDivCands, 1),
+            getSubsetsOfSize(myDivCands, 2),
+            getSubsetsOfSize(myDivCands, 3)
+          ];
+          const otherDivSubs = otherDivIndices.map(d => [
+            [{ list: [], slack: 0 }],
+            [], // size 1 in another division contributes 0 Wild Cards
+            getSubsetsOfSize(candsByDiv[d], 2),
+            getSubsetsOfSize(candsByDiv[d], 3),
+            getSubsetsOfSize(candsByDiv[d], 4)
+          ]);
+
+          // Build all minimal size partitions `(sMy, s0, s1, s2)` whose score equals `needWcPlusDiv`
+          const partitions = [];
+          const validOtherSizes = [0, 2, 3, 4];
+          for (let sMy = 1; sMy <= Math.min(3, myDivCands.length); sMy++) {
+            if (myDivSubs[sMy].length === 0) continue;
+            const wcRem = needWcPlusDiv - sMy;
+            for (const s0 of validOtherSizes) {
+              const c0 = Math.max(0, s0 - 1);
+              if (c0 > wcRem || otherDivSubs[0][s0].length === 0) continue;
+              for (const s1 of validOtherSizes) {
+                const c1 = Math.max(0, s1 - 1);
+                if (c0 + c1 > wcRem || otherDivSubs[1][s1].length === 0) continue;
+                const need2 = wcRem - c0 - c1;
+                const s2 = need2 === 0 ? 0 : need2 + 1;
+                if (s2 > 4 || otherDivSubs[2][s2].length === 0) continue;
+                const topSlack =
+                  myDivSubs[sMy][0].slack +
+                  otherDivSubs[0][s0][0].slack +
+                  otherDivSubs[1][s1][0].slack +
+                  otherDivSubs[2][s2][0].slack;
+                partitions.push({ sMy, s0, s1, s2, topSlack });
+              }
+            }
+          }
+          partitions.sort((a, b) => b.topSlack - a.topSlack);
+
+          let foundKnockoutScenario = false;
+          outerPlayoffs: for (const p of partitions) {
+            for (const subMy of myDivSubs[p.sMy]) {
+              for (const sub0 of otherDivSubs[0][p.s0]) {
+                for (const sub1 of otherDivSubs[1][p.s1]) {
+                  for (const sub2 of otherDivSubs[2][p.s2]) {
+                    const combined = [...subMy.list, ...sub0.list, ...sub1.list, ...sub2.list];
+                    if (canRivalsSimultaneouslyReach(combined, needHByTeam, detH_B, unforcedNonIGames)) {
+                      foundKnockoutScenario = true;
+                      break outerPlayoffs;
+                    }
+                  }
+                }
+              }
+            }
+          }
+          playoffsClinched = !foundKnockoutScenario;
+        }
+      }
+    }
+
+    return { div: divClinched, playoffs: playoffsClinched, seed1: seed1Clinched };
+  };
 
   const allTeamOdds = activeConfTeams.map((t, i) => {
     let playoffTotal = 0;
@@ -2265,41 +3188,28 @@ export function runPlayoffMonteCarlo(config = {}) {
     const pct = c => Math.round((c / iterations) * 1000) / 10;
 
     // Mathematical clinch checks for club `i`
-    const clincherCode = !hasForcedOverrides ? String(t.clincher || '').trim().toLowerCase() : '';
+    const clincherCode = String(t.clincher || '').trim().toLowerCase();
+    const divAllSims = divTitleCounts[i] === iterations;
+    const poAllSims = playoffTotal === iterations;
+    const seed1AllSims = seedCounts[i][1] === iterations;
+
     let isClinchedPlayoffs = false;
     let isClinchedDivision = false;
     let isClinchedSeed1 = false;
-    if (totalUnforcedConfGames === 0) {
-      isClinchedPlayoffs = playoffTotal === iterations;
-      isClinchedDivision = divTitleCounts[i] === iterations;
-      isClinchedSeed1 = seedCounts[i][1] === iterations;
-    } else {
-      const myDiv = divIndexOf[i];
-      const floorPct = minFinalPct[i];
-      let sameDivCanCatch = 0;
-      let otherConfCanCatch = 0;
-      const otherDivCanCatch = [0, 0, 0, 0];
-      for (let j = 0; j < nTeams; j++) {
-        if (j === i) continue;
-        if (maxFinalPct[j] >= floorPct - EPS) {
-          otherConfCanCatch++;
-          const d = divIndexOf[j];
-          if (d === myDiv) sameDivCanCatch++;
-          else otherDivCanCatch[d]++;
-        }
-      }
-      const otherDivExtraWcRivals =
-        otherDivCanCatch.reduce((sum, cnt, d) => (d === myDiv ? sum : sum + Math.max(0, cnt - 1)), 0);
-      const canStillLoseDiv = sameDivCanCatch >= 1;
-      const canStillMissPlayoffs = canStillLoseDiv && sameDivCanCatch + otherDivExtraWcRivals >= 4;
-      const canStillMissSeed1 = otherConfCanCatch >= 1;
-
-      isClinchedDivision = (!canStillLoseDiv && divTitleCounts[i] === iterations) || /[yz]/.test(clincherCode);
+    if (unforcedGames.length === 0) {
+      isClinchedPlayoffs = poAllSims;
+      isClinchedDivision = divAllSims;
+      isClinchedSeed1 = seed1AllSims;
+    } else if (poAllSims || divAllSims || seed1AllSims) {
+      const exactClinch = evaluateMathematicalClinchForClub(i, {
+        checkDiv: divAllSims,
+        checkPlayoffs: poAllSims,
+        checkSeed1: seed1AllSims
+      });
+      isClinchedDivision = (divAllSims && exactClinch.div) || (divAllSims && /[yz*]/.test(clincherCode));
       isClinchedPlayoffs =
-        isClinchedDivision ||
-        (!canStillMissPlayoffs && playoffTotal === iterations) ||
-        /[xyz]/.test(clincherCode);
-      isClinchedSeed1 = (!canStillMissSeed1 && seedCounts[i][1] === iterations) || clincherCode === 'z';
+        isClinchedDivision || (poAllSims && exactClinch.playoffs) || (poAllSims && /[xyz*]/.test(clincherCode));
+      isClinchedSeed1 = (seed1AllSims && exactClinch.seed1) || (seed1AllSims && /[z*]/.test(clincherCode));
     }
 
     const guardedPct = (count, clinched) => {
@@ -3831,6 +4741,24 @@ export function buildLeagueStandingsSnapshot(
     const seed1ByeDelta =
       simO && baseO ? Math.round((seed1ByePct - Number(baseO.seed1ByePct ?? 0)) * 10) / 10 : 0;
 
+    const clinchRank = code => {
+      const c = String(code || '').trim().toLowerCase();
+      if (c === 'z' || c === '*') return 3;
+      if (c === 'y') return 2;
+      if (c === 'x') return 1;
+      return 0;
+    };
+    const srcClincher = String(src.clincher || '').trim();
+    const derivedBaseClincher = baseO?.isClinchedSeed1
+      ? 'z'
+      : baseO?.isClinchedDivision
+        ? 'y'
+        : baseO?.isClinchedPlayoffs
+          ? 'x'
+          : '';
+    const resolvedClincher =
+      clinchRank(derivedBaseClincher) > clinchRank(srcClincher) ? derivedBaseClincher : srcClincher;
+
     byAbbr.set(abbr, {
       abbr,
       name: src.name || meta.name,
@@ -3855,7 +4783,7 @@ export function buildLeagueStandingsSnapshot(
       pointsAgainst: pa,
       pointDiff,
       streak,
-      clincher: src.clincher || '',
+      clincher: resolvedClincher,
       projectedWins,
       makePlayoffsPct,
       winDivisionPct,

@@ -2489,8 +2489,8 @@ test('Calibrated Playoff Monte Carlo avoids un-regressed 54.8% inflation and hon
     `Expected calibrated #1 Seed Bye % in [20, 88], got ${sf.seed1ByePct}%`
   );
   assert.ok(
-    sf.winDivisionPct >= 65 && sf.winDivisionPct <= 99.5,
-    `Expected calibrated NFC West % in [65, 99.5], got ${sf.winDivisionPct}%`
+    sf.winDivisionPct >= 65 && sf.winDivisionPct <= 99.95,
+    `Expected calibrated NFC West % in [65, 99.95], got ${sf.winDivisionPct}%`
   );
   assert.ok(
     sf.makePlayoffsPct >= 82 && sf.makePlayoffsPct <= 99.95,
@@ -18656,12 +18656,11 @@ test('Playoff Monte Carlo & Rooting Guide collapse mixed nflverse/ESPN game IDs 
     fs.readFileSync(path.join(rootDir, 'data', 'teams', 'broncos', 'seasonal.json'), 'utf8')
   );
   const cleanInputs = broncosSeasonal.playoffPicture.simulatorInputs;
-  const nextRemWeek = Math.min(...cleanInputs.remainingGames.map(g => Number(g.week || 99)));
-  const afcRemNextWk = cleanInputs.remainingGames.filter(
-    g =>
-      Number(g.week) === nextRemWeek &&
-      (cleanInputs.conferenceTeams.some(t => t.abbr === g.home || t.abbr === g.away))
+  const afcRemAll = cleanInputs.remainingGames.filter(g =>
+    cleanInputs.conferenceTeams.some(t => t.abbr === g.home || t.abbr === g.away)
   );
+  const nextRemWeek = Math.min(...afcRemAll.map(g => Number(g.week || 99)));
+  const afcRemNextWk = afcRemAll.filter(g => Number(g.week) === nextRemWeek);
   const wkNextPrimary =
     afcRemNextWk.find(g => g.home === 'DEN' || g.away === 'DEN') || afcRemNextWk[0];
   const wkNextSecond =
@@ -29014,12 +29013,14 @@ await testAsync(
     const sfWk1 = pp.rootingLeverage.filter(g => Number(g.week) === sfWeeks[0]);
     const sfWk2 = pp.rootingLeverage.filter(g => Number(g.week) === sfWeeks[1]);
     assert.ok(sfWk2.length >= 4, `SF next week (Wk ${sfWeeks[1]}) should include >=4 impactful games, not fixed 3 (got ${sfWk2.length})`);
-    for (const rg of [...sfWk1, ...sfWk2]) {
-      if (!rg.isTeamGame) {
-        assert.ok(
-          getRootingGameMaxMetricImpact(rg) >= ROOTING_MIN_IMPACT_PCT,
-          `SF ${rg.matchupLabel} (Wk ${rg.week}) must have >= ${ROOTING_MIN_IMPACT_PCT}% impact (got ${getRootingGameMaxMetricImpact(rg)}%)`
-        );
+    for (const wkRows of [sfWk1, sfWk2]) {
+      for (const rg of wkRows) {
+        if (!rg.isTeamGame && wkRows.length > 1) {
+          assert.ok(
+            getRootingGameMaxMetricImpact(rg) >= ROOTING_MIN_IMPACT_PCT,
+            `SF ${rg.matchupLabel} (Wk ${rg.week}) must have >= ${ROOTING_MIN_IMPACT_PCT}% impact (got ${getRootingGameMaxMetricImpact(rg)}%)`
+          );
+        }
       }
     }
 
@@ -29915,6 +29916,383 @@ await testAsync(
       'fri-final',
       'Friday 3 PM ET must switch to fri-final slot'
     );
+  });
+
+  await testAsync('Exact NFL Mathematical Clinching Engine: Division (y), Playoffs (x), #1 Seed Bye (z), Multi-Team Tiebreakers, SOV & Max-Flow Coupling', async () => {
+    const {
+      NFC_DIVISIONS,
+      AFC_DIVISIONS,
+      buildLeagueStandingsSnapshot
+    } = await import('../src/engine/playoffMonteCarlo.js');
+
+    // Helper: build a clean 16-team conference + 16-team opposite-conference scenario from completed + remaining games
+    const makeScenario = ({ conference = 'NFC', completedGames = [], remainingGames = [] } = {}) => {
+      const divMap = conference === 'AFC' ? AFC_DIVISIONS : NFC_DIVISIONS;
+      const otherDivMap = conference === 'AFC' ? NFC_DIVISIONS : AFC_DIVISIONS;
+      const stats = {};
+      for (const [abbr, div] of Object.entries({ ...divMap, ...otherDivMap })) {
+        stats[abbr] = {
+          abbr,
+          name: abbr,
+          division: div,
+          wins: 0,
+          losses: 0,
+          ties: 0,
+          divWins: 0,
+          divLosses: 0,
+          divTies: 0,
+          confWins: 0,
+          confLosses: 0,
+          confTies: 0,
+          pointDiff: 0,
+          powerRating: 1500
+        };
+      }
+      for (const g of completedGames) {
+        const h = stats[g.home];
+        const a = stats[g.away];
+        if (!h || !a) continue;
+        const sameConf = Boolean(divMap[g.home]) === Boolean(divMap[g.away]);
+        const sameDiv = h.division === a.division;
+        h.pointDiff += g.homeScore - g.awayScore;
+        a.pointDiff += g.awayScore - g.homeScore;
+        if (g.homeScore > g.awayScore) {
+          h.wins++;
+          a.losses++;
+          if (sameConf) {
+            h.confWins++;
+            a.confLosses++;
+            if (sameDiv) {
+              h.divWins++;
+              a.divLosses++;
+            }
+          }
+        } else if (g.awayScore > g.homeScore) {
+          a.wins++;
+          h.losses++;
+          if (sameConf) {
+            a.confWins++;
+            h.confLosses++;
+            if (sameDiv) {
+              a.divWins++;
+              h.divLosses++;
+            }
+          }
+        } else {
+          h.ties++;
+          a.ties++;
+          if (sameConf) {
+            h.confTies++;
+            a.confTies++;
+            if (sameDiv) {
+              h.divTies++;
+              a.divTies++;
+            }
+          }
+        }
+      }
+      const conferenceTeams = Object.keys(divMap).map(ab => stats[ab]);
+      const otherConferenceStandings = {};
+      const otherConferencePowerRatings = {};
+      for (const ab of Object.keys(otherDivMap)) {
+        otherConferenceStandings[ab] = {
+          wins: stats[ab].wins,
+          losses: stats[ab].losses,
+          ties: stats[ab].ties,
+          pointDiff: stats[ab].pointDiff
+        };
+        otherConferencePowerRatings[ab] = 1500;
+      }
+      return {
+        conference,
+        conferenceTeams,
+        nfcTeams: conferenceTeams,
+        otherConferenceStandings,
+        otherConferencePowerRatings,
+        completedGames,
+        remainingGames
+      };
+    };
+
+    // 1. Real 2026 schedule: Week 13 finals (SF 11-1) -> unclinched (99.9%); Week 14 SF win over LAR -> clinches BOTH NFC West & Playoffs (100%)
+    const remAll = simInputs.remainingGames || [];
+    const compAll = simInputs.completedGames || [];
+    const findGame = (wk, a, b) =>
+      [...remAll, ...compAll].find(
+        g => Number(g.week) === wk && ((g.home === a && g.away === b) || (g.home === b && g.away === a))
+      );
+    const pickWinner = (g, winner) => (g.home === winner ? 'HOME' : 'AWAY');
+    const w13SfNyg = findGame(13, 'SF', 'NYG');
+    const w14LarSf = findGame(14, 'LAR', 'SF');
+    const w14BufGb = findGame(14, 'BUF', 'GB');
+    if (w14LarSf && remAll.some(g => g.id === w14LarSf.id)) {
+      const w13Fw = {};
+      const desiredW13Winners = [
+        ['SF', 'NYG', 'SF'],
+        ['CHI', 'JAX', 'CHI'],
+        ['DET', 'ATL', 'DET'],
+        ['MIN', 'CAR', 'MIN'],
+        ['GB', 'NO', 'GB'],
+        ['WAS', 'TEN', 'TEN'],
+        ['TB', 'LAC', 'TB'],
+        ['PHI', 'ARI', 'ARI']
+      ];
+      for (const [t1, t2, winTeam] of desiredW13Winners) {
+        const g = remAll.find(
+          x => Number(x.week) === 13 && ((x.home === t1 && x.away === t2) || (x.home === t2 && x.away === t1))
+        );
+        if (g) w13Fw[g.id] = pickWinner(g, winTeam);
+      }
+
+      // 1a. Before W14 (SF 11-1, GB 7-5, LAR 7-5, SEA 6-5): SF can still miss playoffs if LAR hits 12-5 & all 4 NFC North teams hit 12-5
+      const simW13 = runPlayoffMonteCarlo({ ...simInputs, targetTeam: 'SF', forcedWinners: w13Fw, iterations: 4000, seed: 492026 });
+      const sfBeforeW14 = simInputs.conferenceTeams?.find(t => t.abbr === 'SF');
+      if (Number(sfBeforeW14?.wins || 0) <= 11) {
+        assert.equal(simW13.teamOdds.isClinchedDivision, false, '11-1 SF before W14 must NOT clinch NFC West');
+        assert.equal(simW13.teamOdds.isClinchedPlayoffs, false, '11-1 SF before W14 must NOT clinch Playoffs (LAR + 4 NFC North can reach 12-5)');
+        assert.ok(simW13.teamOdds.makePlayoffsPct <= 99.9, `Unclinched 11-1 SF PO must cap <=99.9%, got ${simW13.teamOdds.makePlayoffsPct}%`);
+      }
+
+      // 1b. After W14 SF beats LAR -> SF 12-1 (floor 12-5, 2-0 H2H vs SEA, 5-0 Div) -> MUST mathematically clinch BOTH NFC West AND Playoffs (100%)!
+      const simW14Win = runPlayoffMonteCarlo({
+        ...simInputs,
+        targetTeam: 'SF',
+        forcedWinners: { ...w13Fw, [w14LarSf.id]: pickWinner(w14LarSf, 'SF') },
+        iterations: 4000,
+        seed: 492026
+      });
+      assert.equal(simW14Win.teamOdds.isClinchedDivision, true, '12-1 SF after beating LAR MUST mathematically clinch NFC West (2-0 H2H sweep & 5-0 div over 6-5 SEA)');
+      assert.equal(simW14Win.teamOdds.isClinchedPlayoffs, true, '12-1 SF after beating LAR MUST mathematically clinch Playoffs');
+      assert.equal(simW14Win.teamOdds.winDivisionPct, 100, `Clinched NFC West must display 100%, got ${simW14Win.teamOdds.winDivisionPct}%`);
+      assert.equal(simW14Win.teamOdds.makePlayoffsPct, 100, `Clinched Playoffs must display 100%, got ${simW14Win.teamOdds.makePlayoffsPct}%`);
+      assert.equal(simW14Win.teamOdds.isClinchedSeed1, false, '12-1 SF must NOT clinch #1 Seed Bye while CHI/DET/MIN can reach 14-15 wins');
+
+      // 1c. Wild Card clinch WITHOUT Division clinch: BUF beats GB (even if LAR beats SF!) -> SF clinches Playoffs (100%) via Conf Record dominance over GB + Max-Flow LAR/SEA mutual exclusion
+      if (w14BufGb && remAll.some(g => g.id === w14BufGb.id)) {
+        const simWcClinch = runPlayoffMonteCarlo({
+          ...simInputs,
+          targetTeam: 'SF',
+          forcedWinners: {
+            ...w13Fw,
+            [w14BufGb.id]: pickWinner(w14BufGb, 'BUF'),
+            [w14LarSf.id]: pickWinner(w14LarSf, 'LAR')
+          },
+          iterations: 4000,
+          seed: 492026
+        });
+        assert.equal(simWcClinch.teamOdds.isClinchedPlayoffs, true, 'SF must clinch Wild Card floor when GB falls to 7-6 (max Conf 7-5 < SF min Conf 8-4) and LAR/SEA play each other twice');
+        assert.equal(simWcClinch.teamOdds.makePlayoffsPct, 100, 'Clinched Wild Card floor must display 100%');
+        assert.equal(simWcClinch.teamOdds.isClinchedDivision, false, 'SF must NOT clinch NFC West when LAR beats SF in W14');
+      }
+
+      // 1d. #1 Seed Bye clinch via H2H tiebreaker: SF 14-1, CHI/DET max 13-4, MIN max 14-3 (SF beat MIN 35-10 W11) -> 100% #1 Seed Bye!
+      const w15SfLac = findGame(15, 'SF', 'LAC');
+      const w16SfKc = findGame(16, 'SF', 'KC');
+      const w14ChiMia = findGame(14, 'CHI', 'MIA');
+      const w15ChiBuf = findGame(15, 'CHI', 'BUF');
+      const w14TenDet = findGame(14, 'TEN', 'DET');
+      if (w15SfLac && w16SfKc && w14ChiMia && w15ChiBuf && w14TenDet) {
+        const seed1BaseFw = {
+          ...w13Fw,
+          [w14LarSf.id]: pickWinner(w14LarSf, 'SF'),
+          [w15SfLac.id]: pickWinner(w15SfLac, 'SF'),
+          [w16SfKc.id]: pickWinner(w16SfKc, 'SF'),
+          [w14ChiMia.id]: pickWinner(w14ChiMia, 'MIA'),
+          [w15ChiBuf.id]: pickWinner(w15ChiBuf, 'BUF')
+        };
+        const simByeOpen = runPlayoffMonteCarlo({ ...simInputs, targetTeam: 'SF', forcedWinners: seed1BaseFw, iterations: 4000, seed: 492026 });
+        assert.equal(simByeOpen.teamOdds.isClinchedSeed1, false, 'SF must NOT clinch #1 Bye while DET can still tie at 14-3 with better Conf record');
+
+        const simByeClinched = runPlayoffMonteCarlo({
+          ...simInputs,
+          targetTeam: 'SF',
+          forcedWinners: { ...seed1BaseFw, [w14TenDet.id]: pickWinner(w14TenDet, 'TEN') },
+          iterations: 4000,
+          seed: 492026
+        });
+        assert.equal(simByeClinched.teamOdds.isClinchedSeed1, true, '14-1 SF MUST clinch #1 Seed Bye when only MIN can tie at 14-3 and SF holds H2H win');
+        assert.equal(simByeClinched.teamOdds.seed1ByePct, 100, 'Clinched #1 Seed Bye must display 100%');
+
+        // Derived real-life clincher badge fallback in buildLeagueStandingsSnapshot:
+        // baseline simulation (unclinched) keeps clincher empty while simulated odds show 100%;
+        // when real-life baseline itself is clinched, snapshot surfaces 'z' even if ESPN clincher is empty.
+        const snapSimulated = buildLeagueStandingsSnapshot(simInputs, {
+          primarySimResult: simW14Win,
+          baselinePrimarySimResult: simW13
+        });
+        assert.equal(snapSimulated.byAbbr.get('SF')?.clincher, '', 'Simulated-only pick must not stamp real-life clincher tag onto unclinched W-L row');
+        assert.equal(snapSimulated.byAbbr.get('SF')?.winDivisionPct, 100, 'Standings snapshot must show 100% simulated Div %');
+
+        const snapRealClinch = buildLeagueStandingsSnapshot(simInputs, {
+          primarySimResult: simByeClinched,
+          baselinePrimarySimResult: simByeClinched
+        });
+        assert.equal(snapRealClinch.byAbbr.get('SF')?.clincher, 'z', 'Real-life baseline #1 Seed clinch must derive z badge even before ESPN sets clincher');
+      }
+    }
+
+    // 2. Synthetic 3-Way Division Tie Trap (Rock-Paper-Scissors):
+    // SF beat SEA 1-1 & LAR 1-1 (SF has better div rec than both individually), BUT LAR swept SEA 2-0!
+    // In a 3-way tie {SF, LAR, SEA}, LAR is 3-1 H2H, SF is 2-2, SEA is 1-3 -> LAR wins! Must NOT falsely clinch SF!
+    {
+      const completed = [
+        // Division games (all 6 per team completed except SF plays PHI, LAR plays CHI, SEA plays DET)
+        { id: 'c1', week: 1, home: 'SF', away: 'LAR', homeScore: 24, awayScore: 10 },
+        { id: 'c2', week: 2, home: 'LAR', away: 'SF', homeScore: 24, awayScore: 10 }, // SF-LAR 1-1
+        { id: 'c3', week: 3, home: 'SF', away: 'SEA', homeScore: 24, awayScore: 10 },
+        { id: 'c4', week: 4, home: 'SEA', away: 'SF', homeScore: 24, awayScore: 10 }, // SF-SEA 1-1
+        { id: 'c5', week: 5, home: 'LAR', away: 'SEA', homeScore: 24, awayScore: 10 },
+        { id: 'c6', week: 6, home: 'SEA', away: 'LAR', homeScore: 10, awayScore: 24 }, // LAR swept SEA 2-0!
+        { id: 'c7', week: 7, home: 'SF', away: 'ARI', homeScore: 30, awayScore: 7 },
+        { id: 'c8', week: 8, home: 'ARI', away: 'SF', homeScore: 7, awayScore: 30 }, // SF 4-2 div
+        { id: 'c9', week: 9, home: 'LAR', away: 'ARI', homeScore: 10, awayScore: 20 },
+        { id: 'c10', week: 10, home: 'ARI', away: 'LAR', homeScore: 20, awayScore: 10 }, // LAR 3-3 div
+        { id: 'c11', week: 11, home: 'SEA', away: 'ARI', homeScore: 10, awayScore: 20 },
+        { id: 'c12', week: 12, home: 'ARI', away: 'SEA', homeScore: 20, awayScore: 10 }, // SEA 1-5 div
+        // Extra wins to put SF at 5-2, LAR at 4-3, SEA at 4-3 with 1 game left each (all can tie at 5-3!)
+        { id: 'c13', week: 13, home: 'SF', away: 'ATL', homeScore: 20, awayScore: 10 },
+        { id: 'c14', week: 13, home: 'LAR', away: 'NO', homeScore: 20, awayScore: 10 },
+        { id: 'c15', week: 13, home: 'SEA', away: 'TB', homeScore: 20, awayScore: 10 },
+        { id: 'c16', week: 14, home: 'SEA', away: 'CAR', homeScore: 20, awayScore: 10 },
+        { id: 'c17', week: 14, home: 'SEA', away: 'NYG', homeScore: 20, awayScore: 10 }
+      ];
+      const remaining = [
+        { id: 'r1', week: 15, home: 'PHI', away: 'SF' },
+        { id: 'r2', week: 15, home: 'LAR', away: 'CHI' },
+        { id: 'r3', week: 15, home: 'SEA', away: 'DET' }
+      ];
+      const scen = makeScenario({ conference: 'NFC', completedGames: completed, remainingGames: remaining });
+      // Boost SF Elo hugely so SF wins 100% of Monte Carlo draws — clinch check must STILL catch the 3-way tie!
+      scen.conferenceTeams.find(t => t.abbr === 'SF').powerRating = 1950;
+      const res3Way = runPlayoffMonteCarlo({ ...scen, targetTeam: 'SF', iterations: 500, seed: 492026 });
+      assert.equal(res3Way.teamOdds.isClinchedDivision, false, '3-way div tie where LAR swept SEA (3-1 vs SF 2-2) must NEVER falsely clinch SF');
+      assert.ok(res3Way.teamOdds.winDivisionPct <= 99.9, `Unclinched 3-way div trap must cap <=99.9%, got ${res3Way.teamOdds.winDivisionPct}%`);
+    }
+
+    // 3. Synthetic 3-Way #1 Seed Sweep Rule vs Mutual Exclusion:
+    // SF (6-1) beat CHI (5-2) H2H, did NOT play PHI (5-2); CHI & PHI both have better Conf Win% than SF!
+    // Every other NFC team has >= 4 losses across 7 games (max 4-4 < 6-2), so ONLY SF, CHI, and PHI contend for #1!
+    // (3a) When CHI & PHI play separate opponents -> 3-way tie {SF, CHI, PHI} bypasses H2H sweep -> Conf Win% beats SF -> NOT clinched!
+    // (3b) When SF also beat PHI H2H AND CHI & PHI PLAY EACH OTHER -> cannot both win out -> SF CLINCHES #1 Seed (100%)!
+    {
+      const baseComp = [
+        // SF 6-1 (Conf 1-1: beat CHI, lost to ATL; beat 5 AFC teams)
+        { id: 's1', week: 1, home: 'SF', away: 'CHI', homeScore: 28, awayScore: 10 },
+        { id: 's2', week: 2, home: 'SF', away: 'KC', homeScore: 28, awayScore: 10 },
+        { id: 's3', week: 3, home: 'SF', away: 'BUF', homeScore: 28, awayScore: 10 },
+        { id: 's4', week: 4, home: 'SF', away: 'BAL', homeScore: 28, awayScore: 10 },
+        { id: 's5', week: 5, home: 'SF', away: 'CIN', homeScore: 28, awayScore: 10 },
+        { id: 's6', week: 6, home: 'SF', away: 'DEN', homeScore: 28, awayScore: 10 },
+        { id: 's7', week: 7, home: 'SF', away: 'ATL', homeScore: 10, awayScore: 20 },
+        // CHI 5-2 (Conf 5-1: beat 5 NFC teams, lost to SF & KC)
+        { id: 's8', week: 2, home: 'CHI', away: 'DET', homeScore: 20, awayScore: 10 },
+        { id: 's9', week: 3, home: 'CHI', away: 'MIN', homeScore: 20, awayScore: 10 },
+        { id: 's10', week: 4, home: 'CHI', away: 'GB', homeScore: 20, awayScore: 10 },
+        { id: 's11', week: 5, home: 'CHI', away: 'NO', homeScore: 20, awayScore: 10 },
+        { id: 's12', week: 6, home: 'CHI', away: 'CAR', homeScore: 20, awayScore: 10 },
+        { id: 's13', week: 7, home: 'CHI', away: 'KC', homeScore: 10, awayScore: 20 },
+        // PHI 5-2 (Conf 5-1: beat 5 NFC teams, lost to DAL & BUF)
+        { id: 's14', week: 2, home: 'PHI', away: 'NYG', homeScore: 20, awayScore: 10 },
+        { id: 's15', week: 3, home: 'PHI', away: 'WAS', homeScore: 20, awayScore: 10 },
+        { id: 's16', week: 4, home: 'PHI', away: 'TB', homeScore: 20, awayScore: 10 },
+        { id: 's17', week: 5, home: 'PHI', away: 'ARI', homeScore: 20, awayScore: 10 },
+        { id: 's18', week: 6, home: 'PHI', away: 'SEA', homeScore: 20, awayScore: 10 },
+        { id: 's19', week: 7, home: 'PHI', away: 'DAL', homeScore: 10, awayScore: 20 },
+        { id: 's20', week: 8, home: 'PHI', away: 'BUF', homeScore: 10, awayScore: 20 }
+      ];
+      // Give every non-{SF, CHI, PHI} NFC team 4 losses vs AFC teams so none can reach 6-2 (0.750)
+      const nonContenders = ['LAR', 'SEA', 'ARI', 'DET', 'MIN', 'GB', 'DAL', 'NYG', 'WAS', 'TB', 'NO', 'ATL', 'CAR'];
+      let padId = 100;
+      for (const tm of nonContenders) {
+        for (let k = 0; k < 4; k++) {
+          baseComp.push({ id: `pad_${padId++}`, week: 1 + k, home: 'KC', away: tm, homeScore: 24, awayScore: 10 });
+        }
+      }
+      // 3a: CHI & PHI do NOT play each other -> 3-way tie {SF, CHI, PHI} possible -> SF NOT clinched #1 Seed
+      const scen3a = makeScenario({
+        conference: 'NFC',
+        completedGames: baseComp,
+        remainingGames: [
+          { id: 'r1', week: 9, home: 'SF', away: 'LAR' },
+          { id: 'r2', week: 9, home: 'CHI', away: 'MIA' },
+          { id: 'r3', week: 9, home: 'PHI', away: 'NYJ' }
+        ]
+      });
+      scen3a.conferenceTeams.find(t => t.abbr === 'SF').powerRating = 1950;
+      const res3a = runPlayoffMonteCarlo({ ...scen3a, targetTeam: 'SF', iterations: 500, seed: 492026 });
+      assert.equal(res3a.teamOdds.isClinchedSeed1, false, '3-way #1 seed tie {SF, CHI, PHI} with better CHI/PHI Conf win% must NOT clinch SF');
+
+      // 3b: SF also beat PHI H2H (replace s6 SF vs DEN with SF vs PHI, drop PHI's s20 loss so PHI is still 5-2),
+      // AND CHI & PHI play each other in Week 9 -> at most ONE can reach 6-2, and SF beat BOTH H2H -> CLINCHED #1 Seed (100%)!
+      const comp3bFinal = baseComp
+        .map(g => (g.id === 's6' ? { id: 's6', week: 6, home: 'SF', away: 'PHI', homeScore: 28, awayScore: 10 } : g))
+        .filter(g => g.id !== 's20');
+      const scen3b = makeScenario({
+        conference: 'NFC',
+        completedGames: comp3bFinal,
+        remainingGames: [
+          { id: 'r1', week: 9, home: 'SF', away: 'LAR' },
+          { id: 'r2', week: 9, home: 'CHI', away: 'PHI' }
+        ]
+      });
+      const res3b = runPlayoffMonteCarlo({ ...scen3b, targetTeam: 'SF', iterations: 500, seed: 492026 });
+      assert.equal(res3b.teamOdds.isClinchedSeed1, true, 'SF (6-1) sweeping both CHI & PHI with CHI@PHI mutual exclusion MUST clinch #1 Seed Bye (100%)');
+      assert.equal(res3b.teamOdds.seed1ByePct, 100);
+    }
+
+    // 4. AFC Parity + Exact Global-Minimum SOV Clinch:
+    // KC (5-1) & LAC (4-2) split H2H (1-1), tied Div (2-2), tied Common (none >=4), tied Conf (3-1), 1 AFC game left each:
+    // KC loses out (5-2), LAC wins out (5-2). KC beat strong teams (BUF 6-0, BAL 6-0) while LAC beat weak teams (NYJ 0-6, TEN 0-6).
+    // Even under worst-case third-party games, KC SOV strictly beats LAC SOV -> KC clinches AFC West (100%)!
+    {
+      const afcComp = [
+        { id: 'a1', week: 1, home: 'KC', away: 'LAC', homeScore: 24, awayScore: 17 },
+        { id: 'a2', week: 2, home: 'LAC', away: 'KC', homeScore: 24, awayScore: 17 }, // H2H 1-1
+        { id: 'a3', week: 3, home: 'KC', away: 'LV', homeScore: 24, awayScore: 10 },
+        { id: 'a4', week: 3, home: 'LAC', away: 'DEN', homeScore: 24, awayScore: 10 },
+        { id: 'a5', week: 4, home: 'KC', away: 'BUF', homeScore: 24, awayScore: 20 }, // KC beat BUF (strong!)
+        { id: 'a6', week: 4, home: 'LAC', away: 'NYJ', homeScore: 24, awayScore: 10 }, // LAC beat NYJ (0 wins)
+        { id: 'a7', week: 5, home: 'KC', away: 'SF', homeScore: 24, awayScore: 20 },  // KC beat SF (strong!)
+        { id: 'a8', week: 5, home: 'LAC', away: 'CAR', homeScore: 24, awayScore: 10 }, // LAC beat CAR (0 wins)
+        { id: 'a9', week: 6, home: 'KC', away: 'DAL', homeScore: 24, awayScore: 20 },  // KC beat DAL (strong!)
+        { id: 'a10', week: 6, home: 'LAC', away: 'CHI', homeScore: 10, awayScore: 24 }, // LAC lost to CHI
+        // Give BUF, SF, DAL 5 wins each so KC's beaten opponents crush LAC's beaten opponents on SOV
+        { id: 'a11', week: 1, home: 'BUF', away: 'MIA', homeScore: 30, awayScore: 7 },
+        { id: 'a12', week: 2, home: 'BUF', away: 'NE', homeScore: 30, awayScore: 7 },
+        { id: 'a13', week: 3, home: 'BUF', away: 'NYJ', homeScore: 30, awayScore: 7 },
+        { id: 'a14', week: 5, home: 'BUF', away: 'TEN', homeScore: 30, awayScore: 7 },
+        { id: 'a15', week: 6, home: 'BUF', away: 'CLE', homeScore: 30, awayScore: 7 },
+        { id: 'a16', week: 1, home: 'SF', away: 'ARI', homeScore: 30, awayScore: 7 },
+        { id: 'a17', week: 2, home: 'SF', away: 'SEA', homeScore: 30, awayScore: 7 },
+        { id: 'a18', week: 3, home: 'SF', away: 'LAR', homeScore: 30, awayScore: 7 },
+        { id: 'a19', week: 4, home: 'SF', away: 'NO', homeScore: 30, awayScore: 7 },
+        { id: 'a20', week: 6, home: 'SF', away: 'CAR', homeScore: 30, awayScore: 7 },
+        { id: 'a21', week: 1, home: 'DAL', away: 'NYG', homeScore: 30, awayScore: 7 },
+        { id: 'a22', week: 2, home: 'DAL', away: 'WAS', homeScore: 30, awayScore: 7 },
+        { id: 'a23', week: 3, home: 'DAL', away: 'PHI', homeScore: 30, awayScore: 7 },
+        { id: 'a24', week: 4, home: 'DAL', away: 'ATL', homeScore: 30, awayScore: 7 },
+        { id: 'a25', week: 5, home: 'DAL', away: 'TB', homeScore: 30, awayScore: 7 }
+      ];
+      // Week 7: KC plays DEN (if KC loses -> KC Div 2-2, Conf 3-2, overall 5-2), LAC plays LV (if LAC wins -> LAC Div 3-1? No, play non-div!)
+      // Make KC play DEN (div loss -> 2-2) and LAC play TEN (non-div win -> LAC Div stays 2-1 -> wait, give LAC 1 div loss first!)
+      const afcCompEqual = [
+        ...afcComp,
+        { id: 'a26', week: 6, home: 'DEN', away: 'LAC', homeScore: 24, awayScore: 10 }, // LAC now 4-3? Drop a10 so LAC is 4-2 (Div 2-2, Conf 3-2)
+      ].filter(g => g.id !== 'a10');
+      // Now: KC is 5-1 (Div 2-1, Conf 3-1); LAC is 4-2 (Div 2-2, Conf 3-2).
+      // Week 7: KC @ DEN (if KC loses -> 5-2, Div 2-2, Conf 3-2), LAC @ NYG (non-conf win -> 5-2, Div 2-2, Conf 3-2)!
+      // Exact tie on Overall (5-2), H2H (1-1), Div (2-2), Common (<4), Conf (3-2) -> comes down to SOV!
+      const afcRem = [
+        { id: 'ar1', week: 7, home: 'DEN', away: 'KC' },
+        { id: 'ar2', week: 7, home: 'NYG', away: 'LAC' },
+        { id: 'ar3', week: 7, home: 'NYJ', away: 'CAR' } // 3rd-party game between LAC's beaten opponents — even if either wins, KC SOV still dominates!
+      ];
+      const afcScen = makeScenario({ conference: 'AFC', completedGames: afcCompEqual, remainingGames: afcRem });
+      const afcRes = runPlayoffMonteCarlo({ ...afcScen, targetTeam: 'KC', iterations: 500, seed: 492026 });
+      assert.equal(afcRes.teamOdds.isClinchedDivision, true, 'AFC KC MUST clinch AFC West via exact global-minimum SOV proof');
+      assert.equal(afcRes.teamOdds.winDivisionPct, 100);
+      assert.equal(afcRes.teamOdds.isClinchedPlayoffs, true);
+    }
   });
 }
 

@@ -7840,13 +7840,22 @@ async function main() {
         await sleep(80);
         const simBarBefore = Boolean(document.querySelector('[data-playoff-sim-bar="active"]'));
         const deltasBeforePick = document.querySelectorAll('[data-playoff-delta]').length;
+        // Expand next-week collapsible if present so impactful games are visible even on MNF afternoons
+        const nextWkDetails = document.querySelector('#playoffRootingCard details[data-rooting-next-week]');
+        if (nextWkDetails && !nextWkDetails.open) nextWkDetails.open = true;
         const rootingRowsBefore = [...document.querySelectorAll('#playoffRootingCard [data-rooting-game-id]')];
-        const firstRowId = rootingRowsBefore[0]?.getAttribute('data-rooting-game-id') || '';
-        const secondRowId = rootingRowsBefore[1]?.getAttribute('data-rooting-game-id') || '';
-        const firstRowTextBefore = rootingRowsBefore[0]?.querySelector('[data-rooting-impact-line]')?.textContent?.trim() || '';
-        const secondRowTextBefore = rootingRowsBefore[1]?.querySelector('[data-rooting-impact-line]')?.textContent?.trim() || '';
+        const hasNonZeroImpact = row => /\+[1-9]|\+0\.[1-9]/.test(row?.querySelector('[data-rooting-impact-line]')?.textContent || '');
+        const firstRowEl = rootingRowsBefore.find(hasNonZeroImpact) || rootingRowsBefore[0];
+        const secondRowEl =
+          rootingRowsBefore.find(r => r !== firstRowEl && hasNonZeroImpact(r)) ||
+          rootingRowsBefore.find(r => r !== firstRowEl) ||
+          rootingRowsBefore[1];
+        const firstRowId = firstRowEl?.getAttribute('data-rooting-game-id') || '';
+        const secondRowId = secondRowEl?.getAttribute('data-rooting-game-id') || '';
+        const firstRowTextBefore = firstRowEl?.querySelector('[data-rooting-impact-line]')?.textContent?.trim() || '';
+        const secondRowTextBefore = secondRowEl?.querySelector('[data-rooting-impact-line]')?.textContent?.trim() || '';
         const recommendedFirstBtn =
-          rootingRowsBefore[0]?.querySelector('.team-pick-btn.recommended') ||
+          firstRowEl?.querySelector('.team-pick-btn.recommended') ||
           document.querySelector('[data-action="toggle-playoff-winner"]');
         recommendedFirstBtn?.click();
         // Wait for progressive 10k dynamic rooting recalculation to finish (max 4s)
