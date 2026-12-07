@@ -3,4 +3,5 @@ node_modules/
 .env
 dist-nfl/
 dist-nfl-teams/
+.wrangler/
 .github/
