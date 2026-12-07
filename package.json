@@ -19,11 +19,13 @@
     "refresh-all-teams": "NODE_EXTRA_CA_CERTS=/etc/ssl/cert.pem node scripts/refresh-all-nfl-teams.mjs",
     "build:nfl-teams": "node scripts/build-nfl-teams-pages.mjs",
     "deploy:nfl-teams": "NODE_EXTRA_CA_CERTS=/etc/ssl/cert.pem node scripts/deploy-nfl-teams.mjs",
+    "wrangler": "NODE_EXTRA_CA_CERTS=/etc/ssl/cert.pem node scripts/lib/wranglerRunner.mjs",
+    "test:security": "node tests/wrangler-security-qa.mjs",
     "test:32teams": "node tests/all-32-teams-qa.mjs",
     "test:crosslink": "node tests/cross-linking-qa.mjs",
     "test:unit": "node tests/unit-engines-qa.mjs && node tests/holistic-qa-regressions.mjs && node tests/timeliness-simulation-qa.mjs",
     "test:e2e": "node tests/e2e-mobile-qa.mjs",
     "test": "node tests/unit-engines-qa.mjs && node tests/holistic-qa-regressions.mjs && node tests/timeliness-simulation-qa.mjs && node tests/e2e-mobile-qa.mjs",
-    "test:all": "npm test && npm run test:nfl && npm run test:32teams && npm run test:crosslink"
+    "test:all": "npm test && npm run test:nfl && npm run test:32teams && npm run test:crosslink && npm run test:security"
   }
 }

@@ -14,9 +14,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { buildNflTeamsPagesDist } from './build-nfl-teams-pages.mjs';
+import { buildWranglerEnv, withWranglerSession } from './lib/wranglerRunner.mjs';
 
 const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
-const WORKER_DIR = path.join(ROOT, 'worker');
 const PAGES_CONFIG_DIR = path.join(ROOT, 'worker', 'pages-nfl-teams');
 const HUB_PAGES_CONFIG_DIR = path.join(ROOT, 'worker', 'pages-nfl-joshal');
 const PROJECT_NAME = 'nfl-teams';
@@ -24,16 +24,7 @@ const HUB_PROJECT_NAME = 'nfl-joshal';
 const PAGES_TARGET_HOST = `${PROJECT_NAME}.pages.dev`;
 const HUB_TARGET_HOST = `${HUB_PROJECT_NAME}.pages.dev`;
 
-const WRANGLER_BIN = fs.existsSync(path.join(WORKER_DIR, 'node_modules', '.bin', 'wrangler'))
-  ? path.join(WORKER_DIR, 'node_modules', '.bin', 'wrangler')
-  : 'npx';
-
-const BASE_ENV = {
-  ...process.env,
-  ...(process.platform === 'darwin' && !process.env.NODE_EXTRA_CA_CERTS && fs.existsSync('/etc/ssl/cert.pem')
-    ? { NODE_EXTRA_CA_CERTS: '/etc/ssl/cert.pem' }
-    : {})
-};
+const BASE_ENV = buildWranglerEnv();
 
 function run(cmd, args, opts = {}) {
   const res = spawnSync(cmd, args, {
@@ -44,10 +35,6 @@ function run(cmd, args, opts = {}) {
     encoding: 'utf8'
   });
   return res;
-}
-
-function wranglerArgs(args) {
-  return WRANGLER_BIN === 'npx' ? ['--yes', 'wrangler@4', ...args] : args;
 }
 
 async function main() {
@@ -77,61 +64,65 @@ async function main() {
     `      Built ${built.fileCount} files (${(built.totalBytes / 1024 / 1024).toFixed(2)} MB) for ${built.teamCount} teams.`
   );
 
-  console.log(`\n[3/5] Deploying dist-nfl-teams/ to Cloudflare Pages (${PROJECT_NAME} — all 32 team subdomains)...`);
-  const dep = run(
-    WRANGLER_BIN,
-    wranglerArgs([
-      'pages',
-      'deploy',
-      built.distDir,
-      `--project-name=${PROJECT_NAME}`,
-      '--branch=main',
-      '--commit-dirty=true'
-    ]),
-    { cwd: PAGES_CONFIG_DIR }
-  );
-  if (dep.status !== 0) {
-    console.error('Cloudflare Pages deploy failed (nfl-teams).');
-    process.exit(1);
-  }
-
-  console.log(`\n[4/5] Deploying identical dist-nfl-teams/ to Cloudflare Pages (${HUB_PROJECT_NAME} — nfl.joshal.com)...`);
-  const hubDep = run(
-    WRANGLER_BIN,
-    wranglerArgs([
-      'pages',
-      'deploy',
-      built.distDir,
-      `--project-name=${HUB_PROJECT_NAME}`,
-      '--branch=main',
-      '--commit-dirty=true'
-    ]),
-    { cwd: HUB_PAGES_CONFIG_DIR }
-  );
-  if (hubDep.status !== 0) {
-    console.error('Cloudflare Pages deploy failed (nfl-joshal).');
-    process.exit(1);
-  }
-
-  if (geminiKey) {
-    console.log('\n[5/5] Syncing GEMINI_NFL_API_KEY secret to Cloudflare Pages (nfl-teams + nfl-joshal)...');
-    for (const [proj, cfgDir] of [
-      [PROJECT_NAME, PAGES_CONFIG_DIR],
-      [HUB_PROJECT_NAME, HUB_PAGES_CONFIG_DIR]
-    ]) {
-      const sec = run(
-        WRANGLER_BIN,
-        wranglerArgs(['pages', 'secret', 'put', 'GEMINI_NFL_API_KEY', `--project-name=${proj}`]),
-        { cwd: cfgDir, input: geminiKey + '\n', capture: true }
-      );
-      if (sec.status === 0) {
-        console.log(`      GEMINI_NFL_API_KEY secret saved securely on ${proj}.`);
-      } else {
-        console.warn(`      Warning (${proj}): secret put returned non-zero:`, (sec.stderr || sec.stdout || '').trim());
-      }
+  await withWranglerSession(async wrangler => {
+    console.log(`\n[3/5] Deploying dist-nfl-teams/ to Cloudflare Pages (${PROJECT_NAME} — all 32 team subdomains)...`);
+    const dep = wrangler.run(
+      [
+        'pages',
+        'deploy',
+        built.distDir,
+        `--project-name=${PROJECT_NAME}`,
+        '--branch=main',
+        '--commit-dirty=true'
+      ],
+      { cwd: PAGES_CONFIG_DIR }
+    );
+    if (dep.status !== 0) {
+      console.error('Cloudflare Pages deploy failed (nfl-teams).');
+      process.exitCode = 1;
+      return;
     }
-  } else {
-    console.log('\n[5/5] GEMINI_NFL_API_KEY not passed in env — keeping existing Cloudflare secrets unchanged.');
+
+    console.log(`\n[4/5] Deploying identical dist-nfl-teams/ to Cloudflare Pages (${HUB_PROJECT_NAME} — nfl.joshal.com)...`);
+    const hubDep = wrangler.run(
+      [
+        'pages',
+        'deploy',
+        built.distDir,
+        `--project-name=${HUB_PROJECT_NAME}`,
+        '--branch=main',
+        '--commit-dirty=true'
+      ],
+      { cwd: HUB_PAGES_CONFIG_DIR }
+    );
+    if (hubDep.status !== 0) {
+      console.error('Cloudflare Pages deploy failed (nfl-joshal).');
+      process.exitCode = 1;
+      return;
+    }
+
+    if (geminiKey) {
+      console.log('\n[5/5] Syncing GEMINI_NFL_API_KEY secret to Cloudflare Pages (nfl-teams + nfl-joshal)...');
+      for (const [proj, cfgDir] of [
+        [PROJECT_NAME, PAGES_CONFIG_DIR],
+        [HUB_PROJECT_NAME, HUB_PAGES_CONFIG_DIR]
+      ]) {
+        const sec = wrangler.run(
+          ['pages', 'secret', 'put', 'GEMINI_NFL_API_KEY', `--project-name=${proj}`],
+          { cwd: cfgDir, input: geminiKey + '\n', capture: true }
+        );
+        if (sec.status === 0) {
+          console.log(`      GEMINI_NFL_API_KEY secret saved securely on ${proj}.`);
+        } else {
+          console.warn(`      Warning (${proj}): secret put returned non-zero:`, (sec.stderr || sec.stdout || '').trim());
+        }
+      }
+    } else {
+      console.log('\n[5/5] GEMINI_NFL_API_KEY not passed in env — keeping existing Cloudflare secrets unchanged.');
+    }
+  });
+  if (process.exitCode && process.exitCode !== 0) {
+    process.exit(process.exitCode);
   }
 
   console.log('\nSmoke-testing nfl-teams.pages.dev & nfl-joshal.pages.dev across sample franchises...');

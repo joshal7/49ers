@@ -71,10 +71,10 @@ npm test
 Out of the box, the app runs 100% standalone on GitHub Pages (or with a personal free Google AI Studio key pasted into Settings). To enable shared Cloudflare KV caching, R2 stereo WAV HTTP `Range` (`206 Partial Content`) audio streaming, `/api/live-wire` edge RSS/video aggregation, and 6-hour `/v1beta/models` auto-upgrades across all ~25 friends (`\$0/month` on Cloudflare Free Tier):
 
 ```bash
-cd worker
-npx wrangler kv namespace create SHARED_CACHE
-npx wrangler r2 bucket create 49ers-podcasts
-npx wrangler secret put GEMINI_API_KEY
-npx wrangler secret put GROUP_PASSCODE
-npx wrangler deploy
+# Run Wrangler via the ephemeral zero-residue runner (never leaves stale ~/.npm/_npx caches)
+npm run wrangler -- kv namespace create SHARED_CACHE
+npm run wrangler -- r2 bucket create 49ers-podcasts
+npm run wrangler -- secret put GEMINI_API_KEY --config worker/wrangler.toml
+npm run wrangler -- secret put GROUP_PASSCODE --config worker/wrangler.toml
+npm run wrangler -- deploy --config worker/wrangler.toml
 ```
