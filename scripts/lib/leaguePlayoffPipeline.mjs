@@ -358,14 +358,59 @@ export function computeAll32TeamInjuryAdjustments({
     if (!healthData) {
       const espnHealth = espnHealthByAbbr.get(abbr) || null;
       const diskHealth = teamDir ? readJsonSafe(path.join(teamDir, 'health.json')) : null;
+      const normInjKey = nm =>
+        String(nm || '')
+          .toLowerCase()
+          .replace(/\b(jr|sr|ii|iii|iv|v)\b/g, '')
+          .replace(/[^a-z]/g, '');
       if (diskHealth && (Array.isArray(diskHealth.practiceReport) || Array.isArray(diskHealth.irAndReserveTracker))) {
-        healthData = {
-          practiceReport: diskHealth.practiceReport || [],
-          irReserve: diskHealth.irAndReserveTracker || diskHealth.irReserve || [],
-          ...(espnHealth?.injuryReport?.length && !(diskHealth.practiceReport || []).length
-            ? { injuryReport: espnHealth.injuryReport }
-            : {})
-        };
+        const diskPractice = Array.isArray(diskHealth.practiceReport) ? diskHealth.practiceReport : [];
+        const diskIr = Array.isArray(diskHealth.irAndReserveTracker)
+          ? diskHealth.irAndReserveTracker
+          : Array.isArray(diskHealth.irReserve)
+            ? diskHealth.irReserve
+            : [];
+        if (espnHealth) {
+          // Reconcile disk health against live ESPN injuries so stale prior-week Questionable/Out rows
+          // (cleared after Sunday's game) do not drift from the live client overlay.
+          const espnInjKeys = new Set(
+            (espnHealth.injuryReport || []).map(r => normInjKey(r?.name)).filter(Boolean)
+          );
+          const espnIrKeys = new Set(
+            (espnHealth.irReserve || []).map(r => normInjKey(r?.name)).filter(Boolean)
+          );
+          const reconciledPractice = diskPractice.filter(r => {
+            const k = normInjKey(r?.name);
+            return k && espnInjKeys.has(k);
+          });
+          const seenPrac = new Set(reconciledPractice.map(r => normInjKey(r?.name)).filter(Boolean));
+          for (const er of espnHealth.injuryReport || []) {
+            const k = normInjKey(er?.name);
+            const isSevere = /\b(out|doubtful)\b/i.test(String(er?.status || er?.gameStatus || ''));
+            if (k && !seenPrac.has(k) && (diskPractice.length === 0 || isSevere)) {
+              reconciledPractice.push(er);
+              seenPrac.add(k);
+            }
+          }
+          const reconciledIr = [...diskIr];
+          const seenIr = new Set(reconciledIr.map(r => normInjKey(r?.name)).filter(Boolean));
+          for (const er of espnHealth.irReserve || []) {
+            const k = normInjKey(er?.name);
+            if (k && !seenIr.has(k) && espnIrKeys.has(k)) {
+              reconciledIr.push(er);
+              seenIr.add(k);
+            }
+          }
+          healthData = {
+            practiceReport: reconciledPractice,
+            irReserve: reconciledIr
+          };
+        } else {
+          healthData = {
+            practiceReport: diskPractice,
+            irReserve: diskIr
+          };
+        }
       } else if (espnHealth) {
         healthData = espnHealth;
       }

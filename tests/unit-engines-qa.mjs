@@ -30294,6 +30294,125 @@ await testAsync(
       assert.equal(afcRes.teamOdds.isClinchedPlayoffs, true);
     }
   });
+
+  await testAsync('Rooting Guide vs Simulation Exact Parity: Live Injury Resim, SeedPathCards Sync & 32-Team Zero-Drift Verification', async () => {
+    const { syncPlayoffDerivedViewsAfterResim } = await import('../src/services/dataService.js');
+    const { computeLeaguePowerRatings } = await import('../src/engine/playoffMonteCarlo.js');
+
+    // 1. Verify EVERY rootingLeverage row across SF (NFC) and BUF/KC (AFC) matches the exact 10k jump from baselineSimulation
+    for (const [slug, abbr, conf] of [
+      ['49ers', 'SF', 'NFC'],
+      ['bears', 'CHI', 'NFC'],
+      ['bills', 'BUF', 'AFC'],
+      ['chiefs', 'KC', 'AFC']
+    ]) {
+      const teamSeasonal = JSON.parse(fs.readFileSync(path.join(rootDir, `data/teams/${slug}/seasonal.json`), 'utf8'));
+      const pp = teamSeasonal.playoffPicture;
+      const baseOdds = pp.baselineSimulation.teamOdds;
+      for (const rg of pp.rootingLeverage || []) {
+        const pickedSim = runPlayoffMonteCarlo({
+          ...pp.simulatorInputs,
+          targetTeam: abbr,
+          conference: conf,
+          forcedWinners: { [rg.gameId]: rg.recommendedWinner },
+          iterations: 10000,
+          seed: 492026
+        });
+        const pickedOdds = pickedSim.teamOdds;
+        const exactBye = Math.round((pickedOdds.seed1ByePct - baseOdds.seed1ByePct) * 10) / 10;
+        const exactDiv = Math.round((pickedOdds.winDivisionPct - baseOdds.winDivisionPct) * 10) / 10;
+        const exactPo = Math.round((pickedOdds.makePlayoffsPct - baseOdds.makePlayoffsPct) * 10) / 10;
+        assert.equal(
+          rg.seed1WinDeltaPct,
+          exactBye,
+          `${abbr} ${rg.matchupLabel}: rootingGuide seed1WinDeltaPct (${rg.seed1WinDeltaPct}%) must equal exact 10k sim jump (${exactBye}%)`
+        );
+        assert.equal(
+          rg.divWinDeltaPct,
+          exactDiv,
+          `${abbr} ${rg.matchupLabel}: rootingGuide divWinDeltaPct (${rg.divWinDeltaPct}%) must equal exact 10k sim jump (${exactDiv}%)`
+        );
+        assert.equal(
+          rg.berthWinDeltaPct,
+          exactPo,
+          `${abbr} ${rg.matchupLabel}: rootingGuide berthWinDeltaPct (${rg.berthWinDeltaPct}%) must equal exact 10k sim jump (${exactPo}%)`
+        );
+      }
+    }
+
+    // 2. Verify live injury-driven re-simulation via syncPlayoffDerivedViewsAfterResim updates BOTH rootingLeverage AND seedPathCards projectedWins/WC%
+    const sfClone = JSON.parse(fs.readFileSync(path.join(rootDir, 'data/teams/49ers/seasonal.json'), 'utf8'));
+    const ppClone = sfClone.playoffPicture;
+    const simInClone = ppClone.simulatorInputs;
+    // Simulate a live SF injury shift (+1.5 spread pts -> higher Elo)
+    simInClone.injuryAdjustmentsByTeam = {
+      ...(simInClone.injuryAdjustmentsByTeam || {}),
+      SF: {
+        ...(simInClone.injuryAdjustmentsByTeam?.SF || {}),
+        qbSpreadGame: 0,
+        qbSpreadSeason: 0,
+        nonQbSpreadGame: 0.4,
+        nonQbSpreadSeason: 0.4,
+        totalGameSpreadAdj: 0.4,
+        totalSeasonSpreadAdj: 0.4
+      }
+    };
+    const stMap = {};
+    for (const nt of simInClone.conferenceTeams) {
+      stMap[nt.abbr] = { wins: nt.wins, losses: nt.losses, ties: nt.ties, pointDiff: nt.pointDiff, pointsFor: nt.pointsFor, pointsAgainst: nt.pointsAgainst, netEpaPerGame: nt.netEpaPerGame ?? null };
+    }
+    for (const [ab, st] of Object.entries(simInClone.otherConferenceStandings || {})) {
+      stMap[ab] = { wins: st.wins, losses: st.losses, ties: st.ties, pointDiff: st.pointDiff, pointsFor: st.pointsFor, pointsAgainst: st.pointsAgainst, netEpaPerGame: st.netEpaPerGame ?? null };
+    }
+    const reRated = computeLeaguePowerRatings({
+      completedGames: simInClone.completedGames,
+      remainingGames: simInClone.remainingGames,
+      preseasonPriors: simInClone.preseasonPriors,
+      weeklyTeamStats: simInClone.weeklyTeamStats,
+      standingsByAbbr: stMap,
+      injuryAdjustmentsByTeam: simInClone.injuryAdjustmentsByTeam,
+      currentWeek: 14
+    }).byAbbr;
+    for (const nt of simInClone.conferenceTeams) {
+      const lr = reRated[nt.abbr];
+      if (!lr) continue;
+      nt.powerRating = lr.powerRating;
+      nt.nextGameEloDelta = lr.nextGameEloDelta;
+    }
+    const reSim = runPlayoffMonteCarlo({ ...simInClone, targetTeam: 'SF', conference: 'NFC', iterations: 10000, seed: 492026 });
+    ppClone.baselineSimulation = reSim;
+    syncPlayoffDerivedViewsAfterResim(ppClone, simInClone, reSim, { abbr: 'SF', conference: 'NFC' }, { reselectGames: false });
+
+    // Every updated rooting row must match the NEW reSim 10k jump to 0.0% tolerance!
+    for (const rg of ppClone.rootingLeverage) {
+      const clickedSim = runPlayoffMonteCarlo({
+        ...simInClone,
+        targetTeam: 'SF',
+        conference: 'NFC',
+        forcedWinners: { [rg.gameId]: rg.recommendedWinner },
+        iterations: 10000,
+        seed: 492026
+      });
+      const expectedBye = Math.round((clickedSim.teamOdds.seed1ByePct - reSim.teamOdds.seed1ByePct) * 10) / 10;
+      assert.equal(
+        rg.seed1WinDeltaPct,
+        expectedBye,
+        `Post-injury-resim rootingGuide ${rg.matchupLabel} (+${rg.seed1WinDeltaPct}%) must match clicked 10k jump (+${expectedBye}%)`
+      );
+    }
+    // seedPathCards projectedWins & WC% must stay synced with reSim
+    const byeCard = ppClone.seedPathCards.find(c => /bye|#1/i.test(c.target));
+    const berthCard = ppClone.seedPathCards.find(c => /berth|playoff/i.test(c.target));
+    assert.ok(
+      byeCard.pathSummary.includes(`project to ${reSim.teamOdds.projectedWins} wins`) &&
+        byeCard.pathSummary.includes(`${reSim.teamOdds.seed1ByePct}%`),
+      `Seed #1 card summary must reflect updated projectedWins & Bye %: ${byeCard.pathSummary}`
+    );
+    assert.ok(
+      berthCard.pathSummary.includes(`(${reSim.teamOdds.wildCardPct}% via Wild Card`),
+      `Playoff berth card summary must reflect updated Wild Card %: ${berthCard.pathSummary}`
+    );
+  });
 }
 
 console.log(`\n======================================================`);

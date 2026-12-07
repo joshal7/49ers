@@ -20,7 +20,7 @@ import {
   setCurrentNavigationContext
 } from './services/crossTeamLinkService.js';
 
-const RUNNING_APP_ASSET_VERSION = '210';
+const RUNNING_APP_ASSET_VERSION = '211';
 
 const ACTIVE_TEAM =
   typeof window !== 'undefined' && window.location
@@ -589,6 +589,7 @@ let audioController = null;
 const inMemorySharedVoiceKeys = new Map();
 let cachedMonteCarloKey = '';
 let cachedMonteCarloResult = null;
+let cachedOtherConfBaselineKey = '';
 let cachedOtherConfMcKey = '';
 let cachedOtherConfMcResult = null;
 let cachedOtherConfBaselineResult = null;
@@ -599,6 +600,7 @@ let dynamicRootingRunSeq = 0;
 function invalidateMonteCarloCaches() {
   cachedMonteCarloKey = '';
   cachedMonteCarloResult = null;
+  cachedOtherConfBaselineKey = '';
   cachedOtherConfMcKey = '';
   cachedOtherConfMcResult = null;
   cachedOtherConfBaselineResult = null;
@@ -1496,15 +1498,28 @@ function getPlayerById(id) {
   );
 }
 
+function getPlayoffSimCacheFingerprint() {
+  const pp = state.appData?.seasonal?.playoffPicture;
+  const inputs = pp?.simulatorInputs;
+  const simStamp = pp?.lastSimulatedAt || inputs?.lastSimulatedAt || '';
+  const activeRating = (inputs?.conferenceTeams || inputs?.nfcTeams || []).find(
+    t => String(t?.abbr || '').toUpperCase() === String(ACTIVE_TEAM.abbr || '').toUpperCase()
+  )?.powerRating ?? '';
+  return `${ACTIVE_TEAM.abbr}|${simStamp}|${activeRating}|${(inputs?.completedGames || []).length}|${(inputs?.remainingGames || []).length}`;
+}
+
 function getMonteCarloResult() {
-  const inputs = state.appData?.seasonal?.playoffPicture?.simulatorInputs;
-  if (!inputs) return state.appData?.seasonal?.playoffPicture?.baselineSimulation || null;
+  const pp = state.appData?.seasonal?.playoffPicture;
+  const inputs = pp?.simulatorInputs;
+  if (!inputs) return pp?.baselineSimulation || null;
 
   const overrides = state.prefs.playoffForcedWinners || {};
-  const key = JSON.stringify(overrides);
-  if (Object.keys(overrides).length === 0) {
-    return state.appData.seasonal.playoffPicture.baselineSimulation;
+  const overrideKeys = Object.keys(overrides);
+  if (overrideKeys.length === 0) {
+    return pp.baselineSimulation;
   }
+  const canonicalOverrides = JSON.stringify(overrideKeys.sort().map(k => [k, overrides[k]]));
+  const key = `${getPlayoffSimCacheFingerprint()}|${canonicalOverrides}`;
   if (key === cachedMonteCarloKey && cachedMonteCarloResult) {
     return cachedMonteCarloResult;
   }
@@ -1521,13 +1536,16 @@ function getMonteCarloResult() {
 }
 
 function getOtherConferenceMonteCarloPair() {
-  const inputs = state.appData?.seasonal?.playoffPicture?.simulatorInputs;
+  const pp = state.appData?.seasonal?.playoffPicture;
+  const inputs = pp?.simulatorInputs;
   if (!inputs) return { baseline: null, active: null };
   const otherConf = (ACTIVE_TEAM.conference || 'NFC') === 'AFC' ? 'NFC' : 'AFC';
   const otherCfg = buildOtherConferenceSimulatorConfig(inputs, otherConf);
   if (!otherCfg) return { baseline: null, active: null };
 
-  if (!cachedOtherConfBaselineResult) {
+  const simFp = getPlayoffSimCacheFingerprint();
+  if (cachedOtherConfBaselineKey !== simFp || !cachedOtherConfBaselineResult) {
+    cachedOtherConfBaselineKey = simFp;
     cachedOtherConfBaselineResult = runPlayoffMonteCarlo({
       ...otherCfg,
       iterations: 2500,
@@ -1543,7 +1561,8 @@ function getOtherConferenceMonteCarloPair() {
       active: cachedOtherConfBaselineResult
     };
   }
-  const key = JSON.stringify(overrides);
+  const canonicalOverrides = JSON.stringify(overrideKeys.sort().map(k => [k, overrides[k]]));
+  const key = `${simFp}|${canonicalOverrides}`;
   if (key === cachedOtherConfMcKey && cachedOtherConfMcResult) {
     return {
       baseline: cachedOtherConfBaselineResult,
@@ -1601,8 +1620,7 @@ function getDynamicRootingGuideState(mcSimResult) {
       .sort()
       .map(k => [k, overrides[k]])
   );
-  const simStamp = pp?.lastSimulatedAt || inputs?.lastSimulatedAt || '';
-  const cacheKey = `${ACTIVE_TEAM.abbr}|${simStamp}|${canonicalOverridesKey}`;
+  const cacheKey = `${getPlayoffSimCacheFingerprint()}|${canonicalOverridesKey}`;
 
   if (dynamicRootingCache.has(cacheKey)) {
     activeDynamicRootingJob = null;

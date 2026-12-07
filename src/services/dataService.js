@@ -8259,6 +8259,92 @@ export function resolveLiveFranchiseHistoryForOpponent(
   };
 }
 
+/**
+ * Synchronizes `seedPathCards` (headline %, projected wins, Wild Card %) and `rootingLeverage`
+ * immediately after `baselineSimulation` is recomputed on the client so Playoff Odds, Seeding
+ * Scenarios, Standings, and Rooting Guide marginal `+X.X%` gains are 100% mutually consistent.
+ */
+export function syncPlayoffDerivedViewsAfterResim(
+  playoffPicture,
+  simIn,
+  freshMc,
+  activeTeam,
+  { reselectGames = false } = {}
+) {
+  if (!playoffPicture || !freshMc?.sfOdds) return;
+  const sf = freshMc.sfOdds;
+
+  if (Array.isArray(playoffPicture.seedPathCards)) {
+    for (const card of playoffPicture.seedPathCards) {
+      if (!card) continue;
+      let nextPct = null;
+      if (/bye|#1\s*seed/i.test(card.target)) {
+        nextPct = sf.seed1ByePct;
+      } else if (/division|nfc\s*west|afc\s*west|nfc\s*north|afc\s*north|nfc\s*east|afc\s*east|nfc\s*south|afc\s*south/i.test(card.target)) {
+        nextPct = sf.winDivisionPct;
+      } else if (/playoff\s*berth|make\s*playoffs|seeds\s*#1/i.test(card.target)) {
+        nextPct = sf.makePlayoffsPct;
+      } else if (/wild\s*card/i.test(card.target)) {
+        nextPct = sf.wildCardPct;
+      }
+      if (nextPct !== null) {
+        const prevPct = card.currentProbPct ?? card.probabilityPct;
+        card.currentProbPct = nextPct;
+        card.probabilityPct = nextPct;
+        if (card.pathSummary) {
+          let summary = String(card.pathSummary);
+          if (prevPct != null && Number(prevPct) !== Number(nextPct)) {
+            summary = summary.replace(
+              new RegExp(`\\b${String(prevPct).replace('.', '\\.')}%`),
+              `${nextPct}%`
+            );
+          }
+          if (sf.projectedWins != null && Number.isFinite(Number(sf.projectedWins))) {
+            summary = summary.replace(/\bproject to \d+(?:\.\d+)? wins\b/i, `project to ${sf.projectedWins} wins`);
+          }
+          if (sf.wildCardPct != null && Number.isFinite(Number(sf.wildCardPct))) {
+            summary = summary.replace(/\(\d+(?:\.\d+)?% via Wild Card\b/i, `(${sf.wildCardPct}% via Wild Card`);
+          }
+          card.pathSummary = summary;
+        }
+      }
+    }
+  }
+
+  if (simIn && Array.isArray(playoffPicture.rootingLeverage)) {
+    const existingRows = playoffPicture.rootingLeverage;
+    const shouldFullSelect = reselectGames || existingRows.length === 0;
+    const updatedRows = computeRootingGuideLeverage(
+      {
+        ...simIn,
+        targetTeam: activeTeam.abbr,
+        conference: activeTeam.conference
+      },
+      shouldFullSelect
+        ? null
+        : existingRows.map(r => ({
+            ...r,
+            id: r.gameId ?? r.id
+          })),
+      {
+        currentSim: freshMc,
+        iterations: 10000,
+        seed: 492026,
+        fastAdaptive: !shouldFullSelect,
+        preserveOrder: !shouldFullSelect
+      }
+    );
+    if (Array.isArray(updatedRows) && updatedRows.length > 0) {
+      playoffPicture.rootingLeverage = updatedRows.map(g => ({
+        ...g,
+        awayLogoUrl: g.awayLogoUrl || buildEspnTeamLogoUrl(g.away),
+        homeLogoUrl: g.homeLogoUrl || buildEspnTeamLogoUrl(g.home)
+      }));
+      playoffPicture.rootingSelectionVersion = ROOTING_SELECTION_VERSION;
+    }
+  }
+}
+
 export async function hydrateLiveEspnOverlay(appData, { skipPostReconcile = false } = {}) {
   if (!appData?.meta || !appData?.scheduleMatchup) return false;
   const activeTeam = resolveTeamConfig(appData?.meta?.teamAbbr || getActiveTeamConfig());
@@ -9531,47 +9617,9 @@ export async function hydrateLiveEspnOverlay(appData, { skipPostReconcile = fals
         simIn.lastSimulatedAt = simNowIso;
         appData.seasonal.playoffPicture.lastSimulatedAt = simNowIso;
         appData.seasonal.playoffPicture.baselineSimulation = freshMc;
-        if (Array.isArray(appData.seasonal.playoffPicture.seedPathCards)) {
-          const sf = freshMc.sfOdds;
-          for (const card of appData.seasonal.playoffPicture.seedPathCards) {
-            let nextPct = null;
-            if (/bye|#1\s*seed/i.test(card.target)) {
-              nextPct = sf.seed1ByePct;
-            } else if (/division|nfc\s*west|afc\s*west|nfc\s*north|afc\s*north|nfc\s*east|afc\s*east|nfc\s*south|afc\s*south/i.test(card.target)) {
-              nextPct = sf.winDivisionPct;
-            } else if (/playoff\s*berth|make\s*playoffs|seeds\s*#1/i.test(card.target)) {
-              nextPct = sf.makePlayoffsPct;
-            } else if (/wild\s*card/i.test(card.target)) {
-              nextPct = sf.wildCardPct;
-            }
-            if (nextPct !== null) {
-              const prevPct = card.currentProbPct;
-              card.currentProbPct = nextPct;
-              if (card.pathSummary && prevPct != null && Number(prevPct) !== Number(nextPct)) {
-                card.pathSummary = String(card.pathSummary).replace(
-                  new RegExp(`\\b${String(prevPct).replace('.', '\\.')}%`),
-                  `${nextPct}%`
-                );
-              }
-            }
-          }
-        }
-        if ((prunedRemainingCount > 0 || standingsOrScoresChanged) && Array.isArray(appData.seasonal.playoffPicture.rootingLeverage)) {
-          appData.seasonal.playoffPicture.rootingLeverage = computeRootingGuideLeverage(
-            {
-              ...simIn,
-              targetTeam: activeTeam.abbr,
-              conference: activeTeam.conference
-            },
-            null,
-            { currentSim: freshMc, iterations: 10000, seed: 492026 }
-          ).map(g => ({
-            ...g,
-            awayLogoUrl: g.awayLogoUrl || buildEspnTeamLogoUrl(g.away),
-            homeLogoUrl: g.homeLogoUrl || buildEspnTeamLogoUrl(g.home)
-          }));
-          appData.seasonal.playoffPicture.rootingSelectionVersion = ROOTING_SELECTION_VERSION;
-        }
+        syncPlayoffDerivedViewsAfterResim(appData.seasonal.playoffPicture, simIn, freshMc, activeTeam, {
+          reselectGames: Boolean(prunedRemainingCount > 0 || standingsOrScoresChanged)
+        });
       }
     } catch {
       // Keep baseline simulation on error
@@ -10828,36 +10876,81 @@ export async function hydrateLiveEspnOverlay(appData, { skipPostReconcile = fals
         simInInj.injuryAdjustmentsByTeam = {};
       }
       const prevSfAdj = simInInj.injuryAdjustmentsByTeam[activeAbbrInj] || null;
-      const liveSfAdj = estimateTeamInjurySpreadAdjustments({
-        healthData: {
-          practiceReport: appData.health?.practiceReport || [],
-          injuryReport: appData.health?.injuryReport || [],
-          irReserve: appData.health?.irAndReserveTracker || appData.health?.irReserve || []
-        },
-        rosterPlayers: appData.roster?.players || [],
-        remainingGamesCount: countRemFor(activeAbbrInj),
-        teamGamesPlayed: getTeamGpFor(activeAbbrInj)
-      });
-      let injuryRatingChanged =
-        Math.abs(Number(liveSfAdj.totalGameSpreadAdj || 0) - Number(prevSfAdj?.totalGameSpreadAdj || 0)) >= 0.15 ||
-        Math.abs(Number(liveSfAdj.totalSeasonSpreadAdj || 0) - Number(prevSfAdj?.totalSeasonSpreadAdj || 0)) >= 0.15;
-      if (injuryRatingChanged) {
-        simInInj.injuryAdjustmentsByTeam[activeAbbrInj] = liveSfAdj;
+      let injuryRatingChanged = false;
+      if (sfTeamInj || !prevSfAdj) {
+        const liveSfAdj = estimateTeamInjurySpreadAdjustments({
+          healthData: {
+            practiceReport: appData.health?.practiceReport || [],
+            injuryReport: appData.health?.injuryReport || [],
+            irReserve: appData.health?.irAndReserveTracker || appData.health?.irReserve || []
+          },
+          rosterPlayers: appData.roster?.players || [],
+          remainingGamesCount: countRemFor(activeAbbrInj),
+          teamGamesPlayed: getTeamGpFor(activeAbbrInj)
+        });
+        const sfDeltaChanged =
+          Math.abs(Number(liveSfAdj.totalGameSpreadAdj || 0) - Number(prevSfAdj?.totalGameSpreadAdj || 0)) >= 0.15 ||
+          Math.abs(Number(liveSfAdj.totalSeasonSpreadAdj || 0) - Number(prevSfAdj?.totalSeasonSpreadAdj || 0)) >= 0.15;
+        if (sfDeltaChanged) {
+          simInInj.injuryAdjustmentsByTeam[activeAbbrInj] = liveSfAdj;
+          injuryRatingChanged = true;
+        }
       }
 
-      if (oppAbbrInj && oppAbbrInj !== 'TBD' && oppAbbrInj !== 'BYE' && appData.scheduleMatchup?.upcomingMatchup?.opponentHealth) {
+      if (
+        oppAbbrInj &&
+        oppAbbrInj !== 'TBD' &&
+        oppAbbrInj !== 'BYE' &&
+        appData.scheduleMatchup?.upcomingMatchup?.opponentHealth &&
+        (oppTeamInj || !simInInj.injuryAdjustmentsByTeam[oppAbbrInj])
+      ) {
         const prevOppAdj = simInInj.injuryAdjustmentsByTeam[oppAbbrInj] || null;
-        const liveOppAdj = estimateTeamInjurySpreadAdjustments({
-          healthData: appData.scheduleMatchup.upcomingMatchup.opponentHealth,
-          remainingGamesCount: countRemFor(oppAbbrInj),
-          teamGamesPlayed: getTeamGpFor(oppAbbrInj)
-        });
-        const oppDeltaChanged =
-          Math.abs(Number(liveOppAdj.totalGameSpreadAdj || 0) - Number(prevOppAdj?.totalGameSpreadAdj || 0)) >= 0.15 ||
-          Math.abs(Number(liveOppAdj.totalSeasonSpreadAdj || 0) - Number(prevOppAdj?.totalSeasonSpreadAdj || 0)) >= 0.15;
-        if (oppDeltaChanged) {
-          simInInj.injuryAdjustmentsByTeam[oppAbbrInj] = liveOppAdj;
-          injuryRatingChanged = true;
+        const oppHealth = appData.scheduleMatchup.upcomingMatchup.opponentHealth;
+        if (!prevOppAdj) {
+          const liveOppAdj = estimateTeamInjurySpreadAdjustments({
+            healthData: oppHealth,
+            remainingGamesCount: countRemFor(oppAbbrInj),
+            teamGamesPlayed: getTeamGpFor(oppAbbrInj)
+          });
+          if (Math.abs(Number(liveOppAdj.totalGameSpreadAdj || 0)) >= 0.15 || Math.abs(Number(liveOppAdj.totalSeasonSpreadAdj || 0)) >= 0.15) {
+            simInInj.injuryAdjustmentsByTeam[oppAbbrInj] = liveOppAdj;
+            injuryRatingChanged = true;
+          }
+        } else if (prevOppAdj.qbName) {
+          // Preserve roster-backed APY/snap non-QB injury profile from the 32-team pipeline;
+          // only update live opponent QB1 injury status (e.g. Stafford/Goff ruled Out/Questionable mid-week).
+          const qbNormKey = normPlayerNameKey(prevOppAdj.qbName);
+          const oppQbRows = [
+            ...(Array.isArray(oppHealth.irReserve) ? oppHealth.irReserve : []),
+            ...(Array.isArray(oppHealth.injuryReport) ? oppHealth.injuryReport : [])
+          ].filter(r => r?.name && normPlayerNameKey(r.name) === qbNormKey);
+          const qbOnlyHealth = {
+            irReserve: oppQbRows.filter(r => /ir|injured reserve|pup|nfi/i.test(`${r.status || ''} ${r.gameStatus || ''}`)),
+            injuryReport: oppQbRows.filter(r => !/ir|injured reserve|pup|nfi/i.test(`${r.status || ''} ${r.gameStatus || ''}`))
+          };
+          const liveOppQbAdj = estimateTeamInjurySpreadAdjustments({
+            healthData: qbOnlyHealth,
+            rosterPlayers: [{ name: prevOppAdj.qbName, position: 'QB', depthRank: 1, primarySnapPct: 100 }],
+            remainingGamesCount: countRemFor(oppAbbrInj),
+            teamGamesPlayed: getTeamGpFor(oppAbbrInj),
+            qbValueAboveReplacement: Number(prevOppAdj.qbDropBase || 3.6)
+          });
+          const qbDeltaChanged =
+            Math.abs(Number(liveOppQbAdj.qbSpreadGame || 0) - Number(prevOppAdj.qbSpreadGame || 0)) >= 0.15 ||
+            Math.abs(Number(liveOppQbAdj.qbSpreadSeason || 0) - Number(prevOppAdj.qbSpreadSeason || 0)) >= 0.15;
+          if (qbDeltaChanged) {
+            const nonQbG = Number(prevOppAdj.nonQbSpreadGame || 0);
+            const nonQbS = Number(prevOppAdj.nonQbSpreadSeason || 0);
+            simInInj.injuryAdjustmentsByTeam[oppAbbrInj] = {
+              ...prevOppAdj,
+              qbSpreadGame: liveOppQbAdj.qbSpreadGame,
+              qbSpreadSeason: liveOppQbAdj.qbSpreadSeason,
+              totalGameSpreadAdj: Number((Number(liveOppQbAdj.qbSpreadGame || 0) + nonQbG).toFixed(3)),
+              totalSeasonSpreadAdj: Number((Number(liveOppQbAdj.qbSpreadSeason || 0) + nonQbS).toFixed(3)),
+              ...(liveOppQbAdj.qbStatusNote ? { qbStatusNote: liveOppQbAdj.qbStatusNote } : {})
+            };
+            injuryRatingChanged = true;
+          }
         }
       }
 
@@ -10933,31 +11026,9 @@ export async function hydrateLiveEspnOverlay(appData, { skipPostReconcile = fals
           simInInj.lastSimulatedAt = simTs;
           appData.seasonal.playoffPicture.lastSimulatedAt = simTs;
           appData.seasonal.playoffPicture.baselineSimulation = reSim;
-          if (Array.isArray(appData.seasonal.playoffPicture.seedPathCards)) {
-            const sf = reSim.sfOdds;
-            for (const card of appData.seasonal.playoffPicture.seedPathCards) {
-              let nextPct = null;
-              if (/bye|#1\s*seed/i.test(card.target)) {
-                nextPct = sf.seed1ByePct;
-              } else if (/division|nfc\s*west|afc\s*west|nfc\s*north|afc\s*north|nfc\s*east|afc\s*east|nfc\s*south|afc\s*south/i.test(card.target)) {
-                nextPct = sf.winDivisionPct;
-              } else if (/playoff\s*berth|make\s*playoffs|seeds\s*#1/i.test(card.target)) {
-                nextPct = sf.makePlayoffsPct;
-              } else if (/wild\s*card/i.test(card.target)) {
-                nextPct = sf.wildCardPct;
-              }
-              if (nextPct !== null) {
-                const prevPct = card.currentProbPct;
-                card.currentProbPct = nextPct;
-                if (card.pathSummary && prevPct != null && Number(prevPct) !== Number(nextPct)) {
-                  card.pathSummary = String(card.pathSummary).replace(
-                    new RegExp(`\\b${String(prevPct).replace('.', '\\.')}%`),
-                    `${nextPct}%`
-                  );
-                }
-              }
-            }
-          }
+          syncPlayoffDerivedViewsAfterResim(appData.seasonal.playoffPicture, simInInj, reSim, activeTeam, {
+            reselectGames: false
+          });
           mutated = true;
         }
       }
