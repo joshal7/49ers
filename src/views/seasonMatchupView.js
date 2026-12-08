@@ -232,6 +232,8 @@ function renderKeyMatchupStatStripHtml(statComparison = '') {
 }
 
 function formatOppImportanceTag(op) {
+  const pos = String(op?.position || '').trim().toUpperCase();
+  if (['PK', 'K', 'P', 'LS'].includes(pos)) return 'Specialist';
   const snap = Number(op?.snapPct || 0);
   const isStarter = isEffectiveOffDefStarter(op);
   if (isStarter && snap > 0) return `Starter · ${snap}%`;

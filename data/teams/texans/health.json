@@ -1,6 +1,6 @@
 {
-  "updatedAt": "2026-11-30T16:30:36.216Z",
-  "week": 13,
+  "updatedAt": "2026-12-08T17:23:34.769Z",
+  "week": 14,
   "byeWeek": 8,
   "sourceUrl": "https://www.houstontexans.com/team/injury-report/",
   "espnInjuryUrl": "https://www.espn.com/nfl/team/injuries/_/name/hou/houston-texans",
@@ -9,6 +9,31 @@
   "maxRegularSeasonIrDesignations": 8,
   "gameDayRoster": null,
   "practiceReport": [
+    {
+      "playerId": "4372716",
+      "name": "Nikko Remigio",
+      "position": "WR",
+      "jersey": 88,
+      "headshotUrl": "https://a.espncdn.com/i/headshots/nfl/players/full/4372716.png",
+      "rosterBucket": "active",
+      "isIrReturnWindow": false,
+      "sustainedInLastGame": false,
+      "wed": "-",
+      "thu": "-",
+      "fri": "-",
+      "injuryType": "Concussion",
+      "gameStatus": "Questionable",
+      "playProbabilityPct": 18,
+      "priorDayPlayProbabilityPct": null,
+      "hasPreReportPracticeReturnDelta": false,
+      "isMidWeekAdditionDelta": false,
+      "playBadgeLabel": "18% • Doubtful",
+      "archetypeNote": "Perimeter speed/cut position (WR) — requires full deceleration/burst clearance on lower-body tags (76% Questionable baseline).",
+      "factors": [
+        "Remains in early stages of NFL 5-Step Concussion Protocol"
+      ],
+      "beatComment": "questionable"
+    },
     {
       "playerId": "2976560",
       "name": "Danielle Hunter",
@@ -30,35 +55,35 @@
       "playBadgeLabel": "45% • Long Shot",
       "archetypeNote": "Veteran starter profile (12th NFL season, 76% snap share) — elevated Questionable active conversion (84%) & Wednesday maintenance tolerance.",
       "factors": [
-        "Missed 3 consecutive games without practice participation — awaiting Wednesday report",
+        "Missed 4 consecutive games without practice participation — awaiting Wednesday report",
         "Soft-tissue re-aggravation caution (Hamstring)"
       ],
-      "beatComment": "out"
+      "beatComment": "questionable"
     },
     {
-      "playerId": "4685724",
-      "name": "Will Anderson Jr.",
-      "position": "DE",
-      "jersey": 51,
-      "headshotUrl": "https://a.espncdn.com/i/headshots/nfl/players/full/4685724.png",
+      "playerId": "4033812",
+      "name": "Jake Hansen",
+      "position": "LB",
+      "jersey": 35,
+      "headshotUrl": "https://a.espncdn.com/i/headshots/nfl/players/full/4033812.png",
       "rosterBucket": "active",
       "isIrReturnWindow": false,
       "sustainedInLastGame": false,
       "wed": "-",
       "thu": "-",
       "fri": "-",
-      "injuryType": "Eye",
+      "injuryType": "Back",
       "gameStatus": "Questionable",
       "playProbabilityPct": 45,
       "priorDayPlayProbabilityPct": null,
       "hasPreReportPracticeReturnDelta": false,
       "isMidWeekAdditionDelta": false,
       "playBadgeLabel": "45% • Long Shot",
-      "archetypeNote": "Every-down starter workload (71% snaps) — 82% active conversion baseline when logging Limited Friday reps.",
+      "archetypeNote": "Trench/box position (LB) — historically higher active rate through braced upper-body & ankle soreness (81% baseline).",
       "factors": [
         "Missed prior game without practice participation — awaiting Wednesday report"
       ],
-      "beatComment": "Anderson was unable to return to Sunday's game after being poked in the eye in the first quarter. The injury is severe enough for him to undergo more tests at a local hospital, and the results of those tests will factor into his availability for Week 13 against the Steelers on Sunday, Dec. 6. Anderson entered Week 12 with a league-leading 11.5 sacks through 10 regular-season games, with 4.0 sacks occurring in Weeks 9-11."
+      "beatComment": "questionable"
     },
     {
       "playerId": "4429022",
@@ -74,41 +99,16 @@
       "fri": "-",
       "injuryType": "Hip",
       "gameStatus": "Questionable",
-      "playProbabilityPct": 43,
+      "playProbabilityPct": 47,
       "priorDayPlayProbabilityPct": null,
       "hasPreReportPracticeReturnDelta": false,
       "isMidWeekAdditionDelta": false,
-      "playBadgeLabel": "43% • Long Shot",
+      "playBadgeLabel": "47% • Long Shot",
       "archetypeNote": "Perimeter speed/cut position (WR) — requires full deceleration/burst clearance on lower-body tags (76% Questionable baseline).",
       "factors": [
-        "Missed prior game without practice participation — awaiting Wednesday report"
+        "Missed 2 consecutive games without practice participation — awaiting Wednesday report"
       ],
-      "beatComment": "out"
-    },
-    {
-      "playerId": "4839498",
-      "name": "Keylan Rutledge",
-      "position": "G",
-      "jersey": 66,
-      "headshotUrl": "https://a.espncdn.com/i/headshots/nfl/players/full/4839498.png",
-      "rosterBucket": "active",
-      "isIrReturnWindow": false,
-      "sustainedInLastGame": false,
-      "wed": "-",
-      "thu": "-",
-      "fri": "-",
-      "injuryType": "Neck",
-      "gameStatus": "Questionable",
-      "playProbabilityPct": 45,
-      "priorDayPlayProbabilityPct": null,
-      "hasPreReportPracticeReturnDelta": false,
-      "isMidWeekAdditionDelta": false,
-      "playBadgeLabel": "45% • Long Shot",
-      "archetypeNote": "Every-down starter workload (98% snaps) — 82% active conversion baseline when logging Limited Friday reps.",
-      "factors": [
-        "Missed prior game without practice participation — awaiting Wednesday report"
-      ],
-      "beatComment": "out"
+      "beatComment": "questionable"
     },
     {
       "playerId": "4362504",
@@ -122,7 +122,7 @@
       "wed": "-",
       "thu": "-",
       "fri": "-",
-      "injuryType": "Finger",
+      "injuryType": "Finger/foot",
       "gameStatus": "Questionable",
       "playProbabilityPct": 48,
       "priorDayPlayProbabilityPct": null,
@@ -133,32 +133,60 @@
       "factors": [
         "Missed 3 consecutive games without practice participation — awaiting Wednesday report"
       ],
-      "beatComment": "out"
+      "beatComment": "Jordan has missed the Texans' last three games with finger and foot injuries, but he's on track to suit up again in Week 13. He figures to play a rotational role at tight end behind veteran Dalton Schultz and Foster Moreau on Sunday."
     },
     {
-      "playerId": "4033812",
-      "name": "Jake Hansen",
-      "position": "LB",
-      "jersey": 35,
-      "headshotUrl": "https://a.espncdn.com/i/headshots/nfl/players/full/4033812.png",
+      "playerId": "4429693",
+      "name": "Aireontae Ersery",
+      "position": "OT",
+      "jersey": 79,
+      "headshotUrl": "https://a.espncdn.com/i/headshots/nfl/players/full/4429693.png",
       "rosterBucket": "active",
       "isIrReturnWindow": false,
       "sustainedInLastGame": true,
       "wed": "-",
       "thu": "-",
       "fri": "-",
-      "injuryType": "Back",
+      "injuryType": "Groin",
       "gameStatus": "Questionable",
-      "playProbabilityPct": 73,
+      "playProbabilityPct": 69,
       "priorDayPlayProbabilityPct": null,
       "hasPreReportPracticeReturnDelta": false,
       "isMidWeekAdditionDelta": false,
-      "playBadgeLabel": "73% • GTD",
-      "archetypeNote": "Trench/box position (LB) — historically higher active rate through braced upper-body & ankle soreness (81% baseline).",
+      "playBadgeLabel": "69% • GTD",
+      "archetypeNote": "Every-down starter workload (98% snaps) — 82% active conversion baseline when logging Limited Friday reps.",
       "factors": [
-        "Exited prior game with injury and did not return — awaiting Wednesday practice evaluation"
+        "Exited prior game with injury and did not return — awaiting Wednesday practice evaluation",
+        "Soft-tissue re-aggravation caution (Groin)"
       ],
-      "beatComment": "Hansen exited the first half of Sunday's contest and was ruled out at halftime. Jake Hummel is set to see an increased number of defensive snaps in Hansen's absence. Hansen logged one tackle before exiting the contest."
+      "beatComment": "Ersery is dealing with an apparent groin injury, and as a result, his night has come to a premature end. In his absence, Nate Thomas has taken over as the team's left tackle versus Pittsburgh."
+    },
+    {
+      "playerId": "4366031",
+      "name": "Tank Dell",
+      "position": "WR",
+      "jersey": 1,
+      "headshotUrl": "https://a.espncdn.com/i/headshots/nfl/players/full/4366031.png",
+      "rosterBucket": "active",
+      "isIrReturnWindow": false,
+      "sustainedInLastGame": true,
+      "wed": "-",
+      "thu": "-",
+      "fri": "-",
+      "injuryType": "Shoulder",
+      "gameStatus": "Questionable",
+      "playProbabilityPct": 70,
+      "priorDayPlayProbabilityPct": null,
+      "hasPreReportPracticeReturnDelta": false,
+      "isMidWeekAdditionDelta": false,
+      "playBadgeLabel": "70% • GTD",
+      "archetypeNote": "Perimeter speed/cut position (WR) — requires full deceleration/burst clearance on lower-body tags (76% Questionable baseline).",
+      "factors": [
+        "Active in prior game; day-to-day evaluation ahead of Wednesday practice (base prior 76%)",
+        "In-game aggravation / recurrence of prior-week Shoulder injury (-6% caution)",
+        "Manageable pain-tolerance injury profile (Shoulder)"
+      ],
+      "beatComment": "Dell has re-entered Sunday's matchup after previously being deemed questionable to return to action. The wide receiver has been equipped with a harness on his left shoulder, however, and he figures to not be 100 percent the rest of the way."
     },
     {
       "playerId": "4242227",
@@ -172,71 +200,47 @@
       "wed": "-",
       "thu": "-",
       "fri": "-",
-      "injuryType": "Shoulder",
+      "injuryType": "Neck/shoulder",
       "gameStatus": "Questionable",
-      "playProbabilityPct": 76,
+      "playProbabilityPct": 78,
       "priorDayPlayProbabilityPct": null,
       "hasPreReportPracticeReturnDelta": false,
       "isMidWeekAdditionDelta": false,
-      "playBadgeLabel": "76% • GTD",
-      "archetypeNote": "Every-down starter workload (92% snaps) — 82% active conversion baseline when logging Limited Friday reps.",
+      "playBadgeLabel": "78% • GTD",
+      "archetypeNote": "Every-down starter workload (93% snaps) — 82% active conversion baseline when logging Limited Friday reps.",
       "factors": [
         "Active in prior game; day-to-day evaluation ahead of Wednesday practice (base prior 82%)",
-        "In-game aggravation / recurrence of prior-week Shoulder injury (-6% caution)",
-        "Manageable pain-tolerance injury profile (Shoulder)"
+        "In-game aggravation / recurrence of prior-week Neck/shoulder injury (-6% caution)",
+        "Manageable pain-tolerance injury profile (Neck/shoulder)",
+        "Beat/podium consensus: on track to suit up"
       ],
-      "beatComment": "Ingram initially left in the first quarter before returning to the game, but he was taken out again after appearing to aggravate his shoulder injury. The Texans' next game is Week 13 against the Steelers on Sunday, Dec. 6, and if Ingram were to miss time, then Wyatt Teller would likely get the starting nod at right guard."
+      "beatComment": "Ingram suffered a stinger during Sunday's overtime win versus the Ravens that took him out of the game early, but it doesn't look like the injury will have any bearing on his status for Week 13. He figures to start at right guard against a strong Steelers defense on Sunday."
     },
     {
-      "playerId": "4837286",
-      "name": "Wade Woodaz",
-      "position": "LB",
-      "jersey": 30,
-      "headshotUrl": "https://a.espncdn.com/i/headshots/nfl/players/full/4837286.png",
-      "rosterBucket": "active",
-      "isIrReturnWindow": false,
-      "sustainedInLastGame": true,
-      "wed": "-",
-      "thu": "-",
-      "fri": "-",
-      "injuryType": "Ankle",
-      "gameStatus": "Questionable",
-      "playProbabilityPct": 73,
-      "priorDayPlayProbabilityPct": null,
-      "hasPreReportPracticeReturnDelta": false,
-      "isMidWeekAdditionDelta": false,
-      "playBadgeLabel": "73% • GTD",
-      "archetypeNote": "Trench/box position (LB) — historically higher active rate through braced upper-body & ankle soreness (81% baseline).",
-      "factors": [
-        "Exited prior game with injury and did not return — awaiting Wednesday practice evaluation"
-      ],
-      "beatComment": "Woodaz injured his ankle on the game's opening kickoff, and the injury is severe enough for him to not return to Sunday's contest. Jake Hansen (back) is also done for the day, so Caleb Johnson and Jake Hummel are both in line for more defensive snaps."
-    },
-    {
-      "playerId": "4241250",
-      "name": "Jake Hummel",
-      "position": "LB",
-      "jersey": 33,
-      "headshotUrl": "https://a.espncdn.com/i/headshots/nfl/players/full/4241250.png",
+      "playerId": "4839498",
+      "name": "Keylan Rutledge",
+      "position": "G",
+      "jersey": 66,
+      "headshotUrl": "https://a.espncdn.com/i/headshots/nfl/players/full/4839498.png",
       "rosterBucket": "active",
       "isIrReturnWindow": false,
       "sustainedInLastGame": false,
       "wed": "-",
       "thu": "-",
       "fri": "-",
-      "injuryType": "Groin",
+      "injuryType": "Neck/shoulder",
       "gameStatus": "Questionable",
-      "playProbabilityPct": 76,
+      "playProbabilityPct": 86,
       "priorDayPlayProbabilityPct": null,
       "hasPreReportPracticeReturnDelta": false,
       "isMidWeekAdditionDelta": false,
-      "playBadgeLabel": "76% • GTD",
-      "archetypeNote": "Trench/box position (LB) — historically higher active rate through braced upper-body & ankle soreness (81% baseline).",
+      "playBadgeLabel": "86% • Cleared",
+      "archetypeNote": "Every-down starter workload (98% snaps) — 82% active conversion baseline when logging Limited Friday reps.",
       "factors": [
-        "Questionable tag adjusted by player career prior (81%)",
-        "Soft-tissue re-aggravation caution (Groin)"
+        "Questionable tag adjusted by player career prior (82%)",
+        "Manageable pain-tolerance injury profile (Neck/shoulder)"
       ],
-      "beatComment": "Hummel has played in consecutive contests since returning from IR for Week 10 against the Browns. The reserve linebacker has only played on special teams this season, logging 54 snaps over three contests so far in 2026."
+      "beatComment": "Rutledge was a limited participant at practice to open the week, but he was a full go Thursday. The 23-year-old was unavailable for Week 12 due to a neck injury, but he will now likely be back in his starting role at left guard Sunday night against the Steelers."
     }
   ],
   "irAndReserveTracker": [
@@ -260,7 +264,29 @@
       "byeWeekNote": "4-game NFL minimum requirement",
       "playProbabilityPct": 0,
       "playBadgeLabel": "0% • IR",
-      "beatNote": "Al-Shaair was unable to play in Sunday's loss to the Browns due to a groin injury and personal matters. It had been unclear which issue contributed more to the middle linebacker's inability to practice in Week 10, but Monday's walkthrough provides further insight. Al-Shaair is clearly still suffering from the groin injury, and his status for the Texans' Thursday night showdown with the Colts remains uncertain."
+      "beatNote": "The Texans have left the door open for Al-Shaair to return for the wild-card round in the event that Houston qualifies for the playoffs. If he doesn't end up returning, then Al-Shaair will finish his 2026 campaign with 68 tackles (26 solo) and three pass defenses across seven regular-season games. With Wade Woodaz (ankle) and Jake Hansen (back) both dealing with injuries, it's possible that Jake Hummel and Caleb Johnson step into starting roles for a Week 13 matchup against the Steelers on Sunday."
+    },
+    {
+      "playerId": "4241250",
+      "name": "Jake Hummel",
+      "position": "LB",
+      "jersey": 33,
+      "headshotUrl": "https://a.espncdn.com/i/headshots/nfl/players/full/4241250.png",
+      "injuryType": "Abdomen",
+      "status": "Injured Reserve",
+      "isSeasonEnding": false,
+      "isPracticeWindowOpen": false,
+      "isPracticeWindowExpected": false,
+      "wed": "-",
+      "thu": "-",
+      "fri": "-",
+      "placedBeforeWeek": 12,
+      "earliestEligibleWeek": 16,
+      "projectedReturnWeek": "Est. Week 17 (Jan 4)",
+      "byeWeekNote": "4-game NFL minimum requirement",
+      "playProbabilityPct": 0,
+      "playBadgeLabel": "0% • IR",
+      "beatNote": "Hummel was already ruled out for Sunday's game against the Steelers due to an abdominal injury. He'll now be required to miss at least the next four games, so the earliest he can return is Week 17 against the Packers. Chad Muma was signed off the practice squad to the active roster in a corresponding move."
     },
     {
       "playerId": "4373273",

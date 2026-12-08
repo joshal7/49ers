@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-11-30T16:29:10.492Z",
+  "updatedAt": "2026-12-08T17:22:08.332Z",
   "source": "OverTheCap Live",
   "sourceUrl": "https://overthecap.com/salary-cap/buffalo-bills",
   "spotracUrl": "https://www.spotrac.com/nfl/buffalo-bills/cap/",
@@ -10,23 +10,23 @@
       "capCeiling": 301071601,
       "baseLeagueCap": 301200000,
       "capCeilingProjected": false,
-      "totalCapLiabilities": 296135544,
+      "totalCapLiabilities": 296349711,
       "top51": 236049761,
-      "teamCapSpace": 4936057,
-      "otcRawTeamCapSpace": 4936057,
-      "effectiveCapSpace": 4936057,
-      "activeCapSpending": 243974834,
-      "offenseSpend": 149069695,
-      "defenseSpend": 89334596,
+      "teamCapSpace": 4721890,
+      "otcRawTeamCapSpace": 4721890,
+      "effectiveCapSpace": 4721890,
+      "activeCapSpending": 244189001,
+      "offenseSpend": 149248445,
+      "defenseSpend": 89370013,
       "specialSpend": 5570543,
       "deadMoneyTotal": 52160710,
       "injuredReserveTotal": 13112863,
-      "practiceSquadTotal": 3865094,
+      "practiceSquadTotal": 4079261,
       "pupTotal": 0,
       "nfiTotal": 221339,
       "exemptTotal": 0,
       "suspendedTotal": 0,
-      "reserveAndPsTotal": 17199296,
+      "reserveAndPsTotal": 17413463,
       "topDeadMoneyEntries": [
         {
           "name": "Matt Milano",
@@ -135,7 +135,7 @@
         }
       ],
       "contractedCount": 53,
-      "totalSignedCount": 72
+      "totalSignedCount": 74
     },
     "2027": {
       "year": 2027,
@@ -146,7 +146,7 @@
       "top51": 375400517,
       "teamCapSpace": -43921574,
       "otcRawTeamCapSpace": -43921574,
-      "effectiveCapSpace": -51667906,
+      "effectiveCapSpace": -51830018,
       "activeCapSpending": 375400517,
       "offenseSpend": 218055548,
       "defenseSpend": 149044426,
@@ -259,8 +259,8 @@
   },
   "blueprint": {
     "sourceUrl": "https://overthecap.com/salary-cap/buffalo-bills",
-    "summary": "Buffalo Bills hold $4.94M in 2026 OverTheCap space ($4.94M effective) and -$43.92M projected for 2027.",
-    "executiveSummary": "Brandon Beane and the Bills front office hold $4.94M in gross 2026 cap space ($4.94M effective), while 2027 currently projects at -$43.92M over an estimated $332M cap ceiling. Rolling unused 2026 cap space 1-for-1 under CBA Article 13 ($4M–$6M target) helps manage scheduled cap escalations for Josh Allen, Dion Dawkins, Ed Oliver, Greg Rousseau.",
+    "summary": "Buffalo Bills hold $4.72M in 2026 OverTheCap space ($4.72M effective) and -$43.92M projected for 2027.",
+    "executiveSummary": "Brandon Beane and the Bills front office hold $4.72M in gross 2026 cap space ($4.72M effective), while 2027 currently projects at -$43.92M over an estimated $332M cap ceiling. Rolling unused 2026 cap space 1-for-1 under CBA Article 13 ($4M–$6M target) helps manage scheduled cap escalations for Josh Allen, Dion Dawkins, Ed Oliver, Greg Rousseau.",
     "strategicPillars": [
       {
         "title": "1. CBA Article 13 Rollover Bridge ($4M–$6M Target vs. -$43.92M 2027 Projection)",

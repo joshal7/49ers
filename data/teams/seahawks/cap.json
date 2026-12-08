@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-11-30T16:26:32.135Z",
+  "updatedAt": "2026-12-08T17:15:04.954Z",
   "source": "OverTheCap Live",
   "sourceUrl": "https://overthecap.com/salary-cap/seattle-seahawks",
   "spotracUrl": "https://www.spotrac.com/nfl/seattle-seahawks/cap/",
@@ -10,23 +10,23 @@
       "capCeiling": 314413773,
       "baseLeagueCap": 301200000,
       "capCeilingProjected": false,
-      "totalCapLiabilities": 301271829,
+      "totalCapLiabilities": 302236117,
       "top51": 282422640,
-      "teamCapSpace": 13141944,
-      "otcRawTeamCapSpace": 13141944,
-      "effectiveCapSpace": 13141944,
-      "activeCapSpending": 292693955,
-      "offenseSpend": 143429036,
-      "defenseSpend": 136844919,
-      "specialSpend": 12420000,
-      "deadMoneyTotal": 8577874,
-      "injuredReserveTotal": 8947445,
-      "practiceSquadTotal": 3176318,
+      "teamCapSpace": 12177656,
+      "otcRawTeamCapSpace": 12177656,
+      "effectiveCapSpace": 12177656,
+      "activeCapSpending": 293534321,
+      "offenseSpend": 144076802,
+      "defenseSpend": 136927419,
+      "specialSpend": 12530100,
+      "deadMoneyTotal": 8701796,
+      "injuredReserveTotal": 13092445,
+      "practiceSquadTotal": 3300018,
       "pupTotal": 0,
       "nfiTotal": 0,
       "exemptTotal": 1075000,
       "suspendedTotal": 0,
-      "reserveAndPsTotal": 13198763,
+      "reserveAndPsTotal": 17467463,
       "topDeadMoneyEntries": [
         {
           "name": "Christian Haynes",
@@ -85,18 +85,18 @@
           "otcUrl": "https://overthecap.com/player/aidan-hubbard/13814/"
         },
         {
-          "name": "A.J. Finley",
-          "capCharge": 238889,
-          "slug": "a-j-finley",
-          "otcId": "11099",
-          "otcUrl": "https://overthecap.com/player/a-j-finley/11099/"
-        },
-        {
           "name": "Velus Jones Jr.",
           "capCharge": 238889,
           "slug": "velus-jones-jr",
           "otcId": "10116",
           "otcUrl": "https://overthecap.com/player/velus-jones-jr/10116/"
+        },
+        {
+          "name": "A.J. Finley",
+          "capCharge": 238889,
+          "slug": "a-j-finley",
+          "otcId": "11099",
+          "otcUrl": "https://overthecap.com/player/a-j-finley/11099/"
         },
         {
           "name": "D'Anthony Bell",
@@ -135,7 +135,7 @@
         }
       ],
       "contractedCount": 53,
-      "totalSignedCount": 77
+      "totalSignedCount": 81
     },
     "2027": {
       "year": 2027,
@@ -146,7 +146,7 @@
       "top51": 294353606,
       "teamCapSpace": 44859881,
       "otcRawTeamCapSpace": 44859881,
-      "effectiveCapSpace": 26927750,
+      "effectiveCapSpace": 26642016,
       "activeCapSpending": 294353606,
       "offenseSpend": 162938188,
       "defenseSpend": 126405418,
@@ -273,11 +273,11 @@
   },
   "blueprint": {
     "sourceUrl": "https://overthecap.com/salary-cap/seattle-seahawks",
-    "summary": "Seattle Seahawks hold $13.14M in 2026 OverTheCap space ($13.14M effective) and +$44.86M projected for 2027.",
-    "executiveSummary": "John Schneider and the Seahawks front office hold $13.14M in gross 2026 cap space ($13.14M effective), while 2027 currently projects at +$44.86M under an estimated $340M cap ceiling. Rolling unused 2026 cap space 1-for-1 under CBA Article 13 ($6M–$10M target) helps manage scheduled cap escalations for Sam Darnold, Leonard Williams, Uchenna Nwosu, Cooper Kupp.",
+    "summary": "Seattle Seahawks hold $12.18M in 2026 OverTheCap space ($12.18M effective) and +$44.86M projected for 2027.",
+    "executiveSummary": "John Schneider and the Seahawks front office hold $12.18M in gross 2026 cap space ($12.18M effective), while 2027 currently projects at +$44.86M under an estimated $340M cap ceiling. Rolling unused 2026 cap space 1-for-1 under CBA Article 13 ($5M–$9M target) helps manage scheduled cap escalations for Sam Darnold, Leonard Williams, Uchenna Nwosu, Cooper Kupp.",
     "strategicPillars": [
       {
-        "title": "1. CBA Article 13 Rollover Bridge ($6M–$10M Target vs. +$44.86M 2027 Projection)",
+        "title": "1. CBA Article 13 Rollover Bridge ($5M–$9M Target vs. +$44.86M 2027 Projection)",
         "detail": "Unused 2026 cap space carries over dollar-for-dollar into 2027, buffering Seattle's projected 2027 ledger without forcing premature void-year restructures."
       },
       {
@@ -4018,64 +4018,6 @@
       }
     },
     {
-      "id": "3924327",
-      "otcId": "7833",
-      "otcSlug": "drew-lock",
-      "otcUrl": "https://overthecap.com/player/drew-lock/7833/",
-      "espnUrl": "https://www.espn.com/nfl/player/_/id/3924327/drew-lock",
-      "pfrUrl": "https://www.pro-football-reference.com/players/L/LockDr00.htm",
-      "name": "Drew Lock",
-      "position": "QB",
-      "jersey": 2,
-      "headshotUrl": "https://a.espncdn.com/i/headshots/nfl/players/full/3924327.png",
-      "unit": "Offense",
-      "rosterBucket": "active",
-      "contractsByYear": {
-        "2026": {
-          "year": 2026,
-          "rosterBucket": "active",
-          "isVoidYear": false,
-          "baseSalary": 2250000,
-          "proratedSigning": 500000,
-          "proratedOption": 0,
-          "proratedBonus": 500000,
-          "rosterBonusRegular": 0,
-          "rosterBonusPerGame": 0,
-          "workoutBonus": 0,
-          "otherBonus": 0,
-          "currentYearBonuses": 0,
-          "guaranteedSalary": 0,
-          "capNumber": 2750000,
-          "transactions": {
-            "cut": {
-              "deadMoney": 500000,
-              "capSavings": 2250000
-            },
-            "june_1_cut": {
-              "deadMoney": 500000,
-              "capSavings": 2250000
-            },
-            "trade": {
-              "deadMoney": 500000,
-              "capSavings": 2250000
-            },
-            "june_1_trade": {
-              "deadMoney": 500000,
-              "capSavings": 2250000
-            },
-            "restructure": {
-              "deadMoney": 0,
-              "capSavings": 0
-            },
-            "extension": {
-              "deadMoney": 0,
-              "capSavings": 760000
-            }
-          }
-        }
-      }
-    },
-    {
       "id": "4869523",
       "otcId": "12395",
       "otcSlug": "nick-emmanwori",
@@ -4744,106 +4686,6 @@
             "extension": {
               "deadMoney": 0,
               "capSavings": 479354
-            }
-          }
-        }
-      }
-    },
-    {
-      "id": "4259606",
-      "otcId": "11497",
-      "otcSlug": "chris-stoll",
-      "otcUrl": "https://overthecap.com/player/chris-stoll/11497/",
-      "espnUrl": "https://www.espn.com/nfl/player/_/id/4259606/chris-stoll",
-      "pfrUrl": "https://www.pro-football-reference.com/players/S/StolCh00.htm",
-      "name": "Chris Stoll",
-      "position": "LS",
-      "jersey": 41,
-      "headshotUrl": "https://a.espncdn.com/i/headshots/nfl/players/full/4259606.png",
-      "unit": "Special Teams",
-      "rosterBucket": "active",
-      "contractsByYear": {
-        "2026": {
-          "year": 2026,
-          "rosterBucket": "active",
-          "isVoidYear": false,
-          "baseSalary": 1145000,
-          "proratedSigning": 250000,
-          "proratedOption": 0,
-          "proratedBonus": 250000,
-          "rosterBonusRegular": 0,
-          "rosterBonusPerGame": 0,
-          "workoutBonus": 0,
-          "otherBonus": 0,
-          "currentYearBonuses": 0,
-          "guaranteedSalary": 700000,
-          "capNumber": 1395000,
-          "transactions": {
-            "cut": {
-              "deadMoney": 1200000,
-              "capSavings": 195000
-            },
-            "june_1_cut": {
-              "deadMoney": 950000,
-              "capSavings": 445000
-            },
-            "trade": {
-              "deadMoney": 500000,
-              "capSavings": 895000
-            },
-            "june_1_trade": {
-              "deadMoney": 250000,
-              "capSavings": 1145000
-            },
-            "restructure": {
-              "deadMoney": 0,
-              "capSavings": 0
-            },
-            "extension": {
-              "deadMoney": 0,
-              "capSavings": 0
-            }
-          }
-        },
-        "2027": {
-          "year": 2027,
-          "rosterBucket": "active",
-          "isVoidYear": false,
-          "baseSalary": 1260000,
-          "proratedSigning": 250000,
-          "proratedOption": 0,
-          "proratedBonus": 250000,
-          "rosterBonusRegular": 0,
-          "rosterBonusPerGame": 0,
-          "workoutBonus": 0,
-          "otherBonus": 0,
-          "currentYearBonuses": 0,
-          "guaranteedSalary": 0,
-          "capNumber": 1510000,
-          "transactions": {
-            "cut": {
-              "deadMoney": 250000,
-              "capSavings": 1260000
-            },
-            "june_1_cut": {
-              "deadMoney": 250000,
-              "capSavings": 1260000
-            },
-            "trade": {
-              "deadMoney": 250000,
-              "capSavings": 1260000
-            },
-            "june_1_trade": {
-              "deadMoney": 250000,
-              "capSavings": 1260000
-            },
-            "restructure": {
-              "deadMoney": 0,
-              "capSavings": 0
-            },
-            "extension": {
-              "deadMoney": 0,
-              "capSavings": 56000
             }
           }
         }
@@ -6467,6 +6309,122 @@
       }
     },
     {
+      "id": "4035693",
+      "otcId": "10116",
+      "otcSlug": "velus-jones-jr",
+      "otcUrl": "https://overthecap.com/player/velus-jones-jr/10116/",
+      "espnUrl": "https://www.espn.com/nfl/player/_/id/4035693/velus-jones-jr",
+      "pfrUrl": "https://www.pro-football-reference.com/players/J/JoneVe00.htm",
+      "name": "Velus Jones Jr.",
+      "position": "RB",
+      "jersey": 33,
+      "headshotUrl": "https://a.espncdn.com/i/headshots/nfl/players/full/4035693.png",
+      "unit": "Offense",
+      "rosterBucket": "active",
+      "contractsByYear": {
+        "2026": {
+          "year": 2026,
+          "rosterBucket": "active",
+          "isVoidYear": false,
+          "baseSalary": 1215000,
+          "proratedSigning": 0,
+          "proratedOption": 0,
+          "proratedBonus": 0,
+          "rosterBonusRegular": 0,
+          "rosterBonusPerGame": 0,
+          "workoutBonus": 0,
+          "otherBonus": 0,
+          "currentYearBonuses": 0,
+          "guaranteedSalary": 0,
+          "capNumber": 358333,
+          "transactions": {
+            "cut": {
+              "deadMoney": 0,
+              "capSavings": 358333
+            },
+            "june_1_cut": {
+              "deadMoney": 0,
+              "capSavings": 358333
+            },
+            "trade": {
+              "deadMoney": 0,
+              "capSavings": 358333
+            },
+            "june_1_trade": {
+              "deadMoney": 0,
+              "capSavings": 358333
+            },
+            "restructure": {
+              "deadMoney": 0,
+              "capSavings": 0
+            },
+            "extension": {
+              "deadMoney": 0,
+              "capSavings": 56000
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "3059989",
+      "otcId": "6007",
+      "otcSlug": "nick-mullens",
+      "otcUrl": "https://overthecap.com/player/nick-mullens/6007/",
+      "espnUrl": "https://www.espn.com/nfl/player/_/id/3059989/nick-mullens",
+      "pfrUrl": "https://www.pro-football-reference.com/players/M/MullNi00.htm",
+      "name": "Nick Mullens",
+      "position": "QB",
+      "jersey": 17,
+      "headshotUrl": "https://a.espncdn.com/i/headshots/nfl/players/full/3059989.png",
+      "unit": "Offense",
+      "rosterBucket": "active",
+      "contractsByYear": {
+        "2026": {
+          "year": 2026,
+          "rosterBucket": "active",
+          "isVoidYear": false,
+          "baseSalary": 1300000,
+          "proratedSigning": 0,
+          "proratedOption": 0,
+          "proratedBonus": 0,
+          "rosterBonusRegular": 0,
+          "rosterBonusPerGame": 0,
+          "workoutBonus": 0,
+          "otherBonus": 0,
+          "currentYearBonuses": 0,
+          "guaranteedSalary": 0,
+          "capNumber": 358333,
+          "transactions": {
+            "cut": {
+              "deadMoney": 0,
+              "capSavings": 358333
+            },
+            "june_1_cut": {
+              "deadMoney": 0,
+              "capSavings": 358333
+            },
+            "trade": {
+              "deadMoney": 0,
+              "capSavings": 358333
+            },
+            "june_1_trade": {
+              "deadMoney": 0,
+              "capSavings": 358333
+            },
+            "restructure": {
+              "deadMoney": 0,
+              "capSavings": 0
+            },
+            "extension": {
+              "deadMoney": 0,
+              "capSavings": 0
+            }
+          }
+        }
+      }
+    },
+    {
       "id": "4360405",
       "otcId": "11395",
       "otcSlug": "jake-bobo",
@@ -6903,6 +6861,64 @@
             "extension": {
               "deadMoney": 0,
               "capSavings": 622243
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "4259606",
+      "otcId": "11497",
+      "otcSlug": "chris-stoll",
+      "otcUrl": "https://overthecap.com/player/chris-stoll/11497/",
+      "espnUrl": "https://www.espn.com/nfl/player/_/id/4259606/chris-stoll",
+      "pfrUrl": "https://www.pro-football-reference.com/players/S/StolCh00.htm",
+      "name": "Chris Stoll",
+      "position": "LS",
+      "jersey": 41,
+      "headshotUrl": "https://a.espncdn.com/i/headshots/nfl/players/full/4259606.png",
+      "unit": "Special Teams",
+      "rosterBucket": "ir",
+      "contractsByYear": {
+        "2027": {
+          "year": 2027,
+          "rosterBucket": "active",
+          "isVoidYear": false,
+          "baseSalary": 1260000,
+          "proratedSigning": 250000,
+          "proratedOption": 0,
+          "proratedBonus": 250000,
+          "rosterBonusRegular": 0,
+          "rosterBonusPerGame": 0,
+          "workoutBonus": 0,
+          "otherBonus": 0,
+          "currentYearBonuses": 0,
+          "guaranteedSalary": 0,
+          "capNumber": 1510000,
+          "transactions": {
+            "cut": {
+              "deadMoney": 250000,
+              "capSavings": 1260000
+            },
+            "june_1_cut": {
+              "deadMoney": 250000,
+              "capSavings": 1260000
+            },
+            "trade": {
+              "deadMoney": 250000,
+              "capSavings": 1260000
+            },
+            "june_1_trade": {
+              "deadMoney": 250000,
+              "capSavings": 1260000
+            },
+            "restructure": {
+              "deadMoney": 0,
+              "capSavings": 0
+            },
+            "extension": {
+              "deadMoney": 0,
+              "capSavings": 56000
             }
           }
         }

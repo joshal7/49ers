@@ -1,11 +1,11 @@
 {
-  "updatedAt": "2026-11-30T16:29:46.189Z",
+  "updatedAt": "2026-12-08T17:22:44.820Z",
   "week": 14,
   "byeWeek": 13,
   "sourceUrl": "https://www.newyorkjets.com/team/injury-report/",
   "espnInjuryUrl": "https://www.espn.com/nfl/team/injuries/_/name/nyj/new-york-jets",
-  "usedIrDesignations": 4,
-  "remainingIrDesignations": 4,
+  "usedIrDesignations": 5,
+  "remainingIrDesignations": 3,
   "maxRegularSeasonIrDesignations": 8,
   "gameDayRoster": null,
   "practiceReport": [
@@ -32,7 +32,7 @@
       "factors": [
         "Missed 2 consecutive games without practice participation — awaiting Wednesday report"
       ],
-      "beatComment": "inactive"
+      "beatComment": "questionable"
     },
     {
       "playerId": "4685248",
@@ -48,41 +48,16 @@
       "fri": "-",
       "injuryType": "Knee",
       "gameStatus": "Questionable",
-      "playProbabilityPct": 74,
+      "playProbabilityPct": 78,
       "priorDayPlayProbabilityPct": null,
       "hasPreReportPracticeReturnDelta": false,
       "isMidWeekAdditionDelta": false,
-      "playBadgeLabel": "74% • GTD",
+      "playBadgeLabel": "78% • GTD",
       "archetypeNote": "Every-down starter workload (78% snaps) — 82% active conversion baseline when logging Limited Friday reps.",
       "factors": [
-        "Exited prior game with injury and did not return — awaiting Wednesday practice evaluation"
+        "Active in prior game; day-to-day evaluation ahead of Wednesday practice (base prior 82%)"
       ],
-      "beatComment": "Bailey injured his knee late in the fourth quarter and was unable to return to the contest. The Jets are on bye for Week 13, so Bailey will have more time to recover ahead of Week 14 against the Broncos on Dec. 13. The star rookie has already set a new Jets rookie record with 11.5 sacks on the season, tying him with Will Anderson (eye) for the NFL lead. Bailey's total is the most by any rookie in his first 11 NFL games since 2000."
-    },
-    {
-      "playerId": "4361331",
-      "name": "Jamien Sherwood",
-      "position": "LB",
-      "jersey": 44,
-      "headshotUrl": "https://a.espncdn.com/i/headshots/nfl/players/full/4361331.png",
-      "rosterBucket": "active",
-      "isIrReturnWindow": false,
-      "sustainedInLastGame": false,
-      "wed": "-",
-      "thu": "-",
-      "fri": "-",
-      "injuryType": "Foot",
-      "gameStatus": "Questionable",
-      "playProbabilityPct": 82,
-      "priorDayPlayProbabilityPct": null,
-      "hasPreReportPracticeReturnDelta": false,
-      "isMidWeekAdditionDelta": false,
-      "playBadgeLabel": "82% • GTD",
-      "archetypeNote": "Every-down starter workload (95% snaps) — 82% active conversion baseline when logging Limited Friday reps.",
-      "factors": [
-        "Questionable tag adjusted by player career prior (82%)"
-      ],
-      "beatComment": "Sherwood returned to the contest late in the third quarter after being evaluated for a foot injury. Whatever the linebacker's issue is, it appears to be minor. Jaden Keller will likely revert to playing a reserve role in the game."
+      "beatComment": "The standout edge rusher was injured in Sunday's win over the Dolphins, but it sounds like Bailey will be ready when the Jets come out of their Week 13 bye. The No. 2 overall pick in the 2026 Draft back in April, Bailey is tied for the league lead with 11.5 sacks and has also forced a league-best six fumbles. He's the favorite to win Defensive Rookie of the Year."
     },
     {
       "playerId": "3117255",
@@ -108,6 +83,56 @@
         "Questionable tag adjusted by player career prior (81%)"
       ],
       "beatComment": "Phillips' practice reps in Week 12 were limited by an ankle injury, but the veteran defensive lineman has been cleared by medical staff to play Sunday. He has accumulated 28 tackles (12 solo), including 1.0 sacks, over his last five outings."
+    },
+    {
+      "playerId": "4428617",
+      "name": "T'Vondre Sweat",
+      "position": "DT",
+      "jersey": 99,
+      "headshotUrl": "https://a.espncdn.com/i/headshots/nfl/players/full/4428617.png",
+      "rosterBucket": "active",
+      "isIrReturnWindow": false,
+      "sustainedInLastGame": false,
+      "wed": "-",
+      "thu": "-",
+      "fri": "-",
+      "injuryType": "Knee",
+      "gameStatus": "Questionable",
+      "playProbabilityPct": 81,
+      "priorDayPlayProbabilityPct": null,
+      "hasPreReportPracticeReturnDelta": false,
+      "isMidWeekAdditionDelta": false,
+      "playBadgeLabel": "81% • GTD",
+      "archetypeNote": "Trench/box position (DT) — historically higher active rate through braced upper-body & ankle soreness (81% baseline).",
+      "factors": [
+        "Questionable tag adjusted by player career prior (81%)"
+      ],
+      "beatComment": "Sweat has also been cleared to play Sunday after being listed as questionable. It will be the defensive tackle's first action since Week 7. He'll play a rotational role up front for the Jets."
+    },
+    {
+      "playerId": "4361331",
+      "name": "Jamien Sherwood",
+      "position": "LB",
+      "jersey": 44,
+      "headshotUrl": "https://a.espncdn.com/i/headshots/nfl/players/full/4361331.png",
+      "rosterBucket": "active",
+      "isIrReturnWindow": false,
+      "sustainedInLastGame": false,
+      "wed": "-",
+      "thu": "-",
+      "fri": "-",
+      "injuryType": "Foot",
+      "gameStatus": "Questionable",
+      "playProbabilityPct": 82,
+      "priorDayPlayProbabilityPct": null,
+      "hasPreReportPracticeReturnDelta": false,
+      "isMidWeekAdditionDelta": false,
+      "playBadgeLabel": "82% • GTD",
+      "archetypeNote": "Every-down starter workload (95% snaps) — 82% active conversion baseline when logging Limited Friday reps.",
+      "factors": [
+        "Questionable tag adjusted by player career prior (82%)"
+      ],
+      "beatComment": "Sherwood returned to the contest late in the third quarter after being evaluated for a foot injury. Whatever the linebacker's issue is, it appears to be minor. Jaden Keller will likely revert to playing a reserve role in the game."
     }
   ],
   "irAndReserveTracker": [
@@ -134,28 +159,6 @@
       "beatNote": "This comes as a mild surprise, as Onyemata said Friday that he expected to be activated from IR on Saturday and suit up Sunday. It's not clear if the veteran defensive lineman has suffered a setback or if the Jets simply aren't ready to clear a space on the roster for him. Onyemata had his 21-day practice window opened Nov. 18, so New York has until Dec. 9 to either activate him or rule him out for the season. The Jets have a Week 13 bye, so Onyemata's next chance to suit up is Sunday, Dec. 13, against Denver."
     },
     {
-      "playerId": "4428617",
-      "name": "T'Vondre Sweat",
-      "position": "DT",
-      "jersey": 99,
-      "headshotUrl": "https://a.espncdn.com/i/headshots/nfl/players/full/4428617.png",
-      "injuryType": "Knee",
-      "status": "Questionable (IR Return Window)",
-      "isSeasonEnding": false,
-      "isPracticeWindowOpen": false,
-      "isPracticeWindowExpected": false,
-      "wed": "-",
-      "thu": "-",
-      "fri": "-",
-      "placedBeforeWeek": 12,
-      "earliestEligibleWeek": 17,
-      "projectedReturnWeek": "Est. Week 17 (Jan 3)",
-      "byeWeekNote": "Week 13 Bye excluded from NFL 4-game minimum count",
-      "playProbabilityPct": 62,
-      "playBadgeLabel": "62% • GTD",
-      "beatNote": "Sweat has also been cleared to play Sunday after being listed as questionable. It will be the defensive tackle's first action since Week 7. He'll play a rotational role up front for the Jets."
-    },
-    {
       "playerId": "4905597",
       "name": "Anez Cooper",
       "position": "G",
@@ -169,13 +172,13 @@
       "wed": "-",
       "thu": "-",
       "fri": "-",
-      "placedBeforeWeek": 1,
-      "earliestEligibleWeek": 5,
+      "placedBeforeWeek": 9,
+      "earliestEligibleWeek": 14,
       "projectedReturnWeek": "TBD (21d Window Not Open)",
-      "byeWeekNote": "4-game NFL minimum requirement",
+      "byeWeekNote": "Week 13 Bye excluded from NFL 4-game minimum count",
       "playProbabilityPct": 0,
       "playBadgeLabel": "0% • IR",
-      "beatNote": "Cooper suffered a shoulder injury during Friday's preseason finale against the Giants. The rookie sixth-rounder is set to be a primary piece of depth for the Jets' offensive line throughout 2026. Cooper will be required to miss at least the first four weeks of the regular season until he is eligible to return to the Jets' active roster."
+      "beatNote": "Cooper sustained a shoulder injury in the Jets' preseason finale. The offensive lineman is set to return to the active roster as the Jets try to remain in the AFC wild card race. Cooper could return as soon as Sunday's game against the Broncos but it remains unclear where the 22-year-old is in his recovery process."
     },
     {
       "playerId": "4700136",
@@ -198,28 +201,6 @@
       "playProbabilityPct": 0,
       "playBadgeLabel": "0% • IR",
       "beatNote": "Mauigoa suited up for the Jets' Week 6 loss to the Patriots before being ruled out for Week 7 against the Browns. The linebacker has missed three regular-season games so far in 2026 and will need to miss at least four more while on IR."
-    },
-    {
-      "playerId": "4045299",
-      "name": "Marcelino McCrary-Ball",
-      "position": "LB",
-      "jersey": 41,
-      "headshotUrl": "https://a.espncdn.com/i/headshots/nfl/players/full/4045299.png",
-      "injuryType": "Ankle",
-      "status": "Injured Reserve",
-      "isSeasonEnding": false,
-      "isPracticeWindowOpen": false,
-      "isPracticeWindowExpected": false,
-      "wed": "-",
-      "thu": "-",
-      "fri": "-",
-      "placedBeforeWeek": 5,
-      "earliestEligibleWeek": 9,
-      "projectedReturnWeek": "TBD (21d Window Not Open)",
-      "byeWeekNote": "4-game NFL minimum requirement",
-      "playProbabilityPct": 0,
-      "playBadgeLabel": "0% • IR",
-      "beatNote": "ir"
     },
     {
       "playerId": "4373656",

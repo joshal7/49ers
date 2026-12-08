@@ -1,7 +1,7 @@
 {
-  "updatedAt": "2026-11-30T16:31:44.013Z",
+  "updatedAt": "2026-12-08T17:18:39.285Z",
   "reviewCadenceDays": 14,
-  "nextAutoReviewAt": "2026-12-14T16:31:44.013Z",
+  "nextAutoReviewAt": "2026-12-22T17:18:39.285Z",
   "totalTrackedReporters": 45,
   "podiumSubjectIds": [
     "jim_harbaugh",

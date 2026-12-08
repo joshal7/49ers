@@ -20,6 +20,7 @@
  */
 
 import { ALL_NFL_TEAMS, getActiveTeamConfig } from '../config/teamRegistry.js';
+import { applyCachedLiveStatsToRemoteTeamRoster } from './liveStatsService.js';
 const REMOTE_TEAM_CACHE_TTL_MS = 5 * 60 * 1000;
 const REMOTE_TEAM_FAIL_COOLDOWN_MS = 20 * 1000;
 const DEFAULT_REMOTE_FETCH_TIMEOUT_MS = 7500;
@@ -951,6 +952,11 @@ export async function fetchRemoteTeamBundle(
     for (const baseUrl of baseUrls) {
       const attempt = await tryLoadBundleFromBaseUrl(baseUrl, { fetchImpl, timeoutMs });
       if (attempt.ok) {
+        if (attempt.appData?.roster) {
+          applyCachedLiveStatsToRemoteTeamRoster(attempt.appData.roster, team.abbr, {
+            seasonYear: Number(attempt.appData?.meta?.seasonYear) || 2026
+          });
+        }
         const result = {
           ok: true,
           status: 'ready',

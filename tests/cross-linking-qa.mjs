@@ -98,6 +98,7 @@ async function launchChrome(startUrl) {
       '--headless=new',
       `--remote-debugging-port=${debugPort}`,
       '--disable-gpu',
+      '--disable-extensions',
       '--no-first-run',
       '--no-default-browser-check',
       '--mute-audio',

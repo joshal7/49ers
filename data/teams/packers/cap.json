@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-11-30T16:27:29.906Z",
+  "updatedAt": "2026-12-08T17:19:47.799Z",
   "source": "OverTheCap Live",
   "sourceUrl": "https://overthecap.com/salary-cap/green-bay-packers",
   "spotracUrl": "https://www.spotrac.com/nfl/green-bay-packers/cap/",
@@ -10,23 +10,23 @@
       "capCeiling": 314259464,
       "baseLeagueCap": 301200000,
       "capCeilingProjected": false,
-      "totalCapLiabilities": 307704590,
+      "totalCapLiabilities": 307728040,
       "top51": 242953368,
-      "teamCapSpace": 6554874,
-      "otcRawTeamCapSpace": 6554874,
-      "effectiveCapSpace": 6554874,
-      "activeCapSpending": 258019545,
+      "teamCapSpace": 6531424,
+      "otcRawTeamCapSpace": 6531424,
+      "effectiveCapSpace": 6531424,
+      "activeCapSpending": 257513662,
       "offenseSpend": 146662707,
-      "defenseSpend": 106567705,
+      "defenseSpend": 106061822,
       "specialSpend": 4789133,
-      "deadMoneyTotal": 49685045,
+      "deadMoneyTotal": 50214378,
       "injuredReserveTotal": 35411286,
-      "practiceSquadTotal": 3693317,
+      "practiceSquadTotal": 3187434,
       "pupTotal": 2696827,
       "nfiTotal": 0,
       "exemptTotal": 0,
       "suspendedTotal": 0,
-      "reserveAndPsTotal": 41801430,
+      "reserveAndPsTotal": 41295547,
       "topDeadMoneyEntries": [
         {
           "name": "Rashan Gary",
@@ -69,6 +69,13 @@
           "slug": "darian-kinnard",
           "otcId": "10190",
           "otcUrl": "https://overthecap.com/player/darian-kinnard/10190/"
+        },
+        {
+          "name": "Arron Mosby",
+          "capCharge": 419333,
+          "slug": "arron-mosby",
+          "otcId": "10406",
+          "otcUrl": "https://overthecap.com/player/arron-mosby/10406/"
         },
         {
           "name": "Pierre Strong Jr.",
@@ -125,13 +132,6 @@
           "slug": "t-j-quinn",
           "otcId": "13702",
           "otcUrl": "https://overthecap.com/player/t-j-quinn/13702/"
-        },
-        {
-          "name": "Kahlef Hailassie",
-          "capCharge": 146800,
-          "slug": "kahlef-hailassie",
-          "otcId": "11316",
-          "otcUrl": "https://overthecap.com/player/kahlef-hailassie/11316/"
         }
       ],
       "contractedCount": 54,
@@ -146,7 +146,7 @@
       "top51": 322945701,
       "teamCapSpace": 653177,
       "otcRawTeamCapSpace": 653177,
-      "effectiveCapSpace": -8704206,
+      "effectiveCapSpace": -8946021,
       "activeCapSpending": 322945701,
       "offenseSpend": 180563466,
       "defenseSpend": 136583102,
@@ -266,8 +266,8 @@
   },
   "blueprint": {
     "sourceUrl": "https://overthecap.com/salary-cap/green-bay-packers",
-    "summary": "Green Bay Packers hold $6.55M in 2026 OverTheCap space ($6.55M effective) and +$0.65M projected for 2027.",
-    "executiveSummary": "Brian Gutekunst and the Packers front office hold $6.55M in gross 2026 cap space ($6.55M effective), while 2027 currently projects at +$0.65M under an estimated $334M cap ceiling. Rolling unused 2026 cap space 1-for-1 under CBA Article 13 ($4M–$6M target) helps manage scheduled cap escalations for Jordan Love, Micah Parsons, Josh Jacobs, Aaron Banks.",
+    "summary": "Green Bay Packers hold $6.53M in 2026 OverTheCap space ($6.53M effective) and +$0.65M projected for 2027.",
+    "executiveSummary": "Brian Gutekunst and the Packers front office hold $6.53M in gross 2026 cap space ($6.53M effective), while 2027 currently projects at +$0.65M under an estimated $334M cap ceiling. Rolling unused 2026 cap space 1-for-1 under CBA Article 13 ($4M–$6M target) helps manage scheduled cap escalations for Jordan Love, Micah Parsons, Josh Jacobs, Aaron Banks.",
     "strategicPillars": [
       {
         "title": "1. CBA Article 13 Rollover Bridge ($4M–$6M Target vs. +$0.65M 2027 Projection)",

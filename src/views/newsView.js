@@ -583,11 +583,14 @@ export function renderWireSignalBadgeHtml(item, isVideo, isTweet) {
     const filmLabel = isGifClip ? 'All-22 GIF' : hasFilmMediaClip ? 'All-22 Film' : 'Film & Trench';
     return `<span class="badge badge-positive">${iconSvg(hasFilmMediaClip ? 'video' : 'target', 11)}<span>${filmLabel}</span></span>`;
   }
-  if (badge === 'ROSTER MOVE' || badge === 'TRADE INTEL') {
+  if (badge === 'TRADE INTEL') {
     return `<span class="badge badge-gold"><span>${esc(badge)}</span></span>`;
   }
   if (!isVideo && isSalientCapOrContractItem(item)) {
     return `<span class="badge badge-gold"><span>CAP &amp; CONTRACT</span></span>`;
+  }
+  if (badge === 'ROSTER MOVE') {
+    return `<span class="badge badge-gold"><span>${esc(badge)}</span></span>`;
   }
   if (badge === 'INJURY SCOOP' || badge === 'INJURY UPDATE') {
     return `<span class="badge badge-neutral"><span>${esc(badge)}</span></span>`;

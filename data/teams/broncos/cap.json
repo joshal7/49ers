@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-11-30T16:31:36.751Z",
+  "updatedAt": "2026-12-08T17:18:20.989Z",
   "source": "OverTheCap Live",
   "sourceUrl": "https://overthecap.com/salary-cap/denver-broncos",
   "spotracUrl": "https://www.spotrac.com/nfl/denver-broncos/cap/",
@@ -10,24 +10,31 @@
       "capCeiling": 303517528,
       "baseLeagueCap": 301200000,
       "capCeilingProjected": false,
-      "totalCapLiabilities": 295613760,
-      "top51": 275100982,
-      "teamCapSpace": 7903768,
-      "otcRawTeamCapSpace": 7903768,
-      "effectiveCapSpace": 7903768,
-      "activeCapSpending": 287107650,
-      "offenseSpend": 156494641,
-      "defenseSpend": 126110217,
+      "totalCapLiabilities": 295703933,
+      "top51": 269857537,
+      "teamCapSpace": 7813595,
+      "otcRawTeamCapSpace": 7813595,
+      "effectiveCapSpace": 7813595,
+      "activeCapSpending": 281071156,
+      "offenseSpend": 150870364,
+      "defenseSpend": 125698000,
       "specialSpend": 4502792,
-      "deadMoneyTotal": 8506110,
-      "injuredReserveTotal": 7962091,
-      "practiceSquadTotal": 3813934,
+      "deadMoneyTotal": 14632777,
+      "injuredReserveTotal": 6954707,
+      "practiceSquadTotal": 3755885,
       "pupTotal": 569000,
       "nfiTotal": 0,
       "exemptTotal": 0,
-      "suspendedTotal": 5777778,
-      "reserveAndPsTotal": 18122803,
+      "suspendedTotal": 0,
+      "reserveAndPsTotal": 11279592,
       "topDeadMoneyEntries": [
+        {
+          "name": "J.K. Dobbins",
+          "capCharge": 5777778,
+          "slug": "j-k-dobbins",
+          "otcId": "8795",
+          "otcUrl": "https://overthecap.com/player/j-k-dobbins/8795/"
+        },
         {
           "name": "Dre Greenlaw",
           "capCharge": 2166666,
@@ -69,6 +76,13 @@
           "slug": "drew-sanders",
           "otcId": "10891",
           "otcUrl": "https://overthecap.com/player/drew-sanders/10891/"
+        },
+        {
+          "name": "Cody Schrader",
+          "capCharge": 289166,
+          "slug": "cody-schrader",
+          "otcId": "11936",
+          "otcUrl": "https://overthecap.com/player/cody-schrader/11936/"
         },
         {
           "name": "Tyler Miller",
@@ -118,20 +132,6 @@
           "slug": "adam-prentice",
           "otcId": "9808",
           "otcUrl": "https://overthecap.com/player/adam-prentice/9808/"
-        },
-        {
-          "name": "Audric Estime",
-          "capCharge": 169562,
-          "slug": "audric-estime",
-          "otcId": "11755",
-          "otcUrl": "https://overthecap.com/player/audric-estime/11755/"
-        },
-        {
-          "name": "Lil'Jordan Humphrey",
-          "capCharge": 147222,
-          "slug": "liljordan-humphrey",
-          "otcId": "8357",
-          "otcUrl": "https://overthecap.com/player/liljordan-humphrey/8357/"
         }
       ],
       "contractedCount": 53,
@@ -142,16 +142,16 @@
       "capCeiling": 334903768,
       "baseLeagueCap": 327000000,
       "capCeilingProjected": false,
-      "totalCapLiabilities": 303754590,
-      "top51": 300711813,
-      "teamCapSpace": 31149178,
-      "otcRawTeamCapSpace": 31149178,
-      "effectiveCapSpace": 15182908,
-      "activeCapSpending": 300711813,
-      "offenseSpend": 167839239,
-      "defenseSpend": 128342338,
+      "totalCapLiabilities": 300478723,
+      "top51": 295435946,
+      "teamCapSpace": 34425045,
+      "otcRawTeamCapSpace": 34425045,
+      "effectiveCapSpace": 18169277,
+      "activeCapSpending": 295435946,
+      "offenseSpend": 157839239,
+      "defenseSpend": 133066471,
       "specialSpend": 4530236,
-      "deadMoneyTotal": 3042777,
+      "deadMoneyTotal": 5042777,
       "injuredReserveTotal": 0,
       "practiceSquadTotal": 0,
       "pupTotal": 0,
@@ -166,6 +166,13 @@
           "slug": "dre-greenlaw",
           "otcId": "7939",
           "otcUrl": "https://overthecap.com/player/dre-greenlaw/7939/"
+        },
+        {
+          "name": "J.K. Dobbins",
+          "capCharge": 2000000,
+          "slug": "j-k-dobbins",
+          "otcId": "8795",
+          "otcUrl": "https://overthecap.com/player/j-k-dobbins/8795/"
         },
         {
           "name": "Justin Joly",
@@ -190,14 +197,14 @@
       "capCeiling": 352000000,
       "baseLeagueCap": 352000000,
       "capCeilingProjected": false,
-      "totalCapLiabilities": 277495066,
-      "top51": 277495066,
-      "teamCapSpace": 74504934,
-      "otcRawTeamCapSpace": 74504934,
-      "effectiveCapSpace": 52079934,
-      "activeCapSpending": 277495066,
+      "totalCapLiabilities": 284301199,
+      "top51": 284301199,
+      "teamCapSpace": 67698801,
+      "otcRawTeamCapSpace": 67698801,
+      "effectiveCapSpace": 46248801,
+      "activeCapSpending": 284301199,
       "offenseSpend": 126116255,
-      "defenseSpend": 145934575,
+      "defenseSpend": 152740708,
       "specialSpend": 5444236,
       "deadMoneyTotal": 0,
       "injuredReserveTotal": 0,
@@ -208,22 +215,22 @@
       "suspendedTotal": 0,
       "reserveAndPsTotal": 0,
       "topDeadMoneyEntries": [],
-      "contractedCount": 28,
-      "totalSignedCount": 28
+      "contractedCount": 29,
+      "totalSignedCount": 29
     },
     "2029": {
       "year": 2029,
       "capCeiling": 377000000,
       "baseLeagueCap": 377000000,
       "capCeilingProjected": true,
-      "totalCapLiabilities": 205918355,
-      "top51": 205918355,
-      "teamCapSpace": 171081645,
+      "totalCapLiabilities": 215001488,
+      "top51": 215001488,
+      "teamCapSpace": 161998512,
       "otcRawTeamCapSpace": 0,
-      "effectiveCapSpace": 138441645,
-      "activeCapSpending": 205918355,
+      "effectiveCapSpace": 130378512,
+      "activeCapSpending": 215001488,
       "offenseSpend": 89960080,
-      "defenseSpend": 110135940,
+      "defenseSpend": 119219073,
       "specialSpend": 5822335,
       "deadMoneyTotal": 0,
       "injuredReserveTotal": 0,
@@ -234,22 +241,22 @@
       "suspendedTotal": 0,
       "reserveAndPsTotal": 0,
       "topDeadMoneyEntries": [],
-      "contractedCount": 19,
-      "totalSignedCount": 19
+      "contractedCount": 20,
+      "totalSignedCount": 20
     },
     "2030": {
       "year": 2030,
       "capCeiling": 402000000,
       "baseLeagueCap": 402000000,
       "capCeilingProjected": true,
-      "totalCapLiabilities": 118694400,
-      "top51": 118694400,
-      "teamCapSpace": 283305600,
+      "totalCapLiabilities": 130058533,
+      "top51": 130058533,
+      "teamCapSpace": 271941467,
       "otcRawTeamCapSpace": 0,
-      "effectiveCapSpace": 241770600,
-      "activeCapSpending": 118694400,
+      "effectiveCapSpace": 231471467,
+      "activeCapSpending": 130058533,
       "offenseSpend": 19808000,
-      "defenseSpend": 98886400,
+      "defenseSpend": 110250533,
       "specialSpend": 0,
       "deadMoneyTotal": 0,
       "injuredReserveTotal": 0,
@@ -260,17 +267,17 @@
       "suspendedTotal": 0,
       "reserveAndPsTotal": 0,
       "topDeadMoneyEntries": [],
-      "contractedCount": 12,
-      "totalSignedCount": 12
+      "contractedCount": 13,
+      "totalSignedCount": 13
     }
   },
   "blueprint": {
     "sourceUrl": "https://overthecap.com/salary-cap/denver-broncos",
-    "summary": "Denver Broncos hold $7.90M in 2026 OverTheCap space ($7.90M effective) and +$31.15M projected for 2027.",
-    "executiveSummary": "George Paton and the Broncos front office hold $7.90M in gross 2026 cap space ($7.90M effective), while 2027 currently projects at +$31.15M under an estimated $335M cap ceiling. Rolling unused 2026 cap space 1-for-1 under CBA Article 13 ($4M–$6M target) helps manage scheduled cap escalations for Mike McGlinchey, Courtland Sutton, Zach Allen, D.J. Jones.",
+    "summary": "Denver Broncos hold $7.81M in 2026 OverTheCap space ($7.81M effective) and +$34.43M projected for 2027.",
+    "executiveSummary": "George Paton and the Broncos front office hold $7.81M in gross 2026 cap space ($7.81M effective), while 2027 currently projects at +$34.43M under an estimated $335M cap ceiling. Rolling unused 2026 cap space 1-for-1 under CBA Article 13 ($4M–$6M target) helps manage scheduled cap escalations for Mike McGlinchey, Courtland Sutton, Zach Allen, D.J. Jones.",
     "strategicPillars": [
       {
-        "title": "1. CBA Article 13 Rollover Bridge ($4M–$6M Target vs. +$31.15M 2027 Projection)",
+        "title": "1. CBA Article 13 Rollover Bridge ($4M–$6M Target vs. +$34.43M 2027 Projection)",
         "detail": "Unused 2026 cap space carries over dollar-for-dollar into 2027, buffering Denver's projected 2027 ledger without forcing premature void-year restructures."
       },
       {
@@ -3085,75 +3092,6 @@
       }
     },
     {
-      "id": "4241985",
-      "otcId": "8795",
-      "otcSlug": "j-k-dobbins",
-      "otcUrl": "https://overthecap.com/player/j-k-dobbins/8795/",
-      "espnUrl": "https://www.espn.com/nfl/player/_/id/4241985/jk-dobbins",
-      "pfrUrl": "https://www.pro-football-reference.com/players/D/DobbJK00.htm",
-      "name": "J.K. Dobbins",
-      "position": "RB",
-      "jersey": 27,
-      "headshotUrl": "https://a.espncdn.com/i/headshots/nfl/players/full/4241985.png",
-      "unit": "Offense",
-      "rosterBucket": "active",
-      "contractsByYear": {
-        "2026": {
-          "baseSalary": 5777778,
-          "proratedBonus": 0,
-          "rosterBonus": 0,
-          "capNumber": 5777778,
-          "deadMoneyPreJune1": 0,
-          "capSavingsPreJune1": 5777778,
-          "deadMoneyPostJune1": 0,
-          "capSavingsPostJune1": 5777778,
-          "guaranteedSalary": 0
-        },
-        "2027": {
-          "year": 2027,
-          "rosterBucket": "active",
-          "isVoidYear": false,
-          "baseSalary": 7000000,
-          "proratedSigning": 2000000,
-          "proratedOption": 0,
-          "proratedBonus": 2000000,
-          "rosterBonusRegular": 0,
-          "rosterBonusPerGame": 1000000,
-          "workoutBonus": 0,
-          "otherBonus": 0,
-          "currentYearBonuses": 1000000,
-          "guaranteedSalary": 0,
-          "capNumber": 10000000,
-          "transactions": {
-            "cut": {
-              "deadMoney": 2000000,
-              "capSavings": 8000000
-            },
-            "june_1_cut": {
-              "deadMoney": 2000000,
-              "capSavings": 8000000
-            },
-            "trade": {
-              "deadMoney": 2000000,
-              "capSavings": 8000000
-            },
-            "june_1_trade": {
-              "deadMoney": 2000000,
-              "capSavings": 8000000
-            },
-            "restructure": {
-              "deadMoney": 0,
-              "capSavings": 0
-            },
-            "extension": {
-              "deadMoney": 0,
-              "capSavings": 4592000
-            }
-          }
-        }
-      }
-    },
-    {
       "id": "4567462",
       "otcId": "10386",
       "otcSlug": "jaquan-mcmillian",
@@ -3171,41 +3109,209 @@
           "year": 2026,
           "rosterBucket": "active",
           "isVoidYear": false,
-          "baseSalary": 5767000,
-          "proratedSigning": 0,
+          "baseSalary": 4226333,
+          "proratedSigning": 1000000,
           "proratedOption": 0,
-          "proratedBonus": 0,
+          "proratedBonus": 1000000,
           "rosterBonusRegular": 0,
           "rosterBonusPerGame": 0,
           "workoutBonus": 0,
           "otherBonus": 0,
           "currentYearBonuses": 0,
           "guaranteedSalary": 0,
-          "capNumber": 5767000,
+          "capNumber": 5226333,
           "transactions": {
             "cut": {
-              "deadMoney": 0,
-              "capSavings": 5767000
+              "deadMoney": 16540667,
+              "capSavings": -11314334
             },
             "june_1_cut": {
-              "deadMoney": 0,
-              "capSavings": 5767000
+              "deadMoney": 12540667,
+              "capSavings": -7314334
             },
             "trade": {
-              "deadMoney": 0,
-              "capSavings": 5767000
+              "deadMoney": 5000000,
+              "capSavings": 226333
             },
             "june_1_trade": {
-              "deadMoney": 0,
-              "capSavings": 5767000
+              "deadMoney": 1000000,
+              "capSavings": 4226333
             },
             "restructure": {
               "deadMoney": 0,
-              "capSavings": 0
+              "capSavings": 2465066
             },
             "extension": {
               "deadMoney": 0,
-              "capSavings": 3697600
+              "capSavings": 2465066
+            }
+          }
+        },
+        "2027": {
+          "year": 2027,
+          "rosterBucket": "active",
+          "isVoidYear": false,
+          "baseSalary": 1260000,
+          "proratedSigning": 1000000,
+          "proratedOption": 1954133,
+          "proratedBonus": 2954133,
+          "rosterBonusRegular": 0,
+          "rosterBonusPerGame": 510000,
+          "workoutBonus": 0,
+          "otherBonus": 0,
+          "currentYearBonuses": 510000,
+          "guaranteedSalary": 11540667,
+          "capNumber": 4724133,
+          "transactions": {
+            "cut": {
+              "deadMoney": 15540667,
+              "capSavings": -10816534
+            },
+            "june_1_cut": {
+              "deadMoney": 12540667,
+              "capSavings": -7816534
+            },
+            "trade": {
+              "deadMoney": 4000000,
+              "capSavings": 724133
+            },
+            "june_1_trade": {
+              "deadMoney": 1000000,
+              "capSavings": 3724133
+            },
+            "restructure": {
+              "deadMoney": 0,
+              "capSavings": 56000
+            },
+            "extension": {
+              "deadMoney": 0,
+              "capSavings": 56000
+            }
+          }
+        },
+        "2028": {
+          "year": 2028,
+          "rosterBucket": "active",
+          "isVoidYear": false,
+          "baseSalary": 1305000,
+          "proratedSigning": 1000000,
+          "proratedOption": 3991133,
+          "proratedBonus": 4991133,
+          "rosterBonusRegular": 0,
+          "rosterBonusPerGame": 510000,
+          "workoutBonus": 0,
+          "otherBonus": 0,
+          "currentYearBonuses": 510000,
+          "guaranteedSalary": 0,
+          "capNumber": 6806133,
+          "transactions": {
+            "cut": {
+              "deadMoney": 3000000,
+              "capSavings": 3806133
+            },
+            "june_1_cut": {
+              "deadMoney": 1000000,
+              "capSavings": 5806133
+            },
+            "trade": {
+              "deadMoney": 3000000,
+              "capSavings": 3806133
+            },
+            "june_1_trade": {
+              "deadMoney": 1000000,
+              "capSavings": 5806133
+            },
+            "restructure": {
+              "deadMoney": 0,
+              "capSavings": 56000
+            },
+            "extension": {
+              "deadMoney": 0,
+              "capSavings": 56000
+            }
+          }
+        },
+        "2029": {
+          "year": 2029,
+          "rosterBucket": "active",
+          "isVoidYear": false,
+          "baseSalary": 1350000,
+          "proratedSigning": 1000000,
+          "proratedOption": 5968133,
+          "proratedBonus": 6968133,
+          "rosterBonusRegular": 0,
+          "rosterBonusPerGame": 765000,
+          "workoutBonus": 0,
+          "otherBonus": 0,
+          "currentYearBonuses": 765000,
+          "guaranteedSalary": 0,
+          "capNumber": 9083133,
+          "transactions": {
+            "cut": {
+              "deadMoney": 2000000,
+              "capSavings": 7083133
+            },
+            "june_1_cut": {
+              "deadMoney": 1000000,
+              "capSavings": 8083133
+            },
+            "trade": {
+              "deadMoney": 2000000,
+              "capSavings": 7083133
+            },
+            "june_1_trade": {
+              "deadMoney": 1000000,
+              "capSavings": 8083133
+            },
+            "restructure": {
+              "deadMoney": 0,
+              "capSavings": 56000
+            },
+            "extension": {
+              "deadMoney": 0,
+              "capSavings": 56000
+            }
+          }
+        },
+        "2030": {
+          "year": 2030,
+          "rosterBucket": "active",
+          "isVoidYear": false,
+          "baseSalary": 1480000,
+          "proratedSigning": 1000000,
+          "proratedOption": 8119133,
+          "proratedBonus": 9119133,
+          "rosterBonusRegular": 0,
+          "rosterBonusPerGame": 765000,
+          "workoutBonus": 0,
+          "otherBonus": 0,
+          "currentYearBonuses": 765000,
+          "guaranteedSalary": 0,
+          "capNumber": 11364133,
+          "transactions": {
+            "cut": {
+              "deadMoney": 1000000,
+              "capSavings": 10364133
+            },
+            "june_1_cut": {
+              "deadMoney": 1000000,
+              "capSavings": 10364133
+            },
+            "trade": {
+              "deadMoney": 1000000,
+              "capSavings": 10364133
+            },
+            "june_1_trade": {
+              "deadMoney": 1000000,
+              "capSavings": 10364133
+            },
+            "restructure": {
+              "deadMoney": 0,
+              "capSavings": 124000
+            },
+            "extension": {
+              "deadMoney": 0,
+              "capSavings": 124000
             }
           }
         }
@@ -3867,8 +3973,8 @@
           "isVoidYear": false,
           "baseSalary": 1480000,
           "proratedSigning": 1200000,
-          "proratedOption": 8685800,
-          "proratedBonus": 9885800,
+          "proratedOption": 10686800,
+          "proratedBonus": 11886800,
           "rosterBonusRegular": 0,
           "rosterBonusPerGame": 765000,
           "workoutBonus": 0,
@@ -5078,6 +5184,148 @@
             "extension": {
               "deadMoney": 0,
               "capSavings": 628000
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "4568490",
+      "otcId": "12420",
+      "otcSlug": "r-j-harvey",
+      "otcUrl": "https://overthecap.com/player/r-j-harvey/12420/",
+      "espnUrl": "https://www.espn.com/nfl/player/_/id/4568490/rj-harvey",
+      "pfrUrl": "https://www.pro-football-reference.com/players/H/HarvRJ00.htm",
+      "name": "RJ Harvey",
+      "position": "RB",
+      "jersey": 12,
+      "headshotUrl": "https://a.espncdn.com/i/headshots/nfl/players/full/4568490.png",
+      "unit": "Offense",
+      "rosterBucket": "active",
+      "contractsByYear": {
+        "2026": {
+          "year": 2026,
+          "rosterBucket": "active",
+          "isVoidYear": false,
+          "baseSalary": 1174531,
+          "proratedSigning": 498122,
+          "proratedOption": 0,
+          "proratedBonus": 498122,
+          "rosterBonusRegular": 0,
+          "rosterBonusPerGame": 0,
+          "workoutBonus": 0,
+          "otherBonus": 0,
+          "currentYearBonuses": 0,
+          "guaranteedSalary": 1174531,
+          "capNumber": 1672653,
+          "transactions": {
+            "cut": {
+              "deadMoney": 3389172,
+              "capSavings": -1716519
+            },
+            "june_1_cut": {
+              "deadMoney": 2392928,
+              "capSavings": -720275
+            },
+            "trade": {
+              "deadMoney": 1494366,
+              "capSavings": 178287
+            },
+            "june_1_trade": {
+              "deadMoney": 498122,
+              "capSavings": 1174531
+            },
+            "restructure": {
+              "deadMoney": 0,
+              "capSavings": 113021
+            },
+            "extension": {
+              "deadMoney": 0,
+              "capSavings": 135625
+            }
+          }
+        },
+        "2027": {
+          "year": 2027,
+          "rosterBucket": "active",
+          "isVoidYear": false,
+          "baseSalary": 1509062,
+          "proratedSigning": 498122,
+          "proratedOption": 0,
+          "proratedBonus": 498122,
+          "rosterBonusRegular": 0,
+          "rosterBonusPerGame": 0,
+          "workoutBonus": 0,
+          "otherBonus": 0,
+          "currentYearBonuses": 0,
+          "guaranteedSalary": 720275,
+          "capNumber": 2007184,
+          "transactions": {
+            "cut": {
+              "deadMoney": 1716519,
+              "capSavings": 290665
+            },
+            "june_1_cut": {
+              "deadMoney": 1218397,
+              "capSavings": 788787
+            },
+            "trade": {
+              "deadMoney": 996244,
+              "capSavings": 1010940
+            },
+            "june_1_trade": {
+              "deadMoney": 498122,
+              "capSavings": 1509062
+            },
+            "restructure": {
+              "deadMoney": 0,
+              "capSavings": 229531
+            },
+            "extension": {
+              "deadMoney": 0,
+              "capSavings": 367250
+            }
+          }
+        },
+        "2028": {
+          "year": 2028,
+          "rosterBucket": "active",
+          "isVoidYear": false,
+          "baseSalary": 1843593,
+          "proratedSigning": 498122,
+          "proratedOption": 0,
+          "proratedBonus": 498122,
+          "rosterBonusRegular": 0,
+          "rosterBonusPerGame": 0,
+          "workoutBonus": 0,
+          "otherBonus": 0,
+          "currentYearBonuses": 0,
+          "guaranteedSalary": 0,
+          "capNumber": 2341715,
+          "transactions": {
+            "cut": {
+              "deadMoney": 498122,
+              "capSavings": 1843593
+            },
+            "june_1_cut": {
+              "deadMoney": 498122,
+              "capSavings": 1843593
+            },
+            "trade": {
+              "deadMoney": 498122,
+              "capSavings": 1843593
+            },
+            "june_1_trade": {
+              "deadMoney": 498122,
+              "capSavings": 1843593
+            },
+            "restructure": {
+              "deadMoney": 0,
+              "capSavings": 0
+            },
+            "extension": {
+              "deadMoney": 0,
+              "capSavings": 598874
             }
           }
         }
@@ -6352,6 +6600,64 @@
       }
     },
     {
+      "id": "4362748",
+      "otcId": "10241",
+      "otcSlug": "tyler-badie",
+      "otcUrl": "https://overthecap.com/player/tyler-badie/10241/",
+      "espnUrl": "https://www.espn.com/nfl/player/_/id/4362748/tyler-badie",
+      "pfrUrl": "https://www.pro-football-reference.com/players/B/BadiTy00.htm",
+      "name": "Tyler Badie",
+      "position": "RB",
+      "jersey": 28,
+      "headshotUrl": "https://a.espncdn.com/i/headshots/nfl/players/full/4362748.png",
+      "unit": "Offense",
+      "rosterBucket": "active",
+      "contractsByYear": {
+        "2026": {
+          "year": 2026,
+          "rosterBucket": "active",
+          "isVoidYear": false,
+          "baseSalary": 1075000,
+          "proratedSigning": 0,
+          "proratedOption": 0,
+          "proratedBonus": 0,
+          "rosterBonusRegular": 0,
+          "rosterBonusPerGame": 0,
+          "workoutBonus": 0,
+          "otherBonus": 0,
+          "currentYearBonuses": 0,
+          "guaranteedSalary": 0,
+          "capNumber": 1075000,
+          "transactions": {
+            "cut": {
+              "deadMoney": 0,
+              "capSavings": 1075000
+            },
+            "june_1_cut": {
+              "deadMoney": 0,
+              "capSavings": 1075000
+            },
+            "trade": {
+              "deadMoney": 0,
+              "capSavings": 1075000
+            },
+            "june_1_trade": {
+              "deadMoney": 0,
+              "capSavings": 1075000
+            },
+            "restructure": {
+              "deadMoney": 0,
+              "capSavings": 0
+            },
+            "extension": {
+              "deadMoney": 0,
+              "capSavings": 0
+            }
+          }
+        }
+      }
+    },
+    {
       "id": "4261090",
       "otcId": "10239",
       "otcSlug": "jordan-jackson",
@@ -7226,33 +7532,6 @@
       }
     },
     {
-      "id": "4362748",
-      "otcId": "10241",
-      "otcSlug": "tyler-badie",
-      "otcUrl": "https://overthecap.com/player/tyler-badie/10241/",
-      "espnUrl": "https://www.espn.com/nfl/player/_/id/4362748/tyler-badie",
-      "pfrUrl": "https://www.pro-football-reference.com/players/B/BadiTy00.htm",
-      "name": "Tyler Badie",
-      "position": "RB",
-      "jersey": 28,
-      "headshotUrl": "https://a.espncdn.com/i/headshots/nfl/players/full/4362748.png",
-      "unit": "Offense",
-      "rosterBucket": "active",
-      "contractsByYear": {
-        "2026": {
-          "baseSalary": 735000,
-          "proratedBonus": 0,
-          "rosterBonus": 0,
-          "capNumber": 735000,
-          "deadMoneyPreJune1": 0,
-          "capSavingsPreJune1": 735000,
-          "deadMoneyPostJune1": 0,
-          "capSavingsPostJune1": 735000,
-          "guaranteedSalary": 0
-        }
-      }
-    },
-    {
       "id": "4039007",
       "otcId": "7852",
       "otcSlug": "taylor-rapp",
@@ -7305,106 +7584,6 @@
             "extension": {
               "deadMoney": 0,
               "capSavings": 0
-            }
-          }
-        }
-      }
-    },
-    {
-      "id": "4568490",
-      "otcId": "12420",
-      "otcSlug": "r-j-harvey",
-      "otcUrl": "https://overthecap.com/player/r-j-harvey/12420/",
-      "espnUrl": "https://www.espn.com/nfl/player/_/id/4568490/rj-harvey",
-      "pfrUrl": "https://www.pro-football-reference.com/players/H/HarvRJ00.htm",
-      "name": "RJ Harvey",
-      "position": "RB",
-      "jersey": 12,
-      "headshotUrl": "https://a.espncdn.com/i/headshots/nfl/players/full/4568490.png",
-      "unit": "Offense",
-      "rosterBucket": "ir",
-      "contractsByYear": {
-        "2027": {
-          "year": 2027,
-          "rosterBucket": "active",
-          "isVoidYear": false,
-          "baseSalary": 1509062,
-          "proratedSigning": 498122,
-          "proratedOption": 0,
-          "proratedBonus": 498122,
-          "rosterBonusRegular": 0,
-          "rosterBonusPerGame": 0,
-          "workoutBonus": 0,
-          "otherBonus": 0,
-          "currentYearBonuses": 0,
-          "guaranteedSalary": 720275,
-          "capNumber": 2007184,
-          "transactions": {
-            "cut": {
-              "deadMoney": 1716519,
-              "capSavings": 290665
-            },
-            "june_1_cut": {
-              "deadMoney": 1218397,
-              "capSavings": 788787
-            },
-            "trade": {
-              "deadMoney": 996244,
-              "capSavings": 1010940
-            },
-            "june_1_trade": {
-              "deadMoney": 498122,
-              "capSavings": 1509062
-            },
-            "restructure": {
-              "deadMoney": 0,
-              "capSavings": 229531
-            },
-            "extension": {
-              "deadMoney": 0,
-              "capSavings": 367250
-            }
-          }
-        },
-        "2028": {
-          "year": 2028,
-          "rosterBucket": "active",
-          "isVoidYear": false,
-          "baseSalary": 1843593,
-          "proratedSigning": 498122,
-          "proratedOption": 0,
-          "proratedBonus": 498122,
-          "rosterBonusRegular": 0,
-          "rosterBonusPerGame": 0,
-          "workoutBonus": 0,
-          "otherBonus": 0,
-          "currentYearBonuses": 0,
-          "guaranteedSalary": 0,
-          "capNumber": 2341715,
-          "transactions": {
-            "cut": {
-              "deadMoney": 498122,
-              "capSavings": 1843593
-            },
-            "june_1_cut": {
-              "deadMoney": 498122,
-              "capSavings": 1843593
-            },
-            "trade": {
-              "deadMoney": 498122,
-              "capSavings": 1843593
-            },
-            "june_1_trade": {
-              "deadMoney": 498122,
-              "capSavings": 1843593
-            },
-            "restructure": {
-              "deadMoney": 0,
-              "capSavings": 0
-            },
-            "extension": {
-              "deadMoney": 0,
-              "capSavings": 598874
             }
           }
         }

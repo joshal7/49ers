@@ -1,15 +1,15 @@
 {
-  "updatedAt": "2026-11-30T16:29:02.188Z",
+  "updatedAt": "2026-12-08T17:16:56.387Z",
   "teamAbbr": "CAR",
   "teamSlug": "panthers",
   "brandName": "Keep Pounding",
   "seasonYear": 2026,
-  "currentWeek": 12,
-  "teamRecord": "5-5",
-  "divisionRecord": "2-1",
-  "conferenceRecord": "4-3",
+  "currentWeek": 14,
+  "teamRecord": "6-6",
+  "divisionRecord": "3-1",
+  "conferenceRecord": "5-4",
   "standingSummary": "1st in NFC South • #4 Seed in NFC",
-  "pointDifferential": "-15 (254 PF / 269 PA)",
+  "pointDifferential": "-10 (309 PF / 319 PA)",
   "byeWeek": 5,
   "coaches": {
     "hc": "Dave Canales",
@@ -32,7 +32,7 @@
     "prevPostUdfaEnd": "2026-05-17T23:59:59-07:00"
   },
   "teamStatus": {
-    "currentWeek": 12,
+    "currentWeek": 14,
     "inPlayoffHunt": true,
     "playoffSeed": 4,
     "seasonConcluded": false,
@@ -53,7 +53,7 @@
       "gemini-3-flash-preview"
     ],
     "source": "default-free-tier-cascade (gemini-4-hydrogen XHIGH)",
-    "lastCheckedAt": "2026-11-30T16:29:02.188Z",
+    "lastCheckedAt": "2026-12-08T17:16:56.387Z",
     "quotaOwner": "joshalbox@gmail.com"
   }
 }

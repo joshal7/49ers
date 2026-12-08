@@ -7112,10 +7112,52 @@ export function isEffectiveOffDefStarter(player = {}) {
 }
 
 /**
- * Selects up to 11 Offensive + 11 Defensive = 22 true starters from an ESPN depth chart payload,
- * excluding Special Teams returners/specialists and resolving 12th-personnel ties (e.g. FB vs WR3, NT vs NB) by snap share.
+ * Extracts a normalized player-name -> primarySnapPct map from a site `depth-chart.json`
+ * (`{ units: [{ unitName, rows: [{ slotKey, baselineChain, projectedActiveChain }] }] }`).
+ * Excludes Special Teams rows so ST snap percentages never bleed into Off/Def starter checks.
  */
-export function select22OffDefStartersFromDepthChart(depthChartArr = [], getSnapPctByNormKey = null, normFn = null) {
+export function extractDepthChartSnapPctMap(depthChartJson = null, normFn = null) {
+  const norm =
+    typeof normFn === 'function'
+      ? normFn
+      : s =>
+          String(s || '')
+            .toLowerCase()
+            .replace(/\b(?:jr\.?|sr\.?|ii|iii|iv|v)\b/g, '')
+            .replace(/[^a-z0-9]/g, '')
+            .trim();
+  const snapByKey = new Map();
+  const units = Array.isArray(depthChartJson?.units) ? depthChartJson.units : [];
+  for (const u of units) {
+    if (String(u?.unitName || '').toLowerCase().includes('special')) continue;
+    for (const row of u?.rows || []) {
+      const slotKey = String(row?.slotKey || '').toLowerCase().trim();
+      if (/^(?:pk|k|p|ls|h|pr|kr)\b/.test(slotKey)) continue;
+      for (const chain of [row?.baselineChain, row?.projectedActiveChain]) {
+        for (const p of Array.isArray(chain) ? chain : []) {
+          const nk = norm(p?.name || '');
+          const snap = Number(p?.primarySnapPct ?? p?.snapPct);
+          if (!nk || !Number.isFinite(snap) || snap <= 0) continue;
+          const prev = snapByKey.get(nk);
+          if (prev == null || snap > prev) {
+            snapByKey.set(nk, Math.round(snap));
+          }
+        }
+      }
+    }
+  }
+  return snapByKey;
+}
+
+/**
+ * Selects up to 11 Offensive + 11 Defensive = 22 canonical starters (`allStarterNames`) AND
+ * the complete set of all #1 listed Offensive/Defensive depth-chart starters (`listedStarterNames`,
+ * including 12th base/sub-package starters such as NT, SLB, NB, WR3, or FB) from either:
+ *   1. An ESPN `depthcharts` array (`[{ name, positions: { slot: { athletes: [...] } } }]`), OR
+ *   2. A site `depth-chart.json` object (`{ units: [{ unitName, rows: [{ slotKey, baselineChain, projectedActiveChain }] }] }`).
+ * Always excludes Special Teams units and specialist slots (`pk`, `k`, `p`, `ls`, `h`, `pr`, `kr`).
+ */
+export function select22OffDefStartersFromDepthChart(depthChartInput = [], getSnapPctByNormKey = null, normFn = null) {
   const norm =
     typeof normFn === 'function'
       ? normFn
@@ -7127,41 +7169,90 @@ export function select22OffDefStartersFromDepthChart(depthChartArr = [], getSnap
             .trim();
 
   const offSlotPriority = ['qb', 'rb', 'wr1', 'wr2', 'te', 'lt', 'lg', 'c', 'rg', 'rt', 'wr3', 'fb', 'dh'];
-  const defSlotPriority = ['lde', 'rde', 'ldt', 'rdt', 'wlb', 'mlb', 'lilb', 'rilb', 'lcb', 'rcb', 'ss', 'fs', 'nb', 'slb', 'nt', 'db'];
+  const defSlotPriority = ['lde', 'rde', 'ldt', 'rdt', 'wlb', 'mlb', 'lilb', 'rilb', 'lcb', 'rcb', 'ss', 'fs', 'nb', 'slb', 'nt', 'lolb', 'rolb', 'db'];
 
   const offCandidates = new Map();
   const defCandidates = new Map();
+  const slotByNormKey = new Map();
 
-  for (const dc of depthChartArr || []) {
-    const dcNameLower = String(dc?.name || '').toLowerCase();
-    if (dcNameLower.includes('special')) continue;
-    const positions = dc?.positions || {};
+  const registerStarterCandidate = (starterName, slotKeyRaw, unitLabelLower, inlineSnap = null) => {
+    const slotKey = String(slotKeyRaw || '').toLowerCase().trim();
+    if (!slotKey || /^(?:pk|k|p|ls|h|pr|kr)\b/.test(slotKey)) return;
+    const nk = norm(starterName);
+    if (!nk) return;
 
-    for (const [slotKeyRaw, posObj] of Object.entries(positions)) {
-      const slotKey = String(slotKeyRaw || '').toLowerCase().trim();
-      if (/^(?:pk|k|p|ls|h|pr|kr)\b/.test(slotKey)) continue;
-      const starterName = posObj?.athletes?.[0]?.displayName || posObj?.athletes?.[0]?.fullName || '';
-      const nk = norm(starterName);
-      if (!nk) continue;
+    const lookedUpSnap = typeof getSnapPctByNormKey === 'function' ? getSnapPctByNormKey(nk) : null;
+    const snapPct =
+      lookedUpSnap !== null && lookedUpSnap !== undefined && Number.isFinite(Number(lookedUpSnap))
+        ? Number(lookedUpSnap)
+        : inlineSnap !== null && inlineSnap !== undefined && Number.isFinite(Number(inlineSnap))
+          ? Number(inlineSnap)
+          : null;
 
-      const snapPct = typeof getSnapPctByNormKey === 'function' ? getSnapPctByNormKey(nk) : null;
-      const isDef =
-        dcNameLower.includes('def') ||
-        /^(?:l|r)?(?:de|dt|nt|lb|ilb|olb|wlb|mlb|slb|cb|ss|fs|nb|db)$/i.test(slotKey);
+    const isDef =
+      unitLabelLower.includes('def') ||
+      /\b(?:3-4|4-3|nickel|base\s+d)\b/.test(unitLabelLower) ||
+      /^(?:l|r)?(?:de|dt|nt|lb|ilb|olb|wlb|mlb|slb|cb|ss|fs|nb|db|edge|jack|leo|sam|mike|will)$/i.test(slotKey);
 
-      if (isDef) {
-        const prio = defSlotPriority.indexOf(slotKey);
-        const prev = defCandidates.get(nk);
-        const rankOrder = prio === -1 ? 99 : prio;
-        if (!prev || rankOrder < prev.rankOrder) {
-          defCandidates.set(nk, { nk, slotKey, snapPct, rankOrder });
+    const slotUpper = slotKey.toUpperCase();
+    if (!slotByNormKey.has(nk)) {
+      slotByNormKey.set(nk, /^(?:QB|RB|WR|TE)$/.test(slotUpper) ? `${slotUpper}1` : slotUpper);
+    }
+
+    if (isDef) {
+      const prio = defSlotPriority.indexOf(slotKey);
+      const prev = defCandidates.get(nk);
+      const rankOrder = prio === -1 ? 99 : prio;
+      if (!prev || rankOrder < prev.rankOrder) {
+        defCandidates.set(nk, { nk, slotKey, snapPct, rankOrder });
+      }
+    } else {
+      const prio = offSlotPriority.indexOf(slotKey);
+      const prev = offCandidates.get(nk);
+      const rankOrder = prio === -1 ? 99 : prio;
+      if (!prev || rankOrder < prev.rankOrder) {
+        offCandidates.set(nk, { nk, slotKey, snapPct, rankOrder });
+      }
+    }
+  };
+
+  if (Array.isArray(depthChartInput)) {
+    for (const dc of depthChartInput) {
+      const dcNameLower = String(dc?.name || '').toLowerCase();
+      if (dcNameLower.includes('special')) continue;
+      const positions = dc?.positions || {};
+
+      for (const [slotKeyRaw, posObj] of Object.entries(positions)) {
+        const starterName = posObj?.athletes?.[0]?.displayName || posObj?.athletes?.[0]?.fullName || '';
+        registerStarterCandidate(starterName, slotKeyRaw, dcNameLower, null);
+      }
+    }
+  } else if (depthChartInput && typeof depthChartInput === 'object') {
+    if (Array.isArray(depthChartInput.depthchart)) {
+      for (const dc of depthChartInput.depthchart) {
+        const dcNameLower = String(dc?.name || '').toLowerCase();
+        if (dcNameLower.includes('special')) continue;
+        for (const [slotKeyRaw, posObj] of Object.entries(dc?.positions || {})) {
+          const starterName = posObj?.athletes?.[0]?.displayName || posObj?.athletes?.[0]?.fullName || '';
+          registerStarterCandidate(starterName, slotKeyRaw, dcNameLower, null);
         }
-      } else {
-        const prio = offSlotPriority.indexOf(slotKey);
-        const prev = offCandidates.get(nk);
-        const rankOrder = prio === -1 ? 99 : prio;
-        if (!prev || rankOrder < prev.rankOrder) {
-          offCandidates.set(nk, { nk, slotKey, snapPct, rankOrder });
+      }
+    } else if (Array.isArray(depthChartInput.units)) {
+      for (const u of depthChartInput.units) {
+        const unitNameLower = String(u?.unitName || '').toLowerCase();
+        if (unitNameLower.includes('special')) continue;
+        for (const row of u?.rows || []) {
+          const first =
+            (Array.isArray(row?.baselineChain) && row.baselineChain[0]) ||
+            (Array.isArray(row?.projectedActiveChain) && row.projectedActiveChain[0]) ||
+            null;
+          if (!first?.name) continue;
+          registerStarterCandidate(
+            first.name,
+            row.slotKey || '',
+            unitNameLower,
+            first.primarySnapPct ?? first.snapPct ?? null
+          );
         }
       }
     }
@@ -7181,10 +7272,17 @@ export function select22OffDefStartersFromDepthChart(depthChartArr = [], getSnap
   const offStarterNames = pickTop11(offCandidates, 10);
   const defStarterNames = pickTop11(defCandidates, 9);
   const allStarterNames = new Set([...offStarterNames, ...defStarterNames]);
+  const listedOffStarterNames = new Set(offCandidates.keys());
+  const listedDefStarterNames = new Set(defCandidates.keys());
+  const listedStarterNames = new Set([...listedOffStarterNames, ...listedDefStarterNames]);
   return {
     allStarterNames,
     offStarterNames,
-    defStarterNames
+    defStarterNames,
+    listedStarterNames,
+    listedOffStarterNames,
+    listedDefStarterNames,
+    slotByNormKey
   };
 }
 

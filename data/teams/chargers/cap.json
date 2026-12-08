@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-11-30T16:31:45.083Z",
+  "updatedAt": "2026-12-08T17:18:40.562Z",
   "source": "OverTheCap Live",
   "sourceUrl": "https://overthecap.com/salary-cap/los-angeles-chargers",
   "spotracUrl": "https://www.spotrac.com/nfl/los-angeles-chargers/cap/",
@@ -10,23 +10,23 @@
       "capCeiling": 305133430,
       "baseLeagueCap": 301200000,
       "capCeilingProjected": false,
-      "totalCapLiabilities": 278876600,
+      "totalCapLiabilities": 279867317,
       "top51": 256526029,
-      "teamCapSpace": 26256830,
-      "otcRawTeamCapSpace": 26256830,
-      "effectiveCapSpace": 26256830,
-      "activeCapSpending": 268198656,
-      "offenseSpend": 141504608,
-      "defenseSpend": 117131548,
+      "teamCapSpace": 25266113,
+      "otcRawTeamCapSpace": 25266113,
+      "effectiveCapSpace": 25266113,
+      "activeCapSpending": 269079273,
+      "offenseSpend": 142285503,
+      "defenseSpend": 117231270,
       "specialSpend": 9562500,
-      "deadMoneyTotal": 10677944,
-      "injuredReserveTotal": 63271495,
-      "practiceSquadTotal": 3518089,
+      "deadMoneyTotal": 10788044,
+      "injuredReserveTotal": 64673995,
+      "practiceSquadTotal": 3571761,
       "pupTotal": 0,
       "nfiTotal": 521333,
       "exemptTotal": 0,
-      "suspendedTotal": 0,
-      "reserveAndPsTotal": 67310917,
+      "suspendedTotal": 540833,
+      "reserveAndPsTotal": 69307922,
       "topDeadMoneyEntries": [
         {
           "name": "Mekhi Becton",
@@ -134,8 +134,8 @@
           "otcUrl": "https://overthecap.com/player/branson-taylor/12559/"
         }
       ],
-      "contractedCount": 53,
-      "totalSignedCount": 78
+      "contractedCount": 54,
+      "totalSignedCount": 81
     },
     "2027": {
       "year": 2027,
@@ -146,7 +146,7 @@
       "top51": 256412437,
       "teamCapSpace": 95946619,
       "otcRawTeamCapSpace": 95946619,
-      "effectiveCapSpace": 69609347,
+      "effectiveCapSpace": 69070522,
       "activeCapSpending": 256412437,
       "offenseSpend": 188823186,
       "defenseSpend": 61611251,
@@ -233,11 +233,11 @@
   },
   "blueprint": {
     "sourceUrl": "https://overthecap.com/salary-cap/los-angeles-chargers",
-    "summary": "Los Angeles Chargers hold $26.26M in 2026 OverTheCap space ($26.26M effective) and +$95.95M projected for 2027.",
-    "executiveSummary": "Joe Hortiz and the Chargers front office hold $26.26M in gross 2026 cap space ($26.26M effective), while 2027 currently projects at +$95.95M under an estimated $353M cap ceiling. Rolling unused 2026 cap space 1-for-1 under CBA Article 13 ($19M–$23M target) helps manage scheduled cap escalations for Justin Herbert, Khalil Mack, Joe Alt, Donte Jackson.",
+    "summary": "Los Angeles Chargers hold $25.27M in 2026 OverTheCap space ($25.27M effective) and +$95.95M projected for 2027.",
+    "executiveSummary": "Joe Hortiz and the Chargers front office hold $25.27M in gross 2026 cap space ($25.27M effective), while 2027 currently projects at +$95.95M under an estimated $353M cap ceiling. Rolling unused 2026 cap space 1-for-1 under CBA Article 13 ($18M–$22M target) helps manage scheduled cap escalations for Justin Herbert, Khalil Mack, Joe Alt, Donte Jackson.",
     "strategicPillars": [
       {
-        "title": "1. CBA Article 13 Rollover Bridge ($19M–$23M Target vs. +$95.95M 2027 Projection)",
+        "title": "1. CBA Article 13 Rollover Bridge ($18M–$22M Target vs. +$95.95M 2027 Projection)",
         "detail": "Unused 2026 cap space carries over dollar-for-dollar into 2027, buffering Los Angeles's projected 2027 ledger without forcing premature void-year restructures."
       },
       {
@@ -3274,46 +3274,15 @@
       "rosterBucket": "active",
       "contractsByYear": {
         "2026": {
-          "year": 2026,
-          "rosterBucket": "active",
-          "isVoidYear": false,
-          "baseSalary": 1812500,
-          "proratedSigning": 0,
-          "proratedOption": 0,
+          "baseSalary": 1402500,
           "proratedBonus": 0,
-          "rosterBonusRegular": 0,
-          "rosterBonusPerGame": 187500,
-          "workoutBonus": 0,
-          "otherBonus": 0,
-          "currentYearBonuses": 187500,
-          "guaranteedSalary": 1215000,
+          "rosterBonus": 0,
           "capNumber": 1402500,
-          "transactions": {
-            "cut": {
-              "deadMoney": 1215000,
-              "capSavings": 187500
-            },
-            "june_1_cut": {
-              "deadMoney": 1215000,
-              "capSavings": 187500
-            },
-            "trade": {
-              "deadMoney": 0,
-              "capSavings": 1402500
-            },
-            "june_1_trade": {
-              "deadMoney": 0,
-              "capSavings": 1402500
-            },
-            "restructure": {
-              "deadMoney": 0,
-              "capSavings": 0
-            },
-            "extension": {
-              "deadMoney": 0,
-              "capSavings": 478000
-            }
-          }
+          "deadMoneyPreJune1": 0,
+          "capSavingsPreJune1": 1402500,
+          "deadMoneyPostJune1": 0,
+          "capSavingsPostJune1": 1402500,
+          "guaranteedSalary": 0
         }
       }
     },
@@ -5849,24 +5818,24 @@
       }
     },
     {
-      "id": "4574105",
-      "otcId": "12889",
-      "otcSlug": "isas-waxter",
-      "otcUrl": "https://overthecap.com/player/isas-waxter/12889/",
-      "espnUrl": "https://www.espn.com/nfl/player/_/id/4574105/isas-waxter",
-      "pfrUrl": "https://www.pro-football-reference.com/players/W/WaxtIs00.htm",
-      "name": "Isas Waxter",
-      "position": "CB",
-      "jersey": 37,
-      "headshotUrl": "https://a.espncdn.com/i/headshots/nfl/players/full/4574105.png",
-      "unit": "Defense",
+      "id": "4722893",
+      "otcId": "11344",
+      "otcSlug": "jaleel-mclaughlin",
+      "otcUrl": "https://overthecap.com/player/jaleel-mclaughlin/11344/",
+      "espnUrl": "https://www.espn.com/nfl/player/_/id/4722893/jaleel-mclaughlin",
+      "pfrUrl": "https://www.pro-football-reference.com/players/M/McLaJa00.htm",
+      "name": "Jaleel McLaughlin",
+      "position": "RB",
+      "jersey": 42,
+      "headshotUrl": "https://a.espncdn.com/i/headshots/nfl/players/full/4722893.png",
+      "unit": "Offense",
       "rosterBucket": "active",
       "contractsByYear": {
         "2026": {
           "year": 2026,
           "rosterBucket": "active",
           "isVoidYear": false,
-          "baseSalary": 885000,
+          "baseSalary": 1145000,
           "proratedSigning": 0,
           "proratedOption": 0,
           "proratedBonus": 0,
@@ -5876,23 +5845,23 @@
           "otherBonus": 0,
           "currentYearBonuses": 0,
           "guaranteedSalary": 0,
-          "capNumber": 540833,
+          "capNumber": 381667,
           "transactions": {
             "cut": {
               "deadMoney": 0,
-              "capSavings": 540833
+              "capSavings": 381667
             },
             "june_1_cut": {
               "deadMoney": 0,
-              "capSavings": 540833
+              "capSavings": 381667
             },
             "trade": {
               "deadMoney": 0,
-              "capSavings": 540833
+              "capSavings": 381667
             },
             "june_1_trade": {
               "deadMoney": 0,
-              "capSavings": 540833
+              "capSavings": 381667
             },
             "restructure": {
               "deadMoney": 0,
@@ -5915,7 +5884,7 @@
       "pfrUrl": "https://www.pro-football-reference.com/players/S/SmitAv00.htm",
       "name": "Avery Smith",
       "position": "CB",
-      "jersey": 27,
+      "jersey": 46,
       "headshotUrl": "https://a.espncdn.com/i/headshots/nfl/players/full/5082331.png",
       "unit": "Defense",
       "rosterBucket": "active",
@@ -6045,6 +6014,33 @@
               "capSavings": 152000
             }
           }
+        }
+      }
+    },
+    {
+      "id": "4426535",
+      "otcId": "12890",
+      "otcSlug": "theo-wease-jr",
+      "otcUrl": "https://overthecap.com/player/theo-wease-jr/12890/",
+      "espnUrl": "https://www.espn.com/nfl/player/_/id/4426535/theo-wease-jr",
+      "pfrUrl": "https://www.pro-football-reference.com/players/W/WeasTh00.htm",
+      "name": "Theo Wease Jr.",
+      "position": "WR",
+      "jersey": 82,
+      "headshotUrl": "https://a.espncdn.com/i/headshots/nfl/players/full/4426535.png",
+      "unit": "Offense",
+      "rosterBucket": "active",
+      "contractsByYear": {
+        "2026": {
+          "baseSalary": 96250,
+          "proratedBonus": 0,
+          "rosterBonus": 0,
+          "capNumber": 96250,
+          "deadMoneyPreJune1": 0,
+          "capSavingsPreJune1": 96250,
+          "deadMoneyPostJune1": 0,
+          "capSavingsPostJune1": 96250,
+          "guaranteedSalary": 0
         }
       }
     },

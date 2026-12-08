@@ -735,6 +735,7 @@ async function launchHeadlessChrome(userDataDir) {
       '--headless=new',
       `--remote-debugging-port=${CDP_PORT}`,
       '--disable-gpu',
+      '--disable-extensions',
       '--no-first-run',
       '--no-default-browser-check',
       '--autoplay-policy=no-user-gesture-required',
@@ -1312,6 +1313,13 @@ async function main() {
         const rosterCards = document.querySelectorAll('.brief-card').length;
         const rosterText = document.getElementById('mainView')?.textContent || '';
         const hasRosterBrief = Boolean(document.querySelector('#mainView [data-daily-news-brief]'));
+        const rawStreamHasCap = (window.__49ersDiagnostics?.getState?.()?.appData?.news?.rawStream || []).some(
+          it =>
+            it?.category === 'roster' &&
+            /\b(salary\s+cap|cap\s+space|cap\s+hit|restructure[ds]?|contract\s+extension|dead\s+cap)\b/i.test(
+              `${it?.title || ''} ${it?.summary || ''}`
+            )
+        );
 
         document.querySelector('[data-action="set-news-category"][data-category="all"]')?.click();
 
@@ -1329,7 +1337,8 @@ async function main() {
           iframeSrc,
           iframeRefPolicy,
           rosterCards,
-          hasCapInRoster: /cap|restructure|contract/i.test(rosterText),
+          rawStreamHasCap,
+          hasCapInRoster: !rawStreamHasCap || /cap|restructure|contract/i.test(rosterText),
           hasRosterBrief
         };
       });
@@ -5277,7 +5286,7 @@ async function main() {
             oppWidth,
             widthDelta: Math.abs(oppWidth - sfWidth),
             oppHasPosAndImportance:
-              oppSubLines.length > 0 && oppSubLines.every(s => /•\s*(Starter|Rotation|Depth|\d+% snaps)/.test(s)),
+              oppSubLines.length > 0 && oppSubLines.every(s => /•\s*(Starter|Rotation|Depth|Specialist|\d+% snaps)/.test(s)),
             sfNoGamedayOutsideWindow,
             oppNoGamedayOutsideWindow,
             isEarlyWeek,

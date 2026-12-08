@@ -1,15 +1,15 @@
 {
-  "updatedAt": "2026-11-30T16:28:38.769Z",
+  "updatedAt": "2026-12-08T17:21:21.393Z",
   "teamAbbr": "TB",
   "teamSlug": "buccaneers",
   "brandName": "Bucs Krewe",
   "seasonYear": 2026,
-  "currentWeek": 12,
-  "teamRecord": "3-7",
-  "divisionRecord": "2-0",
-  "conferenceRecord": "3-4",
-  "standingSummary": "2nd in NFC South • #13 Seed in NFC",
-  "pointDifferential": "+14 (223 PF / 209 PA)",
+  "currentWeek": 14,
+  "teamRecord": "4-8",
+  "divisionRecord": "2-1",
+  "conferenceRecord": "3-5",
+  "standingSummary": "2nd in NFC South • #12 Seed in NFC",
+  "pointDifferential": "+4 (263 PF / 259 PA)",
   "byeWeek": 10,
   "coaches": {
     "hc": "Todd Bowles",
@@ -32,9 +32,9 @@
     "prevPostUdfaEnd": "2026-05-17T23:59:59-07:00"
   },
   "teamStatus": {
-    "currentWeek": 12,
+    "currentWeek": 14,
     "inPlayoffHunt": true,
-    "playoffSeed": 13,
+    "playoffSeed": 12,
     "seasonConcluded": false,
     "mathematicallyEliminated": false,
     "eliminatedAt": null
@@ -53,7 +53,7 @@
       "gemini-3-flash-preview"
     ],
     "source": "default-free-tier-cascade (gemini-4-hydrogen XHIGH)",
-    "lastCheckedAt": "2026-11-30T16:28:38.769Z",
+    "lastCheckedAt": "2026-12-08T17:21:21.393Z",
     "quotaOwner": "joshalbox@gmail.com"
   }
 }

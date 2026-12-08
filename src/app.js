@@ -20,7 +20,7 @@ import {
   setCurrentNavigationContext
 } from './services/crossTeamLinkService.js';
 
-const RUNNING_APP_ASSET_VERSION = '212';
+const RUNNING_APP_ASSET_VERSION = '213';
 
 const ACTIVE_TEAM =
   typeof window !== 'undefined' && window.location
@@ -97,6 +97,7 @@ import {
   loadUserPrefs,
   saveUserPrefs
 } from './services/dataService.js';
+import { hydrateLiveStatsAndRankingsOverlay } from './services/liveStatsService.js';
 import {
   isNumericEspnGameId,
   resolveGamecastGamesList
@@ -7068,6 +7069,29 @@ async function refreshLiveFeedsInBackground(forceFull = false) {
     if (shouldTriggerDailyTopNewsBriefRefresh(state.appData, state.prefs)) {
       triggerDailyTopNewsBriefSync();
     }
+
+    // Non-blocking hourly + post-game (<1h) Live Stats, Snap Matrix, 32-Team Stats,
+    // Power Rankings & Official Stat-Correction recheck across all 32 NFL teams.
+    const liveStatsAppDataRef = state.appData;
+    hydrateLiveStatsAndRankingsOverlay(liveStatsAppDataRef, {
+      force: Boolean(forceFull),
+      workerBaseUrl: state.prefs?.workerBaseUrl || '',
+      prefs: state.prefs
+    })
+      .then(statsRes => {
+        if (!statsRes?.changed || state.appData !== liveStatsAppDataRef) return;
+        invalidateMonteCarloCaches();
+        const curActiveTag = document.activeElement?.tagName;
+        const curTyping = curActiveTag === 'INPUT' || curActiveTag === 'TEXTAREA';
+        if (!curTyping && !hasActivelyPlayingInlineMedia() && !state.jobStatus?.active) {
+          requestBackgroundRender({
+            main: true,
+            sheet: Boolean(state.sheetMode),
+            preserveSheetScroll: true
+          });
+        }
+      })
+      .catch(() => {});
 
     lastLiveCheckMs = Date.now();
   } catch {

@@ -1,15 +1,15 @@
 {
-  "updatedAt": "2026-11-30T16:31:06.238Z",
+  "updatedAt": "2026-12-08T17:23:58.509Z",
   "teamAbbr": "JAX",
   "teamSlug": "jaguars",
   "brandName": "Jags DUUUVAL",
   "seasonYear": 2026,
-  "currentWeek": 13,
-  "teamRecord": "8-3",
+  "currentWeek": 14,
+  "teamRecord": "8-4",
   "divisionRecord": "3-1",
   "conferenceRecord": "7-2",
-  "standingSummary": "1st in AFC South • #2 Seed in AFC",
-  "pointDifferential": "+137 (324 PF / 187 PA)",
+  "standingSummary": "1st in AFC South • #3 Seed in AFC",
+  "pointDifferential": "+119 (333 PF / 214 PA)",
   "byeWeek": 7,
   "coaches": {
     "hc": "Liam Coen",
@@ -32,9 +32,9 @@
     "prevPostUdfaEnd": "2026-05-17T23:59:59-07:00"
   },
   "teamStatus": {
-    "currentWeek": 13,
+    "currentWeek": 14,
     "inPlayoffHunt": true,
-    "playoffSeed": 2,
+    "playoffSeed": 3,
     "seasonConcluded": false,
     "mathematicallyEliminated": false,
     "eliminatedAt": null
@@ -53,7 +53,7 @@
       "gemini-3-flash-preview"
     ],
     "source": "default-free-tier-cascade (gemini-4-hydrogen XHIGH)",
-    "lastCheckedAt": "2026-11-30T16:31:06.238Z",
+    "lastCheckedAt": "2026-12-08T17:23:58.509Z",
     "quotaOwner": "joshalbox@gmail.com"
   }
 }

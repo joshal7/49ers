@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-11-30T16:27:14.323Z",
+  "updatedAt": "2026-12-08T17:16:03.896Z",
   "source": "OverTheCap Live",
   "sourceUrl": "https://overthecap.com/salary-cap/minnesota-vikings",
   "spotracUrl": "https://www.spotrac.com/nfl/minnesota-vikings/cap/",
@@ -10,23 +10,23 @@
       "capCeiling": 314384729,
       "baseLeagueCap": 301200000,
       "capCeilingProjected": false,
-      "totalCapLiabilities": 309384054,
-      "top51": 242676194,
-      "teamCapSpace": 5000675,
-      "otcRawTeamCapSpace": 5000675,
-      "effectiveCapSpace": 5000675,
-      "activeCapSpending": 252059177,
-      "offenseSpend": 153128467,
-      "defenseSpend": 95435555,
+      "totalCapLiabilities": 307749471,
+      "top51": 234031194,
+      "teamCapSpace": 6635258,
+      "otcRawTeamCapSpace": 6635258,
+      "effectiveCapSpace": 6635258,
+      "activeCapSpending": 242884177,
+      "offenseSpend": 143918050,
+      "defenseSpend": 95470972,
       "specialSpend": 3495155,
-      "deadMoneyTotal": 57324877,
+      "deadMoneyTotal": 64865294,
       "injuredReserveTotal": 17753215,
-      "practiceSquadTotal": 3179589,
+      "practiceSquadTotal": 3152922,
       "pupTotal": 0,
       "nfiTotal": 0,
       "exemptTotal": 0,
       "suspendedTotal": 0,
-      "reserveAndPsTotal": 20932804,
+      "reserveAndPsTotal": 20906137,
       "topDeadMoneyEntries": [
         {
           "name": "Jonathan Allen",
@@ -48,6 +48,13 @@
           "slug": "jonathan-greenard",
           "otcId": "8830",
           "otcUrl": "https://overthecap.com/player/jonathan-greenard/8830/"
+        },
+        {
+          "name": "Jauan Jennings",
+          "capCharge": 7340000,
+          "slug": "jauan-jennings",
+          "otcId": "8957",
+          "otcUrl": "https://overthecap.com/player/jauan-jennings/8957/"
         },
         {
           "name": "J.J. McCarthy",
@@ -125,17 +132,10 @@
           "slug": "johnny-hekker",
           "otcId": "1329",
           "otcUrl": "https://overthecap.com/player/johnny-hekker/1329/"
-        },
-        {
-          "name": "Dillon Bell",
-          "capCharge": 255833,
-          "slug": "dillon-bell",
-          "otcId": "13709",
-          "otcUrl": "https://overthecap.com/player/dillon-bell/13709/"
         }
       ],
       "contractedCount": 54,
-      "totalSignedCount": 77
+      "totalSignedCount": 78
     },
     "2027": {
       "year": 2027,
@@ -146,7 +146,7 @@
       "top51": 286117743,
       "teamCapSpace": 29868855,
       "otcRawTeamCapSpace": 29868855,
-      "effectiveCapSpace": 17350897,
+      "effectiveCapSpace": 17727371,
       "activeCapSpending": 286117743,
       "offenseSpend": 181963321,
       "defenseSpend": 101866767,
@@ -280,8 +280,8 @@
   },
   "blueprint": {
     "sourceUrl": "https://overthecap.com/salary-cap/minnesota-vikings",
-    "summary": "Minnesota Vikings hold $5.00M in 2026 OverTheCap space ($5.00M effective) and +$29.87M projected for 2027.",
-    "executiveSummary": "Nolan Teasley and the Vikings front office hold $5.00M in gross 2026 cap space ($5.00M effective), while 2027 currently projects at +$29.87M under an estimated $332M cap ceiling. Rolling unused 2026 cap space 1-for-1 under CBA Article 13 ($4M–$6M target) helps manage scheduled cap escalations for Justin Jefferson, Andrew Van Ginkel, Will Fries, T.J. Hockenson.",
+    "summary": "Minnesota Vikings hold $6.64M in 2026 OverTheCap space ($6.64M effective) and +$29.87M projected for 2027.",
+    "executiveSummary": "Nolan Teasley and the Vikings front office hold $6.64M in gross 2026 cap space ($6.64M effective), while 2027 currently projects at +$29.87M under an estimated $332M cap ceiling. Rolling unused 2026 cap space 1-for-1 under CBA Article 13 ($4M–$6M target) helps manage scheduled cap escalations for Justin Jefferson, Andrew Van Ginkel, Will Fries, T.J. Hockenson.",
     "strategicPillars": [
       {
         "title": "1. CBA Article 13 Rollover Bridge ($4M–$6M Target vs. +$29.87M 2027 Projection)",
@@ -1689,64 +1689,6 @@
             "extension": {
               "deadMoney": 0,
               "capSavings": 3000000
-            }
-          }
-        }
-      }
-    },
-    {
-      "id": "3886598",
-      "otcId": "8957",
-      "otcSlug": "jauan-jennings",
-      "otcUrl": "https://overthecap.com/player/jauan-jennings/8957/",
-      "espnUrl": "https://www.espn.com/nfl/player/_/id/3886598/jauan-jennings",
-      "pfrUrl": "https://www.pro-football-reference.com/players/J/JennJa00.htm",
-      "name": "Jauan Jennings",
-      "position": "WR",
-      "jersey": 14,
-      "headshotUrl": "https://a.espncdn.com/i/headshots/nfl/players/full/3886598.png",
-      "unit": "Offense",
-      "rosterBucket": "active",
-      "contractsByYear": {
-        "2026": {
-          "year": 2026,
-          "rosterBucket": "active",
-          "isVoidYear": false,
-          "baseSalary": 1630000,
-          "proratedSigning": 4500000,
-          "proratedOption": 0,
-          "proratedBonus": 4500000,
-          "rosterBonusRegular": 0,
-          "rosterBonusPerGame": 1870000,
-          "workoutBonus": 0,
-          "otherBonus": 1750000,
-          "currentYearBonuses": 3620000,
-          "guaranteedSalary": 1630000,
-          "capNumber": 9530000,
-          "transactions": {
-            "cut": {
-              "deadMoney": 6130000,
-              "capSavings": 3400000
-            },
-            "june_1_cut": {
-              "deadMoney": 6130000,
-              "capSavings": 3400000
-            },
-            "trade": {
-              "deadMoney": 4500000,
-              "capSavings": 5030000
-            },
-            "june_1_trade": {
-              "deadMoney": 4500000,
-              "capSavings": 5030000
-            },
-            "restructure": {
-              "deadMoney": 0,
-              "capSavings": 0
-            },
-            "extension": {
-              "deadMoney": 0,
-              "capSavings": 1732000
             }
           }
         }
@@ -7316,6 +7258,64 @@
             "june_1_trade": {
               "deadMoney": 0,
               "capSavings": 393333
+            },
+            "restructure": {
+              "deadMoney": 0,
+              "capSavings": 0
+            },
+            "extension": {
+              "deadMoney": 0,
+              "capSavings": 0
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "4241983",
+      "otcId": "9071",
+      "otcSlug": "cody-white",
+      "otcUrl": "https://overthecap.com/player/cody-white/9071/",
+      "espnUrl": "https://www.espn.com/nfl/player/_/id/4241983/cody-white",
+      "pfrUrl": "https://www.pro-football-reference.com/search/search.fcgi?search=Cody%20White",
+      "name": "Cody White",
+      "position": "WR",
+      "jersey": 14,
+      "headshotUrl": "https://a.espncdn.com/i/headshots/nfl/players/full/4241983.png",
+      "unit": "Offense",
+      "rosterBucket": "active",
+      "contractsByYear": {
+        "2026": {
+          "year": 2026,
+          "rosterBucket": "active",
+          "isVoidYear": false,
+          "baseSalary": 1145000,
+          "proratedSigning": 0,
+          "proratedOption": 0,
+          "proratedBonus": 0,
+          "rosterBonusRegular": 0,
+          "rosterBonusPerGame": 0,
+          "workoutBonus": 0,
+          "otherBonus": 0,
+          "currentYearBonuses": 0,
+          "guaranteedSalary": 0,
+          "capNumber": 381667,
+          "transactions": {
+            "cut": {
+              "deadMoney": 0,
+              "capSavings": 381667
+            },
+            "june_1_cut": {
+              "deadMoney": 0,
+              "capSavings": 381667
+            },
+            "trade": {
+              "deadMoney": 0,
+              "capSavings": 381667
+            },
+            "june_1_trade": {
+              "deadMoney": 0,
+              "capSavings": 381667
             },
             "restructure": {
               "deadMoney": 0,

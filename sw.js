@@ -7,7 +7,7 @@ const SW_SUB_MATCH = SW_HOST.match(/^([a-z0-9-]+)\.joshal\.com$/);
 const SW_RAW_SUB = SW_SUB_MATCH ? SW_SUB_MATCH[1] : '49ers';
 const SW_TEAM_SLUG = IS_NFL_HUB_HOST ? 'nfl' : SW_RAW_SUB;
 const SW_DATA_BASE = `./data/teams/${SW_TEAM_SLUG}`;
-const APP_ASSET_VERSION = '212';
+const APP_ASSET_VERSION = '213';
 const STYLES_ASSET_VERSION = '104';
 const CACHE_NAME = IS_NFL_HUB_HOST
   ? `nfl-hub-v${APP_ASSET_VERSION}`
@@ -41,13 +41,16 @@ const CORE_ASSETS = [
   './src/engine/salientMediaEngine.js',
   './src/engine/jargonGlossary.js',
   './src/engine/statsLeaderboardEngine.js',
+  './src/engine/liveStatsSyncEngine.js',
   './src/engine/powerRankingsEngine.js',
+  './src/engine/powerRankingsLiveFetcher.js',
   './src/engine/podcastSpeechEngine.js',
   './src/engine/deepResearchEngine.js',
   './src/engine/geminiStudioPrompts.js',
   './src/components/spiderChart.js',
   './src/components/audioPlayer.js',
   './src/services/dataService.js',
+  './src/services/liveStatsService.js',
   './src/services/sharedApiKeyStore.js',
   './src/services/remoteTeamDossierService.js',
   './src/services/crossTeamLinkService.js',
@@ -315,15 +318,18 @@ self.addEventListener('fetch', event => {
       swNewerDeployDetectedAtMs > 0 &&
       Date.now() - swNewerDeployDetectedAtMs < 60_000;
     event.respondWith(
-      caches.open(CACHE_NAME).then(async cache => {
-        const cached = await cache.match(canonicalStaticKey, { ignoreSearch: true });
+      (async () => {
+        const cache = await caches.open(CACHE_NAME).catch(() => null);
+        const cached = cache
+          ? await cache.match(canonicalStaticKey, { ignoreSearch: true }).catch(() => null)
+          : null;
         if (cached && !bypassStaleSrcCache) {
           return cached.redirected ? cleanRedirectedResponse(cached) : cached;
         }
         try {
           const rawRes = await fetchWithTimeoutSw(event.request.url, { cache: 'no-cache' }, NETWORK_TIMEOUT_MS);
           const outRes = rawRes && rawRes.redirected && rawRes.ok ? await cleanRedirectedResponse(rawRes) : rawRes;
-          if (outRes && outRes.status === 200 && !outRes.redirected && !bypassStaleSrcCache) {
+          if (cache && outRes && outRes.status === 200 && !outRes.redirected && !bypassStaleSrcCache) {
             const clone = outRes.clone();
             safeWaitUntil(event, cache.put(canonicalStaticKey, clone));
           }
@@ -332,9 +338,13 @@ self.addEventListener('fetch', event => {
           if (cached) {
             return cached.redirected ? cleanRedirectedResponse(cached) : cached;
           }
-          return Response.error();
+          try {
+            return await fetch(event.request);
+          } catch {
+            return Response.error();
+          }
         }
-      })
+      })()
     );
     return;
   }

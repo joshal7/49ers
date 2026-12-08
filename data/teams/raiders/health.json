@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-11-30T16:31:58.684Z",
+  "updatedAt": "2026-12-08T17:24:44.532Z",
   "week": 14,
   "byeWeek": 13,
   "sourceUrl": "https://www.raiders.com/team/injury-report/",
@@ -32,32 +32,7 @@
       "factors": [
         "Remains in early stages of NFL 5-Step Concussion Protocol"
       ],
-      "beatComment": "inactive"
-    },
-    {
-      "playerId": "4432665",
-      "name": "Brock Bowers",
-      "position": "TE",
-      "jersey": 89,
-      "headshotUrl": "https://a.espncdn.com/i/headshots/nfl/players/full/4432665.png",
-      "rosterBucket": "active",
-      "isIrReturnWindow": false,
-      "sustainedInLastGame": false,
-      "wed": "-",
-      "thu": "-",
-      "fri": "-",
-      "injuryType": "Ankle",
-      "gameStatus": "Questionable",
-      "playProbabilityPct": 52,
-      "priorDayPlayProbabilityPct": null,
-      "hasPreReportPracticeReturnDelta": false,
-      "isMidWeekAdditionDelta": false,
-      "playBadgeLabel": "52% • GTD",
-      "archetypeNote": "High-snap focal-point tight end with high active conversion on minor mid-week tags.",
-      "factors": [
-        "Missed 2 consecutive games without practice participation — awaiting Wednesday report"
-      ],
-      "beatComment": "\"We expect to get Brock healthy and have him ready for the Chargers,\" Kubiak said of the star tight end, who was able to get in limited practices this past Wednesday and Thursday before missing Friday's session and being listed as questionable to face Cleveland. While Bowers managers will need to find a replacement for him once again this coming week, they can at least tentatively pencil in him for Las Vegas' Dec. 13 home game against the Chargers. In his absence Sunday, fellow TE Michael Mayer logged a 5/73/1 receiving line on a team-high five targets."
+      "beatComment": "questionable"
     },
     {
       "playerId": "4429109",
@@ -82,107 +57,33 @@
       "factors": [
         "Missed 2 consecutive games without practice participation — awaiting Wednesday report"
       ],
-      "beatComment": "inactive"
+      "beatComment": "questionable"
     },
     {
-      "playerId": "4685978",
-      "name": "Darrell Luter Jr.",
-      "position": "CB",
-      "jersey": 25,
-      "headshotUrl": "https://a.espncdn.com/i/headshots/nfl/players/full/4685978.png",
-      "rosterBucket": "active",
-      "isIrReturnWindow": false,
-      "sustainedInLastGame": false,
-      "wed": "-",
-      "thu": "-",
-      "fri": "-",
-      "injuryType": "Knee",
-      "gameStatus": "Questionable",
-      "playProbabilityPct": 43,
-      "priorDayPlayProbabilityPct": null,
-      "hasPreReportPracticeReturnDelta": false,
-      "isMidWeekAdditionDelta": false,
-      "playBadgeLabel": "43% • Long Shot",
-      "archetypeNote": "Perimeter speed/cut position (CB) — requires full deceleration/burst clearance on lower-body tags (76% Questionable baseline).",
-      "factors": [
-        "Missed prior game without practice participation — awaiting Wednesday report"
-      ],
-      "beatComment": "Luter has appeared in eight games this season but has yet to play a single defensive snap, as he's been glued to special teams for Las Vegas. He has four tackles (two solo) in kick coverage."
-    },
-    {
-      "playerId": "4430896",
-      "name": "JJ Pegues",
-      "position": "DT",
-      "jersey": 92,
-      "headshotUrl": "https://a.espncdn.com/i/headshots/nfl/players/full/4430896.png",
-      "rosterBucket": "active",
-      "isIrReturnWindow": false,
-      "sustainedInLastGame": false,
-      "wed": "-",
-      "thu": "-",
-      "fri": "-",
-      "injuryType": "Elbow",
-      "gameStatus": "Questionable",
-      "playProbabilityPct": 45,
-      "priorDayPlayProbabilityPct": null,
-      "hasPreReportPracticeReturnDelta": false,
-      "isMidWeekAdditionDelta": false,
-      "playBadgeLabel": "45% • Long Shot",
-      "archetypeNote": "Trench/box position (DT) — historically higher active rate through braced upper-body & ankle soreness (81% baseline).",
-      "factors": [
-        "Missed prior game without practice participation — awaiting Wednesday report"
-      ],
-      "beatComment": "Pegues practiced in full throughout the week but was still tagged as questionable for the Week 12 meeting with Cleveland. The 25-year-old won't be active Sunday night, meaning his next opportunity to play will come in Week 14 versus the Chargers, after the Raiders' bye."
-    },
-    {
-      "playerId": "4243916",
-      "name": "Patrick Johnson",
-      "position": "DE",
-      "jersey": 93,
-      "headshotUrl": "https://a.espncdn.com/i/headshots/nfl/players/full/4243916.png",
+      "playerId": "4401805",
+      "name": "Dareke Young",
+      "position": "WR",
+      "jersey": 81,
+      "headshotUrl": "https://a.espncdn.com/i/headshots/nfl/players/full/4401805.png",
       "rosterBucket": "active",
       "isIrReturnWindow": false,
       "sustainedInLastGame": true,
       "wed": "-",
       "thu": "-",
       "fri": "-",
-      "injuryType": "Neck",
+      "injuryType": "Stinger",
       "gameStatus": "Questionable",
-      "playProbabilityPct": 0,
+      "playProbabilityPct": 62,
       "priorDayPlayProbabilityPct": null,
       "hasPreReportPracticeReturnDelta": false,
       "isMidWeekAdditionDelta": false,
-      "playBadgeLabel": "0% • Out",
-      "archetypeNote": "Standard NFL positional availability baseline (78% Questionable conversion).",
+      "playBadgeLabel": "62% • GTD",
+      "archetypeNote": "Perimeter speed/cut position (WR) — requires full deceleration/burst clearance on lower-body tags (76% Questionable baseline).",
       "factors": [
-        "Officially ruled Out on weekly game status report"
+        "Exited prior game with injury and did not return — awaiting Wednesday practice evaluation",
+        "In-game aggravation / recurrence of prior-week Stinger injury (-6% caution)"
       ],
-      "beatComment": "Johnson was on the field for the Raiders through the first seven weeks of the 2026 campaign. However, he suffered a neck injury along the way and was placed on injured reserve. The 27-year-old was officially activated Saturday and is now cleared to return from a four-game absence Sunday against Cleveland. Johnson has spent most of his time this season on special teams, and that is expected to continue."
-    },
-    {
-      "playerId": "5157289",
-      "name": "Jermod McCoy",
-      "position": "CB",
-      "jersey": 28,
-      "headshotUrl": "https://a.espncdn.com/i/headshots/nfl/players/full/5157289.png",
-      "rosterBucket": "active",
-      "isIrReturnWindow": false,
-      "sustainedInLastGame": true,
-      "wed": "-",
-      "thu": "-",
-      "fri": "-",
-      "injuryType": "Knee",
-      "gameStatus": "Questionable",
-      "playProbabilityPct": 72,
-      "priorDayPlayProbabilityPct": null,
-      "hasPreReportPracticeReturnDelta": false,
-      "isMidWeekAdditionDelta": false,
-      "playBadgeLabel": "72% • GTD",
-      "archetypeNote": "Perimeter speed/cut position (CB) — requires full deceleration/burst clearance on lower-body tags (76% Questionable baseline).",
-      "factors": [
-        "Active in prior game; day-to-day evaluation ahead of Wednesday practice (base prior 76%)"
-      ],
-      "beatComment": "McCoy tore the ACL in his right knee in January 2025 while playing college ball at Tennessee. Although it's unclear if it's the same knee, he might not be able to finish Sunday's game regardless."
+      "beatComment": "Young was diagnosed with a stinger in the first half of the Raiders' 38-24 loss to the Broncos and did not return. However, his ability to practice in full Wednesday indicates that the fifth-year wide receiver will be available for Sunday's road game against the Browns. Young has mostly operated on special teams this season and has not been targeted in the passing game since Week 4 against the Chiefs."
     },
     {
       "playerId": "4045305",
@@ -210,55 +111,132 @@
       "beatComment": "It's unclear how Thomas picked up the injury, though it may be severe enough to keep him off the field for the remainder of Sunday's contest. With Brock Bowers (ankle) ruled out ahead of the meeting with the Browns, Michael Mayer and Carter Runyon would be the only available tight ends if Thomas can't return."
     },
     {
-      "playerId": "4401805",
-      "name": "Dareke Young",
-      "position": "WR",
-      "jersey": 81,
-      "headshotUrl": "https://a.espncdn.com/i/headshots/nfl/players/full/4401805.png",
+      "playerId": "4243916",
+      "name": "Patrick Johnson",
+      "position": "DE",
+      "jersey": 93,
+      "headshotUrl": "https://a.espncdn.com/i/headshots/nfl/players/full/4243916.png",
       "rosterBucket": "active",
       "isIrReturnWindow": false,
       "sustainedInLastGame": true,
       "wed": "-",
       "thu": "-",
       "fri": "-",
-      "injuryType": "Stinger",
+      "injuryType": "Neck",
       "gameStatus": "Questionable",
-      "playProbabilityPct": 62,
+      "playProbabilityPct": 74,
       "priorDayPlayProbabilityPct": null,
       "hasPreReportPracticeReturnDelta": false,
       "isMidWeekAdditionDelta": false,
-      "playBadgeLabel": "62% • GTD",
-      "archetypeNote": "Perimeter speed/cut position (WR) — requires full deceleration/burst clearance on lower-body tags (76% Questionable baseline).",
+      "playBadgeLabel": "74% • GTD",
+      "archetypeNote": "Standard NFL positional availability baseline (78% Questionable conversion).",
       "factors": [
-        "Exited prior game with injury and did not return — awaiting Wednesday practice evaluation",
-        "In-game aggravation / recurrence of prior-week Stinger injury (-6% caution)"
+        "Active in prior game; day-to-day evaluation ahead of Wednesday practice (base prior 78%)"
       ],
-      "beatComment": "Young was diagnosed with a stinger in the first half of the Raiders' 38-24 loss to the Broncos and did not return. However, his ability to practice in full Wednesday indicates that the fifth-year wide receiver will be available for Sunday's road game against the Browns. Young has mostly operated on special teams this season and has not been targeted in the passing game since Week 4 against the Chiefs."
-    }
-  ],
-  "irAndReserveTracker": [
+      "beatComment": "Johnson was on the field for the Raiders through the first seven weeks of the 2026 campaign. However, he suffered a neck injury along the way and was placed on injured reserve. The 27-year-old was officially activated Saturday and is now cleared to return from a four-game absence Sunday against Cleveland. Johnson has spent most of his time this season on special teams, and that is expected to continue."
+    },
     {
-      "playerId": "4875295",
-      "name": "Jackson Powers-Johnson",
-      "position": "G",
-      "jersey": 58,
-      "headshotUrl": "https://a.espncdn.com/i/headshots/nfl/players/full/4875295.png",
-      "injuryType": "Achilles",
-      "status": "Injured Reserve",
-      "isSeasonEnding": false,
-      "isPracticeWindowOpen": false,
-      "isPracticeWindowExpected": false,
+      "playerId": "5157289",
+      "name": "Jermod McCoy",
+      "position": "CB",
+      "jersey": 28,
+      "headshotUrl": "https://a.espncdn.com/i/headshots/nfl/players/full/5157289.png",
+      "rosterBucket": "active",
+      "isIrReturnWindow": false,
+      "sustainedInLastGame": false,
       "wed": "-",
       "thu": "-",
       "fri": "-",
-      "placedBeforeWeek": 12,
-      "earliestEligibleWeek": 17,
-      "projectedReturnWeek": "Est. Week 17 (Jan 3)",
-      "byeWeekNote": "Week 13 Bye excluded from NFL 4-game minimum count",
-      "playProbabilityPct": 0,
-      "playBadgeLabel": "0% • IR",
-      "beatNote": "The offensive lineman was injured in practice Friday and had been ruled out for Sunday night's game against the Browns. He'll now miss at least the next four contests, but it sounds like Powers-Johnson could be dealing with a serious injury. Trey Zuhn will continue to man right guard for Las Vegas."
+      "injuryType": "Knee",
+      "gameStatus": "Questionable",
+      "playProbabilityPct": 76,
+      "priorDayPlayProbabilityPct": null,
+      "hasPreReportPracticeReturnDelta": false,
+      "isMidWeekAdditionDelta": false,
+      "playBadgeLabel": "76% • GTD",
+      "archetypeNote": "Perimeter speed/cut position (CB) — requires full deceleration/burst clearance on lower-body tags (76% Questionable baseline).",
+      "factors": [
+        "Questionable tag adjusted by player career prior (76%)"
+      ],
+      "beatComment": "McCoy fell to the fourth round of the 2026 NFL Draft over concerns about his surgically repaired knee, but he didn't experience any setbacks during the regular season prior to Week 12. He made his first career start in Week 11 against the Broncos and was expected to reprise that role against Cleveland before the issue popped up during pregame activities. Head coach Klint Kubiak said Monday that he expects McCoy to be available for practice following the Week 13 bye, per Levi Edwards of the Raiders' official site. However, if McCoy were to miss time, then Darien Porter would start at outside cornerback opposite Eric Stokes."
     },
+    {
+      "playerId": "4685978",
+      "name": "Darrell Luter Jr.",
+      "position": "CB",
+      "jersey": 25,
+      "headshotUrl": "https://a.espncdn.com/i/headshots/nfl/players/full/4685978.png",
+      "rosterBucket": "active",
+      "isIrReturnWindow": false,
+      "sustainedInLastGame": false,
+      "wed": "-",
+      "thu": "-",
+      "fri": "-",
+      "injuryType": "Knee",
+      "gameStatus": "Questionable",
+      "playProbabilityPct": 76,
+      "priorDayPlayProbabilityPct": null,
+      "hasPreReportPracticeReturnDelta": false,
+      "isMidWeekAdditionDelta": false,
+      "playBadgeLabel": "76% • GTD",
+      "archetypeNote": "Perimeter speed/cut position (CB) — requires full deceleration/burst clearance on lower-body tags (76% Questionable baseline).",
+      "factors": [
+        "Questionable tag adjusted by player career prior (76%)"
+      ],
+      "beatComment": "questionable"
+    },
+    {
+      "playerId": "4430896",
+      "name": "JJ Pegues",
+      "position": "DT",
+      "jersey": 92,
+      "headshotUrl": "https://a.espncdn.com/i/headshots/nfl/players/full/4430896.png",
+      "rosterBucket": "active",
+      "isIrReturnWindow": false,
+      "sustainedInLastGame": false,
+      "wed": "-",
+      "thu": "-",
+      "fri": "-",
+      "injuryType": "Elbow",
+      "gameStatus": "Questionable",
+      "playProbabilityPct": 81,
+      "priorDayPlayProbabilityPct": null,
+      "hasPreReportPracticeReturnDelta": false,
+      "isMidWeekAdditionDelta": false,
+      "playBadgeLabel": "81% • GTD",
+      "archetypeNote": "Trench/box position (DT) — historically higher active rate through braced upper-body & ankle soreness (81% baseline).",
+      "factors": [
+        "Questionable tag adjusted by player career prior (81%)"
+      ],
+      "beatComment": "questionable"
+    },
+    {
+      "playerId": "4432665",
+      "name": "Brock Bowers",
+      "position": "TE",
+      "jersey": 89,
+      "headshotUrl": "https://a.espncdn.com/i/headshots/nfl/players/full/4432665.png",
+      "rosterBucket": "active",
+      "isIrReturnWindow": false,
+      "sustainedInLastGame": false,
+      "wed": "-",
+      "thu": "-",
+      "fri": "-",
+      "injuryType": "Ankle",
+      "gameStatus": "Questionable",
+      "playProbabilityPct": 84,
+      "priorDayPlayProbabilityPct": null,
+      "hasPreReportPracticeReturnDelta": false,
+      "isMidWeekAdditionDelta": false,
+      "playBadgeLabel": "84% • GTD",
+      "archetypeNote": "High-snap focal-point tight end with high active conversion on minor mid-week tags.",
+      "factors": [
+        "Questionable tag adjusted by player career prior (90%)"
+      ],
+      "beatComment": "questionable"
+    }
+  ],
+  "irAndReserveTracker": [
     {
       "playerId": "4431414",
       "name": "Tim Keenan III",
@@ -324,6 +302,28 @@
       "playProbabilityPct": 0,
       "playBadgeLabel": "0% • Out for Season",
       "beatNote": "Anusiem will be forced to miss the entire upcoming season after suffering a knee injury during Thursday's preseason game versus the Texans. The 25-year-old will now shift his focus to getting healthy for the 2027 campaign."
+    },
+    {
+      "playerId": "4875295",
+      "name": "Jackson Powers-Johnson",
+      "position": "G",
+      "jersey": 58,
+      "headshotUrl": "https://a.espncdn.com/i/headshots/nfl/players/full/4875295.png",
+      "injuryType": "Achilles (Surgery)",
+      "status": "Season-Ending IR",
+      "isSeasonEnding": true,
+      "isPracticeWindowOpen": false,
+      "isPracticeWindowExpected": false,
+      "wed": "-",
+      "thu": "-",
+      "fri": "-",
+      "placedBeforeWeek": 12,
+      "earliestEligibleWeek": null,
+      "projectedReturnWeek": "Out for Season",
+      "byeWeekNote": "Season-ending IR — ineligible to return in 2026",
+      "playProbabilityPct": 0,
+      "playBadgeLabel": "0% • Out for Season",
+      "beatNote": "Powers-Johnson had been relegated to a depth role since Week 5 after opening the season as the Raiders' starting right guard, but he'll now be unavailable for the remainder of the campaign. In his absence, 2025 third-rounder Caleb Rogers is the clear top backup on the interior of Las Vegas' offensive line."
     },
     {
       "playerId": "4688538",

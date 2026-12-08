@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-11-30T16:30:52.977Z",
+  "updatedAt": "2026-12-08T17:23:50.093Z",
   "week": 14,
   "byeWeek": 13,
   "sourceUrl": "https://www.colts.com/team/injury-report/",
@@ -9,108 +9,6 @@
   "maxRegularSeasonIrDesignations": 8,
   "gameDayRoster": null,
   "practiceReport": [
-    {
-      "playerId": "4037361",
-      "name": "Charvarius Ward",
-      "position": "CB",
-      "jersey": 7,
-      "headshotUrl": "https://a.espncdn.com/i/headshots/nfl/players/full/4037361.png",
-      "rosterBucket": "active",
-      "isIrReturnWindow": false,
-      "sustainedInLastGame": false,
-      "wed": "-",
-      "thu": "-",
-      "fri": "-",
-      "injuryType": "Knee",
-      "gameStatus": "Questionable",
-      "playProbabilityPct": 50,
-      "priorDayPlayProbabilityPct": null,
-      "hasPreReportPracticeReturnDelta": false,
-      "isMidWeekAdditionDelta": false,
-      "playBadgeLabel": "50% • GTD",
-      "archetypeNote": "Veteran starter profile (9th NFL season, 87% snap share) — elevated Questionable active conversion (84%) & Wednesday maintenance tolerance.",
-      "factors": [
-        "Missed 2 consecutive games without practice participation — awaiting Wednesday report"
-      ],
-      "beatComment": "inactive"
-    },
-    {
-      "playerId": "3863182",
-      "name": "Jerry Tillery",
-      "position": "DT",
-      "jersey": 94,
-      "headshotUrl": "https://a.espncdn.com/i/headshots/nfl/players/full/3863182.png",
-      "rosterBucket": "active",
-      "isIrReturnWindow": false,
-      "sustainedInLastGame": false,
-      "wed": "-",
-      "thu": "-",
-      "fri": "-",
-      "injuryType": "Calf",
-      "gameStatus": "Questionable",
-      "playProbabilityPct": 44,
-      "priorDayPlayProbabilityPct": null,
-      "hasPreReportPracticeReturnDelta": false,
-      "isMidWeekAdditionDelta": false,
-      "playBadgeLabel": "44% • Long Shot",
-      "archetypeNote": "Trench/box position (DT) — historically higher active rate through braced upper-body & ankle soreness (81% baseline).",
-      "factors": [
-        "Missed 3 consecutive games without practice participation — awaiting Wednesday report",
-        "Soft-tissue re-aggravation caution (Calf)"
-      ],
-      "beatComment": "inactive"
-    },
-    {
-      "playerId": "4892240",
-      "name": "Jalen Travis",
-      "position": "OT",
-      "jersey": 75,
-      "headshotUrl": "https://a.espncdn.com/i/headshots/nfl/players/full/4892240.png",
-      "rosterBucket": "active",
-      "isIrReturnWindow": false,
-      "sustainedInLastGame": false,
-      "wed": "-",
-      "thu": "-",
-      "fri": "-",
-      "injuryType": "Knee",
-      "gameStatus": "Questionable",
-      "playProbabilityPct": 49,
-      "priorDayPlayProbabilityPct": null,
-      "hasPreReportPracticeReturnDelta": false,
-      "isMidWeekAdditionDelta": false,
-      "playBadgeLabel": "49% • Long Shot",
-      "archetypeNote": "Every-down starter workload (93% snaps) — 82% active conversion baseline when logging Limited Friday reps.",
-      "factors": [
-        "Missed 3 consecutive games without practice participation — awaiting Wednesday report"
-      ],
-      "beatComment": "inactive"
-    },
-    {
-      "playerId": "4362523",
-      "name": "Will Mallory",
-      "position": "TE",
-      "jersey": 86,
-      "headshotUrl": "https://a.espncdn.com/i/headshots/nfl/players/full/4362523.png",
-      "rosterBucket": "active",
-      "isIrReturnWindow": false,
-      "sustainedInLastGame": false,
-      "wed": "-",
-      "thu": "-",
-      "fri": "-",
-      "injuryType": "Hamstring",
-      "gameStatus": "Questionable",
-      "playProbabilityPct": 43,
-      "priorDayPlayProbabilityPct": null,
-      "hasPreReportPracticeReturnDelta": false,
-      "isMidWeekAdditionDelta": false,
-      "playBadgeLabel": "43% • Long Shot",
-      "archetypeNote": "Standard NFL positional availability baseline (78% Questionable conversion).",
-      "factors": [
-        "Missed 2 consecutive games without practice participation — awaiting Wednesday report",
-        "Soft-tissue re-aggravation caution (Hamstring)"
-      ],
-      "beatComment": "inactive"
-    },
     {
       "playerId": "4686468",
       "name": "Seth McGowan",
@@ -135,33 +33,7 @@
         "Missed prior game without practice participation — awaiting Wednesday report",
         "Soft-tissue re-aggravation caution (Hamstring)"
       ],
-      "beatComment": "inactive"
-    },
-    {
-      "playerId": "3843843",
-      "name": "Arden Key",
-      "position": "DE",
-      "jersey": 98,
-      "headshotUrl": "https://a.espncdn.com/i/headshots/nfl/players/full/3843843.png",
-      "rosterBucket": "active",
-      "isIrReturnWindow": false,
-      "sustainedInLastGame": true,
-      "wed": "-",
-      "thu": "-",
-      "fri": "-",
-      "injuryType": "Calf",
-      "gameStatus": "Questionable",
-      "playProbabilityPct": 69,
-      "priorDayPlayProbabilityPct": null,
-      "hasPreReportPracticeReturnDelta": false,
-      "isMidWeekAdditionDelta": false,
-      "playBadgeLabel": "69% • GTD",
-      "archetypeNote": "Standard NFL positional availability baseline (78% Questionable conversion).",
-      "factors": [
-        "Active in prior game; day-to-day evaluation ahead of Wednesday practice (base prior 78%)",
-        "Soft-tissue re-aggravation caution (Calf)"
-      ],
-      "beatComment": "Key exited the fourth quarter of Sunday's contest with a calf injury. Key logged two tackles (one solo), including 0.5 sacks, before exiting the game. Carl Lawson or Jaylahn Tuimoloau should see more defensive snaps while Key undergoes further evaluation."
+      "beatComment": "questionable"
     },
     {
       "playerId": "4427250",
@@ -190,11 +62,63 @@
       "beatComment": "Gardner did not play in the Colts' Week 11 loss to the Texans due to a calf injury. The cornerback has recovered since Thursday's contest and is all set to practice in full throughout Week 12 prep. Gardner's fellow starting cornerback Charvarius Ward (knee) also missed Week 11 and was a limited participant Wednesday, meaning the Colts could get both corners back for Sunday against the Giants."
     },
     {
-      "playerId": "4722908",
-      "name": "Drew Ogletree",
+      "playerId": "4362523",
+      "name": "Will Mallory",
       "position": "TE",
-      "jersey": 85,
-      "headshotUrl": "https://a.espncdn.com/i/headshots/nfl/players/full/4722908.png",
+      "jersey": 86,
+      "headshotUrl": "https://a.espncdn.com/i/headshots/nfl/players/full/4362523.png",
+      "rosterBucket": "active",
+      "isIrReturnWindow": false,
+      "sustainedInLastGame": false,
+      "wed": "-",
+      "thu": "-",
+      "fri": "-",
+      "injuryType": "Hamstring",
+      "gameStatus": "Questionable",
+      "playProbabilityPct": 43,
+      "priorDayPlayProbabilityPct": null,
+      "hasPreReportPracticeReturnDelta": false,
+      "isMidWeekAdditionDelta": false,
+      "playBadgeLabel": "43% • Long Shot",
+      "archetypeNote": "Standard NFL positional availability baseline (78% Questionable conversion).",
+      "factors": [
+        "Missed 2 consecutive games without practice participation — awaiting Wednesday report",
+        "Soft-tissue re-aggravation caution (Hamstring)"
+      ],
+      "beatComment": "questionable"
+    },
+    {
+      "playerId": "3863182",
+      "name": "Jerry Tillery",
+      "position": "DT",
+      "jersey": 94,
+      "headshotUrl": "https://a.espncdn.com/i/headshots/nfl/players/full/3863182.png",
+      "rosterBucket": "active",
+      "isIrReturnWindow": false,
+      "sustainedInLastGame": false,
+      "wed": "-",
+      "thu": "-",
+      "fri": "-",
+      "injuryType": "Calf",
+      "gameStatus": "Questionable",
+      "playProbabilityPct": 44,
+      "priorDayPlayProbabilityPct": null,
+      "hasPreReportPracticeReturnDelta": false,
+      "isMidWeekAdditionDelta": false,
+      "playBadgeLabel": "44% • Long Shot",
+      "archetypeNote": "Trench/box position (DT) — historically higher active rate through braced upper-body & ankle soreness (81% baseline).",
+      "factors": [
+        "Missed 3 consecutive games without practice participation — awaiting Wednesday report",
+        "Soft-tissue re-aggravation caution (Calf)"
+      ],
+      "beatComment": "questionable"
+    },
+    {
+      "playerId": "4892240",
+      "name": "Jalen Travis",
+      "position": "OT",
+      "jersey": 75,
+      "headshotUrl": "https://a.espncdn.com/i/headshots/nfl/players/full/4892240.png",
       "rosterBucket": "active",
       "isIrReturnWindow": false,
       "sustainedInLastGame": false,
@@ -203,16 +127,67 @@
       "fri": "-",
       "injuryType": "Knee",
       "gameStatus": "Questionable",
-      "playProbabilityPct": 78,
+      "playProbabilityPct": 49,
       "priorDayPlayProbabilityPct": null,
       "hasPreReportPracticeReturnDelta": false,
       "isMidWeekAdditionDelta": false,
-      "playBadgeLabel": "78% • GTD",
+      "playBadgeLabel": "49% • Long Shot",
+      "archetypeNote": "Every-down starter workload (93% snaps) — 82% active conversion baseline when logging Limited Friday reps.",
+      "factors": [
+        "Missed 3 consecutive games without practice participation — awaiting Wednesday report"
+      ],
+      "beatComment": "questionable"
+    },
+    {
+      "playerId": "4037361",
+      "name": "Charvarius Ward",
+      "position": "CB",
+      "jersey": 7,
+      "headshotUrl": "https://a.espncdn.com/i/headshots/nfl/players/full/4037361.png",
+      "rosterBucket": "active",
+      "isIrReturnWindow": false,
+      "sustainedInLastGame": false,
+      "wed": "-",
+      "thu": "-",
+      "fri": "-",
+      "injuryType": "Knee",
+      "gameStatus": "Questionable",
+      "playProbabilityPct": 50,
+      "priorDayPlayProbabilityPct": null,
+      "hasPreReportPracticeReturnDelta": false,
+      "isMidWeekAdditionDelta": false,
+      "playBadgeLabel": "50% • GTD",
+      "archetypeNote": "Veteran starter profile (9th NFL season, 87% snap share) — elevated Questionable active conversion (84%) & Wednesday maintenance tolerance.",
+      "factors": [
+        "Missed 2 consecutive games without practice participation — awaiting Wednesday report"
+      ],
+      "beatComment": "questionable"
+    },
+    {
+      "playerId": "3843843",
+      "name": "Arden Key",
+      "position": "DE",
+      "jersey": 98,
+      "headshotUrl": "https://a.espncdn.com/i/headshots/nfl/players/full/3843843.png",
+      "rosterBucket": "active",
+      "isIrReturnWindow": false,
+      "sustainedInLastGame": true,
+      "wed": "-",
+      "thu": "-",
+      "fri": "-",
+      "injuryType": "Calf",
+      "gameStatus": "Questionable",
+      "playProbabilityPct": 69,
+      "priorDayPlayProbabilityPct": null,
+      "hasPreReportPracticeReturnDelta": false,
+      "isMidWeekAdditionDelta": false,
+      "playBadgeLabel": "69% • GTD",
       "archetypeNote": "Standard NFL positional availability baseline (78% Questionable conversion).",
       "factors": [
-        "Questionable tag adjusted by player career prior (78%)"
+        "Active in prior game; day-to-day evaluation ahead of Wednesday practice (base prior 78%)",
+        "Soft-tissue re-aggravation caution (Calf)"
       ],
-      "beatComment": "After sandwiching a full practice in between two missed practices during Week 12 prep, Ogletree took a questionable tag into Sunday but has received the green light to play. He'll be one of three tight ends active for the Colts, joining Tyler Warren and Pharaoh Brown in uniform while Will Mallory (hamstring) is sidelined."
+      "beatComment": "Key exited the fourth quarter of Sunday's contest with a calf injury. Key logged two tackles (one solo), including 0.5 sacks, before exiting the game. Carl Lawson or Jaylahn Tuimoloau should see more defensive snaps while Key undergoes further evaluation."
     },
     {
       "playerId": "4361196",
@@ -239,6 +214,31 @@
         "Soft-tissue re-aggravation caution (Groin)"
       ],
       "beatComment": "Taylor-Britt was activated from injured reserve Saturday, and his absence from the Colts' inactive list confirms that the fifth-year defensive back will be available for Sunday's contest. He's missed the Colts' last four games while recovering from a groin injury, and he could see a fair amount of work in the secondary, given that starting outside cornerback Charvarius Ward (knee) is inactive."
+    },
+    {
+      "playerId": "4722908",
+      "name": "Drew Ogletree",
+      "position": "TE",
+      "jersey": 85,
+      "headshotUrl": "https://a.espncdn.com/i/headshots/nfl/players/full/4722908.png",
+      "rosterBucket": "active",
+      "isIrReturnWindow": false,
+      "sustainedInLastGame": false,
+      "wed": "-",
+      "thu": "-",
+      "fri": "-",
+      "injuryType": "Knee",
+      "gameStatus": "Questionable",
+      "playProbabilityPct": 78,
+      "priorDayPlayProbabilityPct": null,
+      "hasPreReportPracticeReturnDelta": false,
+      "isMidWeekAdditionDelta": false,
+      "playBadgeLabel": "78% • GTD",
+      "archetypeNote": "Standard NFL positional availability baseline (78% Questionable conversion).",
+      "factors": [
+        "Questionable tag adjusted by player career prior (78%)"
+      ],
+      "beatComment": "After sandwiching a full practice in between two missed practices during Week 12 prep, Ogletree took a questionable tag into Sunday but has received the green light to play. He'll be one of three tight ends active for the Colts, joining Tyler Warren and Pharaoh Brown in uniform while Will Mallory (hamstring) is sidelined."
     }
   ],
   "irAndReserveTracker": [
@@ -324,11 +324,11 @@
       "fri": "-",
       "placedBeforeWeek": 12,
       "earliestEligibleWeek": 17,
-      "projectedReturnWeek": "Est. Week 18 (Jan 9)",
+      "projectedReturnWeek": "Est. Week 17 (Jan 3)",
       "byeWeekNote": "Week 13 Bye excluded from NFL 4-game minimum count",
       "playProbabilityPct": 0,
       "playBadgeLabel": "0% • IR",
-      "beatNote": "Additionally, Pierce acknowledged that playing in Week 1 was a bit lofty, per Bowen, with the WR saying Wednesday that he was still managing some pain at that stage. In any case, Pierce indicated that he's confident that his current recovery plan will lead to a full return to health. When that will be remains to be seen, but the 2022 second-rounder is still on IR ahead of Week 12, with the Colts presumably not planning to rush him back given the team's 3-8 record in a campaign that's been marked by the team moving several key players ahead of the trade deadline."
+      "beatNote": "Pierce has been on injured reserve since Sept. 26, and while Steichen has reiterated on multiple occasions that the wideout hasn't been shut down for the season, his return to game action doesn't appear imminent either. Until the Colts elect to designate Pierce for return from IR, he won't be eligible to practice and will lack a clear target date to play. Given that the 3-9 Colts aren't in the mix for a playoff spot, ensuring Pierce is in optimal health heading into 2027 likely takes precedence over getting him back on the field late in a non-contending season."
     },
     {
       "playerId": "4240896",

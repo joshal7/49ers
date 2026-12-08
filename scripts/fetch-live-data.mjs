@@ -124,6 +124,7 @@ import {
   canonicalInjuryPlayerKey,
   classifyIrAndReserveTimeline,
   computePlayerPlayProbability,
+  computeTeamHealthSummary,
   detectOpen21DayIrWindowFromHistory,
   doesClauseMentionPlayer,
   extractPracticeDaysFromText,
@@ -132,7 +133,8 @@ import {
   pickMeaningfulInjuryComment,
   reconcileRosterAndHealthWithNews,
   resolveOfficialReportGameStatus,
-  scopeBeatTextToPlayer
+  scopeBeatTextToPlayer,
+  select22OffDefStartersFromDepthChart
 } from '../src/engine/injuryProbabilityModel.js';
 import {
   extractCompletedGameRecapSummary,
@@ -2847,8 +2849,8 @@ async function buildTeamBundle(team, leagueCtx, { geminiApiKey = '', overflowApi
           fantasyStatusAbbr: irFantasyAbbr,
           isIrReturnQuestionable,
           sustainedInLastGame: earlySustainedInLastGame,
-          ...(earlySustainedInLastGame && latestCompletedGame?.week
-            ? { sustainedInWeek: Number(latestCompletedGame.week) }
+          ...(earlySustainedInLastGame && lastCompletedWeekForRollover
+            ? { sustainedInWeek: Number(lastCompletedWeekForRollover) }
             : {}),
           exitedPriorGameWithoutReturn: earlyExitedWithoutReturn,
           missedPriorGame:
@@ -2964,6 +2966,7 @@ async function buildTeamBundle(team, leagueCtx, { geminiApiKey = '', overflowApi
             name: matched.name || ath.displayName,
             jersey: matched.jersey ?? null,
             headshotUrl: matched.headshotUrl || '',
+            primarySnapPct: Number(matched.primarySnapPct || 0),
             baselineRank: idx + 1,
             playProbabilityPct: probVal,
             statusBadge: matched.health?.playBadgeLabel || `${probVal}% • Full Go`,
@@ -3159,6 +3162,20 @@ async function buildTeamBundle(team, leagueCtx, { geminiApiKey = '', overflowApi
   }
 
   // Build Opponent Active Roster (>=40 active players), Starter Depth Keys & Healthy 1st-String Starters (full 32-team parity!)
+  const resolveOppPrimarySnapPct = (playerName, posAbbr = '') => {
+    const nk = normPlayerName(playerName || '');
+    if (!nk) return null;
+    const snapObj = nflCtx?.snapsAllTeamsByName?.get(nk) || null;
+    if (!snapObj || !snapObj.games) return null;
+    const unit = mapPositionToUnit(posAbbr);
+    const pct =
+      unit === 'Offense'
+        ? Math.round((snapObj.offPctSum / Math.max(1, snapObj.games)) * 100)
+        : unit === 'Defense'
+          ? Math.round((snapObj.defPctSum / Math.max(1, snapObj.games)) * 100)
+          : Math.round((snapObj.stPctSum / Math.max(1, snapObj.games)) * 100);
+    return Number.isFinite(pct) && pct > 0 ? pct : null;
+  };
   const oppActiveRoster = [];
   const oppRosterByKey = new Map();
   for (const grp of oppRosterRaw?.athletes || []) {
@@ -3169,10 +3186,11 @@ async function buildTeamBundle(team, leagueCtx, { geminiApiKey = '', overflowApi
       if (!nm) continue;
       const ck = canonicalInjuryPlayerKey(nm);
       if (oppRosterByKey.has(ck)) continue;
+      const posAbbr = a.position?.abbreviation || 'ATH';
       const rec = {
         playerId: String(a.id || ''),
         name: nm,
-        position: a.position?.abbreviation || 'ATH',
+        position: posAbbr,
         jersey: resolveAuthoritativeJerseyNumber({
           sleeperJersey:
             (oppCfg?.abbr && leagueCtx.sleeperJerseyByEspnId?.get(`${oppCfg.abbr}:${String(a.id || '')}`)) ??
@@ -3181,28 +3199,36 @@ async function buildTeamBundle(team, leagueCtx, { geminiApiKey = '', overflowApi
           espnJersey: a.jersey
         }),
         headshotUrl: a.headshot?.href || (a.id ? `https://a.espncdn.com/i/headshots/nfl/players/full/${a.id}.png` : ''),
-        unit: mapPositionToUnit(a.position?.abbreviation || '')
+        unit: mapPositionToUnit(posAbbr),
+        snapPct: resolveOppPrimarySnapPct(nm, posAbbr)
       };
       oppRosterByKey.set(ck, rec);
       oppActiveRoster.push(rec);
     }
   }
-  const oppStarterKeys = new Set();
+  const oppSnapLookupByCanon = ck => oppRosterByKey.get(ck)?.snapPct ?? null;
+  const oppDepthSelection = select22OffDefStartersFromDepthChart(
+    oppDepthRaw?.depthchart || [],
+    oppSnapLookupByCanon,
+    canonicalInjuryPlayerKey
+  );
+  const oppStarterKeys = oppDepthSelection.listedStarterNames || oppDepthSelection.allStarterNames || new Set();
+  const oppCanonical22Keys = oppDepthSelection.allStarterNames || oppStarterKeys;
   const oppStarterMetaByKey = new Map();
   for (const dc of oppDepthRaw?.depthchart || []) {
     if (/special/i.test(String(dc?.name || ''))) continue;
     for (const [slotKey, posObj] of Object.entries(dc?.positions || {})) {
+      if (/^(?:pk|k|p|ls|h|pr|kr)\b/i.test(String(slotKey || '').trim())) continue;
       const first = (posObj?.athletes || [])[0];
       const nm = first?.displayName || first?.fullName || '';
       if (!nm) continue;
       const ck = canonicalInjuryPlayerKey(nm);
-      if (oppStarterKeys.has(ck) || oppStarterKeys.size >= 22) continue;
-      oppStarterKeys.add(ck);
+      if (!oppStarterKeys.has(ck) || oppStarterMetaByKey.has(ck)) continue;
       const rMatch = oppRosterByKey.get(ck);
       const starterPos = rMatch?.position || posObj?.position?.abbreviation || slotKey.toUpperCase();
-      const starterUnit = /offense/i.test(String(dc?.name || ''))
+      const starterUnit = /offense|wr|te/i.test(String(dc?.name || ''))
         ? 'Offense'
-        : /defense/i.test(String(dc?.name || ''))
+        : /defense|3-4|4-3|nickel|base\s+d/i.test(String(dc?.name || ''))
           ? 'Defense'
           : mapPositionToUnit(starterPos);
       oppStarterMetaByKey.set(ck, {
@@ -3211,18 +3237,35 @@ async function buildTeamBundle(team, leagueCtx, { geminiApiKey = '', overflowApi
         position: starterPos,
         unit: starterUnit,
         slot: slotKey.toUpperCase(),
+        depthSlot: oppDepthSelection.slotByNormKey?.get(ck) || slotKey.toUpperCase(),
         jersey: rMatch?.jersey ?? null,
+        snapPct: rMatch?.snapPct ?? resolveOppPrimarySnapPct(rMatch?.name || nm, starterPos),
+        isStarter: true,
         headshotUrl: rMatch?.headshotUrl || (first?.id ? `https://a.espncdn.com/i/headshots/nfl/players/full/${first.id}.png` : ''),
         playProbabilityPct: 95
       });
     }
   }
-  // Annotate Starter vs Depth role on every opponent injury report row across all 32 teams
+  for (const rec of oppActiveRoster) {
+    const ck = canonicalInjuryPlayerKey(rec.name || '');
+    rec.isStarter = oppStarterKeys.has(ck);
+    if (!rec.depthSlot && oppDepthSelection.slotByNormKey?.has(ck)) {
+      rec.depthSlot = oppDepthSelection.slotByNormKey.get(ck);
+    }
+  }
+  // Annotate Starter vs Depth role & snapPct on every opponent injury report row across all 32 teams
   for (const row of oppInjuryReport) {
     const ck = canonicalInjuryPlayerKey(row.name || '');
     const isStarter = oppStarterKeys.has(ck);
+    const rMatch = oppRosterByKey.get(ck);
     row.isStarter = isStarter;
     row.role = isStarter ? 'Starter' : 'Depth';
+    if (row.snapPct == null) {
+      row.snapPct = rMatch?.snapPct ?? resolveOppPrimarySnapPct(row.name, row.position || rMatch?.position || '');
+    }
+    if (!row.depthSlot && oppDepthSelection.slotByNormKey?.has(ck)) {
+      row.depthSlot = oppDepthSelection.slotByNormKey.get(ck);
+    }
   }
   const oppNotClearedKeys = new Set([
     ...oppInjuryReport
@@ -3237,23 +3280,17 @@ async function buildTeamBundle(team, leagueCtx, { geminiApiKey = '', overflowApi
   ]);
   const oppKeyStartersHealthy = [...oppStarterMetaByKey.entries()]
     .filter(([ck]) => !oppNotClearedKeys.has(ck))
+    .sort(([aKey], [bKey]) => (oppCanonical22Keys.has(aKey) ? 0 : 1) - (oppCanonical22Keys.has(bKey) ? 0 : 1))
+    .slice(0, 22)
     .map(([, meta]) => meta);
-  const oppInjuredStarterRows = oppInjuryReport.filter(r => {
-    if (!r.isStarter) return false;
-    const pct = Number(r.playProbabilityPct ?? 95);
-    const st = String(r.gameStatus || r.status || '');
-    const isCleared = /Full Go|Cleared|Likely|In \(Active\)/i.test(String(r.playBadgeLabel || '')) || (pct >= 85 && !/\b(?:Out|Doubtful|IR)\b/i.test(st));
-    return !isCleared;
+  const oppHealthSummaryObj = computeTeamHealthSummary({
+    injuryReport: oppInjuryReport,
+    irReserve: oppIrReserve,
+    totalStarters: 22
   });
-  const oppTotalStarters = 22;
-  const oppStartersClearedCount = Math.max(0, oppTotalStarters - oppInjuredStarterRows.length);
-  const oppAvailSum =
-    oppStartersClearedCount * 95 +
-    oppInjuredStarterRows.reduce((s, r) => s + (Number(r.playProbabilityPct) || 50), 0);
-  const oppOverallAvailabilityScore = Math.max(
-    50,
-    Math.min(100, Math.round(oppAvailSum / Math.max(1, oppTotalStarters)))
-  );
+  const oppTotalStarters = oppHealthSummaryObj.totalStarters || 22;
+  const oppStartersClearedCount = oppHealthSummaryObj.activeStartersHealthy;
+  const oppOverallAvailabilityScore = oppHealthSummaryObj.overallAvailabilityScore;
 
   // 8. Build Health JSON (practiceReport & irAndReserveTracker)
   const practiceReport = players
@@ -4806,6 +4843,7 @@ async function buildTeamBundle(team, leagueCtx, { geminiApiKey = '', overflowApi
       teamInjuriesUrl: oppCfg ? buildCbsTeamInjuriesUrl(oppCfg.abbr, oppCfg.fullName) : 'https://www.espn.com/nfl/injuries',
       byeWeek: null,
       summary: {
+        ...oppHealthSummaryObj,
         overallAvailabilityScore: oppOverallAvailabilityScore,
         totalStarters: oppTotalStarters,
         startersHealthy: oppStartersClearedCount,

@@ -1,15 +1,15 @@
 {
-  "updatedAt": "2026-11-30T16:28:45.031Z",
+  "updatedAt": "2026-12-08T17:21:38.261Z",
   "teamAbbr": "NO",
   "teamSlug": "saints",
   "brandName": "Saints Who Dat",
   "seasonYear": 2026,
-  "currentWeek": 13,
-  "teamRecord": "3-8",
+  "currentWeek": 14,
+  "teamRecord": "3-9",
   "divisionRecord": "0-2",
-  "conferenceRecord": "1-5",
-  "standingSummary": "3rd in NFC South • #15 Seed in NFC",
-  "pointDifferential": "-52 (224 PF / 276 PA)",
+  "conferenceRecord": "1-6",
+  "standingSummary": "3rd in NFC South • #16 Seed in NFC",
+  "pointDifferential": "-65 (244 PF / 309 PA)",
   "byeWeek": 8,
   "coaches": {
     "hc": "Kellen Moore",
@@ -32,9 +32,9 @@
     "prevPostUdfaEnd": "2026-05-17T23:59:59-07:00"
   },
   "teamStatus": {
-    "currentWeek": 13,
+    "currentWeek": 14,
     "inPlayoffHunt": true,
-    "playoffSeed": 15,
+    "playoffSeed": 16,
     "seasonConcluded": false,
     "mathematicallyEliminated": false,
     "eliminatedAt": null
@@ -53,7 +53,7 @@
       "gemini-3-flash-preview"
     ],
     "source": "default-free-tier-cascade (gemini-4-hydrogen XHIGH)",
-    "lastCheckedAt": "2026-11-30T16:28:45.031Z",
+    "lastCheckedAt": "2026-12-08T17:21:38.261Z",
     "quotaOwner": "joshalbox@gmail.com"
   }
 }

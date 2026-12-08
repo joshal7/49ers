@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-11-30T16:29:02.188Z",
+  "updatedAt": "2026-12-08T17:16:56.387Z",
   "source": "OverTheCap Live",
   "sourceUrl": "https://overthecap.com/salary-cap/carolina-panthers",
   "spotracUrl": "https://www.spotrac.com/nfl/carolina-panthers/cap/",
@@ -10,23 +10,23 @@
       "capCeiling": 311983714,
       "baseLeagueCap": 301200000,
       "capCeilingProjected": false,
-      "totalCapLiabilities": 307981391,
-      "top51": 265252543,
-      "teamCapSpace": 4002323,
-      "otcRawTeamCapSpace": 4002323,
-      "effectiveCapSpace": 4002323,
-      "activeCapSpending": 278985829,
-      "offenseSpend": 153911341,
-      "defenseSpend": 121151988,
+      "totalCapLiabilities": 308214652,
+      "top51": 264995043,
+      "teamCapSpace": 3769062,
+      "otcRawTeamCapSpace": 3769062,
+      "effectiveCapSpace": 3769062,
+      "activeCapSpending": 277956590,
+      "offenseSpend": 152648841,
+      "defenseSpend": 121385249,
       "specialSpend": 3922500,
-      "deadMoneyTotal": 28995562,
-      "injuredReserveTotal": 39700794,
-      "practiceSquadTotal": 3221233,
+      "deadMoneyTotal": 30258062,
+      "injuredReserveTotal": 38775365,
+      "practiceSquadTotal": 3454494,
       "pupTotal": 17560000,
       "nfiTotal": 0,
       "exemptTotal": 0,
       "suspendedTotal": 0,
-      "reserveAndPsTotal": 60482027,
+      "reserveAndPsTotal": 59789859,
       "topDeadMoneyEntries": [
         {
           "name": "Andy Dalton",
@@ -71,6 +71,13 @@
           "otcUrl": "https://overthecap.com/player/ashawn-robinson/4759/"
         },
         {
+          "name": "A.J. Dillon",
+          "capCharge": 904167,
+          "slug": "a-j-dillon",
+          "otcId": "8802",
+          "otcUrl": "https://overthecap.com/player/a-j-dillon/8802/"
+        },
+        {
           "name": "Josey Jewell",
           "capCharge": 605000,
           "slug": "josey-jewell",
@@ -106,6 +113,13 @@
           "otcUrl": "https://overthecap.com/player/trevin-wallace/11680/"
         },
         {
+          "name": "A.J. Dillon",
+          "capCharge": 358333,
+          "slug": "a-j-dillon",
+          "otcId": "8802",
+          "otcUrl": "https://overthecap.com/player/a-j-dillon/8802/"
+        },
+        {
           "name": "David Moore",
           "capCharge": 358333,
           "slug": "david-moore",
@@ -118,24 +132,10 @@
           "slug": "albert-reese-iv",
           "otcId": "13747",
           "otcUrl": "https://overthecap.com/player/albert-reese-iv/13747/"
-        },
-        {
-          "name": "DeVonta Smith",
-          "capCharge": 255833,
-          "slug": "devonta-smith",
-          "otcId": "13744",
-          "otcUrl": "https://overthecap.com/player/devonta-smith/13744/"
-        },
-        {
-          "name": "Isaia Glass",
-          "capCharge": 252500,
-          "slug": "isaia-glass",
-          "otcId": "13749",
-          "otcUrl": "https://overthecap.com/player/isaia-glass/13749/"
         }
       ],
       "contractedCount": 53,
-      "totalSignedCount": 80
+      "totalSignedCount": 81
     },
     "2027": {
       "year": 2027,
@@ -146,7 +146,7 @@
       "top51": 321962891,
       "teamCapSpace": 8553103,
       "otcRawTeamCapSpace": 8553103,
-      "effectiveCapSpace": -8395612,
+      "effectiveCapSpace": -8396566,
       "activeCapSpending": 321962891,
       "offenseSpend": 140285846,
       "defenseSpend": 178452045,
@@ -252,8 +252,8 @@
   },
   "blueprint": {
     "sourceUrl": "https://overthecap.com/salary-cap/carolina-panthers",
-    "summary": "Carolina Panthers hold $4.00M in 2026 OverTheCap space ($4.00M effective) and +$8.55M projected for 2027.",
-    "executiveSummary": "Dan Morgan and the Panthers front office hold $4.00M in gross 2026 cap space ($4.00M effective), while 2027 currently projects at +$8.55M under an estimated $331M cap ceiling. Rolling unused 2026 cap space 1-for-1 under CBA Article 13 ($4M–$6M target) helps manage scheduled cap escalations for Robert Hunt, Tre'von Moehrig, Damien Lewis, Bryce Young.",
+    "summary": "Carolina Panthers hold $3.77M in 2026 OverTheCap space ($3.77M effective) and +$8.55M projected for 2027.",
+    "executiveSummary": "Dan Morgan and the Panthers front office hold $3.77M in gross 2026 cap space ($3.77M effective), while 2027 currently projects at +$8.55M under an estimated $331M cap ceiling. Rolling unused 2026 cap space 1-for-1 under CBA Article 13 ($4M–$6M target) helps manage scheduled cap escalations for Robert Hunt, Tre'von Moehrig, Damien Lewis, Bryce Young.",
     "strategicPillars": [
       {
         "title": "1. CBA Article 13 Rollover Bridge ($4M–$6M Target vs. +$8.55M 2027 Projection)",
@@ -2683,106 +2683,6 @@
       }
     },
     {
-      "id": "4430034",
-      "otcId": "11640",
-      "otcSlug": "xavier-legette",
-      "otcUrl": "https://overthecap.com/player/xavier-legette/11640/",
-      "espnUrl": "https://www.espn.com/nfl/player/_/id/4430034/xavier-legette",
-      "pfrUrl": "https://www.pro-football-reference.com/players/L/LegeXa00.htm",
-      "name": "Xavier Legette",
-      "position": "WR",
-      "jersey": 17,
-      "headshotUrl": "https://a.espncdn.com/i/headshots/nfl/players/full/4430034.png",
-      "unit": "Offense",
-      "rosterBucket": "active",
-      "contractsByYear": {
-        "2026": {
-          "year": 2026,
-          "rosterBucket": "active",
-          "isVoidYear": false,
-          "baseSalary": 1918380,
-          "proratedSigning": 1451759,
-          "proratedOption": 0,
-          "proratedBonus": 1451759,
-          "rosterBonusRegular": 0,
-          "rosterBonusPerGame": 0,
-          "workoutBonus": 0,
-          "otherBonus": 0,
-          "currentYearBonuses": 0,
-          "guaranteedSalary": 1918380,
-          "capNumber": 3370139,
-          "transactions": {
-            "cut": {
-              "deadMoney": 7301968,
-              "capSavings": -3931829
-            },
-            "june_1_cut": {
-              "deadMoney": 5850209,
-              "capSavings": -2480070
-            },
-            "trade": {
-              "deadMoney": 2903518,
-              "capSavings": 466621
-            },
-            "june_1_trade": {
-              "deadMoney": 1451759,
-              "capSavings": 1918380
-            },
-            "restructure": {
-              "deadMoney": 0,
-              "capSavings": 421690
-            },
-            "extension": {
-              "deadMoney": 0,
-              "capSavings": 674704
-            }
-          }
-        },
-        "2027": {
-          "year": 2027,
-          "rosterBucket": "active",
-          "isVoidYear": false,
-          "baseSalary": 2480070,
-          "proratedSigning": 1451759,
-          "proratedOption": 0,
-          "proratedBonus": 1451759,
-          "rosterBonusRegular": 0,
-          "rosterBonusPerGame": 0,
-          "workoutBonus": 0,
-          "otherBonus": 0,
-          "currentYearBonuses": 0,
-          "guaranteedSalary": 2480070,
-          "capNumber": 3931829,
-          "transactions": {
-            "cut": {
-              "deadMoney": 3931829,
-              "capSavings": 0
-            },
-            "june_1_cut": {
-              "deadMoney": 3931829,
-              "capSavings": 0
-            },
-            "trade": {
-              "deadMoney": 1451759,
-              "capSavings": 2480070
-            },
-            "june_1_trade": {
-              "deadMoney": 1451759,
-              "capSavings": 2480070
-            },
-            "restructure": {
-              "deadMoney": 0,
-              "capSavings": 0
-            },
-            "extension": {
-              "deadMoney": 0,
-              "capSavings": 1088056
-            }
-          }
-        }
-      }
-    },
-    {
       "id": "4035048",
       "otcId": "10110",
       "otcSlug": "luke-fortner",
@@ -2841,6 +2741,106 @@
       }
     },
     {
+      "id": "4678008",
+      "otcId": "11654",
+      "otcSlug": "jonathon-brooks",
+      "otcUrl": "https://overthecap.com/player/jonathon-brooks/11654/",
+      "espnUrl": "https://www.espn.com/nfl/player/_/id/4678008/jonathon-brooks",
+      "pfrUrl": "https://www.pro-football-reference.com/players/B/BrooJo02.htm",
+      "name": "Jonathon Brooks",
+      "position": "RB",
+      "jersey": 25,
+      "headshotUrl": "https://a.espncdn.com/i/headshots/nfl/players/full/4678008.png",
+      "unit": "Offense",
+      "rosterBucket": "active",
+      "contractsByYear": {
+        "2026": {
+          "year": 2026,
+          "rosterBucket": "active",
+          "isVoidYear": false,
+          "baseSalary": 1560190,
+          "proratedSigning": 735378,
+          "proratedOption": 0,
+          "proratedBonus": 735378,
+          "rosterBonusRegular": 0,
+          "rosterBonusPerGame": 0,
+          "workoutBonus": 0,
+          "otherBonus": 0,
+          "currentYearBonuses": 0,
+          "guaranteedSalary": 0,
+          "capNumber": 2295568,
+          "transactions": {
+            "cut": {
+              "deadMoney": 1470756,
+              "capSavings": 824812
+            },
+            "june_1_cut": {
+              "deadMoney": 735378,
+              "capSavings": 1560190
+            },
+            "trade": {
+              "deadMoney": 1470756,
+              "capSavings": 824812
+            },
+            "june_1_trade": {
+              "deadMoney": 735378,
+              "capSavings": 1560190
+            },
+            "restructure": {
+              "deadMoney": 0,
+              "capSavings": 242595
+            },
+            "extension": {
+              "deadMoney": 0,
+              "capSavings": 388152
+            }
+          }
+        },
+        "2027": {
+          "year": 2027,
+          "rosterBucket": "active",
+          "isVoidYear": false,
+          "baseSalary": 1942785,
+          "proratedSigning": 735378,
+          "proratedOption": 0,
+          "proratedBonus": 735378,
+          "rosterBonusRegular": 0,
+          "rosterBonusPerGame": 0,
+          "workoutBonus": 0,
+          "otherBonus": 0,
+          "currentYearBonuses": 0,
+          "guaranteedSalary": 0,
+          "capNumber": 2678163,
+          "transactions": {
+            "cut": {
+              "deadMoney": 735378,
+              "capSavings": 1942785
+            },
+            "june_1_cut": {
+              "deadMoney": 735378,
+              "capSavings": 1942785
+            },
+            "trade": {
+              "deadMoney": 735378,
+              "capSavings": 1942785
+            },
+            "june_1_trade": {
+              "deadMoney": 735378,
+              "capSavings": 1942785
+            },
+            "restructure": {
+              "deadMoney": 0,
+              "capSavings": 0
+            },
+            "extension": {
+              "deadMoney": 0,
+              "capSavings": 658228
+            }
+          }
+        }
+      }
+    },
+    {
       "id": "4034962",
       "otcId": "9672",
       "otcSlug": "stone-forsythe",
@@ -2893,6 +2893,64 @@
             "extension": {
               "deadMoney": 0,
               "capSavings": 24000
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "4714157",
+      "otcId": "11331",
+      "otcSlug": "thomas-incoom",
+      "otcUrl": "https://overthecap.com/player/thomas-incoom/11331/",
+      "espnUrl": "https://www.espn.com/nfl/player/_/id/4714157/thomas-incoom",
+      "pfrUrl": "https://www.pro-football-reference.com/players/I/IncoTh00.htm",
+      "name": "Thomas Incoom",
+      "position": "LB",
+      "jersey": 48,
+      "headshotUrl": "https://a.espncdn.com/i/headshots/nfl/players/full/4714157.png",
+      "unit": "Defense",
+      "rosterBucket": "active",
+      "contractsByYear": {
+        "2026": {
+          "year": 2026,
+          "rosterBucket": "active",
+          "isVoidYear": false,
+          "baseSalary": 1145000,
+          "proratedSigning": 515000,
+          "proratedOption": 0,
+          "proratedBonus": 515000,
+          "rosterBonusRegular": 0,
+          "rosterBonusPerGame": 340000,
+          "workoutBonus": 0,
+          "otherBonus": 0,
+          "currentYearBonuses": 340000,
+          "guaranteedSalary": 585000,
+          "capNumber": 2000000,
+          "transactions": {
+            "cut": {
+              "deadMoney": 1100000,
+              "capSavings": 900000
+            },
+            "june_1_cut": {
+              "deadMoney": 1100000,
+              "capSavings": 900000
+            },
+            "trade": {
+              "deadMoney": 515000,
+              "capSavings": 1485000
+            },
+            "june_1_trade": {
+              "deadMoney": 515000,
+              "capSavings": 1485000
+            },
+            "restructure": {
+              "deadMoney": 0,
+              "capSavings": 0
+            },
+            "extension": {
+              "deadMoney": 0,
+              "capSavings": 0
             }
           }
         }
@@ -3593,64 +3651,6 @@
             "extension": {
               "deadMoney": 0,
               "capSavings": 56000
-            }
-          }
-        }
-      }
-    },
-    {
-      "id": "4239934",
-      "otcId": "8802",
-      "otcSlug": "a-j-dillon",
-      "otcUrl": "https://overthecap.com/player/a-j-dillon/8802/",
-      "espnUrl": "https://www.espn.com/nfl/player/_/id/4239934/aj-dillon",
-      "pfrUrl": "https://www.pro-football-reference.com/players/D/DillAJ00.htm",
-      "name": "AJ Dillon",
-      "position": "RB",
-      "jersey": 28,
-      "headshotUrl": "https://a.espncdn.com/i/headshots/nfl/players/full/4239934.png",
-      "unit": "Offense",
-      "rosterBucket": "active",
-      "contractsByYear": {
-        "2026": {
-          "year": 2026,
-          "rosterBucket": "active",
-          "isVoidYear": false,
-          "baseSalary": 1215000,
-          "proratedSigning": 0,
-          "proratedOption": 0,
-          "proratedBonus": 0,
-          "rosterBonusRegular": 187500,
-          "rosterBonusPerGame": 0,
-          "workoutBonus": 0,
-          "otherBonus": 0,
-          "currentYearBonuses": 187500,
-          "guaranteedSalary": 100000,
-          "capNumber": 1262500,
-          "transactions": {
-            "cut": {
-              "deadMoney": 100000,
-              "capSavings": 1162500
-            },
-            "june_1_cut": {
-              "deadMoney": 100000,
-              "capSavings": 1162500
-            },
-            "trade": {
-              "deadMoney": 0,
-              "capSavings": 1262500
-            },
-            "june_1_trade": {
-              "deadMoney": 0,
-              "capSavings": 1262500
-            },
-            "restructure": {
-              "deadMoney": 0,
-              "capSavings": 0
-            },
-            "extension": {
-              "deadMoney": 0,
-              "capSavings": 150000
             }
           }
         }
@@ -6509,6 +6509,64 @@
       }
     },
     {
+      "id": "4430034",
+      "otcId": "11640",
+      "otcSlug": "xavier-legette",
+      "otcUrl": "https://overthecap.com/player/xavier-legette/11640/",
+      "espnUrl": "https://www.espn.com/nfl/player/_/id/4430034/xavier-legette",
+      "pfrUrl": "https://www.pro-football-reference.com/players/L/LegeXa00.htm",
+      "name": "Xavier Legette",
+      "position": "WR",
+      "jersey": 17,
+      "headshotUrl": "https://a.espncdn.com/i/headshots/nfl/players/full/4430034.png",
+      "unit": "Offense",
+      "rosterBucket": "ir",
+      "contractsByYear": {
+        "2027": {
+          "year": 2027,
+          "rosterBucket": "active",
+          "isVoidYear": false,
+          "baseSalary": 2480070,
+          "proratedSigning": 1451759,
+          "proratedOption": 0,
+          "proratedBonus": 1451759,
+          "rosterBonusRegular": 0,
+          "rosterBonusPerGame": 0,
+          "workoutBonus": 0,
+          "otherBonus": 0,
+          "currentYearBonuses": 0,
+          "guaranteedSalary": 2480070,
+          "capNumber": 3931829,
+          "transactions": {
+            "cut": {
+              "deadMoney": 3931829,
+              "capSavings": 0
+            },
+            "june_1_cut": {
+              "deadMoney": 3931829,
+              "capSavings": 0
+            },
+            "trade": {
+              "deadMoney": 1451759,
+              "capSavings": 2480070
+            },
+            "june_1_trade": {
+              "deadMoney": 1451759,
+              "capSavings": 2480070
+            },
+            "restructure": {
+              "deadMoney": 0,
+              "capSavings": 0
+            },
+            "extension": {
+              "deadMoney": 0,
+              "capSavings": 1088056
+            }
+          }
+        }
+      }
+    },
+    {
       "id": "4833355",
       "otcId": "12411",
       "otcSlug": "nic-scourton",
@@ -6603,64 +6661,6 @@
             "extension": {
               "deadMoney": 0,
               "capSavings": 735734
-            }
-          }
-        }
-      }
-    },
-    {
-      "id": "4678008",
-      "otcId": "11654",
-      "otcSlug": "jonathon-brooks",
-      "otcUrl": "https://overthecap.com/player/jonathon-brooks/11654/",
-      "espnUrl": "https://www.espn.com/nfl/player/_/id/4678008/jonathon-brooks",
-      "pfrUrl": "https://www.pro-football-reference.com/players/B/BrooJo02.htm",
-      "name": "Jonathon Brooks",
-      "position": "RB",
-      "jersey": 25,
-      "headshotUrl": "https://a.espncdn.com/i/headshots/nfl/players/full/4678008.png",
-      "unit": "Offense",
-      "rosterBucket": "ir",
-      "contractsByYear": {
-        "2027": {
-          "year": 2027,
-          "rosterBucket": "active",
-          "isVoidYear": false,
-          "baseSalary": 1942785,
-          "proratedSigning": 735378,
-          "proratedOption": 0,
-          "proratedBonus": 735378,
-          "rosterBonusRegular": 0,
-          "rosterBonusPerGame": 0,
-          "workoutBonus": 0,
-          "otherBonus": 0,
-          "currentYearBonuses": 0,
-          "guaranteedSalary": 0,
-          "capNumber": 2678163,
-          "transactions": {
-            "cut": {
-              "deadMoney": 735378,
-              "capSavings": 1942785
-            },
-            "june_1_cut": {
-              "deadMoney": 735378,
-              "capSavings": 1942785
-            },
-            "trade": {
-              "deadMoney": 735378,
-              "capSavings": 1942785
-            },
-            "june_1_trade": {
-              "deadMoney": 735378,
-              "capSavings": 1942785
-            },
-            "restructure": {
-              "deadMoney": 0,
-              "capSavings": 0
-            },
-            "extension": {
-              "deadMoney": 0,
-              "capSavings": 658228
             }
           }
         }

@@ -1,6 +1,6 @@
 {
-  "updatedAt": "2026-11-30T16:29:10.492Z",
-  "week": 13,
+  "updatedAt": "2026-12-08T17:22:08.332Z",
+  "week": 14,
   "byeWeek": 7,
   "sourceUrl": "https://www.buffalobills.com/team/injury-report/",
   "espnInjuryUrl": "https://www.espn.com/nfl/team/injuries/_/name/buf/buffalo-bills",
@@ -23,17 +23,17 @@
       "fri": "-",
       "injuryType": "Groin",
       "gameStatus": "Questionable",
-      "playProbabilityPct": 40,
+      "playProbabilityPct": 44,
       "priorDayPlayProbabilityPct": null,
       "hasPreReportPracticeReturnDelta": false,
       "isMidWeekAdditionDelta": false,
-      "playBadgeLabel": "40% • Long Shot",
-      "archetypeNote": "Every-down starter workload (86% snaps) — 82% active conversion baseline when logging Limited Friday reps.",
+      "playBadgeLabel": "44% • Long Shot",
+      "archetypeNote": "Every-down starter workload (85% snaps) — 82% active conversion baseline when logging Limited Friday reps.",
       "factors": [
-        "Missed prior game without practice participation — awaiting Wednesday report",
+        "Missed 2 consecutive games without practice participation — awaiting Wednesday report",
         "Soft-tissue re-aggravation caution (Groin)"
       ],
-      "beatComment": "out"
+      "beatComment": "Benford has missed the Bills' last two games with a groin injury he sustained in the Bills' Week 10 win over the Jets. The star cornerback is all set to suit up opposite rookie Davison Igbinosun for Sunday's AFC East clash with the Patriots, completing the Bills' starting secondary."
     },
     {
       "playerId": "4568624",
@@ -62,6 +62,56 @@
       "beatComment": "Williams didn't play against the Dolphins in Week 11 due to a calf injury, but the fourth-year pro has been cleared by medical staff to play Thursday. He has accumulated 61 tackles (27 solo), including 1.0 sacks, four pass defenses (including two interceptions) and one fumble recovery across nine regular-season games."
     },
     {
+      "playerId": "4362506",
+      "name": "Greg Rousseau",
+      "position": "LB",
+      "jersey": 15,
+      "headshotUrl": "https://a.espncdn.com/i/headshots/nfl/players/full/4362506.png",
+      "rosterBucket": "active",
+      "isIrReturnWindow": false,
+      "sustainedInLastGame": true,
+      "wed": "-",
+      "thu": "-",
+      "fri": "-",
+      "injuryType": "Knee",
+      "gameStatus": "Questionable",
+      "playProbabilityPct": 78,
+      "priorDayPlayProbabilityPct": null,
+      "hasPreReportPracticeReturnDelta": false,
+      "isMidWeekAdditionDelta": false,
+      "playBadgeLabel": "78% • GTD",
+      "archetypeNote": "Every-down starter workload (71% snaps) — 82% active conversion baseline when logging Limited Friday reps.",
+      "factors": [
+        "Active in prior game; day-to-day evaluation ahead of Wednesday practice (base prior 82%)"
+      ],
+      "beatComment": "Rousseau played 39 of 64 defensive snaps and picked up another sack, moving his season total to a career high 12.0 sacks through 12 games this season. He has 6.0 sacks over his last six games after recording the same number from Weeks 1 through 3 earlier in the campaign. Losing Rousseau for any amount of time would be a significant blow to the Buffalo defense."
+    },
+    {
+      "playerId": "4259166",
+      "name": "Terrel Bernard",
+      "position": "LB",
+      "jersey": 8,
+      "headshotUrl": "https://a.espncdn.com/i/headshots/nfl/players/full/4259166.png",
+      "rosterBucket": "active",
+      "isIrReturnWindow": false,
+      "sustainedInLastGame": true,
+      "wed": "-",
+      "thu": "-",
+      "fri": "-",
+      "injuryType": "Hip",
+      "gameStatus": "Questionable",
+      "playProbabilityPct": 78,
+      "priorDayPlayProbabilityPct": null,
+      "hasPreReportPracticeReturnDelta": false,
+      "isMidWeekAdditionDelta": false,
+      "playBadgeLabel": "78% • GTD",
+      "archetypeNote": "Every-down starter workload (85% snaps) — 82% active conversion baseline when logging Limited Friday reps.",
+      "factors": [
+        "Active in prior game; day-to-day evaluation ahead of Wednesday practice (base prior 82%)"
+      ],
+      "beatComment": "Bernard exited the third quarter of Sunday's contest with a hip injury. The Bills listed the middle linebacker as probable to return, so the hip issue is likely not severe. Kaleb Elarms-Orr is set to fill in for Bernard if he cannot return by the next time the Bills' defense takes the field."
+    },
+    {
       "playerId": "4684527",
       "name": "T.J. Sanders",
       "position": "DT",
@@ -85,7 +135,7 @@
         "Questionable tag adjusted by player career prior (81%)",
         "Manageable pain-tolerance injury profile (Shoulder)"
       ],
-      "beatComment": "Sanders has been officially cleared to return from a one-game absence due to a shoulder injury, and his presence means DeWayne Carter will revert to a rotational role at defensive end for Thanksgiving Day. Sanders has 11 tackles (five solo) through five regular-season games."
+      "beatComment": "questionable"
     }
   ],
   "irAndReserveTracker": [
@@ -125,13 +175,13 @@
       "wed": "-",
       "thu": "-",
       "fri": "-",
-      "placedBeforeWeek": 9,
-      "earliestEligibleWeek": 13,
-      "projectedReturnWeek": "TBD (21d Window Not Open)",
+      "placedBeforeWeek": 13,
+      "earliestEligibleWeek": 17,
+      "projectedReturnWeek": "Est. Week 17 (Jan 3)",
       "byeWeekNote": "4-game NFL minimum requirement",
       "playProbabilityPct": 0,
       "playBadgeLabel": "0% • IR",
-      "beatNote": "In Palmer's absence, DJ Moore, Khalil Shakir and Keon Coleman will lead the Bills WR corps Monday night against the Vikings, with Greg Dortch and Trent Sherfield available in reserve. The earliest that Palmer can return to the mix is Sunday, Dec. 6 against the Patriots."
+      "beatNote": "The veteran wideout has missed the required four games on injured reserve, but he needs more time to recover and it appears that he's still considered week-to-week. Palmer hasn't played since Week 8 and has just four catches for 117 yards and two touchdowns on 12 targets across six contests this season."
     },
     {
       "playerId": "4685347",
@@ -139,7 +189,7 @@
       "position": "DT",
       "jersey": 92,
       "headshotUrl": "https://a.espncdn.com/i/headshots/nfl/players/full/4685347.png",
-      "injuryType": "Undisclosed",
+      "injuryType": "Neck",
       "status": "Injured Reserve (Designated)",
       "isSeasonEnding": false,
       "isPracticeWindowOpen": false,

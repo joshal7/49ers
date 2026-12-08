@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-11-30T16:29:54.528Z",
+  "updatedAt": "2026-12-08T17:17:37.267Z",
   "week": 14,
   "byeWeek": 13,
   "sourceUrl": "https://www.baltimoreravens.com/team/injury-report/",
@@ -33,7 +33,7 @@
         "Missed 2 consecutive games without practice participation — awaiting Wednesday report",
         "Soft-tissue re-aggravation caution (Hamstring)"
       ],
-      "beatComment": "out"
+      "beatComment": "questionable"
     },
     {
       "playerId": "4832793",
@@ -58,7 +58,7 @@
       "factors": [
         "Missed prior game without practice participation — awaiting Wednesday report"
       ],
-      "beatComment": "out"
+      "beatComment": "questionable"
     },
     {
       "playerId": "3858276",
@@ -83,57 +83,7 @@
       "factors": [
         "Missed prior game after logging Limited/Full practices — positive recovery ramp"
       ],
-      "beatComment": "out"
-    },
-    {
-      "playerId": "4360939",
-      "name": "Rashod Bateman",
-      "position": "WR",
-      "jersey": 7,
-      "headshotUrl": "https://a.espncdn.com/i/headshots/nfl/players/full/4360939.png",
-      "rosterBucket": "active",
-      "isIrReturnWindow": false,
-      "sustainedInLastGame": true,
-      "wed": "-",
-      "thu": "-",
-      "fri": "-",
-      "injuryType": "Head/stinger",
-      "gameStatus": "Questionable",
-      "playProbabilityPct": 78,
-      "priorDayPlayProbabilityPct": null,
-      "hasPreReportPracticeReturnDelta": false,
-      "isMidWeekAdditionDelta": false,
-      "playBadgeLabel": "78% • GTD",
-      "archetypeNote": "Every-down starter workload (73% snaps) — 82% active conversion baseline when logging Limited Friday reps.",
-      "factors": [
-        "Active in prior game; day-to-day evaluation ahead of Wednesday practice (base prior 82%)"
-      ],
-      "beatComment": "Bateman was evaluated for a concussion after also sustaining a stinger during the contest, but he was subsequently cleared to return to action. Before his exit, the wideout didn't haul in his only target."
-    },
-    {
-      "playerId": "4683188",
-      "name": "Mike Green",
-      "position": "LB",
-      "jersey": 15,
-      "headshotUrl": "https://a.espncdn.com/i/headshots/nfl/players/full/4683188.png",
-      "rosterBucket": "active",
-      "isIrReturnWindow": false,
-      "sustainedInLastGame": true,
-      "wed": "-",
-      "thu": "-",
-      "fri": "-",
-      "injuryType": "Stinger",
-      "gameStatus": "Questionable",
-      "playProbabilityPct": 77,
-      "priorDayPlayProbabilityPct": null,
-      "hasPreReportPracticeReturnDelta": false,
-      "isMidWeekAdditionDelta": false,
-      "playBadgeLabel": "77% • GTD",
-      "archetypeNote": "Trench/box position (LB) — historically higher active rate through braced upper-body & ankle soreness (81% baseline).",
-      "factors": [
-        "Active in prior game; day-to-day evaluation ahead of Wednesday practice (base prior 81%)"
-      ],
-      "beatComment": "Green was evaluated by medical staff for a possible concussion and for a stinger injury that he sustained in the second half. The second-year pro has been given the green light to return to Sunday's contest."
+      "beatComment": "questionable"
     }
   ],
   "irAndReserveTracker": [
@@ -157,7 +107,7 @@
       "byeWeekNote": "Week 13 Bye excluded from NFL 4-game minimum count",
       "playProbabilityPct": 0,
       "playBadgeLabel": "0% • IR",
-      "beatNote": "Last Friday, head coach Jesse Minter announced that Jackson was facing a projected recovery timeline of 6-to-10 weeks after requiring a procedure to address a broken and dislocated thumb. A Week 16 return would be right up against the short end of that timeline, so if Jackson has shown notable improvement by that point, he could push to play if the 4-6 Ravens haven't faded from the playoff picture. While Jackson remains sidelined for at least a few more weeks, the Ravens will entrust trade-deadline acquisition Jacoby Brissett to direct the offense."
+      "beatNote": "Jackson landed on injured reserve back on Nov. 5, and DeCosta's comment about the QB's progress Monday aligns with a previous report from Dan Graziano of ESPN.com, which indicated that the Ravens believe \"there's a chance\" Jackson could be back as soon as Week 16 against the Browns. However, as that time approaches, where the 4-8 Ravens are in the standings figures to be a key factor in deciding if/when Jackson might resume practicing down the stretch. In the meantime, Jacoby Brissett is filling in as Baltimore's starting signal-caller."
     },
     {
       "playerId": "5083656",
@@ -245,7 +195,7 @@
       "byeWeekNote": "Week 13 Bye excluded from NFL 4-game minimum count",
       "playProbabilityPct": 0,
       "playBadgeLabel": "0% • IR",
-      "beatNote": "Loop emerged from Sunday's blowout loss to the Bills with a right groin injury, which will keep him out for at least the next four games. Baltimore plans to elevate or sign Jake Moody off its practice squad to take over as its kicker beginning with Thursday's game against Jacksonville. Through Baltimore's first eight contests, Loop went a perfect 18-for-18 on point-after attempts but missed four of his 17 field-goal tries."
+      "beatNote": "Loop has missed the four games required while on IR, so he could reclaim his kicking duties from Riley Patterson for Week 14 against the Buccaneers on Sunday, Dec. 13. Loop is recovering from a right groin injury that flared up following the Ravens' Week 8 loss to the Bills. Prior to the injury, he went 13-for-17 on field-goal attempts (including 5-for-5 on kicks from 50-plus yards) and 18-for-18 on extra-point tries across eight regular-season games."
     },
     {
       "playerId": "3915470",

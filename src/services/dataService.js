@@ -4,6 +4,8 @@
 
 import { scoreContentSignal, cleanSensationalistText } from '../engine/antiFluffFilter.js';
 import { formatVideoDurationDisplay } from '../engine/digestExperienceEngine.js';
+import { syncLiveDraftPickSlotsFromStandings } from '../engine/liveStatsSyncEngine.js';
+import { hydrateCachedLiveStatsOnBoot } from './liveStatsService.js';
 import { normalizeScheduleGameItem, resolveCompleteScheduleModel } from '../engine/seasonStateMachine.js';
 import {
   extractLiveScoreboardMap,
@@ -17,6 +19,7 @@ import {
   computeTeamHealthSummary,
   doesClauseMentionPlayer,
   evaluateCorroboratedNewsInjurySignal,
+  extractDepthChartSnapPctMap,
   extractPracticeDaysFromText,
   isBareStatusPlaceholderComment,
   isMidWeekHealthyAdditionRow,
@@ -3513,6 +3516,12 @@ export async function loadAll49ersData(basePrefix = null) {
     const pristineRawClone =
       typeof indexedDB !== 'undefined' && indexedDB ? structuredCloneFallback(rawFiles) : null;
     const hydrated = hydrateBundlePostLoad(rawFiles);
+    if (typeof indexedDB !== 'undefined' && indexedDB) {
+      await Promise.race([
+        hydrateCachedLiveStatsOnBoot(hydrated).catch(() => false),
+        new Promise(resolve => setTimeout(resolve, 140))
+      ]);
+    }
     if (pristineRawClone) {
       const persistBundle = () => {
         saveLastKnownGoodRawBundle(pristineRawClone).catch(() => {});
@@ -8357,6 +8366,50 @@ export async function hydrateLiveEspnOverlay(appData, { skipPostReconcile = fals
     return parseJsonSafeResponse(res);
   };
 
+  let edgeApiBase = '';
+  if (typeof window !== 'undefined') {
+    try {
+      edgeApiBase = String(resolveReadOnlyPlatformApiBase(loadUserPrefs()) || '').trim().replace(/\/+$/, '');
+    } catch {}
+  }
+
+  // ESPN's `/teams/{id}/depthcharts` omits `Access-Control-Allow-Origin` headers in browsers.
+  // Route live browser depth-chart fetches through our same-origin Edge Worker `/api/espn-depthchart`
+  // (300s Cloudflare `caches.default` cache, 0 KV writes); skip direct browser CORS-blocked calls on localhost,
+  // and keep direct fetches for non-browser Node/unit-test environments.
+  const fetchLiveEspnDepthChart = async (teamIdOrSlug, timeoutMs = 6500) => {
+    const cleanTeam = String(teamIdOrSlug || '').trim().toLowerCase();
+    if (!cleanTeam) return null;
+    if (edgeApiBase && /^https?:\/\//i.test(edgeApiBase)) {
+      const proxied = await fetchCorsJson(
+        `${edgeApiBase}/api/espn-depthchart?team=${encodeURIComponent(cleanTeam)}`,
+        timeoutMs
+      ).catch(() => null);
+      if (Array.isArray(proxied?.depthchart) && proxied.depthchart.length > 0) {
+        return proxied;
+      }
+    }
+    if (typeof window === 'undefined') {
+      return fetchCorsJson(
+        `https://site.web.api.espn.com/apis/site/v2/sports/football/nfl/teams/${encodeURIComponent(cleanTeam)}/depthcharts`,
+        timeoutMs
+      ).catch(() => null);
+    }
+    return null;
+  };
+
+  // Same-origin static `/data/teams/{slug}/depth-chart.json` (~8 KB gzipped): provides both
+  // 100% parity with each team's own Depth Chart UI and per-player `primarySnapPct` enrichment.
+  const fetchSiteTeamDepthChartJson = async (teamAbbrInput, timeoutMs = 5500) => {
+    const cleanAbbr = normalizeTeamAbbrClient(teamAbbrInput || '');
+    if (!cleanAbbr || cleanAbbr === 'TBD' || cleanAbbr === 'BYE') return null;
+    const teamCfg = resolveTeamConfig(cleanAbbr);
+    if (!teamCfg?.slug) return null;
+    const basePath = resolveTeamDataBasePath(teamCfg);
+    const json = await fetchCorsJson(`${basePath}/depth-chart.json`, timeoutMs).catch(() => null);
+    return Array.isArray(json?.units) && json.units.length > 0 ? json : null;
+  };
+
   const initialOppAbbr = normalizeTeamAbbrClient(appData.scheduleMatchup?.upcomingMatchup?.oppAbbr || '');
   const initialOppSlug =
     initialOppAbbr && initialOppAbbr !== activeTeam.abbr && initialOppAbbr !== 'TBD' && initialOppAbbr !== 'BYE'
@@ -8384,7 +8437,7 @@ export async function hydrateLiveEspnOverlay(appData, { skipPostReconcile = fals
       : Promise.resolve(null),
     fetchCorsJson(`https://site.web.api.espn.com/apis/site/v2/sports/football/nfl/news?team=${activeTeam.espnId}&limit=25`).catch(() => null),
     fetchCorsJson(`https://site.web.api.espn.com/apis/site/v2/sports/football/nfl/teams/${activeTeam.espnId}/roster`).catch(() => null),
-    fetchCorsJson(`https://site.web.api.espn.com/apis/site/v2/sports/football/nfl/teams/${activeTeam.espnId}/depthcharts`).catch(() => null),
+    fetchLiveEspnDepthChart(activeTeam.espnId).catch(() => null),
     fetchOfficial49ersInjuryReportHtmlClient(Date.now(), activeTeam).catch(() => ''),
     fetchCorsJson('https://site.web.api.espn.com/apis/site/v2/sports/football/nfl/scoreboard').catch(() => null)
   ]);
@@ -8616,6 +8669,11 @@ export async function hydrateLiveEspnOverlay(appData, { skipPostReconcile = fals
       if (teamRecords.size >= 16) {
         appData._liveStandingsHydrated = true;
       }
+      if (teamRecords.size >= 24) {
+        if (syncLiveDraftPickSlotsFromStandings(appData, teamRecords)) {
+          mutated = true;
+        }
+      }
     }
   }
 
@@ -8839,10 +8897,16 @@ export async function hydrateLiveEspnOverlay(appData, { skipPostReconcile = fals
           !isTbdOpponent &&
           (oppHealthTeamAbbr !== oppAbbr || um.opponentHealth._needsHydrationForOpp === oppAbbr)
       );
+      const oppHasAnyStarterTagged =
+        (um.opponentHealth?.activeRoster || []).some(p => p?.isStarter === true) ||
+        (um.opponentHealth?.keyStartersHealthy || []).length > 0;
       const oppHealthNeedsRosterFetch = Boolean(
         um.opponentHealth &&
           !isTbdOpponent &&
-          (weekAdvanced || oppHealthNeedsReset || (um.opponentHealth.activeRoster || []).length === 0)
+          (weekAdvanced ||
+            oppHealthNeedsReset ||
+            (um.opponentHealth.activeRoster || []).length === 0 ||
+            !oppHasAnyStarterTagged)
       );
       const coachingNeedsRebuild = Boolean(
         weekAdvanced ||
@@ -8945,9 +9009,10 @@ export async function hydrateLiveEspnOverlay(appData, { skipPostReconcile = fals
 
           if (!isTbdOpponent) {
             const oppSlug = toEspnTeamSlugClient(oppAbbr);
-            const [oppRosterRaw, oppDepthRaw, nextOppInjRaw] = await Promise.all([
+            const [oppRosterRaw, oppDepthRaw, oppSiteDepthJson, nextOppInjRaw] = await Promise.all([
               fetchCorsJson(`https://site.web.api.espn.com/apis/site/v2/sports/football/nfl/teams/${oppSlug}/roster`).catch(() => null),
-              fetchCorsJson(`https://site.web.api.espn.com/apis/site/v2/sports/football/nfl/teams/${oppSlug}/depthcharts`).catch(() => null),
+              fetchLiveEspnDepthChart(oppSlug).catch(() => null),
+              fetchSiteTeamDepthChartJson(oppAbbr).catch(() => null),
               oppAbbr !== initialOppAbbr || !oppInjuriesRaw
                 ? fetchCorsJson(
                     `https://site.web.api.espn.com/apis/site/v2/sports/football/nfl/injuries?team=${encodeURIComponent(oppSlug)}`
@@ -8956,12 +9021,33 @@ export async function hydrateLiveEspnOverlay(appData, { skipPostReconcile = fals
             ]);
             if (nextOppInjRaw) oppInjuriesRaw = nextOppInjRaw;
 
-            const { allStarterNames: oppStarterSet } = select22OffDefStartersFromDepthChart(
+            const oppSnapByKey = extractDepthChartSnapPctMap(oppSiteDepthJson, normPlayerNameKey);
+            const getOppSnap = nk => (oppSnapByKey.has(nk) ? oppSnapByKey.get(nk) : null);
+
+            const liveSel = select22OffDefStartersFromDepthChart(
               oppDepthRaw?.depthchart || [],
-              null,
+              getOppSnap,
               normPlayerNameKey
             );
-            const oppDepthSlotMap = new Map();
+            const siteSel = select22OffDefStartersFromDepthChart(
+              oppSiteDepthJson,
+              getOppSnap,
+              normPlayerNameKey
+            );
+
+            // Guarantee 100% parity with BOTH ESPN's live depth chart AND our own team depth-chart.json:
+            // every #1 listed Offensive/Defensive starter (including 12th base/sub-package starters like NT, SLB, NB)
+            // is tagged `isStarter: true` so no listed depth-chart starter is ever labeled `Depth`.
+            const oppListedStarterSet = new Set([
+              ...(liveSel.listedStarterNames || liveSel.allStarterNames || []),
+              ...(siteSel.listedStarterNames || siteSel.allStarterNames || [])
+            ]);
+            const oppCanonical22Set =
+              (liveSel.allStarterNames?.size || 0) > 0
+                ? liveSel.allStarterNames
+                : siteSel.allStarterNames || oppListedStarterSet;
+
+            const oppDepthSlotMap = new Map(siteSel.slotByNormKey || []);
             for (const dc of oppDepthRaw?.depthchart || []) {
               if (String(dc?.name || '').toLowerCase().includes('special')) continue;
               for (const [slotRaw, posObj] of Object.entries(dc?.positions || {})) {
@@ -8969,7 +9055,8 @@ export async function hydrateLiveEspnOverlay(appData, { skipPostReconcile = fals
                 if (/^(?:PK|K|P|LS|H|PR|KR)\b/.test(slotUpper)) continue;
                 (posObj?.athletes || []).slice(0, 3).forEach((ath, idx) => {
                   const nk = normPlayerNameKey(ath?.displayName || ath?.fullName || '');
-                  if (!nk || oppDepthSlotMap.has(nk)) return;
+                  if (!nk) return;
+                  if (idx > 0 && oppDepthSlotMap.has(nk)) return;
                   const lbl = /\d$/.test(slotUpper)
                     ? idx === 0
                       ? slotUpper
@@ -8985,15 +9072,60 @@ export async function hydrateLiveEspnOverlay(appData, { skipPostReconcile = fals
             }
 
             if (oppRosterRaw?.athletes?.length) {
-              const activeOppList = extractActiveRosterFromEspnTeamRoster(oppRosterRaw, oppStarterSet).map(p => ({
-                ...p,
-                depthSlot: oppDepthSlotMap.get(normPlayerNameKey(p.name)) || null
-              }));
+              const activeOppList = extractActiveRosterFromEspnTeamRoster(oppRosterRaw, oppListedStarterSet).map(p => {
+                const nk = normPlayerNameKey(p.name);
+                const snapVal = oppSnapByKey.has(nk) ? oppSnapByKey.get(nk) : (p.snapPct ?? null);
+                return {
+                  ...p,
+                  snapPct: snapVal,
+                  depthSlot: oppDepthSlotMap.get(nk) || null
+                };
+              });
               um.opponentHealth.activeRoster = activeOppList;
+
+              // Self-heal any already-populated opponent injury rows whose `isStarter` / `snapPct` were previously missing
+              if (Array.isArray(um.opponentHealth.injuryReport) && um.opponentHealth.injuryReport.length > 0) {
+                for (const row of um.opponentHealth.injuryReport) {
+                  const nk = normPlayerNameKey(row?.name || '');
+                  if (!nk) continue;
+                  const isSt = oppListedStarterSet.has(nk);
+                  if (isSt) {
+                    row.isStarter = true;
+                    row.role = 'Starter';
+                  }
+                  if ((row.snapPct == null || row.snapPct === 0) && oppSnapByKey.has(nk)) {
+                    row.snapPct = oppSnapByKey.get(nk);
+                  }
+                  if (!row.depthSlot && oppDepthSlotMap.has(nk)) {
+                    row.depthSlot = oppDepthSlotMap.get(nk);
+                  }
+                }
+              }
+
+              const notClearedOppKeys = new Set(
+                (um.opponentHealth.injuryReport || [])
+                  .filter(r => {
+                    const pct = Number(r?.playProbabilityPct ?? 95);
+                    const st = String(r?.gameStatus || r?.status || '');
+                    const isCleared =
+                      /Full Go|Cleared|Likely|In \(Active\)/i.test(String(r?.playBadgeLabel || '')) ||
+                      (pct >= 85 && !/\b(?:Out|Doubtful|IR)\b/i.test(st));
+                    return !isCleared;
+                  })
+                  .map(r => normPlayerNameKey(r?.name || ''))
+                  .filter(Boolean)
+              );
+
               const starterRolePrio = pos => (['QB', 'WR', 'RB', 'TE', 'DE', 'OLB', 'CB', 'DT', 'S'].includes(pos) ? 0 : 1);
               um.opponentHealth.keyStartersHealthy = activeOppList
-                .filter(p => p.isStarter && p.unit !== 'Special Teams')
-                .sort((a, b) => starterRolePrio(a.position) - starterRolePrio(b.position))
+                .filter(p => p.isStarter && p.unit !== 'Special Teams' && !notClearedOppKeys.has(normPlayerNameKey(p.name)))
+                .sort((a, b) => {
+                  const aCanon = oppCanonical22Set.has(normPlayerNameKey(a.name)) ? 0 : 1;
+                  const bCanon = oppCanonical22Set.has(normPlayerNameKey(b.name)) ? 0 : 1;
+                  if (aCanon !== bCanon) return aCanon - bCanon;
+                  return starterRolePrio(a.position) - starterRolePrio(b.position);
+                })
+                .slice(0, 22)
                 .map(p => ({
                   ...p,
                   gameStatus: 'Active • Off Injury Report',
@@ -9029,6 +9161,36 @@ export async function hydrateLiveEspnOverlay(appData, { skipPostReconcile = fals
               um.opponentHealth.summary = computeTeamHealthSummary({
                 injuryReport: um.opponentHealth.injuryReport || [],
                 irReserve: irList,
+                totalStarters: 22
+              });
+              mutated = true;
+            } else if (oppListedStarterSet.size > 0 && Array.isArray(um.opponentHealth.activeRoster) && um.opponentHealth.activeRoster.length > 0) {
+              // Even if live ESPN roster fetch failed while cached activeRoster exists, still self-heal starters from depth chart!
+              for (const p of um.opponentHealth.activeRoster) {
+                const nk = normPlayerNameKey(p?.name || '');
+                if (!nk) continue;
+                if (oppListedStarterSet.has(nk)) p.isStarter = true;
+                if ((p.snapPct == null || p.snapPct === 0) && oppSnapByKey.has(nk)) {
+                  p.snapPct = oppSnapByKey.get(nk);
+                }
+                if (!p.depthSlot && oppDepthSlotMap.has(nk)) {
+                  p.depthSlot = oppDepthSlotMap.get(nk);
+                }
+              }
+              for (const row of um.opponentHealth.injuryReport || []) {
+                const nk = normPlayerNameKey(row?.name || '');
+                if (!nk) continue;
+                if (oppListedStarterSet.has(nk)) {
+                  row.isStarter = true;
+                  row.role = 'Starter';
+                }
+                if ((row.snapPct == null || row.snapPct === 0) && oppSnapByKey.has(nk)) {
+                  row.snapPct = oppSnapByKey.get(nk);
+                }
+              }
+              um.opponentHealth.summary = computeTeamHealthSummary({
+                injuryReport: um.opponentHealth.injuryReport || [],
+                irReserve: um.opponentHealth.irReserve || [],
                 totalStarters: 22
               });
               mutated = true;
@@ -10124,14 +10286,39 @@ export async function hydrateLiveEspnOverlay(appData, { skipPostReconcile = fals
             earlyWeekBlankPractice ? { ...p, wed: '-', thu: '-', fri: '-' } : p
           ])
       );
-      const prevByName = new Map(
-        [
-          ...(oh.activeRoster || []),
-          ...(oh.injuryReport || []),
-          ...(oh.keyStartersHealthy || []),
-          ...(oh.irReserve || [])
-        ].map(p => [normPlayerNameKey(p.name), p])
-      );
+      // Merge opponent roster/starter metadata non-destructively so a stale `injuryReport` or `irReserve` row
+      // with `isStarter: false` / `snapPct: null` NEVER overwrites verified starter status from `activeRoster` or `keyStartersHealthy`!
+      const prevByName = new Map();
+      for (const p of [
+        ...(oh.irReserve || []),
+        ...(oh.injuryReport || []),
+        ...(oh.keyStartersHealthy || []),
+        ...(oh.activeRoster || [])
+      ]) {
+        const nk = normPlayerNameKey(p?.name || '');
+        if (!nk) continue;
+        const cur = prevByName.get(nk);
+        if (!cur) {
+          prevByName.set(nk, { ...p });
+        } else {
+          prevByName.set(nk, {
+            ...cur,
+            ...p,
+            isStarter: Boolean(cur.isStarter || p.isStarter),
+            snapPct:
+              (Number.isFinite(Number(p.snapPct)) && Number(p.snapPct) > 0 ? Number(p.snapPct) : null) ??
+              (Number.isFinite(Number(cur.snapPct)) && Number(cur.snapPct) > 0 ? Number(cur.snapPct) : null) ??
+              p.snapPct ??
+              cur.snapPct ??
+              null,
+            depthSlot: p.depthSlot || cur.depthSlot || null,
+            jersey: p.jersey ?? cur.jersey ?? null,
+            headshotUrl: p.headshotUrl || cur.headshotUrl || '',
+            espnUrl: p.espnUrl || cur.espnUrl || '',
+            injuryType: p.injuryType || cur.injuryType || ''
+          });
+        }
+      }
       const mergedByKey = new Map(existingReportByKey);
 
       for (const item of oppTeamInj.injuries) {
@@ -10283,7 +10470,9 @@ export async function hydrateLiveEspnOverlay(appData, { skipPostReconcile = fals
           shortComment: shortC || existingRep?.shortComment || '',
           longComment: longC || existingRep?.longComment || '',
           blurbDateIso: oppBlurbDateIso || existingRep?.blurbDateIso || null,
-          isStarter: Boolean(prevEntry?.isStarter),
+          isStarter: Boolean(prevEntry?.isStarter || existingRep?.isStarter),
+          role: Boolean(prevEntry?.isStarter || existingRep?.isStarter) ? 'Starter' : 'Depth',
+          depthSlot: prevEntry?.depthSlot || existingRep?.depthSlot || null,
           isIrReturnQuestionable: isIrRetQ,
           playProbabilityPct: prob.probabilityPct,
           playTier: prob.tier,
@@ -10296,6 +10485,26 @@ export async function hydrateLiveEspnOverlay(appData, { skipPostReconcile = fals
       if (liveOppReport.length > 0 || weekAdvancedFlag) {
         liveOppReport.sort((a, b) => a.playProbabilityPct - b.playProbabilityPct);
         oh.injuryReport = liveOppReport;
+        if (Array.isArray(oh.keyStartersHealthy) && oh.keyStartersHealthy.length > 0) {
+          const unresolvedOppKeys = new Set(
+            liveOppReport
+              .filter(r => {
+                const pct = Number(r?.playProbabilityPct ?? 95);
+                const st = String(r?.gameStatus || r?.status || '');
+                const isCleared =
+                  /Full Go|Cleared|Likely|In \(Active\)/i.test(String(r?.playBadgeLabel || '')) ||
+                  (pct >= 85 && !/\b(?:Out|Doubtful|IR)\b/i.test(st));
+                return !isCleared;
+              })
+              .map(r => normPlayerNameKey(r?.name || ''))
+              .filter(Boolean)
+          );
+          if (unresolvedOppKeys.size > 0) {
+            oh.keyStartersHealthy = oh.keyStartersHealthy.filter(
+              s => !unresolvedOppKeys.has(normPlayerNameKey(s?.name || ''))
+            );
+          }
+        }
         if (Array.isArray(oh._preGameInjuryReport)) {
           oh._preGameInjuryReport = mergeNonDestructivePreGameRows(oh._preGameInjuryReport, liveOppReport);
         }
@@ -10561,13 +10770,32 @@ export async function hydrateLiveEspnOverlay(appData, { skipPostReconcile = fals
       };
       oh._hasOfficialGameDesignations = Boolean(liveOfficial.hasOppGameDesignations);
       const irKeySet = new Set((oh.irReserve || []).map(ir => canonicalInjuryPlayerKey(ir.name)));
-      const rosterMetaByKey = new Map(
-        [
-          ...(oh.activeRoster || []),
-          ...(oh.keyStartersHealthy || []),
-          ...(oh.injuryReport || [])
-        ].map(p => [canonicalInjuryPlayerKey(p.name), p])
-      );
+      const rosterMetaByKey = new Map();
+      for (const p of [
+        ...(oh.injuryReport || []),
+        ...(oh.keyStartersHealthy || []),
+        ...(oh.activeRoster || [])
+      ]) {
+        const ck = canonicalInjuryPlayerKey(p?.name || '');
+        if (!ck) continue;
+        const cur = rosterMetaByKey.get(ck);
+        if (!cur) {
+          rosterMetaByKey.set(ck, { ...p });
+        } else {
+          rosterMetaByKey.set(ck, {
+            ...cur,
+            ...p,
+            isStarter: Boolean(cur.isStarter || p.isStarter),
+            snapPct:
+              (Number.isFinite(Number(p.snapPct)) && Number(p.snapPct) > 0 ? Number(p.snapPct) : null) ??
+              (Number.isFinite(Number(cur.snapPct)) && Number(cur.snapPct) > 0 ? Number(cur.snapPct) : null) ??
+              p.snapPct ??
+              cur.snapPct ??
+              null,
+            depthSlot: p.depthSlot || cur.depthSlot || null
+          });
+        }
+      }
       const oppReportByKey = new Map(
         (oh.injuryReport || []).map(r => [canonicalInjuryPlayerKey(r.name), r])
       );

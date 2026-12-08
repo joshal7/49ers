@@ -1,15 +1,15 @@
 {
-  "updatedAt": "2026-11-30T16:28:14.751Z",
+  "updatedAt": "2026-12-08T17:21:01.960Z",
   "teamAbbr": "NYG",
   "teamSlug": "giants",
   "brandName": "Giants Big Blue",
   "seasonYear": 2026,
-  "currentWeek": 13,
-  "teamRecord": "7-3-1",
+  "currentWeek": 14,
+  "teamRecord": "7-4-1",
   "divisionRecord": "2-1-1",
-  "conferenceRecord": "3-3-1",
+  "conferenceRecord": "3-4-1",
   "standingSummary": "1st in NFC East • #3 Seed in NFC",
-  "pointDifferential": "+16 (260 PF / 244 PA)",
+  "pointDifferential": "+6 (283 PF / 277 PA)",
   "byeWeek": 8,
   "coaches": {
     "hc": "John Harbaugh",
@@ -32,7 +32,7 @@
     "prevPostUdfaEnd": "2026-05-17T23:59:59-07:00"
   },
   "teamStatus": {
-    "currentWeek": 13,
+    "currentWeek": 14,
     "inPlayoffHunt": true,
     "playoffSeed": 3,
     "seasonConcluded": false,
@@ -53,7 +53,7 @@
       "gemini-3-flash-preview"
     ],
     "source": "default-free-tier-cascade (gemini-4-hydrogen XHIGH)",
-    "lastCheckedAt": "2026-11-30T16:28:14.751Z",
+    "lastCheckedAt": "2026-12-08T17:21:01.960Z",
     "quotaOwner": "joshalbox@gmail.com"
   }
 }

@@ -46,6 +46,15 @@ import {
   resolveGeminiThinkingLevelLabel
 } from '../src/engine/geminiStudioPrompts.js';
 import {
+  fetchLeaguePowerRankingsPayloads,
+  parseCbsSportsHtml,
+  parseEspnFpiJson,
+  parseEspnPanelArticle,
+  parseInpredictableHtml,
+  parseNfeloHtml,
+  parseRbsdmRatingsJson
+} from '../src/engine/powerRankingsLiveFetcher.js';
+import {
   DEFAULT_GEMINI_QUOTA_CONFIG,
   createSerializedQuotaMutex,
   estimateGeminiCallTokens,
@@ -1348,6 +1357,46 @@ function isAllowedKeyVaultRequest(request, host) {
   }
 }
 
+const NFLVERSE_RELEASES_BASE = 'https://github.com/nflverse/nflverse-data/releases/download';
+
+export function resolveAllowedNflverseFeedUrl(dataset = '', seasonInput = 2026) {
+  const key = String(dataset || '').trim().toLowerCase();
+  const season = Number(seasonInput);
+  if (!Number.isInteger(season) || season < 2020 || season > 2035) return null;
+  switch (key) {
+    case 'stats_team_reg':
+      return `${NFLVERSE_RELEASES_BASE}/stats_team/stats_team_reg_${season}.csv.gz`;
+    case 'stats_team_week':
+      return `${NFLVERSE_RELEASES_BASE}/stats_team/stats_team_week_${season}.csv.gz`;
+    case 'stats_player_reg':
+      return `${NFLVERSE_RELEASES_BASE}/stats_player/stats_player_reg_${season}.csv.gz`;
+    case 'stats_player_week':
+      return `${NFLVERSE_RELEASES_BASE}/stats_player/stats_player_week_${season}.csv.gz`;
+    case 'snap_counts':
+      return `${NFLVERSE_RELEASES_BASE}/snap_counts/snap_counts_${season}.csv.gz`;
+    case 'games':
+      return `${NFLVERSE_RELEASES_BASE}/schedules/games.csv.gz`;
+    case 'ngs_passing':
+      return `${NFLVERSE_RELEASES_BASE}/nextgen_stats/ngs_passing.csv.gz`;
+    case 'ngs_receiving':
+      return `${NFLVERSE_RELEASES_BASE}/nextgen_stats/ngs_receiving.csv.gz`;
+    case 'ngs_rushing':
+      return `${NFLVERSE_RELEASES_BASE}/nextgen_stats/ngs_rushing.csv.gz`;
+    case 'pfr_week_pass':
+      return `${NFLVERSE_RELEASES_BASE}/pfr_advstats/advstats_week_pass_${season}.csv.gz`;
+    case 'pfr_week_rush':
+      return `${NFLVERSE_RELEASES_BASE}/pfr_advstats/advstats_week_rush_${season}.csv.gz`;
+    case 'pfr_week_rec':
+      return `${NFLVERSE_RELEASES_BASE}/pfr_advstats/advstats_week_rec_${season}.csv.gz`;
+    case 'pfr_week_def':
+      return `${NFLVERSE_RELEASES_BASE}/pfr_advstats/advstats_week_def_${season}.csv.gz`;
+    case 'qbr_week':
+      return `${NFLVERSE_RELEASES_BASE}/espn_data/qbr_week_level.csv.gz`;
+    default:
+      return null;
+  }
+}
+
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
@@ -1665,6 +1714,233 @@ export default {
       } catch {
         return jsonResp({ error: 'Upstream ESPN gamecast unreachable' }, 502, cors);
       }
+    }
+
+    // 3c. Edge-Cached ESPN Depth Chart Proxy (`/api/espn-depthchart?team=<slugOrId>`)
+    // ESPN's `/teams/{team}/depthcharts` omits `Access-Control-Allow-Origin` headers in browsers,
+    // which previously caused live client opponent & active-team depth-chart fetches to fail CORS.
+    // Proxies Worker-safe `site.api.espn.com` with 300s `caches.default` TTL (0 KV writes).
+    if (request.method === 'GET' && url.pathname === '/api/espn-depthchart') {
+      const rawTeam = String(url.searchParams.get('team') || '').trim().toLowerCase();
+      const normalizedTeam = rawTeam === 'was' ? 'wsh' : rawTeam;
+      if (!/^(?:[a-z]{2,4}|\d{1,2})$/.test(normalizedTeam)) {
+        return jsonResp({ error: 'Invalid ESPN team identifier' }, 400, cors);
+      }
+
+      const upstreamUrl = `https://site.api.espn.com/apis/site/v2/sports/football/nfl/teams/${encodeURIComponent(normalizedTeam)}/depthcharts`;
+      const edgeCache = typeof caches !== 'undefined' && caches?.default ? caches.default : null;
+      const cacheKeyUrl = new URL(request.url);
+      cacheKeyUrl.search = `?team=${encodeURIComponent(normalizedTeam)}`;
+      const cacheKeyReq = new Request(cacheKeyUrl.toString(), { method: 'GET' });
+
+      if (edgeCache) {
+        try {
+          const hit = await edgeCache.match(cacheKeyReq);
+          if (hit) {
+            const hitHeaders = new Headers(hit.headers);
+            for (const [k, v] of Object.entries(cors)) hitHeaders.set(k, v);
+            hitHeaders.set('X-DepthChart-Cache', 'HIT');
+            return new Response(hit.body, { status: hit.status, headers: hitHeaders });
+          }
+        } catch {}
+      }
+
+      try {
+        const upRes = await fetch(upstreamUrl, {
+          headers: { Accept: 'application/json' },
+          signal: AbortSignal.timeout(5500)
+        });
+        if (!upRes.ok) {
+          return jsonResp(
+            { error: `Upstream ESPN depthchart returned ${upRes.status}` },
+            upRes.status >= 400 && upRes.status < 500 ? upRes.status : 502,
+            cors
+          );
+        }
+        const rawText = await upRes.text();
+        const ttlSec = 300;
+        const outHeaders = new Headers({
+          ...cors,
+          'Content-Type': 'application/json; charset=utf-8',
+          'Cache-Control': `public, max-age=${ttlSec}, s-maxage=${ttlSec}`,
+          'X-DepthChart-Cache': 'MISS'
+        });
+        const responseToReturn = new Response(rawText, { status: 200, headers: outHeaders });
+        if (edgeCache) {
+          const toCache = responseToReturn.clone();
+          const putPromise = edgeCache.put(cacheKeyReq, toCache).catch(() => {});
+          if (ctx && typeof ctx.waitUntil === 'function') ctx.waitUntil(putPromise);
+          else await putPromise;
+        }
+        return responseToReturn;
+      } catch {
+        return jsonResp({ error: 'Upstream ESPN depthchart unreachable' }, 502, cors);
+      }
+    }
+
+    // 3d. Zero-CPU Edge-Cached nflverse Live Stats & Snap Counts Streaming Proxy (30-min Edge TTL; 0 KV writes!)
+    // Strictly allowlisted datasets only — ensures hourly updates & official NFL stat corrections propagate within 30–60m across all 32 teams.
+    if (request.method === 'GET' && url.pathname === '/api/nflverse-feed') {
+      const dataset = String(url.searchParams.get('dataset') || '').trim().toLowerCase();
+      const seasonRaw = String(url.searchParams.get('season') || '2026').trim();
+      const upstreamUrl = resolveAllowedNflverseFeedUrl(dataset, seasonRaw);
+      if (!upstreamUrl) {
+        return jsonResp({ error: 'Unsupported nflverse dataset or season' }, 400, cors);
+      }
+      const edgeTtlSec = 1800; // 30 min — balances rapid stat-correction propagation with free CDN caching
+      const edgeCache = typeof caches !== 'undefined' && caches?.default ? caches.default : null;
+      const cacheKeyUrl = new URL(`${url.origin}/api/nflverse-feed`);
+      cacheKeyUrl.searchParams.set('dataset', dataset);
+      cacheKeyUrl.searchParams.set('season', String(Number(seasonRaw) || 2026));
+      const cacheKeyReq = new Request(cacheKeyUrl.toString(), { method: 'GET' });
+
+      if (edgeCache) {
+        try {
+          const hit = await edgeCache.match(cacheKeyReq);
+          if (hit) {
+            const hitHeaders = new Headers(hit.headers);
+            for (const [k, v] of Object.entries(cors)) hitHeaders.set(k, v);
+            hitHeaders.set('X-Nflverse-Cache', 'HIT');
+            return new Response(hit.body, { status: hit.status, headers: hitHeaders });
+          }
+        } catch {}
+      }
+
+      try {
+        const upstreamRes = await fetch(upstreamUrl, {
+          redirect: 'follow',
+          headers: {
+            'User-Agent': 'Mozilla/5.0 (compatible; 49ersFaithfulStatsSync/1.0)',
+            Accept: '*/*'
+          },
+          signal: AbortSignal.timeout(12000)
+        });
+        if (!upstreamRes.ok) {
+          return jsonResp(
+            { error: `Upstream nflverse feed returned HTTP ${upstreamRes.status}` },
+            upstreamRes.status === 404 ? 404 : 502,
+            cors
+          );
+        }
+        const outHeaders = new Headers({
+          ...cors,
+          'Content-Type': 'application/octet-stream',
+          'Cache-Control': `public, max-age=${edgeTtlSec}, s-maxage=${edgeTtlSec}, stale-while-revalidate=3600`,
+          'X-Nflverse-Dataset': dataset,
+          'X-Nflverse-Cache': 'MISS',
+          'X-Edge-Cached-At': new Date().toISOString()
+        });
+        const upstreamLastMod = upstreamRes.headers.get('last-modified');
+        if (upstreamLastMod) outHeaders.set('X-Nflverse-Last-Modified', upstreamLastMod);
+        const upstreamEtag = upstreamRes.headers.get('etag');
+        if (upstreamEtag) outHeaders.set('ETag', upstreamEtag);
+
+        const responseToReturn = new Response(upstreamRes.body, { status: 200, headers: outHeaders });
+        if (edgeCache) {
+          const toCache = responseToReturn.clone();
+          const putPromise = edgeCache.put(cacheKeyReq, toCache).catch(() => {});
+          if (ctx && typeof ctx.waitUntil === 'function') ctx.waitUntil(putPromise);
+          else await putPromise;
+        }
+        return responseToReturn;
+      } catch {
+        return jsonResp({ error: 'Upstream nflverse feed unreachable' }, 502, cors);
+      }
+    }
+
+    // 3e. Edge-Cached Live 6-Source NFL Power Rankings Endpoint (45-min Edge TTL; 0 KV writes!)
+    // Fetches league-wide rankings payloads once and caches verified source entries for all 32 teams.
+    if (request.method === 'GET' && url.pathname === '/api/live-power-rankings') {
+      const seasonYr = Math.max(2020, Math.min(2035, Number(url.searchParams.get('season')) || 2026));
+      const curWk = Math.max(1, Math.min(22, Number(url.searchParams.get('week')) || 1));
+      const edgeTtlSec = 2700; // 45 min
+      const edgeCache = typeof caches !== 'undefined' && caches?.default ? caches.default : null;
+      const leagueCacheUrl = new URL(`${url.origin}/api/live-power-rankings`);
+      leagueCacheUrl.searchParams.set('_league', 'all32');
+      leagueCacheUrl.searchParams.set('season', String(seasonYr));
+      leagueCacheUrl.searchParams.set('week', String(curWk));
+      const leagueCacheReq = new Request(leagueCacheUrl.toString(), { method: 'GET' });
+
+      let leagueMap = null;
+      let cacheStatus = 'MISS';
+      if (edgeCache) {
+        try {
+          const hit = await edgeCache.match(leagueCacheReq);
+          if (hit) {
+            leagueMap = await hit.json();
+            cacheStatus = 'HIT';
+          }
+        } catch {
+          leagueMap = null;
+        }
+      }
+
+      if (!leagueMap) {
+        try {
+          const sharedPayloads = await fetchLeaguePowerRankingsPayloads({
+            seasonYear: seasonYr,
+            currentWeek: curWk
+          });
+          const byTeam = {};
+          for (const club of Object.values(TEAM_REGISTRY)) {
+            byTeam[club.abbr] = [
+              parseInpredictableHtml(sharedPayloads.inpredictableHtml, club.abbr),
+              parseNfeloHtml(sharedPayloads.nfeloHtml, { seasonYear: seasonYr, teamAbbr: club.abbr }),
+              parseRbsdmRatingsJson(sharedPayloads.rbsdmRatingsJson, sharedPayloads.rbsdmMetaJson, club.abbr),
+              parseEspnFpiJson(sharedPayloads.espnFpiJson, club.abbr),
+              sharedPayloads.espnPanelRaw
+                ? parseEspnPanelArticle(
+                    sharedPayloads.espnPanelRaw.articleMeta,
+                    sharedPayloads.espnPanelRaw.storyHtml,
+                    club.abbr
+                  )
+                : null,
+              parseCbsSportsHtml(sharedPayloads.cbsHtml, club.abbr)
+            ].filter(Boolean);
+          }
+          leagueMap = {
+            fetchedAt: new Date().toISOString(),
+            seasonYear: seasonYr,
+            week: curWk,
+            byTeam
+          };
+          if (edgeCache && Object.values(byTeam).some(arr => arr.length > 0)) {
+            const cacheResp = new Response(JSON.stringify(leagueMap), {
+              status: 200,
+              headers: {
+                'Content-Type': 'application/json; charset=utf-8',
+                'Cache-Control': `public, max-age=${edgeTtlSec}, s-maxage=${edgeTtlSec}`
+              }
+            });
+            const putPromise = edgeCache.put(leagueCacheReq, cacheResp).catch(() => {});
+            if (ctx && typeof ctx.waitUntil === 'function') ctx.waitUntil(putPromise);
+            else await putPromise;
+          }
+        } catch {
+          return jsonResp({ error: 'Upstream power rankings unreachable' }, 502, cors);
+        }
+      }
+
+      const teamSources = Array.isArray(leagueMap?.byTeam?.[team.abbr]) ? leagueMap.byTeam[team.abbr] : [];
+      return new Response(
+        JSON.stringify({
+          ok: true,
+          teamAbbr: team.abbr,
+          teamSlug: team.slug,
+          seasonYear: seasonYr,
+          fetchedAt: leagueMap?.fetchedAt || new Date().toISOString(),
+          sources: teamSources
+        }),
+        {
+          status: 200,
+          headers: {
+            ...cors,
+            'Content-Type': 'application/json; charset=utf-8',
+            'Cache-Control': `public, max-age=${edgeTtlSec}, s-maxage=${edgeTtlSec}`,
+            'X-PowerRankings-Cache': cacheStatus
+          }
+        }
+      );
     }
 
     // 4. Ultra-Fast Edge-Cached Live Wire (10s live-game / 25s standard TTL; 0 KV writes via `caches.default`!)

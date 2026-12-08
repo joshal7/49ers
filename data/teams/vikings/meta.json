@@ -1,15 +1,15 @@
 {
-  "updatedAt": "2026-11-30T16:27:14.323Z",
+  "updatedAt": "2026-12-08T17:16:03.896Z",
   "teamAbbr": "MIN",
   "teamSlug": "vikings",
   "brandName": "Vikings Skol",
   "seasonYear": 2026,
-  "currentWeek": 13,
-  "teamRecord": "8-3",
+  "currentWeek": 14,
+  "teamRecord": "9-3",
   "divisionRecord": "3-1",
-  "conferenceRecord": "6-2",
+  "conferenceRecord": "7-2",
   "standingSummary": "3rd in NFC North • #6 Seed in NFC",
-  "pointDifferential": "+39 (214 PF / 175 PA)",
+  "pointDifferential": "+52 (244 PF / 192 PA)",
   "byeWeek": 6,
   "coaches": {
     "hc": "Kevin O'Connell",
@@ -32,7 +32,7 @@
     "prevPostUdfaEnd": "2026-05-17T23:59:59-07:00"
   },
   "teamStatus": {
-    "currentWeek": 13,
+    "currentWeek": 14,
     "inPlayoffHunt": true,
     "playoffSeed": 6,
     "seasonConcluded": false,
@@ -53,7 +53,7 @@
       "gemini-3-flash-preview"
     ],
     "source": "default-free-tier-cascade (gemini-4-hydrogen XHIGH)",
-    "lastCheckedAt": "2026-11-30T16:27:14.323Z",
+    "lastCheckedAt": "2026-12-08T17:16:03.896Z",
     "quotaOwner": "joshalbox@gmail.com"
   }
 }
