@@ -1229,7 +1229,7 @@ export function extractSleeperGameDaySignals(
 }
 
 const UNAMBIGUOUS_BODY_PART_RE =
-  /\b(right\s+lower[\s-]leg|left\s+lower[\s-]leg|lower[\s-]leg|upper[\s-]leg|right\s+leg|left\s+leg|fibula|tibia|right\s+shoulder|left\s+shoulder|shoulder|right\s+ankle|left\s+ankle|high[\s-]ankle|ankle|right\s+knee|left\s+knee|knee|acl|mcl|pcl|lcl|meniscus|hamstring|concussion|stinger|elbow|wrist|thumb|finger|rib|ribs|pectoral|collarbone|clavicle|lower\s+back|upper\s+back|groin|quad|quadriceps|calf|shin|turf\s+toe|toe|achilles|illness|cramps|jaw|abdomen|oblique|biceps|triceps)\b/i;
+  /\b(right\s+lower[\s-]leg|left\s+lower[\s-]leg|lower[\s-]leg|upper[\s-]leg|right\s+leg|left\s+leg|fibula|tibia|right\s+shoulder|left\s+shoulder|shoulder|right\s+forearm|left\s+forearm|forearm|right\s+ankle|left\s+ankle|high[\s-]ankle|ankle|right\s+knee|left\s+knee|knee|acl|mcl|pcl|lcl|meniscus|hamstring|concussion|stinger|elbow|wrist|thumb|finger|rib|ribs|pectoral|collarbone|clavicle|lower\s+back|upper\s+back|groin|quad|quadriceps|calf|shin|turf\s+toe|toe|achilles|illness|cramps|jaw|abdomen|oblique|biceps|triceps)\b/i;
 
 const AMBIGUOUS_BODY_PART_PAREN_RE =
   /\(\s*(?:right\s+|left\s+|lower\s+|upper\s+)?(back|head|hand|foot|leg|eye|neck|chest|hip|arm)(?:\s+(?:injury|sprain|strain|spasm|spasms|contusion|issue|soreness|pain|stiffness))?\s*\)/i;
@@ -1266,7 +1266,7 @@ export function extractMedicalBodyPartFromClause(text = '') {
   const masked = raw.replace(NON_MEDICAL_BODY_IDIOM_RE, ' ');
   // 1. Check explicit parenthetical injury tag first (e.g. "Deebo Samuel (shoulder)", "Kittle (back)")
   const parenUnambig = masked.match(
-    /\(\s*(right\s+lower[\s-]leg|left\s+lower[\s-]leg|lower[\s-]leg|upper[\s-]leg|right\s+leg|left\s+leg|fibula|tibia|right\s+shoulder|left\s+shoulder|shoulder|right\s+ankle|left\s+ankle|high[\s-]ankle|ankle|right\s+knee|left\s+knee|knee|acl|mcl|pcl|lcl|meniscus|hamstring|concussion|stinger|elbow|wrist|thumb|finger|rib|ribs|pectoral|collarbone|clavicle|lower\s+back|upper\s+back|groin|quad|quadriceps|calf|shin|turf\s+toe|toe|achilles|illness|jaw|abdomen|oblique|biceps|triceps)\s*\)/i
+    /\(\s*(right\s+lower[\s-]leg|left\s+lower[\s-]leg|lower[\s-]leg|upper[\s-]leg|right\s+leg|left\s+leg|fibula|tibia|right\s+shoulder|left\s+shoulder|shoulder|right\s+forearm|left\s+forearm|forearm|right\s+ankle|left\s+ankle|high[\s-]ankle|ankle|right\s+knee|left\s+knee|knee|acl|mcl|pcl|lcl|meniscus|hamstring|concussion|stinger|elbow|wrist|thumb|finger|rib|ribs|pectoral|collarbone|clavicle|lower\s+back|upper\s+back|groin|quad|quadriceps|calf|shin|turf\s+toe|toe|achilles|illness|jaw|abdomen|oblique|biceps|triceps)\s*\)/i
   );
   if (parenUnambig && parenUnambig[1]) return formatBodyPartTitle(parenUnambig[1]);
   const parenAmbig = raw.match(AMBIGUOUS_BODY_PART_PAREN_RE);
@@ -1400,16 +1400,19 @@ function clauseStartsWithDifferentPlayerSurname(clause = '', activeSubjects = []
 const PREGAME_ACTIVE_OR_CLEARED_BLURB_RE =
   /\b(?:(?:is\s+)?set\s+to\s+play(?:\s+through)?|will\s+play\s+through|expected\s+to\s+play\s+through|cleared\s+to\s+(?:participate\s+in\s+full|play|suit\s+up)|was\s+cleared\s+to\s+participate|limited\s+(?:his|her)\s+practice\s+reps|participat(?:ed|ing)\s+in\s+(?:full\s+)?practice|practiced\s+in\s+full|avoided\s+an?\s+injury\s+designation|off\s+the\s+injury\s+report|carries\s+no\s+injury\s+designation|is\s+active\s+for\s+(?:sunday|monday|thursday|saturday|today|tonight)['’]?s?\s+(?:game|contest|matchup)|will\s+suit\s+up|good\s+to\s+go\s+for\s+(?:sunday|monday|thursday|saturday))\b/i;
 
+const RETROSPECTIVE_PRIOR_ABSENCE_RE =
+  /\b(?:after\s+(?:a\s+week|weeks|\d+\s+(?:straight\s+|consecutive\s+)?(?:weeks?|games?)|a\s+game|last\s+week)\s+off\s+(?:due\s+to|with|from|because\s+of)|after\s+(?:missing|sitting\s+out|being\s+sidelined(?:\s+for)?)\s+(?:last\s+week(?:['’]?s\s+game)?|a\s+week|a\s+game|the\s+(?:last|past|previous)\s+(?:\d+\s+)?(?:games?|weeks?)|\d+\s+(?:straight\s+|consecutive\s+)?(?:games?|weeks?))\s+(?:due\s+to|with|because\s+of|from)|(?:returning|returned|coming\s+back|back\s+in\s+the\s+lineup|first\s+game\s+back|in\s+(?:his|her)\s+return)\s+(?:from|after)\s+(?:a\s+|an\s+|his\s+|her\s+)?(?:[a-z0-9 -]{0,24}\s+)?(?:injur\w*|sprain|strain|absence|week\s+off|ir\b|injured\s+reserve|concussion|surgery)|(?:missed|sat\s+out)\s+(?:last\s+week(?:['’]?s\s+game)?|the\s+(?:last|previous)\s+game)\s+(?:with|due\s+to|because\s+of)|returned\s+to\s+(?:the\s+)?(?:lineup|action|field|starting\s+lineup)\s+(?:sunday|monday|thursday|saturday|today|tonight)\s+after\s+(?:missing|sitting\s+out|a\s+week\s+off|dealing\s+with|nursing))\b/i;
+
 const FRESH_CURRENT_GAME_EXIT_CUE_RE =
-  /\b(?:re-?aggravat|aggravated\s+(?:his|her|the)\b|re-?injur|ruled\s+out\s+for\s+the\s+(?:rest|remainder)|did\s+not\s+return|will\s+not\s+return|won['’]?t\s+return|blue\s+medical\s+tent|medical\s+tent|went\s+to\s+the\s+locker\s+room|headed\s+to\s+the\s+locker\s+room|carted\s+off|exited\s+(?:today|tonight)['’]?s?\s+(?:game|contest|win|loss))\b/i;
+  /\b(?:re-?aggravat|aggravated\s+(?:his|her|the)\b|re-?injur|ruled\s+out\s+for\s+the\s+(?:rest|remainder)|did(?:n['’]?t|\s+not)\s+return|will\s+not\s+return|won['’]?t\s+return|blue\s+medical\s+tent|medical\s+tent|went\s+to\s+the\s+locker\s+room|headed\s+to\s+the\s+locker\s+room|carted\s+off|exited\s+(?:today|tonight)['’]?s?\s+(?:game|contest|win|loss)|exited\s+early)\b/i;
 
 /**
  * Returns `true` when an injury wire blurb/clause is clearly a retrospective prior-week recap
  * (e.g. "suffered a knee injury against the Seahawks in Week 12, which limited his practice reps
  * both Wednesday and Thursday. He was cleared to participate in full Friday...") or a pre-game
- * active/cleared note ("is set to play through a stinger injury that he picked up during the
- * 49ers' 20-17 win over the Seahawks in Week 12") rather than a new injury sustained in the
- * current/just-completed game (`currentWeek`, `oppAbbr`/`oppName`). Works across ALL 32 NFL clubs.
+ * active/cleared / return-from-prior-absence note ("After a week off due to an ankle injury,
+ * Brock Purdy threw 4 TD passes") rather than a new injury sustained in the current/just-completed
+ * game (`currentWeek`, `oppAbbr`/`oppName`). Works across ALL 32 NFL clubs.
  */
 export function isRetrospectivePriorWeekOrPregameClearedBlurb(
   text = '',
@@ -1421,6 +1424,12 @@ export function isRetrospectivePriorWeekOrPregameClearedBlurb(
 
   // 1. Pre-game active / cleared / weekly practice-rep summary without a fresh in-game exit
   if (PREGAME_ACTIVE_OR_CLEARED_BLURB_RE.test(s) && !FRESH_CURRENT_GAME_EXIT_CUE_RE.test(s)) {
+    return true;
+  }
+
+  // 1b. Post-game recap referencing a player's return from a prior-week/prior-game absence
+  //     (e.g. "After a week off due to an ankle injury, Brock Purdy threw 4 TD passes")
+  if (RETROSPECTIVE_PRIOR_ABSENCE_RE.test(s) && !FRESH_CURRENT_GAME_EXIT_CUE_RE.test(s)) {
     return true;
   }
 
@@ -1593,6 +1602,16 @@ export function extractLiveInGameInjurySignals(
           clause
         );
       if (hasMinorKnockOnly) continue;
+
+      // Skip clause-level retrospective prior-week return / pre-game cleared blurbs
+      // (e.g. "After missing last week with an ankle injury, Brock Purdy returned to action Sunday")
+      // even inside a multi-player game recap that also reports another player's fresh in-game exit!
+      if (
+        (RETROSPECTIVE_PRIOR_ABSENCE_RE.test(clause) || PREGAME_ACTIVE_OR_CLEARED_BLURB_RE.test(clause)) &&
+        !FRESH_CURRENT_GAME_EXIT_CUE_RE.test(clause)
+      ) {
+        continue;
+      }
 
       const isReturned =
         /\b(returned to (?:the|tonight'?s|sunday'?s|monday'?s|thursday'?s|saturday'?s|today'?s)?\s*(?:game|action|contest|matchup|field)|has returned|is back in the (?:game|huddle|lineup)|back on the field|cleared to return|cleared concussion protocol|helmet back on and in|exited (?:the )?(?:blue )?medical tent and (?:is )?back)\b/i.test(
@@ -4117,7 +4136,7 @@ function formatDiagnosticStructureToken(raw = '') {
 const ANATOMICAL_REGION_GROUPS = [
   ['head', /\b(?:concussion|head)\b/i],
   ['neck', /\b(?:neck|stinger)\b/i],
-  ['upper_arm', /\b(?:shoulder|collarbone|clavicle|pec|pectoral|biceps|triceps|arm|elbow|wrist|hand|thumb|finger)\b/i],
+  ['upper_arm', /\b(?:shoulder|collarbone|clavicle|pec|pectoral|biceps|triceps|forearm|arm|elbow|wrist|hand|thumb|finger)\b/i],
   ['torso', /\b(?:ribs?|chest|oblique|abdomen|core|back)\b/i],
   ['upper_leg', /\b(?:hip|groin|adductor|quad|quadriceps|hamstring|thigh|glute)\b/i],
   ['knee', /\b(?:knee|acl|mcl|pcl|lcl|meniscus|patellar)\b/i],
@@ -4437,7 +4456,7 @@ export function extractPostGameDiagnosticUpdate(text = '', existingInjuryType = 
   }
 
   const confirmedFracture =
-    /\b(?:fractured?|broken\s+(?:leg|ankle|foot|fibula|tibia|collarbone|clavicle|wrist|hand|thumb|finger|rib|ribs|jaw|arm)|dislocated\s+(?:shoulder|elbow|ankle|hip|finger|thumb|wrist)|suffered\s+(?:a\s+|an\s+)?(?:fracture|break|dislocation))\b/i.test(
+    /\b(?:fractured?|broken\s+(?:leg|ankle|foot|fibula|tibia|collarbone|clavicle|forearm|wrist|hand|thumb|finger|rib|ribs|jaw|arm)|dislocated\s+(?:shoulder|elbow|ankle|hip|finger|thumb|wrist)|suffered\s+(?:a\s+|an\s+)?(?:fracture|break|dislocation))\b/i.test(
       raw
     );
   if (confirmedFracture) {
@@ -4542,10 +4561,31 @@ function extractPostGameSourceMeta(item = {}, fallbackLabel = 'Beat Wire') {
   return { sourceName, sourceHandle, sourceUrl };
 }
 
-export const POST_GAME_SNAPSHOT_VERSION = 4;
+export const POST_GAME_SNAPSHOT_VERSION = 5;
+
+// Mask football game-clock ("with :08 left in the first half", "2:15 left in the 3rd quarter",
+// "two timeouts left in the first half") and directional play-by-play ("rolled left in the 1st quarter",
+// "wide left in the 4th quarter", "to the left in the first half") idioms so "left in the <period>"
+// NEVER false-matches as a player exiting with an injury.
+const GAME_CLOCK_OR_NON_EXIT_LEFT_RE =
+  /(?:(?:\d{0,2}:\d{2})|\b(?:time|seconds?|secs?|minutes?|mins?|ticks?|timeouts?|challenges?|plays?|snaps?|downs?|drives?|possessions?|yards?|games?|weeks?|nothing|little|much|anything|anyone|nobody|no\s+one)|(?:\b(?:with|only|just|under|over|still|about|nearly|less\s+than|more\s+than)\s+(?:\d{1,2}|one|two|three|four|five|six|seven|eight|nine|ten))|\b(?:to\s+the|on\s+the|at\s+the|from\s+the|down\s+the|up\s+the|ran|runs|running|went|goes|going|rolled|rolls|rolling|scrambled|scrambling|cut|cuts|cutting|wide|far|shifted|shifting|lined\s+up|threw|throws|throwing|passed|passes|passing|targeted|targeting|bootleg(?:ged|ging)?|swept|sweeping|pitched|pitching|rushed|rushing|blocked|blocking))\s+left\s+in\s+(?:the\s+)?(?:(?:1st|2nd|3rd|4th|first|second|third|fourth|final|opening|closing)\s+)?(?:quarter|half|game|period|ot|overtime|regulation|q[1-4])\b/gi;
+
+const BARE_LEFT_IN_PERIOD_RE =
+  /\bleft\s+in\s+the\s+(?:1st|2nd|3rd|4th|first|second|third|fourth)\s+(?:quarter|half)\b/i;
 
 const POSTGAME_ORIGIN_RE =
-  /\b(?:suffered\s+(?:a|an|his|her)\s+(?:[a-z0-9 -]{0,24}\s+)?(?:injur\w*|sprain|strain|tear|fracture|concussion|stinger|bruise|spasm|contusion|dislocation|issue)|sustained\s+(?:a|an|his|her)\s+(?:[a-z0-9 -]{0,24}\s+)?(?:injur\w*|sprain|strain|tear|fracture|concussion|stinger|bruise|spasm|contusion|dislocation)|(?:injured|hurt|tweaked|aggravated|re-?aggravated)\s+(?:his|her)\s+[a-z0-9 -]{2,24}|(?:exited|left)\s+(?:sunday|monday|thursday|saturday|tonight|yesterday|the)['’]?s?\s*(?:game|win|loss|contest|matchup)\s+(?:early\s+)?(?:with|due\s+to)|(?:exited|left)\s+in\s+the\s+(?:1st|2nd|3rd|4th|first|second|third|fourth)\s+(?:quarter|half)|questionable\s+to\s+return|doubtful\s+to\s+return|did(?:n['’]?t|\s+not)\s+return|will\s+not\s+return|won['’]?t\s+return|ruled\s+out\s+for\s+the\s+(?:rest|remainder)|carted\s+off|blue\s+medical\s+tent|medical\s+tent|concussion\s+protocol|evaluated\s+for\s+(?:a|an)\s+(?:concussion|head\s+injury)|underwent\s+(?:an?\s+)?(?:mri|x-?ray)|scheduled\s+for\s+(?:an?\s+)?(?:mri|x-?ray)|mri\s+(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday|tomorrow|today|results?|was|came\s+back|showed|revealed|confirmed)|x-?rays?\s+(?:were|came\s+back|showed|negative|positive)|post-?game\s+injury|undergo(?:es|ing)?\s+further\s+evaluation|slow\s+to\s+get\s+up)\b/i;
+  /\b(?:suffered\s+(?:a|an|his|her)\s+(?:[a-z0-9 -]{0,24}\s+)?(?:injur\w*|sprain|strain|tear|fracture|concussion|stinger|bruise|spasm|contusion|dislocation|issue)|sustained\s+(?:a|an|his|her)\s+(?:[a-z0-9 -]{0,24}\s+)?(?:injur\w*|sprain|strain|tear|fracture|concussion|stinger|bruise|spasm|contusion|dislocation)|(?:injured|hurt|tweaked|aggravated|re-?aggravated)\s+(?:his|her)\s+[a-z0-9 -]{2,24}|(?:exited|left)\s+(?:sunday|monday|thursday|saturday|tonight|yesterday|the)['’]?s?\s*(?:game|win|loss|contest|matchup)\s+(?:early\s+)?(?:with|due\s+to)|exited\s+in\s+the\s+(?:1st|2nd|3rd|4th|first|second|third|fourth)\s+(?:quarter|half)|(?:exited|left)\s+(?:the\s+|sunday['’]?s\s+|monday['’]?s\s+|thursday['’]?s\s+|saturday['’]?s\s+|today['’]?s\s+|tonight['’]?s\s+)?(?:game|contest|matchup|field)\s+in\s+the\s+(?:1st|2nd|3rd|4th|first|second|third|fourth)\s+(?:quarter|half)|left\s+in\s+the\s+(?:1st|2nd|3rd|4th|first|second|third|fourth)\s+(?:quarter|half)\s+(?:with|due\s+to|after\s+(?:sustaining|suffering|injuring|hurting|tweaking|getting\s+(?:hurt|injured|rolled))|and\s+(?:did(?:n['’]?t|\s+not)\s+return|will\s+not\s+return|won['’]?t\s+return|was\s+ruled\s+out|headed|went))|questionable\s+to\s+return|doubtful\s+to\s+return|did(?:n['’]?t|\s+not)\s+return|will\s+not\s+return|won['’]?t\s+return|ruled\s+out\s+for\s+the\s+(?:rest|remainder)|carted\s+off|blue\s+medical\s+tent|medical\s+tent|concussion\s+protocol|evaluated\s+for\s+(?:a|an)\s+(?:concussion|head\s+injury)|underwent\s+(?:an?\s+)?(?:mri|x-?ray)|scheduled\s+for\s+(?:an?\s+)?(?:mri|x-?ray)|mri\s+(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday|tomorrow|today|results?|was|came\s+back|showed|revealed|confirmed)|x-?rays?\s+(?:were|came\s+back|showed|negative|positive)|post-?game\s+injury|undergo(?:es|ing)?\s+further\s+evaluation|slow\s+to\s+get\s+up)\b/i;
+
+export function matchesPostGameOriginCue(text = '') {
+  const raw = String(text || '').trim();
+  if (!raw) return false;
+  const masked = raw.replace(GAME_CLOCK_OR_NON_EXIT_LEFT_RE, ' ');
+  if (POSTGAME_ORIGIN_RE.test(masked)) return true;
+  if (BARE_LEFT_IN_PERIOD_RE.test(masked) && Boolean(extractMedicalBodyPartFromClause(masked))) {
+    return true;
+  }
+  return false;
+}
 
 const GENERIC_ROUNDUP_OR_NON_INJURY_HEADLINE_RE =
   /\b(?:updates?\s+[A-Z][\w'. -]{3,40}\band\s+others|addresses\s+[A-Z][\w'. -]{3,40}\bothers|notebook\s*:|morning\s+report\s*:|best\s+plays\s+from|grades\s+for\b|react\s+to\b|film\s+study\s*:|postgame\s+scuffle|trash\s+talk|vulgar\s+comments|chirping|started\s+this\s+past\s+(?:sunday|monday|thursday|saturday)|greatest\s+gadget\s+player|sparks\s+the\s+offense|comeback\s+win|victory\s+monday)\b/i;
@@ -4937,7 +4977,7 @@ export function buildPostGameInjuryReportModel({
         if (preExistingIrKeys.has(pm.key) && !playedIdSet.has(rosterByKey.get(pm.key)?.playerId || '')) continue;
         const playerSpan = scopeClauseSpanForPlayer(clause, pm, targets, { allowAnySurname: true });
         const injPart = extractMedicalBodyPartFromClause(playerSpan) || (targets.length === 1 ? extractMedicalBodyPartFromClause(clause) : '');
-        const hasInjContext = Boolean(injPart) || POSTGAME_ORIGIN_RE.test(playerSpan) || didReturn || didNotReturn;
+        const hasInjContext = Boolean(injPart) || matchesPostGameOriginCue(playerSpan) || didReturn || didNotReturn;
         if (!hasInjContext) continue;
 
         const diag = extractPostGameDiagnosticUpdate(playerSpan, injPart);
@@ -5031,7 +5071,7 @@ export function buildPostGameInjuryReportModel({
       const clauseDiag = extractPostGameDiagnosticUpdate(clause, clauseBody);
       const clauseReturned = POSTGAME_RETURNED_RE.test(clause) && !POSTGAME_DID_NOT_RETURN_RE.test(clause);
       const clauseDidNotReturn = POSTGAME_DID_NOT_RETURN_RE.test(clause);
-      const clauseOrigin = POSTGAME_ORIGIN_RE.test(clause);
+      const clauseOrigin = matchesPostGameOriginCue(clause);
       const isMedicalFollowupClause =
         Boolean(clauseDiag) ||
         Boolean(clauseBody) ||
@@ -5084,6 +5124,16 @@ export function buildPostGameInjuryReportModel({
         if (isGenericRoundupWithoutMedicalDetail(clause, extractedBody, diag)) {
           continue;
         }
+        // Skip clause-level retrospective recaps of a player's return from a prior-week injury
+        // (e.g. "After a week off due to an ankle injury, Brock Purdy threw 4 TD passes...")
+        // even inside a multi-player game recap that also reports another player's fresh exit!
+        if (
+          (RETROSPECTIVE_PRIOR_ABSENCE_RE.test(playerSpan) ||
+            (targets.length === 1 && RETROSPECTIVE_PRIOR_ABSENCE_RE.test(clause))) &&
+          !FRESH_CURRENT_GAME_EXIT_CUE_RE.test(playerSpan)
+        ) {
+          continue;
+        }
 
         const explicitReturned =
           (POSTGAME_RETURNED_RE.test(playerSpan) && !POSTGAME_DID_NOT_RETURN_RE.test(playerSpan)) ||
@@ -5092,7 +5142,7 @@ export function buildPostGameInjuryReportModel({
           POSTGAME_DID_NOT_RETURN_RE.test(playerSpan) ||
           (clauseDidNotReturn && targets.length === 1);
         const hasOriginCue =
-          POSTGAME_ORIGIN_RE.test(playerSpan) || (clauseOrigin && targets.length === 1);
+          matchesPostGameOriginCue(playerSpan) || (clauseOrigin && targets.length === 1);
         // Explicit parenthetical injury notation in a post-game report (e.g. "WR Deebo Samuel (shoulder)" in a beat update)
         const hasExplicitParentheticalInjury =
           Boolean(extractedBody) &&

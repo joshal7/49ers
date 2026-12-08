@@ -30413,6 +30413,225 @@ await testAsync(
       `Playoff berth card summary must reflect updated Wild Card %: ${berthCard.pathSummary}`
     );
   });
+
+  await testAsync('Post-Game Injury Report: game-clock/directional "left in the <period>" & prior-week return recaps never false-add healthy players (All 32 Teams)', async () => {
+    const {
+      POST_GAME_SNAPSHOT_VERSION,
+      matchesPostGameOriginCue,
+      isRetrospectivePriorWeekOrPregameClearedBlurb,
+      buildPostGameInjuryReportModel
+    } = await import('../src/engine/gameDayRosterEngine.js');
+
+    assert.ok(
+      POST_GAME_SNAPSHOT_VERSION >= 5,
+      'POST_GAME_SNAPSHOT_VERSION must be >= 5 to evict legacy v4 snapshots containing clock-phrase false positives'
+    );
+
+    // 1. Game-clock, remaining-count, and directional "left in the <period>" phrases MUST NOT match as injury exits
+    const nonExitClauses = [
+      'The 49ers lead 20-16 with :08 left in the first half',
+      'The 49ers lead 20-16 with 0:08 left in the first half',
+      'Chiefs score with 13 seconds left in the 4th quarter',
+      'Bills drive down the field with 2:15 left in the 3rd quarter',
+      'Ravens have two timeouts left in the first half',
+      'Packers have no time left in the first half',
+      'Brock Purdy rolled left in the first half and hit George Kittle for a score',
+      'Purdy threw to the left in the second quarter',
+      'Jake Moody missed wide left in the 4th quarter'
+    ];
+    for (const phrase of nonExitClauses) {
+      assert.equal(
+        matchesPostGameOriginCue(phrase),
+        false,
+        `Non-injury clock/directional phrase must NOT trigger matchesPostGameOriginCue: "${phrase}"`
+      );
+    }
+
+    // 2. Genuine injury exits in a quarter/half MUST still match
+    const genuineExitClauses = [
+      'Malik Mustapha exited in the first half',
+      'C.J. West left the game in the third quarter',
+      'C.J. West left in the third quarter with a knee injury',
+      'Malik Mustapha (forearm) left in the first half',
+      'Malik Mustapha left in the first half and did not return'
+    ];
+    for (const phrase of genuineExitClauses) {
+      assert.equal(
+        matchesPostGameOriginCue(phrase),
+        true,
+        `Genuine in-game exit phrase MUST trigger matchesPostGameOriginCue: "${phrase}"`
+      );
+    }
+
+    // 3. Retrospective prior-week absence recaps MUST be filtered unless fresh in-game exit / re-aggravation exists
+    assert.equal(
+      isRetrospectivePriorWeekOrPregameClearedBlurb(
+        'After a week off due to an ankle injury and a last-minute arrival in New York following the birth of his second child, San Francisco 49ers quarterback Brock Purdy threw 4 TD passes.',
+        { currentWeek: 13, teamAbbr: 'SF', oppAbbr: 'NYG', oppName: 'New York Giants' }
+      ),
+      true,
+      'Must filter "After a week off due to an ankle injury" post-game recap blurb'
+    );
+    assert.equal(
+      isRetrospectivePriorWeekOrPregameClearedBlurb(
+        'Returning from a hamstring injury, George Kittle caught two touchdowns in Sunday win.',
+        { currentWeek: 13, teamAbbr: 'SF', oppAbbr: 'NYG', oppName: 'New York Giants' }
+      ),
+      true,
+      'Must filter "Returning from a hamstring injury" post-game recap blurb'
+    );
+    assert.equal(
+      isRetrospectivePriorWeekOrPregameClearedBlurb(
+        'After a week off due to an ankle injury, Brock Purdy re-aggravated his ankle in the 2nd quarter and did not return.',
+        { currentWeek: 13, teamAbbr: 'SF', oppAbbr: 'NYG', oppName: 'New York Giants' }
+      ),
+      false,
+      'Must ALLOW genuine in-game re-aggravation / did-not-return even when prior-week absence is mentioned'
+    );
+
+    // 4. Exact SF Week 13 @ NYG reproduction (including stale v4 snapshot eviction + forearm body-part extraction)
+    const wk13KoMs = Date.parse('2026-12-06T18:00:00Z');
+    const wk13CompMs = Date.parse('2026-12-06T21:25:00Z');
+    const sfWindow = {
+      isActive: true,
+      gameId: '401873095',
+      week: 13,
+      weekLabel: 'Wk 13',
+      oppAbbr: 'NYG',
+      oppName: 'New York Giants',
+      oppShortName: 'Giants',
+      kickoffMs: wk13KoMs,
+      completedAtMs: wk13CompMs,
+      completedAtIso: new Date(wk13CompMs).toISOString(),
+      expiresAtMs: wk13CompMs + 48 * 3_600_000,
+      remainingMs: 22 * 3_600_000,
+      remainingLabel: '22h left'
+    };
+    const sfModel = buildPostGameInjuryReportModel({
+      windowState: sfWindow,
+      teamAbbr: 'SF',
+      teamName: 'San Francisco 49ers',
+      rosterPlayers: [
+        { id: '4361741', name: 'Brock Purdy', position: 'QB', jersey: 13, rosterBucket: 'active' },
+        { id: '3040151', name: 'George Kittle', position: 'TE', jersey: 85, rosterBucket: 'active' },
+        { id: '4361398', name: 'Malik Mustapha', position: 'S', jersey: 6, rosterBucket: 'active' },
+        { id: '4900090', name: 'C.J. West', position: 'DT', jersey: 90, rosterBucket: 'active' }
+      ],
+      persistedSnapshot: {
+        // Legacy v4 snapshot polluted by old regex — MUST be evicted by POST_GAME_SNAPSHOT_VERSION >= 5
+        snapshotVersion: 4,
+        gameId: '401873095',
+        week: 13,
+        entries: [
+          { key: 'brock purdy', name: 'Brock Purdy', position: 'QB', injuryType: 'Left Ankle', returnOutcome: 'postgame_reported' },
+          { key: 'george kittle', name: 'George Kittle', position: 'TE', injuryType: 'In-Game Injury', returnOutcome: 'postgame_reported' }
+        ]
+      },
+      newsItems: [
+        {
+          id: 'maiocco_td',
+          title: 'Brock Purdy connects with George Kittle for a touchdown. The 49ers lead 20-16 with :08 left in the first half',
+          publishedAt: new Date(wk13KoMs + 85 * 60_000).toISOString(),
+          author: 'Matt Maiocco'
+        },
+        {
+          id: 'mustapha_out',
+          title: '49ers S Malik Mustapha is set to undergo surgery on his fractured right forearm. Coach Kyle Shanahan said he is expected back in four to six weeks.',
+          publishedAt: new Date(wk13CompMs + 18 * 3_600_000).toISOString(),
+          author: 'Matt Maiocco'
+        },
+        {
+          id: 'mustapha_early',
+          title: "Malik Mustapha to miss time with broken right forearm sustained in 49ers' Week 13 win over Giants. San Francisco safety Malik Mustapha is likely to undergo surgery after exiting early.",
+          publishedAt: new Date(wk13CompMs + 2 * 3_600_000).toISOString(),
+          author: '49ers on NBCSBA'
+        },
+        {
+          id: 'west_mcl',
+          title: '49ers DT C.J. West has an MCL sprain and did not return. He is expected to miss 3-4 weeks.',
+          publishedAt: new Date(wk13CompMs + 18 * 3_600_000).toISOString(),
+          author: 'Matt Barrows'
+        },
+        {
+          id: 'purdy_webzone',
+          title: 'After a week off due to an ankle injury and a last-minute arrival in New York following the birth of his second child, San Francisco 49ers quarterback Brock Purdy threw 4 TD passes.',
+          publishedAt: new Date(wk13CompMs + 45 * 60_000).toISOString(),
+          author: '49ers Webzone'
+        },
+        {
+          id: 'purdy_ap',
+          title: 'Now a father of 2 girls, Brock Purdy throws 4 TD passes as the 49ers pull away from the Giants 33-23.',
+          summary: "Uncertainty hovered over the San Francisco 49ers this past week, when they realized they'd get Brock Purdy back from his left ankle injury.",
+          publishedAt: new Date(wk13CompMs + 30 * 60_000).toISOString(),
+          author: 'ESPN / AP'
+        },
+        {
+          // Mixed multi-player recap: Purdy prior-week return clause + Mustapha real Week 13 exit clause
+          id: 'mixed_recap',
+          title: 'After missing last week with an ankle injury, Brock Purdy returned to action Sunday and threw 4 TDs. Safety Malik Mustapha exited early with a fractured right forearm and did not return.',
+          publishedAt: new Date(wk13CompMs + 60 * 60_000).toISOString(),
+          author: 'AP Wire'
+        }
+      ],
+      nowMs: wk13CompMs + 26 * 3_600_000
+    });
+
+    const sfNames = sfModel.entries.map(e => e.name);
+    assert.ok(!sfNames.includes('Brock Purdy'), `Brock Purdy must NOT appear in Post-Game Injury Report, got: ${sfNames.join(', ')}`);
+    assert.ok(!sfNames.includes('George Kittle'), `George Kittle must NOT appear in Post-Game Injury Report, got: ${sfNames.join(', ')}`);
+    assert.ok(sfNames.includes('Malik Mustapha'), 'Malik Mustapha must remain in Post-Game Injury Report');
+    assert.ok(sfNames.includes('C.J. West'), 'C.J. West must remain in Post-Game Injury Report');
+    const mustaphaEntry = sfModel.entries.find(e => e.name === 'Malik Mustapha');
+    assert.ok(
+      /forearm/i.test(mustaphaEntry?.injuryType || ''),
+      `Malik Mustapha injuryType should extract Forearm instead of generic In-Game Injury, got: ${mustaphaEntry?.injuryType}`
+    );
+
+    // 5. Non-SF 32-team parity check (KC Chiefs: Mahomes & Kelce score-clock tweet + prior-week recap)
+    const kcModel = buildPostGameInjuryReportModel({
+      windowState: {
+        ...sfWindow,
+        gameId: '401873099',
+        oppAbbr: 'BUF',
+        oppName: 'Buffalo Bills',
+        oppShortName: 'Bills'
+      },
+      teamAbbr: 'KC',
+      teamName: 'Kansas City Chiefs',
+      rosterPlayers: [
+        { id: '3139477', name: 'Patrick Mahomes', position: 'QB', jersey: 15, rosterBucket: 'active' },
+        { id: '15847', name: 'Travis Kelce', position: 'TE', jersey: 87, rosterBucket: 'active' },
+        { id: '4360248', name: 'Trent McDuffie', position: 'CB', jersey: 22, rosterBucket: 'active' }
+      ],
+      newsItems: [
+        {
+          id: 'kc_td',
+          title: 'Patrick Mahomes finds Travis Kelce for the go-ahead TD. The Chiefs lead 24-20 with :12 left in the fourth quarter',
+          publishedAt: new Date(wk13KoMs + 170 * 60_000).toISOString(),
+          author: 'Nate Taylor'
+        },
+        {
+          id: 'kc_recap',
+          title: 'After a week off due to a high-ankle sprain, Patrick Mahomes returned to action Sunday and threw 3 touchdowns.',
+          publishedAt: new Date(wk13CompMs + 40 * 60_000).toISOString(),
+          author: 'ESPN / AP'
+        },
+        {
+          id: 'kc_injury',
+          title: 'Chiefs CB Trent McDuffie exited in the 2nd quarter with a hamstring injury and did not return.',
+          publishedAt: new Date(wk13KoMs + 80 * 60_000).toISOString(),
+          author: 'Nate Taylor'
+        }
+      ],
+      nowMs: wk13CompMs + 12 * 3_600_000
+    });
+    const kcNames = kcModel.entries.map(e => e.name);
+    assert.deepEqual(
+      kcNames,
+      ['Trent McDuffie'],
+      `KC post-game report must include only Trent McDuffie (no Mahomes/Kelce false positives), got: ${kcNames.join(', ')}`
+    );
+  });
 }
 
 console.log(`\n======================================================`);
