@@ -7,7 +7,7 @@ const SW_SUB_MATCH = SW_HOST.match(/^([a-z0-9-]+)\.joshal\.com$/);
 const SW_RAW_SUB = SW_SUB_MATCH ? SW_SUB_MATCH[1] : '49ers';
 const SW_TEAM_SLUG = IS_NFL_HUB_HOST ? 'nfl' : SW_RAW_SUB;
 const SW_DATA_BASE = `./data/teams/${SW_TEAM_SLUG}`;
-const APP_ASSET_VERSION = '213';
+const APP_ASSET_VERSION = '214';
 const STYLES_ASSET_VERSION = '104';
 const CACHE_NAME = IS_NFL_HUB_HOST
   ? `nfl-hub-v${APP_ASSET_VERSION}`
@@ -31,6 +31,7 @@ const CORE_ASSETS = [
   './src/engine/gameDayRosterEngine.js',
   './src/engine/gamecastEngine.js',
   './src/engine/playoffMonteCarlo.js',
+  './src/engine/playoffTiebreakerContext.js',
   './src/engine/antiFluffFilter.js',
   './src/engine/beatAttributionEngine.js',
   './src/engine/groundingValidator.js',

@@ -31215,6 +31215,201 @@ await testAsync('Live Stats Sync Engine: <1h ESPN boxscore delta, nflverse upgra
   assert.equal(mockApp.seasonal.draftPrep2027.pickInventory[0].projectedOverall, 32);
 });
 
+await testAsync(
+  'AI Analysis Root-Cause Fixes: Deterministic Section 16 Tiebreaker Context, Intent-Routed Prompts, 429 Thinking Preservation, Zero-Latency Cold-Start & Hypothetical Record Protection (All 32 Teams)',
+  async () => {
+    const {
+      extractMentionedTeamsFromQuestion,
+      classifyAnalysisQuestionIntent,
+      hasAuthoritativeLeagueScheduleData,
+      buildAuthoritativePlayoffAndScheduleContext
+    } = await import('../src/engine/playoffTiebreakerContext.js');
+    const { buildDeduplicatedAnalysisContext } = await import('../src/engine/groundingValidator.js');
+    const {
+      buildCompactAnalysisSystemPrompt,
+      buildCompactAnalysisUserPrompt
+    } = await import('../src/engine/geminiStudioPrompts.js');
+    const {
+      shouldUseGoogleSearchForAnalysis,
+      runOnDemandDeepAnalysis,
+      repairHallucinatedTeamRecordsInText
+    } = await import('../src/services/aiWorkerClient.js');
+
+    const loadTeamBundle = slug => {
+      const load = f => JSON.parse(fs.readFileSync(path.join(rootDir, 'data', 'teams', slug, f), 'utf8'));
+      return {
+        meta: load('meta.json'),
+        roster: load('roster.json'),
+        health: load('health.json'),
+        cap: load('cap.json'),
+        depthChart: load('depth-chart.json'),
+        scheduleMatchup: load('schedule-matchup.json'),
+        seasonal: load('seasonal.json'),
+        news: load('news.json'),
+        reporters: load('reporters.json')
+      };
+    };
+
+    // 1. Exact SF vs CHI Week 14 + Win-Out After Week 14 Tiebreaker Ground Truth
+    const sfBundle = loadTeamBundle('49ers');
+    const tiebreakQ =
+      'If the niners lose this week and the bears win who has the first round bye Tie breaker between them and Chicago now? What about if they both win out after this week?';
+    const sfIntent = classifyAnalysisQuestionIntent(tiebreakQ, sfBundle);
+    assert.deepEqual(extractMentionedTeamsFromQuestion(tiebreakQ, 'SF'), ['SF', 'CHI']);
+    assert.equal(sfIntent.isPlayoffOrTiebreaker, true);
+    assert.equal(sfIntent.isPurePlayoffOrScheduleMath, true);
+    assert.equal(hasAuthoritativeLeagueScheduleData(sfBundle, sfIntent.mentionedTeams), true);
+
+    // Fast mode skips redundant web search when 100% of schedules & tiebreakers are deterministic locally
+    assert.equal(
+      shouldUseGoogleSearchForAnalysis(tiebreakQ, sfBundle, 'fast'),
+      false,
+      'Pure playoff/schedule tiebreaker query with full local 2026 schedules must skip slow web search in Fast mode'
+    );
+    assert.equal(
+      shouldUseGoogleSearchForAnalysis(tiebreakQ, sfBundle, 'deep'),
+      true,
+      'Deep mode must still enable Google Search grounding'
+    );
+    assert.equal(
+      shouldUseGoogleSearchForAnalysis('How do the Bears defense and Caleb Williams match up against SF?', sfBundle, 'fast'),
+      true,
+      'Non-schedule scouting comparisons of external NFL clubs must still trigger Google Search in Fast mode'
+    );
+
+    const tbContext = buildAuthoritativePlayoffAndScheduleContext(sfBundle, tiebreakQ, {
+      mentionedTeamAbbrs: sfIntent.mentionedTeams
+    });
+    assert.ok(tbContext.includes('Wk4 vs DEN W 24-14'), 'SF schedule must include actual Week 4 Broncos result');
+    assert.ok(tbContext.includes('Wk14 @ MIA'), 'CHI schedule must include actual Week 14 Dolphins opponent (not Minnesota)');
+    assert.ok(tbContext.includes('Did NOT play in 2026 (0 games; N/A)'), 'H2H must explicitly state SF and CHI did not play in 2026');
+    assert.ok(
+      tbContext.includes('SCENARIO A — WEEK 14: SF LOSS (to LAR) + CHI WIN (over MIA): SF (11-2) vs CHI (11-2) => SF LEADS via Step 2: Conference Record'),
+      'Scenario A must deterministically resolve SF 11-2 vs CHI 11-2 via Conference Record'
+    );
+    assert.ok(
+      tbContext.includes('SCENARIO B — AFTER WEEK 14 (SF L + CHI W), BOTH TEAMS WIN OUT WEEKS 15–18: SF (15-2) vs CHI (15-2) => CHI LEADS via Step 4: Strength of Victory (SOV)'),
+      'Scenario B must deterministically resolve 15-2 tie via Strength of Victory (SOV) in favor of CHI'
+    );
+    assert.ok(tbContext.includes('Conf: SF 10-2 (.833) vs CHI 10-2 (.833)'), 'Scenario B must show tied 10-2 conference records');
+    assert.ok(tbContext.includes('SF 5-1 (.833, 6g) vs CHI 5-1 (.833, 6g)'), 'Scenario B must show tied 5-1 common games');
+
+    // Intent-routed context stays compact and drops unrelated roster/IR/cap/Rams-matchup bloat
+    const dedupCtx = buildDeduplicatedAnalysisContext({
+      appData: sfBundle,
+      question: tiebreakQ,
+      mode: 'fast'
+    });
+    const sysPrompt = buildCompactAnalysisSystemPrompt('SF', {
+      coaches: sfBundle.meta.coaches,
+      mode: 'fast',
+      syncStamp: sfBundle.meta.updatedAt,
+      isPurePlayoffMath: true
+    });
+    const usrPrompt = buildCompactAnalysisUserPrompt({
+      question: tiebreakQ,
+      contextBlock: dedupCtx,
+      mode: 'fast',
+      useGoogleSearch: false,
+      team: 'SF'
+    });
+    assert.ok(dedupCtx.includes('CHI 10-2'), 'Authoritative records line must include mentioned rival CHI 10-2');
+    assert.ok(!dedupCtx.includes('ACTIVE 53-MAN ROSTER INDEX'), 'Pure playoff math context must omit 53-man roster bloat');
+    assert.ok(!dedupCtx.includes('CAP & PICKS (OTC)'), 'Pure playoff math context must omit irrelevant cap/draft bloat');
+    assert.ok(
+      sysPrompt.length + usrPrompt.length < 7000,
+      `Intent-routed playoff tiebreaker prompt must be lean (<7k chars), got ${sysPrompt.length + usrPrompt.length}`
+    );
+
+    // 2. Non-SF AFC club parity (Buffalo Bills vs Kansas City Chiefs — zero 49ers leaks!)
+    const bufBundle = loadTeamBundle('bills');
+    const bufQ = 'If Buffalo loses this week and the Chiefs win, who holds the AFC #1 seed tiebreaker now and if both win out after this week?';
+    const bufCtx = buildAuthoritativePlayoffAndScheduleContext(bufBundle, bufQ);
+    assert.ok(bufCtx.includes('AFC PLAYOFF STANDINGS SNAPSHOT'), 'AFC club must render AFC standings snapshot');
+    assert.ok(bufCtx.includes('BUF 2026 SCHEDULE & RECORD') && bufCtx.includes('KC 2026 SCHEDULE & RECORD'), 'AFC audit must include both BUF and KC schedules');
+    assert.ok(bufCtx.includes('OFFICIAL NFL SECTION 16 TIEBREAKER AUDIT (BUF vs KC'), 'AFC audit must compute BUF vs KC tiebreaker');
+    assert.ok(!/49ers|Shanahan/i.test(bufCtx), 'Non-SF AFC tiebreaker context must have zero 49ers leaks');
+
+    // 3. 429 Search-Fallback preserves `thinkingConfig`, enables daily search circuit-breaker, and uses 0ms cold-start cascade when `verifiedGeminiModel` is present
+    const origFetch = globalThis.fetch;
+    const reqLog = [];
+    try {
+      globalThis.fetch = async (url, init = {}) => {
+        const u = String(url);
+        const body = init.body ? JSON.parse(init.body) : null;
+        reqLog.push({ url: u, method: init.method || 'GET', body });
+        if (u.includes('/models?')) {
+          return new Response(
+            JSON.stringify({
+              models: [{ name: 'models/gemini-4-hydrogen', supportedGenerationMethods: ['generateContent'] }]
+            }),
+            { status: 200, headers: { 'Content-Type': 'application/json' } }
+          );
+        }
+        if (body?.tools && Array.isArray(body.tools) && body.tools.length > 0) {
+          return new Response(
+            JSON.stringify({ error: { message: 'Quota exceeded for google_search grounding tool' } }),
+            { status: 429, headers: { 'Content-Type': 'application/json' } }
+          );
+        }
+        return new Response(
+          JSON.stringify({
+            candidates: [{ content: { parts: [{ text: '### Verified Tiebreaker\nSan Francisco (11-2) holds Conference Record over Chicago (11-2); at 15-2 Chicago leads on SOV.' }] } }]
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        );
+      };
+
+      const prefsWithVerified = {
+        geminiApiKey: 'AIzaSearch429GuardKey',
+        geminiApiBaseUrl: 'https://mock-429-guard.local/v1beta',
+        verifiedGeminiModel: 'gemini-4-hydrogen'
+      };
+      // Call 1: triggers google_search (rumor query), gets 429, retries direct WITH thinkingConfig preserved!
+      const r1 = await runOnDemandDeepAnalysis({
+        prompt: 'What is the latest injury rumor today for the 49ers?',
+        mode: 'fast',
+        appData: sfBundle,
+        prefs: prefsWithVerified
+      });
+      assert.equal(r1.modelUsed, 'gemini-4-hydrogen');
+      const genReqs1 = reqLog.filter(r => r.method === 'POST');
+      assert.equal(genReqs1.length, 2, 'First search-429 call should attempt search then retry direct once');
+      assert.ok(Array.isArray(genReqs1[0].body?.tools), 'First attempt should attach google_search');
+      assert.equal(genReqs1[1].body?.tools, undefined, 'Direct retry should omit google_search');
+      assert.deepEqual(
+        genReqs1[1].body?.generationConfig?.thinkingConfig,
+        { thinkingLevel: 'MEDIUM' },
+        'CRITICAL: 429 search-fallback retry MUST preserve thinkingConfig (never revert to unbounded thinking!)'
+      );
+
+      // Call 2: daily search circuit-breaker skips wasted 429 search attempt completely (only 1 POST!)
+      reqLog.length = 0;
+      const r2 = await runOnDemandDeepAnalysis({
+        prompt: 'What is the latest trade rumor today?',
+        mode: 'fast',
+        appData: sfBundle,
+        prefs: prefsWithVerified
+      });
+      assert.equal(r2.modelUsed, 'gemini-4-hydrogen');
+      const genReqs2 = reqLog.filter(r => r.method === 'POST');
+      assert.equal(genReqs2.length, 1, 'Subsequent call after search 429 must skip wasted search round-trip via daily circuit-breaker');
+      assert.deepEqual(genReqs2[0].body?.generationConfig?.thinkingConfig, { thinkingLevel: 'MEDIUM' });
+    } finally {
+      globalThis.fetch = origFetch;
+    }
+
+    // 4. `repairHallucinatedTeamRecordsInText` preserves reachable future 2026 records (15-2, 11-2), NFC sub-records (8-2), and historical records while still fixing genuine hallucinations (2-10 Giants)
+    const mixedOutput =
+      'Right now the 49ers (11-1) lead the Bears (10-2). If SF loses and CHI wins, both 49ers (11-2) and Bears (11-2) tie, with 49ers (8-2 NFC) ahead of Bears (7-2 NFC). If both win out after Week 14, San Francisco 49ers (15-2) and Chicago Bears (15-2) tie through Common Games. Meanwhile a 2-10 Giants team should be repaired.';
+    const repaired = repairHallucinatedTeamRecordsInText(mixedOutput, sfBundle);
+    assert.ok(repaired.includes('49ers (11-2)') && repaired.includes('Bears (11-2)'), 'Must preserve hypothetical Week 14 records');
+    assert.ok(repaired.includes('49ers (8-2 NFC)') && repaired.includes('Bears (7-2 NFC)'), 'Must preserve NFC conference sub-records');
+    assert.ok(repaired.includes('San Francisco 49ers (15-2)') && repaired.includes('Chicago Bears (15-2)'), 'Must preserve reachable future 15-2 records');
+    assert.ok(repaired.includes('a 7-4-1 Giants team'), 'Must still repair genuine impossible current-season hallucination in separate sentence');
+  }
+);
+
 console.log(`\n======================================================`);
 console.log(`UNIT & DATA QA SUMMARY: ${passed} Passed, ${failed} Failed`);
 console.log(`======================================================\n`);

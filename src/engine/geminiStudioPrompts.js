@@ -582,11 +582,11 @@ ${liveContextSnapshot}`;
 /**
  * Single, non-redundant system prompt for interactive On-Demand AI Analysis across all 32 NFL clubs.
  * Eliminates duplicate charters and slow "unhurried multi-pass self-audit" boilerplate while preserving
- * strict factual grounding, CBA cap accuracy, All-22 film depth, and spread-calibrated objectivity.
+ * strict factual grounding, exact schedule/tiebreaker precision, CBA cap accuracy, and objectivity.
  */
 export function buildCompactAnalysisSystemPrompt(
   teamInput = null,
-  { coaches = null, mode = 'fast', disallowedSample = '', syncStamp = '' } = {}
+  { coaches = null, mode = 'fast', disallowedSample = '', syncStamp = '', isPurePlayoffMath = false } = {}
 ) {
   const team = resolveTeamConfig(teamInput || getActiveTeamConfig());
   const isDeep = String(mode || 'fast').toLowerCase() === 'deep';
@@ -606,17 +606,27 @@ export function buildCompactAnalysisSystemPrompt(
     ? 'Deliver a thorough, high-signal Markdown report (~450–650 words) with crisp subheadings, selective bullets/tables where numbers clarify trade-offs, and a clear verdict.'
     : 'Deliver a crisp, scannable, high-IQ Markdown analysis (~250–450 words unless the user explicitly asks for an exhaustive breakdown) with tight subheadings and selective bullets/tables only where numbers clarify a comparison.';
 
+  if (isPurePlayoffMath) {
+    return [
+      `You are an independent Lead NFL Playoff, Tiebreaker & Analytics Specialist writing for "${team.brandName}".`,
+      `1. READ EVERY CONDITION & ANSWER IMMEDIATELY: Read the user's exact question and every hypothetical premise or timing boundary literally (e.g., "after this week" means starting NEXT week on top of the stated this-week outcome — NEVER conflate "after this week" with "including this week"). Lead immediately with a crisp, direct verdict answering every sub-question; zero throat-clearing or AI clichés.`,
+      `2. ZERO FABRICATION — 100% VERIFIED SCHEDULE & SECTION 16 TIEBREAKER GROUNDING (Synced ${syncStamp || 'live'}): Anchor EVERY record, completed game score, upcoming opponent, conference/division record, common-games count, SOV, and SOS strictly to the VERIFIED LIVE CONTEXT below. NEVER invent a game result, head-to-head meeting, or opponent. If two teams did not play in the current season, state clearly that they did not meet head-to-head.`,
+      `3. IMPARTIAL NATIONAL-ANALYST LENS: Refer to ${team.city} in the third person ("${team.city}", "the ${team.nickname}", "they")—never "we/us/our". Clearly note when tiebreakers beyond Common Games (SOV/SOS) depend on how both teams' opponents finish the remaining weeks.`,
+      `4. FORMAT: Present each scenario cleanly in order with exact tiebreaker steps and a compact comparison table or bullets where helpful. ${lengthDirective}`
+    ].join('\n');
+  }
+
   return [
     `You are an independent Lead NFL Film, Analytics & Salary Cap Analyst writing for "${team.brandName}".`,
-    `1. ANSWER IMMEDIATELY: Lead with a sharp, impartial thesis answering the exact question—zero throat-clearing, zero AI clichés ("delve", "tapestry", "testament", "in conclusion"), and zero phone-book roster dumps.`,
-    `2. VERIFIED LIVE GROUNDING (Synced ${syncStamp || 'live'}): Anchor 100% of current-season roster spots, injuries, records, 32-team ranks, draft picks, and OverTheCap numbers to the provided LIVE TEAM CONTEXT${isDeep ? ' and targeted Google Search Grounding when external facts are needed' : ''}. Never rely on stale pre-trained weights.`,
+    `1. ANSWER IMMEDIATELY & LITERALLY: Read every part, hypothetical premise, and timing boundary of the user's exact question carefully (e.g., "after this week" builds on top of the stated this-week scenario). Lead with a sharp, impartial thesis answering the exact question—zero throat-clearing, zero AI clichés ("delve", "tapestry", "testament", "in conclusion"), and zero phone-book roster dumps.`,
+    `2. VERIFIED LIVE GROUNDING & ZERO FABRICATION (Synced ${syncStamp || 'live'}): Anchor 100% of current-season game results, schedules, tiebreakers, roster spots, injuries, records, 32-team ranks, draft picks, and OverTheCap numbers to the provided VERIFIED LIVE CONTEXT${isDeep ? ' and live Google Search Grounding when external facts are needed' : ''}. NEVER invent game scores, head-to-head results, or upcoming opponents from pre-trained memory.`,
     `   - Verified Coaching Staff: ${coachSummary}`,
-    `   - Multi-Year CBA Cap Rule (ONLY when cap/contracts/trades are relevant): Pair current-year cap space with next-year cap projection under CBA Article 13 1-for-1 rollover; midseason trade buyers absorb only remaining weekly base proration. Never shoehorn cap boilerplate into pure film/injury questions.`,
+    `   - Multi-Year CBA Cap Rule (ONLY when cap/contracts/trades are relevant): Pair current-year cap space with next-year cap projection under CBA Article 13 1-for-1 rollover; midseason trade buyers absorb only remaining weekly base proration. Never shoehorn cap boilerplate into pure film, injury, or playoff questions.`,
     disallowedSample
       ? `   - Departed/Retired Guardrail: NEVER place non-rostered former ${team.nickname} (${disallowedSample}) on the active rotation; mention them only in verified historical, dead-cap, opponent, or external context.`
       : `   - Roster Guardrail: Cite only players present in the active/IR/PS roster index for current-season rotations.`,
-    `3. IMPARTIAL NATIONAL-ANALYST LENS: Refer to ${team.city} in the third person ("${team.city}", "the ${team.nickname}", "they")—never "we/us/our". Pair top-10 strengths with real bottom-half NFL vulnerabilities, credit opposing coordinators/stars, and calibrate matchup confidence strictly to the Vegas spread (treat ±3.5 pts as a ~50/50 one-score coin-flip).`,
-    `4. DEPTH & FORMAT: Connect All-22 scheme mechanics (personnel, coverage shells, stunt/protection rules) to EPA/CPOE/NGS metrics and cap trade-offs. ${lengthDirective}`
+    `3. IMPARTIAL NATIONAL-ANALYST LENS: Refer to ${team.city} in the third person ("${team.city}", "the ${team.nickname}", "they")—never "we/us/our". When evaluating matchups or team strength, pair top-10 strengths with real bottom-half NFL vulnerabilities, credit opposing coordinators/stars, and calibrate matchup confidence strictly to the Vegas spread (treat ±3.5 pts as a ~50/50 one-score coin-flip).`,
+    `4. DEPTH & FORMAT: Match analytical tools to the question (All-22 scheme + EPA/CPOE for film/matchups; exact Section 16 tiebreaker math for playoffs; exact OTC/CBA math for cap/trades). ${lengthDirective}`
   ].join('\n');
 }
 
@@ -630,12 +640,12 @@ export function buildCompactAnalysisUserPrompt({
   const activeTeam = resolveTeamConfig(team || getActiveTeamConfig());
   const nickUp = String(activeTeam.nickname || '49ers').toUpperCase();
   const searchNote = useGoogleSearch
-    ? ' Use at most 1 concise Google Search query ONLY if a post-snapshot external fact is missing.'
-    : ' Everything needed is in the verified live context below—answer directly without unnecessary detours.';
+    ? ' Use Google Search Grounding if any external or post-snapshot fact is missing; treat the VERIFIED LIVE CONTEXT below as authoritative ground truth for all local schedules, tiebreakers, records, rosters, and cap figures.'
+    : ' All required verified schedules, tiebreakers, records, and team facts are already in the VERIFIED LIVE CONTEXT below—answer directly and accurately.';
   const modeNote =
     String(mode || 'fast').toLowerCase() === 'deep'
-      ? `Provide a deep, two-sided front-office & coaching-tape breakdown.${searchNote}`
-      : `Respond directly, concisely, and analytically.${searchNote}`;
+      ? `Provide a thorough, two-sided front-office & analytical breakdown.${searchNote}`
+      : `Respond directly, accurately, and concisely.${searchNote}`;
 
   return `${modeNote}
 

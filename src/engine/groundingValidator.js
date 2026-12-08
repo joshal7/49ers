@@ -6,6 +6,10 @@
 
 import { KNOWN_FORMER_49ERS_COACHES } from './linkIntegrity.js';
 import { getActiveTeamConfig, getTeamCoaches, resolveTeamConfig } from '../config/teamRegistry.js';
+import {
+  buildAuthoritativePlayoffAndScheduleContext,
+  classifyAnalysisQuestionIntent
+} from './playoffTiebreakerContext.js';
 
 function normPlayerKey(name = '') {
   return String(name || '')
@@ -649,7 +653,7 @@ export function buildLiveGroundingSystemPrompt(appData = null) {
   ].join('\n');
 }
 
-function buildPromptScheduleAndRecordsLines(appData = {}, team = null) {
+function buildPromptScheduleAndRecordsLines(appData = {}, team = null, extraAbbrs = []) {
   const activeTeam = team || resolveTeamConfig(appData?.meta?.teamAbbr || appData?.meta?.teamSlug || getActiveTeamConfig());
   const meta = appData?.meta || {};
   const seasonYr = String(meta.seasonYear || 2026);
@@ -741,6 +745,7 @@ function buildPromptScheduleAndRecordsLines(appData = {}, team = null) {
     new Set(
       [
         activeTeam.abbr,
+        ...(Array.isArray(extraAbbrs) ? extraAbbrs.map(a => String(a || '').toUpperCase()) : []),
         String(latestComp?.opponent?.abbr || recap?.oppAbbr || '').toUpperCase(),
         String(nextGame?.oppAbbr || '').toUpperCase(),
         ...(activeTeam.divisionRivals || [])
@@ -958,24 +963,60 @@ export function buildAuthoritativeLiveContextSnapshot(appData = {}, { compactFor
 }
 
 /**
- * Builds a single, deduplicated live context payload for interactive On-Demand AI Analysis
- * across all 32 NFL teams (~9–12 KB instead of ~26.8 KB duplicated dossier + snapshot).
+ * Builds a single, deduplicated, intent-routed live context payload for interactive On-Demand AI Analysis
+ * across all 32 NFL teams:
+ * - Injects exact deterministic 2026 schedules, conference standings, and NFL Section 16 tiebreaker audits
+ *   whenever a question involves playoffs, tiebreakers, seeding, schedules, or another NFL team.
+ * - Surgically omits irrelevant roster/IR/cap/matchup noise on pure playoff/schedule math questions so
+ *   both TTFT/latency and reasoning accuracy beat general-purpose web chat apps.
  */
 export function buildDeduplicatedAnalysisContext({
   appData = {},
   dossier = null,
+  question = '',
   includeTradeMatrix = false,
   mode = 'fast'
 } = {}) {
   const meta = appData?.meta || {};
   const team = resolveTeamConfig(meta.teamAbbr || meta.teamSlug || getActiveTeamConfig());
   const isDeep = String(mode || 'fast').toLowerCase() === 'deep';
+  const resolvedQuestion = String(question || dossier?.query || dossier?.intent?.rawQuery || '').trim();
+  const qIntent = classifyAnalysisQuestionIntent(resolvedQuestion, appData);
+  const hasExplicitDossierFocus = Boolean(
+    dossier?.intent?.explicitlyNamedPlayers?.length || dossier?.intent?.matchedGroups?.length
+  );
+  const isPurePlayoffMath = qIntent.isPurePlayoffOrScheduleMath && !hasExplicitDossierFocus;
+
+  const needPlayoffScheduleBlock =
+    qIntent.isPlayoffOrTiebreaker ||
+    qIntent.isSchedule ||
+    qIntent.nonUpcomingExternalTeams.length > 0;
+  const needMatchupStatsBlock =
+    !isPurePlayoffMath &&
+    (qIntent.isMatchup ||
+      qIntent.isRosterOrFilm ||
+      (!qIntent.isCapOrContract && !qIntent.isDraft && !qIntent.isTrade && !qIntent.isHealth));
+  const needCapPicksBlock =
+    qIntent.isCapOrContract ||
+    qIntent.isTrade ||
+    qIntent.isDraft ||
+    includeTradeMatrix ||
+    (!isPurePlayoffMath && !qIntent.isPlayoffOrTiebreaker && !qIntent.isSchedule && !qIntent.isHealth && isDeep);
+  const needRosterHealthBlock =
+    !isPurePlayoffMath &&
+    (qIntent.isRosterOrFilm ||
+      qIntent.isHealth ||
+      qIntent.isMatchup ||
+      qIntent.isCapOrContract ||
+      qIntent.isTrade ||
+      hasExplicitDossierFocus ||
+      !qIntent.isPlayoffOrTiebreaker);
+
   const seasonYr = String(meta.seasonYear || 2026);
   const nextYr = String(Number(seasonYr) + 1);
   const cap26 = appData?.cap?.years?.[seasonYr] || appData?.cap?.years?.['2026'] || {};
   const cap27 = appData?.cap?.years?.[nextYr] || appData?.cap?.years?.['2027'] || {};
   const curDeadMoney = Number(cap26.deadMoneyTotal ?? cap26.deadMoney ?? 0);
-  const matchup = appData?.scheduleMatchup?.upcomingMatchup || {};
   const rosterPlayers = appData?.roster?.players || [];
   const practiceReport = appData?.health?.practiceReport || [];
   const irList = appData?.health?.irAndReserveTracker || [];
@@ -985,7 +1026,7 @@ export function buildDeduplicatedAnalysisContext({
   const pickInventory = appData?.seasonal?.draftPrep2027?.pickInventory || [];
   const tradedPicksNote = appData?.seasonal?.draftPrep2027?.tradedPicksNote || '';
 
-  const schedCtxDedup = buildPromptScheduleAndRecordsLines(appData, team);
+  const schedCtxDedup = buildPromptScheduleAndRecordsLines(appData, team, qIntent.mentionedTeams);
   const lines = [
     `SYNC: ${meta.updatedAt || new Date().toISOString()} | ${seasonYr} Week ${meta.currentWeek || ''} | ${team.fullName} (${meta.teamRecord || '—'}, ${meta.standingSummary || team.division}${meta.pointDifferential ? `, PtDiff ${meta.pointDifferential}` : ''})`,
     schedCtxDedup.lastGameLine,
@@ -996,96 +1037,114 @@ export function buildDeduplicatedAnalysisContext({
     `PLAYOFF ODDS: Proj Wins ${teamOdds.projectedWins ?? '—'} | Playoffs ${teamOdds.makePlayoffsPct ?? '—'}% | Div ${teamOdds.winDivisionPct ?? '—'}% | #1 Bye ${teamOdds.seed1ByePct ?? '—'}%`
   ].filter(Boolean);
 
-  const balancedBlock =
-    dossier?.balancedLeagueBlock || buildBalancedLeagueComparisonBlock(appData, { compact: !isDeep });
-  if (balancedBlock) lines.push(balancedBlock);
+  // Deterministic 2026 Schedule, Conference Standings & Official NFL Section 16 Tiebreaker Audit
+  if (needPlayoffScheduleBlock) {
+    const playoffScheduleBlock = buildAuthoritativePlayoffAndScheduleContext(
+      appData,
+      resolvedQuestion,
+      { mentionedTeamAbbrs: qIntent.mentionedTeams }
+    );
+    if (playoffScheduleBlock) {
+      lines.push(playoffScheduleBlock);
+    }
+  }
 
-  const pickLines = pickInventory
-    .map(pk => `Rd${pk.round}${pk.projectedOverall || pk.overall ? `(#${pk.projectedOverall || pk.overall})` : ''}[${pk.origin}]`)
-    .join(', ');
-  lines.push(
-    `CAP & PICKS (OTC): ${seasonYr} Space $${(cap26.teamCapSpace || 0).toLocaleString()} (Eff $${(cap26.effectiveCapSpace || 0).toLocaleString()}, Dead $${curDeadMoney.toLocaleString()}) | ${nextYr} Proj $${(cap27.teamCapSpace || 0).toLocaleString()} | ${nextYr} Picks (${pickInventory.length}): ${pickLines || 'See ledger'}${tradedPicksNote ? ` (${tradedPicksNote})` : ''}`
-  );
+  if (needMatchupStatsBlock) {
+    const balancedBlock =
+      dossier?.balancedLeagueBlock || buildBalancedLeagueComparisonBlock(appData, { compact: !isDeep });
+    if (balancedBlock) lines.push(balancedBlock);
+  }
 
-  // Focused player dossiers (from topic intent) — emitted ONCE
   const fmtDollars = v => (v == null ? 'Min' : `${v < 0 ? '-' : ''}$${(Math.abs(v) / 1e6).toFixed(2)}M`);
-  if (dossier) {
-    const healthy = (dossier.activeHealthy || []).slice(0, isDeep ? 12 : 8);
-    if (healthy.length > 0) {
-      lines.push(
-        `TOPIC FOCUS PLAYERS — ACTIVE (${healthy.length}):\n` +
-          healthy
-            .map(
-              d =>
-                `  - ${d.name} (${d.position} #${d.jersey ?? '—'}): ${d.snapPct}% snaps | ${d.healthStatus}${d.playBadge ? ` (${d.playBadge})` : ''} | ${d.statLine || 'Rotational'} | ${seasonYr} Cap ${fmtDollars(d.cap2026)}${d.cap2027 != null ? ` / ${nextYr} ${fmtDollars(d.cap2027)}` : ''}${d.beatNote ? ` | ${d.beatNote.slice(0, 140)}` : ''}`
-            )
-            .join('\n')
-      );
-    }
-    const sidelined = dossier.activeSidelined || [];
-    if (sidelined.length > 0) {
-      lines.push(
-        `TOPIC FOCUS — OUT/DOUBTFUL (${sidelined.length}):\n` +
-          sidelined
-            .map(d => `  - ${d.name} (${d.position}): ${d.healthStatus} (${d.injuryType || 'Injury'})${d.statLine ? ` | ${d.statLine}` : ''}${d.beatNote ? ` | ${d.beatNote.slice(0, 120)}` : ''}`)
-            .join('\n')
-      );
-    }
-    const irFocus = dossier.irReserve || [];
-    if (irFocus.length > 0) {
-      lines.push(
-        `TOPIC FOCUS — IR/RESERVE (${irFocus.length}): ` +
-          irFocus.map(d => `${d.name} (${d.position}, ${d.healthStatus}${d.injuryType ? `: ${d.injuryType}` : ''})`).join('; ')
-      );
-    }
-    const psFocus = dossier.practiceSquad || [];
-    if (psFocus.length > 0) {
-      lines.push(`TOPIC FOCUS — PS DEPTH: ${psFocus.map(d => `${d.name} (${d.position})`).join(', ')}`);
-    }
-  }
-
-  // Compact active 53-man name index (prevents roster hallucinations at ~1/3 the tokens)
-  const activeByGrp = { QB: [], RB: [], WR: [], TE: [], OL: [], DL: [], LB: [], DB: [], ST: [] };
-  for (const p of rosterPlayers) {
-    if (p.rosterBucket !== 'active') continue;
-    const tag = p.health?.status && p.health.status !== 'Active' ? `${p.name} [${p.health.status}]` : p.name;
-    if (p.position === 'QB') activeByGrp.QB.push(tag);
-    else if (['RB', 'FB'].includes(p.position)) activeByGrp.RB.push(tag);
-    else if (p.position === 'WR') activeByGrp.WR.push(tag);
-    else if (p.position === 'TE') activeByGrp.TE.push(tag);
-    else if (['OT', 'T', 'G', 'C', 'OL', 'OG'].includes(p.position)) activeByGrp.OL.push(tag);
-    else if (['DE', 'DT', 'DL', 'NT', 'EDGE'].includes(p.position)) activeByGrp.DL.push(tag);
-    else if (['LB', 'ILB', 'MLB', 'OLB'].includes(p.position)) activeByGrp.LB.push(tag);
-    else if (['CB', 'S', 'DB', 'FS', 'SS'].includes(p.position)) activeByGrp.DB.push(tag);
-    else activeByGrp.ST.push(tag);
-  }
-  const activeIndex = Object.entries(activeByGrp)
-    .filter(([, arr]) => arr.length > 0)
-    .map(([g, arr]) => `${g}: ${arr.join(', ')}`)
-    .join(' | ');
-  if (activeIndex) lines.push(`ACTIVE 53-MAN ROSTER INDEX: ${activeIndex}`);
-
-  // Compact IR & Injury Report — emitted ONCE
-  if (irList.length > 0) {
+  if (needCapPicksBlock) {
+    const pickLines = pickInventory
+      .map(pk => `Rd${pk.round}${pk.projectedOverall || pk.overall ? `(#${pk.projectedOverall || pk.overall})` : ''}[${pk.origin}]`)
+      .join(', ');
     lines.push(
-      `IR/RESERVE LIST: ${irList
-        .slice(0, 14)
-        .map(p => `${p.name} (${p.position}, ${p.injuryType || p.status}${p.projectedReturnWeek ? ` • ${p.projectedReturnWeek}` : ''})`)
-        .join('; ')}`
-    );
-  }
-  if (practiceReport.length > 0) {
-    lines.push(
-      `WK ${meta.currentWeek || ''} INJURY REPORT: ${practiceReport
-        .slice(0, isDeep ? 14 : 10)
-        .map(p => `${p.name} (${p.position}: ${p.gameStatus}, ${p.injuryType}, ${p.wed}/${p.thu}/${p.fri}, ${p.playBadgeLabel})`)
-        .join('; ')}`
+      `CAP & PICKS (OTC): ${seasonYr} Space $${(cap26.teamCapSpace || 0).toLocaleString()} (Eff $${(cap26.effectiveCapSpace || 0).toLocaleString()}, Dead $${curDeadMoney.toLocaleString()}) | ${nextYr} Proj $${(cap27.teamCapSpace || 0).toLocaleString()} | ${nextYr} Picks (${pickInventory.length}): ${pickLines || 'See ledger'}${tradedPicksNote ? ` (${tradedPicksNote})` : ''}`
     );
   }
 
-  // Completed trades (compact) + trade matrix only when trade-relevant
+  if (needRosterHealthBlock) {
+    // Focused player dossiers (from topic intent) — emitted ONCE
+    if (dossier) {
+      const healthy = (dossier.activeHealthy || []).slice(0, isDeep ? 12 : 8);
+      if (healthy.length > 0) {
+        lines.push(
+          `TOPIC FOCUS PLAYERS — ACTIVE (${healthy.length}):\n` +
+            healthy
+              .map(
+                d =>
+                  `  - ${d.name} (${d.position} #${d.jersey ?? '—'}): ${d.snapPct}% snaps | ${d.healthStatus}${d.playBadge ? ` (${d.playBadge})` : ''} | ${d.statLine || 'Rotational'} | ${seasonYr} Cap ${fmtDollars(d.cap2026)}${d.cap2027 != null ? ` / ${nextYr} ${fmtDollars(d.cap2027)}` : ''}${d.beatNote ? ` | ${d.beatNote.slice(0, 140)}` : ''}`
+              )
+              .join('\n')
+        );
+      }
+      const sidelined = dossier.activeSidelined || [];
+      if (sidelined.length > 0) {
+        lines.push(
+          `TOPIC FOCUS — OUT/DOUBTFUL (${sidelined.length}):\n` +
+            sidelined
+              .map(d => `  - ${d.name} (${d.position}): ${d.healthStatus} (${d.injuryType || 'Injury'})${d.statLine ? ` | ${d.statLine}` : ''}${d.beatNote ? ` | ${d.beatNote.slice(0, 120)}` : ''}`)
+              .join('\n')
+        );
+      }
+      const irFocus = dossier.irReserve || [];
+      if (irFocus.length > 0) {
+        lines.push(
+          `TOPIC FOCUS — IR/RESERVE (${irFocus.length}): ` +
+            irFocus.map(d => `${d.name} (${d.position}, ${d.healthStatus}${d.injuryType ? `: ${d.injuryType}` : ''})`).join('; ')
+        );
+      }
+      const psFocus = dossier.practiceSquad || [];
+      if (psFocus.length > 0) {
+        lines.push(`TOPIC FOCUS — PS DEPTH: ${psFocus.map(d => `${d.name} (${d.position})`).join(', ')}`);
+      }
+    }
+
+    // Compact active 53-man name index (prevents roster hallucinations at ~1/3 the tokens)
+    const activeByGrp = { QB: [], RB: [], WR: [], TE: [], OL: [], DL: [], LB: [], DB: [], ST: [] };
+    for (const p of rosterPlayers) {
+      if (p.rosterBucket !== 'active') continue;
+      const tag = p.health?.status && p.health.status !== 'Active' ? `${p.name} [${p.health.status}]` : p.name;
+      if (p.position === 'QB') activeByGrp.QB.push(tag);
+      else if (['RB', 'FB'].includes(p.position)) activeByGrp.RB.push(tag);
+      else if (p.position === 'WR') activeByGrp.WR.push(tag);
+      else if (p.position === 'TE') activeByGrp.TE.push(tag);
+      else if (['OT', 'T', 'G', 'C', 'OL', 'OG'].includes(p.position)) activeByGrp.OL.push(tag);
+      else if (['DE', 'DT', 'DL', 'NT', 'EDGE'].includes(p.position)) activeByGrp.DL.push(tag);
+      else if (['LB', 'ILB', 'MLB', 'OLB'].includes(p.position)) activeByGrp.LB.push(tag);
+      else if (['CB', 'S', 'DB', 'FS', 'SS'].includes(p.position)) activeByGrp.DB.push(tag);
+      else activeByGrp.ST.push(tag);
+    }
+    const activeIndex = Object.entries(activeByGrp)
+      .filter(([, arr]) => arr.length > 0)
+      .map(([g, arr]) => `${g}: ${arr.join(', ')}`)
+      .join(' | ');
+    if (activeIndex) lines.push(`ACTIVE 53-MAN ROSTER INDEX: ${activeIndex}`);
+
+    // Compact IR & Injury Report — emitted ONCE
+    if (irList.length > 0) {
+      lines.push(
+        `IR/RESERVE LIST: ${irList
+          .slice(0, 14)
+          .map(p => `${p.name} (${p.position}, ${p.injuryType || p.status}${p.projectedReturnWeek ? ` • ${p.projectedReturnWeek}` : ''})`)
+          .join('; ')}`
+      );
+    }
+    if (practiceReport.length > 0) {
+      lines.push(
+        `WK ${meta.currentWeek || ''} INJURY REPORT: ${practiceReport
+          .slice(0, isDeep ? 14 : 10)
+          .map(p => `${p.name} (${p.position}: ${p.gameStatus}, ${p.injuryType}, ${p.wed}/${p.thu}/${p.fri}, ${p.playBadgeLabel})`)
+          .join('; ')}`
+      );
+    }
+  }
+
+  // Completed trades (compact) + trade matrix only when trade/cap/roster-relevant
   const completedTrades = tw.completed2026Moves || [];
-  if (completedTrades.length > 0) {
+  if (completedTrades.length > 0 && (needCapPicksBlock || needRosterHealthBlock)) {
     lines.push(
       `VERIFIED ${seasonYr} TRADES: ${completedTrades
         .map(m => `${m.player} (${m.position}, from ${m.acquiredFrom}${m.costSummary || m.compensation ? ` for ${m.costSummary || m.compensation}` : ''})`)
@@ -1111,15 +1170,17 @@ export function buildDeduplicatedAnalysisContext({
     }
   }
 
-  // Top relevant beat wire items — emitted ONCE
-  const wireItems = (dossier?.matchedNews || []).slice(0, isDeep ? 7 : 5);
-  if (wireItems.length > 0) {
-    lines.push(
-      `RECENT RELEVANT BEAT WIRE:\n` +
-        wireItems
-          .map(n => `  - [${n.author || n.outletName || n.outlet || 'Beat'}]: ${(n.fullText || n.title || n.headline || n.text || n.summary || '').slice(0, 180)}`)
-          .join('\n')
-    );
+  // Top relevant beat wire items — skip unrelated beat noise on pure playoff/schedule math questions
+  if (!isPurePlayoffMath) {
+    const wireItems = (dossier?.matchedNews || []).slice(0, isDeep ? 7 : 5);
+    if (wireItems.length > 0) {
+      lines.push(
+        `RECENT RELEVANT BEAT WIRE:\n` +
+          wireItems
+            .map(n => `  - [${n.author || n.outletName || n.outlet || 'Beat'}]: ${(n.fullText || n.title || n.headline || n.text || n.summary || '').slice(0, 180)}`)
+            .join('\n')
+      );
+    }
   }
 
   return lines.join('\n\n');
