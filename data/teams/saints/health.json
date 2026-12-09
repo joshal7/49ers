@@ -4,8 +4,8 @@
   "byeWeek": 8,
   "sourceUrl": "https://www.neworleanssaints.com/team/injury-report/",
   "espnInjuryUrl": "https://www.espn.com/nfl/team/injuries/_/name/no/new-orleans-saints",
-  "usedIrDesignations": 5,
-  "remainingIrDesignations": 3,
+  "usedIrDesignations": 8,
+  "remainingIrDesignations": 0,
   "maxRegularSeasonIrDesignations": 8,
   "gameDayRoster": null,
   "practiceReport": [
@@ -312,6 +312,95 @@
       "playProbabilityPct": 0,
       "playBadgeLabel": "0% • Out for Season",
       "beatNote": "Chandler suffered a season-ending knee injury during Saturday's preseason game against the Rams. The running back has been placed on injured reserve and will miss the entirety of the 2026 season. The Saints added Zamir White in a trade with the 49ers to make up for the loss of Chandler."
+    }
+  ],
+  "usedRegularSeasonIrDesignations": 8,
+  "usedPostseasonIrDesignations": 0,
+  "usedTotalIrDesignations": 8,
+  "remainingRegularSeasonIrDesignations": 0,
+  "remainingCombinedIrDesignations": 2,
+  "maxPostseasonIrDesignations": 2,
+  "maxTotalIrDesignations": 10,
+  "irReturnHistory": [
+    {
+      "player": "Jaylan Ford",
+      "playerId": "4566088",
+      "pos": "LB",
+      "date": "2026-10-07",
+      "activatedDate": "2026-10-10",
+      "phase": "regular",
+      "list": "IR",
+      "status": "activated"
+    },
+    {
+      "player": "Lorenzo Styles Jr.",
+      "playerId": "4432768",
+      "pos": "S",
+      "date": "2026-10-07",
+      "activatedDate": null,
+      "phase": "regular",
+      "list": "IR",
+      "status": "window_open"
+    },
+    {
+      "player": "Easton Kilty",
+      "playerId": null,
+      "pos": "",
+      "date": "2026-10-10",
+      "activatedDate": "2026-10-10",
+      "phase": "regular",
+      "list": "IR",
+      "status": "activated"
+    },
+    {
+      "player": "Cedric Tillman",
+      "playerId": "4369863",
+      "pos": "WR",
+      "date": "2026-10-10",
+      "activatedDate": "2026-10-10",
+      "phase": "regular",
+      "list": "IR",
+      "status": "activated"
+    },
+    {
+      "player": "Zach Woods",
+      "playerId": null,
+      "pos": "",
+      "date": "2026-10-14",
+      "activatedDate": "2026-10-17",
+      "phase": "regular",
+      "list": "IR",
+      "status": "activated"
+    },
+    {
+      "player": "Kelvin Banks Jr.",
+      "playerId": "4685260",
+      "pos": "OT",
+      "date": "2026-11-04",
+      "activatedDate": "2026-11-07",
+      "phase": "regular",
+      "list": "IR",
+      "status": "activated"
+    },
+    {
+      "player": "Jordan Tyson",
+      "playerId": null,
+      "pos": "",
+      "date": "2026-11-07",
+      "activatedDate": "2026-11-07",
+      "phase": "regular",
+      "list": "IR",
+      "status": "activated"
+    },
+    {
+      "player": "Travis Etienne Jr.",
+      "playerId": "4239996",
+      "pos": "RB",
+      "date": "2026-11-11",
+      "activatedDate": "2026-11-14",
+      "phase": "regular",
+      "list": "IR",
+      "status": "activated"
     }
   ]
 }

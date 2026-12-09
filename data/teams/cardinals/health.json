@@ -589,5 +589,64 @@
       "playBadgeLabel": "0% • Out for Season",
       "beatNote": "Weaver was set to miss the entire 2026 season after being placed on injured reserve Aug. 24 due to a hamstring injury. However, the settlement allows the Colorado product to sign and play with a team once he is fully healthy. Weaver appeared in 10 regular-season games for the Cardinals in 2025, recording seven catches (on 13 targets) for 67 yards."
     }
+  ],
+  "usedRegularSeasonIrDesignations": 5,
+  "usedPostseasonIrDesignations": 0,
+  "usedTotalIrDesignations": 5,
+  "remainingRegularSeasonIrDesignations": 3,
+  "remainingCombinedIrDesignations": 5,
+  "maxPostseasonIrDesignations": 2,
+  "maxTotalIrDesignations": 10,
+  "irReturnHistory": [
+    {
+      "player": "Kitan Crawford",
+      "playerId": "4430821",
+      "pos": "S",
+      "date": "2026-10-14",
+      "activatedDate": "2026-10-17",
+      "phase": "regular",
+      "list": "IR",
+      "status": "activated"
+    },
+    {
+      "player": "Isaiah Adams",
+      "playerId": "5084939",
+      "pos": "G",
+      "date": "2026-11-04",
+      "activatedDate": "2026-11-07",
+      "phase": "regular",
+      "list": "IR",
+      "status": "activated"
+    },
+    {
+      "player": "Zach Carter",
+      "playerId": null,
+      "pos": "",
+      "date": "2026-11-11",
+      "activatedDate": "2026-12-02",
+      "phase": "regular",
+      "list": "IR",
+      "status": "activated"
+    },
+    {
+      "player": "Hunter Long",
+      "playerId": "4239944",
+      "pos": "TE",
+      "date": "2026-11-11",
+      "activatedDate": "2026-11-14",
+      "phase": "regular",
+      "list": "IR",
+      "status": "activated"
+    },
+    {
+      "player": "Jeremiyah Love",
+      "playerId": "4870808",
+      "pos": "RB",
+      "date": "2026-12-03",
+      "activatedDate": null,
+      "phase": "regular",
+      "list": "IR",
+      "status": "window_open"
+    }
   ]
 }

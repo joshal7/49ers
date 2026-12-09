@@ -1392,8 +1392,30 @@ await test('6. Holistic 32-Team Unbiased Parity & Zero-49ers-Bias Scrub Verifica
         assert.equal(/overthecap\.com\/salary-cap\/san-francisco-49ers/i.test(u), false, `${t.abbr}: trade sourceUrl leaked 49ers OTC URL: ${u}`);
       }
       if (Number(health?.usedIrDesignations || 0) > 0) leagueNonZeroIr++;
+      assert.equal(health?.maxRegularSeasonIrDesignations, 8, `${t.abbr}: maxRegularSeasonIrDesignations must be 8`);
+      assert.equal(health?.maxPostseasonIrDesignations, 2, `${t.abbr}: maxPostseasonIrDesignations must be 2`);
+      assert.equal(health?.maxTotalIrDesignations, 10, `${t.abbr}: maxTotalIrDesignations must be 10`);
+      assert.ok(Array.isArray(health?.irReturnHistory), `${t.abbr}: health.json must include irReturnHistory array`);
+      const regHistCount = health.irReturnHistory.filter(e => e?.phase !== 'postseason').length;
+      assert.equal(health.usedIrDesignations, regHistCount, `${t.abbr}: usedIrDesignations must match regular-season irReturnHistory count`);
+      assert.equal(
+        health.remainingIrDesignations,
+        Math.max(0, 8 - health.usedIrDesignations),
+        `${t.abbr}: remainingIrDesignations must equal max(0, 8 - usedIrDesignations)`
+      );
+      assert.ok(
+        health.usedIrDesignations >= 0 && health.usedIrDesignations <= 8,
+        `${t.abbr}: usedIrDesignations out of legal NFL range 0..8 (got ${health.usedIrDesignations})`
+      );
     }
-    assert.ok(leagueNonZeroIr >= 20, `Expected >=20 non-SF teams with live non-zero usedIrDesignations (got ${leagueNonZeroIr})`);
+    assert.ok(leagueNonZeroIr >= 28, `Expected >=28 non-SF teams with live non-zero usedIrDesignations (got ${leagueNonZeroIr})`);
+    const sfHealth = JSON.parse(fs.readFileSync(path.join(ROOT, 'data', 'teams', '49ers', 'health.json'), 'utf8'));
+    assert.equal(sfHealth.maxPostseasonIrDesignations, 2, 'SF health.json must track +2 postseason IR slots');
+    assert.equal(sfHealth.maxTotalIrDesignations, 10, 'SF health.json must track 10 total combined IR slots');
+    assert.ok(
+      sfHealth.usedIrDesignations >= 5 && sfHealth.irReturnHistory.some(e => /C\.?J\.?\s*West/i.test(String(e.player || ''))),
+      `SF health.json must count C.J. West IR return (>=5 used, got ${sfHealth.usedIrDesignations})`
+    );
   } finally {
     setActiveTeamConfig('SF');
   }

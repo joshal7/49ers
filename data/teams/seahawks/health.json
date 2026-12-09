@@ -334,5 +334,44 @@
       "playBadgeLabel": "0% • Out for Season",
       "beatNote": "ir"
     }
+  ],
+  "usedRegularSeasonIrDesignations": 3,
+  "usedPostseasonIrDesignations": 0,
+  "usedTotalIrDesignations": 3,
+  "remainingRegularSeasonIrDesignations": 5,
+  "remainingCombinedIrDesignations": 7,
+  "maxPostseasonIrDesignations": 2,
+  "maxTotalIrDesignations": 10,
+  "irReturnHistory": [
+    {
+      "player": "Irvin Charles",
+      "playerId": null,
+      "pos": "",
+      "date": "2026-10-07",
+      "activatedDate": "2026-10-13",
+      "phase": "regular",
+      "list": "IR",
+      "status": "activated"
+    },
+    {
+      "player": "Anthony Bradford",
+      "playerId": "4429211",
+      "pos": "G",
+      "date": "2026-10-20",
+      "activatedDate": "2026-10-24",
+      "phase": "regular",
+      "list": "IR",
+      "status": "activated"
+    },
+    {
+      "player": "Jadarian Price",
+      "playerId": "4685512",
+      "pos": "RB",
+      "date": "2026-10-29",
+      "activatedDate": "2026-11-02",
+      "phase": "regular",
+      "list": "IR",
+      "status": "activated"
+    }
   ]
 }

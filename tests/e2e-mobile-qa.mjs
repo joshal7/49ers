@@ -7044,6 +7044,160 @@ async function main() {
       await cdp.assertNoOverflow('Open 21-Day IR Window Health & Reversion');
     });
 
+    await runStep('Recent In-Season IR Placement renders 0% • IR + inline [IR] name tag on Weekly Injury Report & Injury News, then drops off after cutoff game', async () => {
+      await cdp.setViewport(360, 780, true, 3);
+      const recentIrE2e = await cdp.eval(async () => {
+        const mod = await import('/src/engine/injuryProbabilityModel.js');
+        const state = window.__49ersDiagnostics.getState();
+        const players = state.appData?.roster?.players || [];
+        const target =
+          players.find(p => p.name === 'Malik Mustapha' && p.rosterBucket === 'active') ||
+          players.find(p => p.rosterBucket === 'active' && p.health?.isOnPracticeReport) ||
+          players.find(p => p.rosterBucket === 'active');
+        if (!target) return { skipped: true };
+
+        const savedTargetBucket = target.rosterBucket;
+        const savedTargetHealth = JSON.parse(JSON.stringify(target.health || {}));
+        const savedNewsLen = (state.appData.news?.rawStream || []).length;
+        const savedPractice = JSON.parse(JSON.stringify(state.appData.health?.practiceReport || []));
+        const savedIr = JSON.parse(JSON.stringify(state.appData.health?.irAndReserveTracker || []));
+        const savedSched = JSON.parse(JSON.stringify(state.appData.scheduleMatchup?.schedule || []));
+        const savedUm = JSON.parse(JSON.stringify(state.appData.scheduleMatchup?.upcomingMatchup || {}));
+        const savedWeek = state.appData.health?.week;
+        const savedLiveGd = state.appData.liveGameDay;
+        const savedGdRoster = state.appData.health?.gameDayRoster;
+
+        state.appData.liveGameDay = null;
+        if (state.appData.health) state.appData.health.gameDayRoster = null;
+        state.appData.health.week = 14;
+        state.appData.scheduleMatchup.schedule = [
+          { week: 1, dateIso: '2026-09-13T20:25:00Z', completed: true, opponent: { abbr: 'ARI', name: 'Arizona Cardinals' } },
+          { week: 13, dateIso: '2026-12-06T18:00:00Z', completed: true, opponent: { abbr: 'NYG', name: 'New York Giants' } },
+          { week: 14, dateIso: '2026-12-13T21:25:00Z', completed: false, opponent: { abbr: 'LAR', name: 'Los Angeles Rams' } },
+          { week: 15, dateIso: '2026-12-18T01:15:00Z', completed: false, opponent: { abbr: 'LAC', name: 'Los Angeles Chargers' } }
+        ];
+        state.appData.scheduleMatchup.upcomingMatchup = {
+          ...savedUm,
+          week: 14,
+          oppAbbr: 'LAR',
+          oppName: 'Los Angeles Rams',
+          kickoffIso: '2026-12-13T21:25:00Z',
+          dateIso: '2026-12-13T21:25:00Z',
+          liveState: 'pre',
+          isGameInProgress: false,
+          completed: false
+        };
+        target.rosterBucket = 'active';
+        target.health = {
+          ...target.health,
+          status: 'Doubtful',
+          injuryType: 'Forearm',
+          isOnPracticeReport: true,
+          isPracticeWindowOpen: false,
+          isSeasonEnding: false,
+          wed: '-',
+          thu: '-',
+          fri: '-',
+          playProbabilityPct: 10,
+          playTier: 'DOUBTFUL',
+          playBadgeLabel: '10% • Doubtful'
+        };
+        const syntheticIrArticle = {
+          id: 'e2e_recent_ir_placement_test',
+          type: 'article',
+          author: 'Patrick Holloway',
+          outletName: 'Niners Nation',
+          trustTier: 2,
+          publishedAt: '2026-12-09T20:30:00Z',
+          url: 'https://www.ninersnation.com/2026/12/9/e2e-recent-ir-test',
+          title: `${target.name} heads to IR, but the 49ers have a playoff safety net`,
+          summary: `On Tuesday, the San Francisco 49ers placed ${target.name} on injured reserve after a forearm fracture.`
+        };
+        state.appData.news.rawStream.unshift(syntheticIrArticle);
+
+        mod.reconcileRosterAndHealthWithNews(state.appData, { nowMs: Date.parse('2026-12-09T23:00:00Z') });
+        // Keep game-day inactive during DOM render regardless of system wall-clock
+        const futureIso = new Date(Date.now() + 72 * 3600_000).toISOString();
+        state.appData.scheduleMatchup.upcomingMatchup.kickoffIso = futureIso;
+        state.appData.scheduleMatchup.upcomingMatchup.dateIso = futureIso;
+        document.querySelector('[data-nav-tab="season"]')?.click();
+        document.querySelector('[data-action="set-season-sub"][data-season-sub="health"]')?.click();
+        window.__49ersDiagnostics.forceRender();
+
+        const weeklyRows = Array.from(document.querySelectorAll('#weeklyInjuryReportCard tbody tr'));
+        const row = weeklyRows.find(tr => tr.textContent.includes(target.name));
+        const hasIrNameTag = Boolean(row?.querySelector('[data-ir-name-tag]')?.textContent?.trim() === 'IR');
+        const hasZeroIrBadge = Boolean(row && /0%\s*•\s*IR/.test(row.textContent || ''));
+        const hasBogusIr21d = Boolean(row && /IR 21d/i.test(row.textContent || ''));
+        const hasBogusDelta = Boolean(row?.querySelector('[data-health-delta]'));
+        const inIrSection = Array.from(document.querySelectorAll('#injuredReserveCard .subcard-panel')).some(el =>
+          el.textContent.includes(target.name)
+        );
+        const newsEntries = Array.from(document.querySelectorAll('#teamInjuryNewsCard .health-injury-news-entry'));
+        const targetNews = newsEntries.find(el => el.textContent.includes(target.name));
+        const newsHasIrNameTag = Boolean(targetNews?.querySelector('[data-ir-name-tag]')?.textContent?.trim() === 'IR');
+        const newsHasZeroIrBadge = Boolean(targetNews && /0%\s*•\s*IR/.test(targetNews.textContent || ''));
+
+        // Now complete Week 14 -> roll to Week 15 -> Tuesday-placed player must leave #weeklyInjuryReportCard & stay in #injuredReserveCard
+        state.appData.scheduleMatchup.schedule[2].completed = true;
+        state.appData.scheduleMatchup.upcomingMatchup.week = 15;
+        state.appData.scheduleMatchup.upcomingMatchup.kickoffIso = '2026-12-18T01:15:00Z';
+        state.appData.scheduleMatchup.upcomingMatchup.dateIso = '2026-12-18T01:15:00Z';
+        state.appData.health.week = 15;
+        mod.reconcileRosterAndHealthWithNews(state.appData, { nowMs: Date.parse('2026-12-14T16:00:00Z') });
+        state.appData.scheduleMatchup.upcomingMatchup.kickoffIso = futureIso;
+        state.appData.scheduleMatchup.upcomingMatchup.dateIso = futureIso;
+        window.__49ersDiagnostics.forceRender();
+
+        const stillInWeeklyAfterWk14 = Array.from(document.querySelectorAll('#weeklyInjuryReportCard tbody tr')).some(tr =>
+          tr.textContent.includes(target.name)
+        );
+        const stillInIrAfterWk14 = Array.from(document.querySelectorAll('#injuredReserveCard .subcard-panel')).some(el =>
+          el.textContent.includes(target.name)
+        );
+
+        // Restore cleanly
+        target.rosterBucket = savedTargetBucket;
+        target.health = savedTargetHealth;
+        if (state.appData.news.rawStream.length > savedNewsLen) {
+          state.appData.news.rawStream.shift();
+        }
+        state.appData.health.practiceReport = savedPractice;
+        state.appData.health.irAndReserveTracker = savedIr;
+        state.appData.health.week = savedWeek;
+        state.appData.scheduleMatchup.schedule = savedSched;
+        state.appData.scheduleMatchup.upcomingMatchup = savedUm;
+        state.appData.liveGameDay = savedLiveGd;
+        state.appData.health.gameDayRoster = savedGdRoster;
+        window.__49ersDiagnostics.forceRender();
+
+        return {
+          skipped: false,
+          targetName: target.name,
+          hasIrNameTag,
+          hasZeroIrBadge,
+          hasBogusIr21d,
+          hasBogusDelta,
+          inIrSection,
+          newsHasIrNameTag,
+          newsHasZeroIrBadge,
+          stillInWeeklyAfterWk14,
+          stillInIrAfterWk14
+        };
+      });
+
+      assert(!recentIrE2e.skipped, 'Expected active target player for recent IR E2E test');
+      assert(recentIrE2e.hasIrNameTag, `Weekly Injury Report row must show inline [IR] badge next to ${recentIrE2e.targetName}`);
+      assert(recentIrE2e.hasZeroIrBadge, `Weekly Injury Report row must show 0% • IR for ${recentIrE2e.targetName}`);
+      assert(!recentIrE2e.hasBogusIr21d, `Recent IR player without open 21d window must NOT show "• IR 21d"`);
+      assert(!recentIrE2e.hasBogusDelta, `0% • IR row must NOT show stale practice delta chip`);
+      assert(recentIrE2e.inIrSection, `Recent IR player must also appear in #injuredReserveCard`);
+      assert(recentIrE2e.newsHasIrNameTag && recentIrE2e.newsHasZeroIrBadge, `Injury News card must show inline [IR] badge and 0% • IR: ${JSON.stringify(recentIrE2e)}`);
+      assert(!recentIrE2e.stillInWeeklyAfterWk14, `Tuesday-placed IR player must be pulled off #weeklyInjuryReportCard once Week 14 ends`);
+      assert(recentIrE2e.stillInIrAfterWk14, `IR player must remain in #injuredReserveCard after leaving Weekly Injury Report`);
+      await cdp.assertNoOverflow('Recent In-Season IR Placement Health View (360px)');
+    });
+
     await runStep('High-Signal Digestion Suite: Universal Search, Simplified News Header (Top/Latest top-left, no logo/density toggle), Timeline, Catch-Up Watermark, Tune Density & Quiet Push Settings', async () => {
       await cdp.setViewport(393, 852, true, 3);
       const digestAudit = await cdp.eval(() => {

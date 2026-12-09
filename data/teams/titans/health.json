@@ -4,8 +4,8 @@
   "byeWeek": 9,
   "sourceUrl": "https://www.tennesseetitans.com/team/injury-report/",
   "espnInjuryUrl": "https://www.espn.com/nfl/team/injuries/_/name/ten/tennessee-titans",
-  "usedIrDesignations": 3,
-  "remainingIrDesignations": 5,
+  "usedIrDesignations": 4,
+  "remainingIrDesignations": 4,
   "maxRegularSeasonIrDesignations": 8,
   "gameDayRoster": null,
   "practiceReport": [
@@ -458,6 +458,55 @@
       "playProbabilityPct": 0,
       "playBadgeLabel": "0% • Out for Season",
       "beatNote": "Meanwhile Carnell Tate (shoulder) is slated to practice this week, and his potential return to action this weekend against Dallas figures to impact the playing time of Elic Ayomanor and Chimere Dike. Robinson's looming absence will free up snaps/targets in the slot, with Saleh noting Wednesday that he's looking forward to seeing what rookie slot option Xavier Restrepo can do with added opportunities going forward."
+    }
+  ],
+  "usedRegularSeasonIrDesignations": 4,
+  "usedPostseasonIrDesignations": 0,
+  "usedTotalIrDesignations": 4,
+  "remainingRegularSeasonIrDesignations": 4,
+  "remainingCombinedIrDesignations": 6,
+  "maxPostseasonIrDesignations": 2,
+  "maxTotalIrDesignations": 10,
+  "irReturnHistory": [
+    {
+      "player": "Joshua Williams",
+      "playerId": "4917635",
+      "pos": "CB",
+      "date": "2026-10-07",
+      "activatedDate": "2026-10-17",
+      "phase": "regular",
+      "list": "IR",
+      "status": "activated"
+    },
+    {
+      "player": "Dorian Mausi",
+      "playerId": "4573318",
+      "pos": "LB",
+      "date": "2026-11-09",
+      "activatedDate": "2026-11-09",
+      "phase": "regular",
+      "list": "IR",
+      "status": "activated"
+    },
+    {
+      "player": "Fernando Carmona",
+      "playerId": "4710000",
+      "pos": "G",
+      "date": "2026-11-18",
+      "activatedDate": "2026-11-29",
+      "phase": "regular",
+      "list": "IR",
+      "status": "activated"
+    },
+    {
+      "player": "Jackson Slater",
+      "playerId": "4876319",
+      "pos": "G",
+      "date": "2026-12-02",
+      "activatedDate": null,
+      "phase": "regular",
+      "list": "IR",
+      "status": "window_open"
     }
   ]
 }

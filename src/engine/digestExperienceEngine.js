@@ -504,7 +504,9 @@ export function computePracticeTrajectoryDelta(row = {}, prevSnapshotEntry = nul
   if (
     row.isInGameInjury ||
     row.isInGameReturned ||
-    /\b(?:in \(active\)|out \(inactive\)|qtr \(in-game\)|out \(in-game\)|doubtful \(in-game\)|active • gtd)/i.test(
+    row.isRecentIrPlacement ||
+    (row.rosterBucket === 'ir' && Number(row.playProbabilityPct ?? 0) === 0) ||
+    /\b(?:in \(active\)|out \(inactive\)|qtr \(in-game\)|out \(in-game\)|doubtful \(in-game\)|active • gtd|0%\s*•\s*(?:ir|out for season)(?!\w))/i.test(
       badgeStr
     )
   ) {

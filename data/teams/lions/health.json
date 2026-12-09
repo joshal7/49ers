@@ -4,8 +4,8 @@
   "byeWeek": 6,
   "sourceUrl": "https://www.detroitlions.com/team/injury-report/",
   "espnInjuryUrl": "https://www.espn.com/nfl/team/injuries/_/name/det/detroit-lions",
-  "usedIrDesignations": 2,
-  "remainingIrDesignations": 6,
+  "usedIrDesignations": 3,
+  "remainingIrDesignations": 5,
   "maxRegularSeasonIrDesignations": 8,
   "gameDayRoster": null,
   "practiceReport": [
@@ -548,6 +548,45 @@
       "playProbabilityPct": 0,
       "playBadgeLabel": "0% • Out for Season",
       "beatNote": "Kennedy suffered a season-ending MCL injury in his right knee during the Lions' Week 5 win over the Cardinals. His move to IR opens a spot on Detroit's 53-man roster, and in his absence, Jacob Saylors is in line to take over return duties on kickoffs and punts."
+    }
+  ],
+  "usedRegularSeasonIrDesignations": 3,
+  "usedPostseasonIrDesignations": 0,
+  "usedTotalIrDesignations": 3,
+  "remainingRegularSeasonIrDesignations": 5,
+  "remainingCombinedIrDesignations": 7,
+  "maxPostseasonIrDesignations": 2,
+  "maxTotalIrDesignations": 10,
+  "irReturnHistory": [
+    {
+      "player": "Cade Mays",
+      "playerId": "4361788",
+      "pos": "C",
+      "date": "2026-10-07",
+      "activatedDate": "2026-10-24",
+      "phase": "regular",
+      "list": "IR",
+      "status": "activated"
+    },
+    {
+      "player": "Devin White",
+      "playerId": "4035434",
+      "pos": "LB",
+      "date": "2026-11-30",
+      "activatedDate": "2026-11-30",
+      "phase": "regular",
+      "list": "IR",
+      "status": "activated"
+    },
+    {
+      "player": "Isiah Pacheco",
+      "playerId": "4361529",
+      "pos": "RB",
+      "date": "2026-12-02",
+      "activatedDate": null,
+      "phase": "regular",
+      "list": "IR",
+      "status": "window_open"
     }
   ]
 }

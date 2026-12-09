@@ -530,5 +530,84 @@
       "playBadgeLabel": "0% • Out for Season",
       "beatNote": "Byrd suffered an ankle injury during last Friday's preseason finale against the Panthers. The defensive end had virtually no chance of making the 53-man roster, so he was waived with an injury designation. The 26-year-old went unclaimed and now will spend the entirety of the 2026 regular season on IR unless he is waived with an injury settlement."
     }
+  ],
+  "usedRegularSeasonIrDesignations": 7,
+  "usedPostseasonIrDesignations": 0,
+  "usedTotalIrDesignations": 7,
+  "remainingRegularSeasonIrDesignations": 1,
+  "remainingCombinedIrDesignations": 3,
+  "maxPostseasonIrDesignations": 2,
+  "maxTotalIrDesignations": 10,
+  "irReturnHistory": [
+    {
+      "player": "Tank Dell",
+      "playerId": "4366031",
+      "pos": "WR",
+      "date": "2026-10-07",
+      "activatedDate": "2026-10-24",
+      "phase": "regular",
+      "list": "IR",
+      "status": "activated"
+    },
+    {
+      "player": "Kayden McDonald",
+      "playerId": "4870893",
+      "pos": "DT",
+      "date": "2026-10-07",
+      "activatedDate": "2026-10-10",
+      "phase": "regular",
+      "list": "IR",
+      "status": "activated"
+    },
+    {
+      "player": "Braden Smith",
+      "playerId": "3121595",
+      "pos": "OT",
+      "date": "2026-10-07",
+      "activatedDate": "2026-10-14",
+      "phase": "regular",
+      "list": "IR",
+      "status": "activated"
+    },
+    {
+      "player": "Henry To'oTo'o",
+      "playerId": "4426350",
+      "pos": "LB",
+      "date": "2026-10-14",
+      "activatedDate": null,
+      "phase": "regular",
+      "list": "IR",
+      "status": "window_open"
+    },
+    {
+      "player": "Ja'Marcus Ingram",
+      "playerId": "4240059",
+      "pos": "CB",
+      "date": "2026-10-14",
+      "activatedDate": null,
+      "phase": "regular",
+      "list": "IR",
+      "status": "window_open"
+    },
+    {
+      "player": "Jake Hummel",
+      "playerId": "4241250",
+      "pos": "LB",
+      "date": "2026-11-11",
+      "activatedDate": null,
+      "phase": "regular",
+      "list": "IR",
+      "status": "window_open"
+    },
+    {
+      "player": "Jaylin Smith",
+      "playerId": "4594277",
+      "pos": "CB",
+      "date": "2026-11-11",
+      "activatedDate": "2026-11-19",
+      "phase": "regular",
+      "list": "IR",
+      "status": "activated"
+    }
   ]
 }

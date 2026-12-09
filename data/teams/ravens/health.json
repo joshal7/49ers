@@ -4,8 +4,8 @@
   "byeWeek": 13,
   "sourceUrl": "https://www.baltimoreravens.com/team/injury-report/",
   "espnInjuryUrl": "https://www.espn.com/nfl/team/injuries/_/name/bal/baltimore-ravens",
-  "usedIrDesignations": 2,
-  "remainingIrDesignations": 6,
+  "usedIrDesignations": 3,
+  "remainingIrDesignations": 5,
   "maxRegularSeasonIrDesignations": 8,
   "gameDayRoster": null,
   "practiceReport": [
@@ -328,6 +328,45 @@
       "playProbabilityPct": 0,
       "playBadgeLabel": "0% • Out for Season",
       "beatNote": "Huntley and Lamar Jackson (thumb) were both placed on injured reserve Thursday. The latter still has at least a slim chance to return this season, while Huntley's injury has been confirmed to be season-ending. Joe Fagnano is set to start Thursday's game against the Jaguars before reinforcements arrive under center in the form of Jacoby Brissett, for whom the Ravens are expected to finalize a trade over the weekend."
+    }
+  ],
+  "usedRegularSeasonIrDesignations": 3,
+  "usedPostseasonIrDesignations": 0,
+  "usedTotalIrDesignations": 3,
+  "remainingRegularSeasonIrDesignations": 5,
+  "remainingCombinedIrDesignations": 7,
+  "maxPostseasonIrDesignations": 2,
+  "maxTotalIrDesignations": 10,
+  "irReturnHistory": [
+    {
+      "player": "Ja'Kobi Lane",
+      "playerId": "4870847",
+      "pos": "WR",
+      "date": "2026-10-14",
+      "activatedDate": "2026-10-17",
+      "phase": "regular",
+      "list": "IR",
+      "status": "activated"
+    },
+    {
+      "player": "Adam Randall",
+      "playerId": "4685526",
+      "pos": "RB",
+      "date": "2026-10-28",
+      "activatedDate": "2026-11-18",
+      "phase": "regular",
+      "list": "IR",
+      "status": "activated"
+    },
+    {
+      "player": "T.J. Tampa",
+      "playerId": "4575483",
+      "pos": "CB",
+      "date": "2026-10-31",
+      "activatedDate": "2026-10-31",
+      "phase": "regular",
+      "list": "IR",
+      "status": "activated"
     }
   ]
 }

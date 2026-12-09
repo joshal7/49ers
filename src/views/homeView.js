@@ -677,7 +677,11 @@ function renderSingleDashboardCard({
               <div style="display:flex;align-items:center;gap:8px;min-width:0">
                 ${renderPlayerAvatarHtml(p, 28)}
                 <span style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">
-                  <strong>${esc(p.name)}</strong> <span style="color:var(--text-muted)">(${esc(p.position)} • ${esc(p.injuryType)})</span>
+                  <strong>${esc(p.name)}</strong>${
+                    p.rosterBucket === 'ir' || p.isIrReturnWindow || p.isRecentIrPlacement
+                      ? ' <span class="badge badge-danger mono ir-inline-tag" data-ir-name-tag>IR</span>'
+                      : ''
+                  } <span style="color:var(--text-muted)">(${esc(p.position)} • ${esc(p.injuryType)})</span>
                 </span>
               </div>
               <span style="display:inline-flex;align-items:center;gap:5px;flex-shrink:0">

@@ -523,5 +523,44 @@
       "playBadgeLabel": "0% • Out for Season",
       "beatNote": "Little will miss the rest of the 2026 season due to a knee injury that he sustained in Week 12 against the Titans. He stepped into the starting role at left tackle for Anton Harrison (knee, IR), and that job figures to be filled by Cole Van Lanen moving forward."
     }
+  ],
+  "usedRegularSeasonIrDesignations": 3,
+  "usedPostseasonIrDesignations": 0,
+  "usedTotalIrDesignations": 3,
+  "remainingRegularSeasonIrDesignations": 5,
+  "remainingCombinedIrDesignations": 7,
+  "maxPostseasonIrDesignations": 2,
+  "maxTotalIrDesignations": 10,
+  "irReturnHistory": [
+    {
+      "player": "B.J. Green II",
+      "playerId": "4875266",
+      "pos": "DE",
+      "date": "2026-11-11",
+      "activatedDate": null,
+      "phase": "regular",
+      "list": "IR",
+      "status": "window_open"
+    },
+    {
+      "player": "Patrick Mekari",
+      "playerId": "3863820",
+      "pos": "G",
+      "date": "2026-11-25",
+      "activatedDate": "2026-12-04",
+      "phase": "regular",
+      "list": "IR",
+      "status": "activated"
+    },
+    {
+      "player": "Caleb Ransaw",
+      "playerId": "4683347",
+      "pos": "S",
+      "date": "2026-12-02",
+      "activatedDate": "2026-12-04",
+      "phase": "regular",
+      "list": "IR",
+      "status": "activated"
+    }
   ]
 }

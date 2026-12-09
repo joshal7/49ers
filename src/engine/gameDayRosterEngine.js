@@ -6,6 +6,7 @@
 import {
   collapseInitialDots,
   computePlayerPlayProbability,
+  evaluateRecentIrInjuryReportWindow,
   getPracticeReportLeadDays,
   scopeBeatTextToPlayer
 } from './injuryProbabilityModel.js';
@@ -2629,15 +2630,18 @@ export function resolveGameDayInjuryRows(rows = [], gameDayModel = null, options
         /\b(?:injured\s+reserve|21-day\s+window|ir\s+return\s+window)\b/i.test(statusLower));
 
     if (isUnactivatedIrRow && !row?.isInGameInjury && !row?.isInGameReturned) {
+      const isSeIr =
+        Boolean(row?.isSeasonEnding) ||
+        /season[- ]ending|out for (?:the )?(?:\d{4} )?season/i.test(`${origStatus} ${row?.playBadgeLabel || ''}`);
       resolved.push({
         ...row,
         preGameStatus: origStatus,
-        gameStatus: 'Injured Reserve',
+        gameStatus: isSeIr ? 'Season-Ending IR' : 'Injured Reserve',
         playProbabilityPct: 0,
         tier: 'OUT',
         playTier: 'OUT',
-        badgeLabel: '0% • IR',
-        playBadgeLabel: '0% • IR'
+        badgeLabel: isSeIr ? '0% • Out for Season' : '0% • IR',
+        playBadgeLabel: isSeIr ? '0% • Out for Season' : '0% • IR'
       });
       continue;
     }
@@ -3333,7 +3337,7 @@ export function resolveEarlyWeekRolloverInput({
  */
 export function rolloverPracticeReportForUpcomingWeek(
   rows = [],
-  { clearPracticeDays = true, upcomingWeek = null } = {}
+  { clearPracticeDays = true, upcomingWeek = null, schedule = [], nowMs = Date.now(), seasonConcluded = false } = {}
 ) {
   if (!Array.isArray(rows)) return [];
   const nextRows = [];
@@ -3341,6 +3345,42 @@ export function rolloverPracticeReportForUpcomingWeek(
   for (const r of rows) {
     const statusLower = String(r?.gameStatus || '').toLowerCase();
     if (r?.wed === 'Vet Rest') continue;
+
+    // Handle recent in-season IR rows on rollover: keep ONLY if their 1-or-2-game grace window
+    // extends into `upcomingWeek` (e.g., placed 0-2 days before the just-completed game -> stays for Game 2),
+    // otherwise pull them off the Injury Report so they remain solely in the Injured Reserve section.
+    if (r?.rosterBucket === 'ir' && !r?.isIrReturnWindow && !r?.isIrReturnQuestionable) {
+      const recentEval = evaluateRecentIrInjuryReportWindow({
+        rosterBucket: 'ir',
+        status: r?.gameStatus || 'Injured Reserve',
+        fantasyStatusAbbr: r?.fantasyStatusAbbr || '',
+        isPracticeWindowOpen: false,
+        irPlacedDateIso: r?.irPlacedDateIso || null,
+        placedBeforeWeek: r?.placedBeforeWeek ?? null,
+        schedule,
+        currentWeek: upcomingWeek,
+        nowMs,
+        seasonConcluded
+      });
+      if (!recentEval.shouldStayOnReport) continue;
+      const isSeIr =
+        Boolean(r?.isSeasonEnding) ||
+        /season[- ]ending|out for (?:the )?(?:\d{4} )?season/i.test(`${r?.gameStatus || ''} ${r?.playBadgeLabel || ''}`);
+      nextRows.push({
+        ...r,
+        rosterBucket: 'ir',
+        isRecentIrPlacement: true,
+        isIrReturnWindow: false,
+        wed: '-',
+        thu: '-',
+        fri: '-',
+        gameStatus: isSeIr ? 'Season-Ending IR' : 'Injured Reserve',
+        playProbabilityPct: 0,
+        playTier: 'OUT',
+        playBadgeLabel: isSeIr ? '0% • Out for Season' : '0% • IR'
+      });
+      continue;
+    }
 
     const sustainedInGame = Boolean(r?.sustainedInLastGame || r?.isInGameInjury || r?.isInGameReturned);
     const earlyRoll = resolveEarlyWeekRolloverInput({

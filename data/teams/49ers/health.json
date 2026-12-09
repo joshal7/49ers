@@ -4,8 +4,8 @@
   "byeWeek": 8,
   "sourceUrl": "https://www.49ers.com/team/injury-report/",
   "espnInjuryUrl": "https://www.espn.com/nfl/team/injuries/_/name/sf/san-francisco-49ers",
-  "usedIrDesignations": 4,
-  "remainingIrDesignations": 4,
+  "usedIrDesignations": 5,
+  "remainingIrDesignations": 3,
   "maxRegularSeasonIrDesignations": 8,
   "gameDayRoster": null,
   "practiceReport": [
@@ -498,6 +498,65 @@
       "playProbabilityPct": 0,
       "playBadgeLabel": "0% • Out for Season",
       "beatNote": "The procedure typically carries a wide-ranging recovery timeline of 6-to-12 months, so while Pearsall will be ruled out for the season, it's not clear if he'll be available for the start of the 49ers' offseason program next spring or the start of training camp next summer. The wideout will wind up having played in just 20 of a possible 51 regular-season contests and one of two playoff games through his first three NFL campaigns, missing time as a rookie while recovering from a gunshot wound to the chest before being hampered by the PCL injury off and on in 2025. He'll turn 27 in September and will be entering the final season of his rookie contract in 2027."
+    }
+  ],
+  "usedRegularSeasonIrDesignations": 5,
+  "usedPostseasonIrDesignations": 0,
+  "usedTotalIrDesignations": 5,
+  "remainingRegularSeasonIrDesignations": 3,
+  "remainingCombinedIrDesignations": 5,
+  "maxPostseasonIrDesignations": 2,
+  "maxTotalIrDesignations": 10,
+  "irReturnHistory": [
+    {
+      "player": "Christian Kirk",
+      "playerId": "3895856",
+      "pos": "WR",
+      "date": "2026-10-15",
+      "activatedDate": "2026-10-24",
+      "phase": "regular",
+      "list": "IR",
+      "status": "activated"
+    },
+    {
+      "player": "Nate Hobbs",
+      "playerId": "4240542",
+      "pos": "CB",
+      "date": "2026-11-04",
+      "activatedDate": "2026-11-25",
+      "phase": "regular",
+      "list": "IR",
+      "status": "activated"
+    },
+    {
+      "player": "Demarcus Robinson",
+      "playerId": "3043116",
+      "pos": "WR",
+      "date": "2026-11-04",
+      "activatedDate": "2026-11-07",
+      "phase": "regular",
+      "list": "IR",
+      "status": "activated"
+    },
+    {
+      "player": "C.J. West",
+      "playerId": "4686308",
+      "pos": "DT",
+      "date": "2026-11-21",
+      "activatedDate": "2026-11-21",
+      "phase": "regular",
+      "list": "IR",
+      "status": "activated"
+    },
+    {
+      "player": "Austen Pleasants",
+      "playerId": "3920814",
+      "pos": "OT",
+      "date": "2026-11-25",
+      "activatedDate": "2026-11-28",
+      "phase": "regular",
+      "list": "IR",
+      "status": "activated"
     }
   ]
 }

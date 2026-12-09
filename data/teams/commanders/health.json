@@ -335,5 +335,74 @@
       "playBadgeLabel": "0% • Out for Season",
       "beatNote": "The surgery was conducted in New York, and McLaurin has already been ruled out for the remainder of the 2026 season. His availability for the start of the 2027 campaign will also be in question, as the veteran wideout faces a lengthy rehab process. The Commanders will move forward with Stefon Diggs, Antonio Williams, Dyami Brown and Treylon Burks atop the wideout depth chart this season."
     }
+  ],
+  "usedRegularSeasonIrDesignations": 6,
+  "usedPostseasonIrDesignations": 0,
+  "usedTotalIrDesignations": 6,
+  "remainingRegularSeasonIrDesignations": 2,
+  "remainingCombinedIrDesignations": 4,
+  "maxPostseasonIrDesignations": 2,
+  "maxTotalIrDesignations": 10,
+  "irReturnHistory": [
+    {
+      "player": "Trey Amos",
+      "playerId": "4574689",
+      "pos": "CB",
+      "date": "2026-10-07",
+      "activatedDate": "2026-10-19",
+      "phase": "regular",
+      "list": "IR",
+      "status": "activated"
+    },
+    {
+      "player": "Jeremy McNichols",
+      "playerId": "3127586",
+      "pos": "RB",
+      "date": "2026-10-07",
+      "activatedDate": "2026-10-19",
+      "phase": "regular",
+      "list": "IR",
+      "status": "activated"
+    },
+    {
+      "player": "Jordan Magee",
+      "playerId": "4568617",
+      "pos": "LB",
+      "date": "2026-10-15",
+      "activatedDate": "2026-10-19",
+      "phase": "regular",
+      "list": "IR",
+      "status": "activated"
+    },
+    {
+      "player": "Jer'Zhan Newton",
+      "playerId": "4430560",
+      "pos": "DT",
+      "date": "2026-10-28",
+      "activatedDate": "2026-11-07",
+      "phase": "regular",
+      "list": "IR",
+      "status": "activated"
+    },
+    {
+      "player": "Jacory Croskey-Merritt",
+      "playerId": "4575131",
+      "pos": "RB",
+      "date": "2026-11-17",
+      "activatedDate": "2026-11-23",
+      "phase": "regular",
+      "list": "IR",
+      "status": "activated"
+    },
+    {
+      "player": "Dyami Brown",
+      "playerId": "4361577",
+      "pos": "WR",
+      "date": "2026-11-29",
+      "activatedDate": "2026-11-29",
+      "phase": "regular",
+      "list": "IR",
+      "status": "activated"
+    }
   ]
 }

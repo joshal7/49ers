@@ -32,6 +32,7 @@ import {
   fetchLeaguePowerRankingsPayloads,
   fetchLivePowerRankings
 } from './lib/powerRankingsFetcher.mjs';
+import { analyzeIrReturnTransactions } from '../src/engine/injuryProbabilityModel.js';
 
 const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
 
@@ -128,12 +129,78 @@ async function syncPowerRankingsAll32(teams, seasonYear = 2026) {
   console.log(`[all-32:power] Synced Power Rankings across ${teams.length} teams cleanly.`);
 }
 
+async function syncIrReturnsAll32(teams, seasonYear = 2026) {
+  console.log(`[all-32:ir] Syncing regular-season & postseason IR/NFI return designations for ${teams.length} team(s)...`);
+  let updated = 0;
+  for (let i = 0; i < teams.length; i += 8) {
+    const batch = teams.slice(i, i + 8);
+    await Promise.all(
+      batch.map(async team => {
+        const dir = path.join(ROOT, 'data', 'teams', team.slug);
+        const healthPath = path.join(dir, 'health.json');
+        const rosterPath = path.join(dir, 'roster.json');
+        const schedPath = path.join(dir, 'schedule-matchup.json');
+        const metaPath = path.join(dir, 'meta.json');
+        if (!fs.existsSync(healthPath)) return;
+
+        const res = await fetch(
+          `https://site.api.espn.com/apis/site/v2/sports/football/nfl/transactions?team=${team.espnId}&limit=300`,
+          { headers: { 'User-Agent': '49ers-faithful-sync/1.0' } }
+        );
+        if (!res.ok) throw new Error(`ESPN transactions HTTP ${res.status} for ${team.slug}`);
+        const payload = await res.json();
+        const txList = Array.isArray(payload?.transactions) ? payload.transactions : [];
+
+        const health = JSON.parse(fs.readFileSync(healthPath, 'utf8'));
+        const roster = fs.existsSync(rosterPath) ? JSON.parse(fs.readFileSync(rosterPath, 'utf8')) : {};
+        const sm = fs.existsSync(schedPath) ? JSON.parse(fs.readFileSync(schedPath, 'utf8')) : {};
+        const meta = fs.existsSync(metaPath) ? JSON.parse(fs.readFileSync(metaPath, 'utf8')) : {};
+
+        const regDates = (sm.schedule || [])
+          .filter(g => String(g?.seasonType || '').toUpperCase() === 'REG' && g?.dateIso)
+          .map(g => Date.parse(g.dateIso))
+          .filter(ms => !Number.isNaN(ms));
+        const lastRegMs = regDates.length > 0 ? Math.max(...regDates) : NaN;
+        const postseasonStartIso = !Number.isNaN(lastRegMs)
+          ? new Date(lastRegMs + 86_400_000).toISOString()
+          : null;
+
+        const irSummary = analyzeIrReturnTransactions(txList, {
+          seasonYear: Number(meta.seasonYear) || seasonYear,
+          postseasonStartIso,
+          teamRoster: Array.isArray(roster.players) ? roster.players : []
+        });
+
+        const nextHealth = {
+          ...health,
+          usedIrDesignations: irSummary.usedRegularSeasonIrDesignations,
+          usedRegularSeasonIrDesignations: irSummary.usedRegularSeasonIrDesignations,
+          usedPostseasonIrDesignations: irSummary.usedPostseasonIrDesignations,
+          usedTotalIrDesignations: irSummary.usedTotalIrDesignations,
+          remainingIrDesignations: irSummary.remainingRegularSeasonIrDesignations,
+          remainingRegularSeasonIrDesignations: irSummary.remainingRegularSeasonIrDesignations,
+          remainingCombinedIrDesignations: irSummary.remainingCombinedIrDesignations,
+          maxRegularSeasonIrDesignations: irSummary.maxRegularSeasonIrDesignations,
+          maxPostseasonIrDesignations: irSummary.maxPostseasonIrDesignations,
+          maxTotalIrDesignations: irSummary.maxTotalIrDesignations,
+          irReturnHistory: irSummary.irReturnHistory
+        };
+
+        fs.writeFileSync(healthPath, `${JSON.stringify(nextHealth, null, 2)}\n`, 'utf8');
+        updated += 1;
+      })
+    );
+  }
+  console.log(`[all-32:ir] Updated ${updated}/${teams.length} teams' health.json IR return allotments.`);
+}
+
 async function main() {
   const t0 = Date.now();
   const args = process.argv.slice(2);
   const seasonalOnly = args.includes('--seasonal-only');
   const sfFast = args.includes('--sf-fast');
   const powerRankingsOnly = args.includes('--power-rankings-only');
+  const irReturnsOnly = args.includes('--ir-returns-only');
   const forceBrief = args.includes('--force-brief');
   const missingOnly = args.includes('--missing-only');
   const concArg = args.find(a => a.startsWith('--concurrency='));
@@ -173,6 +240,11 @@ async function main() {
 
   if (powerRankingsOnly) {
     await syncPowerRankingsAll32(targetTeams, 2026);
+    return;
+  }
+
+  if (irReturnsOnly) {
+    await syncIrReturnsAll32(targetTeams, 2026);
     return;
   }
 

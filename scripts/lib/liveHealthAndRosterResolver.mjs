@@ -11,7 +11,9 @@
  */
 
 import {
+  analyzeIrReturnTransactions,
   canonicalInjuryPlayerKey,
+  extractPlayerNamesFromTxClause,
   parseOfficial49ersInjuryReportHtml as parseOfficial49ersInjuryReportHtmlShared
 } from '../../src/engine/injuryProbabilityModel.js';
 import {
@@ -212,30 +214,22 @@ export function parseCbsTeamInjuriesHtml(html = '') {
   return byKey;
 }
 
-const POS_PREFIX_REGEX =
-  /^(?:QBs?|RBs?|FBs?|WRs?|TEs?|OLs?|OTs?|OGs?|Gs?|Cs?|Ts?|DLs?|DEs?|DTs?|NTs?|LBs?|ILBs?|OLBs?|MLBs?|DBs?|CBs?|Ss?|SAFs?|FSs?|SSs?|Ks?|PKs?|Ps?|LSs?)\s+/i;
-
 function extractNamesFromClause(rawClause = '') {
-  const cleaned = String(rawClause || '')
-    .replace(/\bfrom\s+[A-Z][a-zA-Z.'\s]+practice squad\b/gi, '')
-    .trim();
-  const parts = cleaned
-    .split(/\s*,\s*|\s+and\s+/i)
-    .map(p => p.replace(POS_PREFIX_REGEX, '').trim())
-    .filter(p => /^[A-Z][a-zA-Z'. -]{2,}$/.test(p));
-  return parts;
+  return extractPlayerNamesFromTxClause(rawClause);
 }
 
 /**
  * Replays ESPN team transactions in chronological order to track exact per-player IR placements,
  * 21-day return designations, roster activations, practice-squad elevations, and injury settlements.
  */
-export function analyzeTeamTransactions(transactions = [], seasonYear = 2026) {
+export function analyzeTeamTransactions(transactions = [], seasonYear = 2026, opts = {}) {
   const playerTxState = new Map();
-  const regularSeasonStartMs = Date.UTC(Number(seasonYear), 7, 20); // Aug 20
   const seasonFloorMs = Date.UTC(Number(seasonYear), 1, 15); // Feb 15 (post prior Super Bowl)
-  let regularSeasonIrDesignationsCount = 0;
-  const designatedIrKeysInTx = new Set();
+  const irReturnSummary = analyzeIrReturnTransactions(transactions, {
+    seasonYear,
+    postseasonStartIso: opts?.postseasonStartIso || null,
+    teamRoster: opts?.teamRoster || []
+  });
 
   const sortedAsc = [...(transactions || [])]
     .filter(tx => {
@@ -276,6 +270,11 @@ export function analyzeTeamTransactions(transactions = [], seasonYear = 2026) {
     for (const sent of sentences) {
       let m;
 
+      // Ignore practice squad injured list moves when tracking active-53 IR state
+      if (/practice\s+squad[\s/]+injured|to\s+the\s+practice\s+squad\s+from\s+the\s+injured\s+list/i.test(sent)) {
+        continue;
+      }
+
       // 1. Released from IR / PS with an injury settlement
       if ((m = sent.match(/^Released\s+(.+?)\s+from\s+(?:injured reserve|the practice squad)\s+with an injury settlement/i))) {
         for (const nm of extractNamesFromClause(m[1])) {
@@ -293,7 +292,7 @@ export function analyzeTeamTransactions(transactions = [], seasonYear = 2026) {
       // 2. Placed on (season-ending) injured reserve / Reverted to injured reserve
       if (
         (m =
-          sent.match(/^Placed\s+(.+?)\s+on\s+(?:season-ending\s+)?injured reserve/i) ||
+          sent.match(/^(?:Placed|Placing)\s+(.+?)\s+(?:on|in)\s+(?:the\s+)?(?:season-ending\s+)?(?:reserve\/)?injured(?:\s+reserve)?/i) ||
           sent.match(/^Reverted\s+(.+?)\s+to\s+injured reserve/i))
       ) {
         for (const nm of extractNamesFromClause(m[1])) {
@@ -309,16 +308,17 @@ export function analyzeTeamTransactions(transactions = [], seasonYear = 2026) {
         continue;
       }
 
-      // 3. Designated to return from injured reserve / PUP (or Opened the IR practice window for ...)
+      // 3. Designated to return from injured reserve / NFI / PUP (or Opened the IR practice window for ...)
       if (
         (m =
-          sent.match(/^Designated\s+(.+?)\s+to\s+return\s+from\s+(injured reserve|the PUP list|physically unable to perform)/i) ||
-          sent.match(/^Opened\s+the\s+(injured reserve|PUP)\s+practice\s+window\s+for\s+(.+?)$/i))
+          sent.match(
+            /^Designated\s+(.+?)\s+to\s+return\s+(?:from|off|form|to)\s+(?:the\s+)?(?:(?:their\s+)?respective\s+)?(injured\s+reservel?|injured\s+lists?|PUP(?:\s+list)?|physically\s+unable\s+to\s+perform(?:\s+list)?|(?:reserve\/)?(?:NFI|non-football\s+(?:injury|illness))(?:\s+list)?)/i
+          ) ||
+          sent.match(/^Designated\s+(.+?)\s+to\s+return\s+to\s+practice$/i) ||
+          sent.match(/^Opened\s+the\s+(injured\s+reserve|IR|PUP|NFI|non-football\s+(?:injury|illness))\s+practice\s+window\s+for\s+(.+?)$/i))
       ) {
         const isOpenedAlt = /^Opened\s+the/i.test(sent);
         const namesClause = isOpenedAlt ? m[2] : m[1];
-        const listLabel = isOpenedAlt ? m[1] : m[2];
-        const fromIr = /injured reserve/i.test(listLabel);
         for (const nm of extractNamesFromClause(namesClause)) {
           const key = canonicalPlayerKey(nm);
           const st = ensurePlayer(nm, key);
@@ -327,16 +327,16 @@ export function analyzeTeamTransactions(transactions = [], seasonYear = 2026) {
           st.releasedInjurySettlement = false;
           st.lastAction = sent;
           st.lastActionDate = dateIso;
-          if (fromIr && dateMs >= regularSeasonStartMs) {
-            regularSeasonIrDesignationsCount += 1;
-            designatedIrKeysInTx.add(key);
-          }
         }
         continue;
       }
 
-      // 4. Activated / Reinstated from injured reserve or PUP
-      if ((m = sent.match(/^(?:Activated|Reinstated)\s+(.+?)\s+from\s+(?:injured reserve|the (?:active\/)?(?:PUP|physically unable to perform) list)/i))) {
+      // 4. Activated / Reinstated / Activating from/off/form injured reserve, NFI, or PUP
+      if (
+        (m = sent.match(
+          /^(?:Activated|Reinstated|Activating)\s+(.+?)\s+(?:from|off|form)\s+(?:the\s+)?(?:injured\s+reserve(?:\s+list)?|(?:active\/|reserve\/)?(?:PUP|physically\s+unable\s+to\s+perform)(?:\s+list)?|(?:active\/|reserve\/)?(?:NFI|non-football\s+(?:injury|illness))(?:\s+list)?)/i
+        ))
+      ) {
         for (const nm of extractNamesFromClause(m[1])) {
           const st = ensurePlayer(nm, canonicalPlayerKey(nm));
           st.activatedFromIrDate = dateIso;
@@ -463,8 +463,11 @@ export function analyzeTeamTransactions(transactions = [], seasonYear = 2026) {
 
   return {
     byKey: playerTxState,
-    regularSeasonIrDesignationsCount,
-    designatedIrKeysInTx
+    regularSeasonIrDesignationsCount: irReturnSummary.usedRegularSeasonIrDesignations,
+    postseasonIrDesignationsCount: irReturnSummary.usedPostseasonIrDesignations,
+    totalIrDesignationsCount: irReturnSummary.usedTotalIrDesignations,
+    irReturnSummary,
+    designatedIrKeysInTx: irReturnSummary.designatedIrKeys
   };
 }
 

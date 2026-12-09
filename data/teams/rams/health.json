@@ -4,8 +4,8 @@
   "byeWeek": 11,
   "sourceUrl": "https://www.therams.com/team/injury-report/",
   "espnInjuryUrl": "https://www.espn.com/nfl/team/injuries/_/name/lar/los-angeles-rams",
-  "usedIrDesignations": 4,
-  "remainingIrDesignations": 4,
+  "usedIrDesignations": 6,
+  "remainingIrDesignations": 2,
   "maxRegularSeasonIrDesignations": 8,
   "gameDayRoster": null,
   "practiceReport": [
@@ -544,6 +544,75 @@
       "playProbabilityPct": 0,
       "playBadgeLabel": "0% • Out for Season",
       "beatNote": "McPhearson had been competing for a roster spot during the preseason before landing on injured reserve Aug. 24. That could have ended his campaign, but the injury settlement allows McPhearson to seek out a new contract and potentially play in 2026. The Texas Tech product was a fourth-round draft pick by Philadelphia in 2021 and played in 33 regular-season games (mostly on special teams) over his first two NFL campaigns but hasn't logged a regular-season snap since 2022."
+    }
+  ],
+  "usedRegularSeasonIrDesignations": 6,
+  "usedPostseasonIrDesignations": 0,
+  "usedTotalIrDesignations": 6,
+  "remainingRegularSeasonIrDesignations": 2,
+  "remainingCombinedIrDesignations": 4,
+  "maxPostseasonIrDesignations": 2,
+  "maxTotalIrDesignations": 10,
+  "irReturnHistory": [
+    {
+      "player": "Keagen Trost",
+      "playerId": "4575003",
+      "pos": "OT",
+      "date": "2026-10-15",
+      "activatedDate": "2026-10-17",
+      "phase": "regular",
+      "list": "IR",
+      "status": "activated"
+    },
+    {
+      "player": "Terrance Ferguson",
+      "playerId": "4570037",
+      "pos": "TE",
+      "date": "2026-11-04",
+      "activatedDate": null,
+      "phase": "regular",
+      "list": "IR",
+      "status": "window_open"
+    },
+    {
+      "player": "Myles Garrett",
+      "playerId": "3122132",
+      "pos": "DE",
+      "date": "2026-11-04",
+      "activatedDate": "2026-11-07",
+      "phase": "regular",
+      "list": "IR",
+      "status": "activated"
+    },
+    {
+      "player": "Ronnie Rivers",
+      "playerId": "4243003",
+      "pos": "RB",
+      "date": "2026-11-04",
+      "activatedDate": "2026-11-07",
+      "phase": "regular",
+      "list": "IR",
+      "status": "activated"
+    },
+    {
+      "player": "Kobie Turner",
+      "playerId": "4250621",
+      "pos": "DE",
+      "date": "2026-11-21",
+      "activatedDate": "2026-11-25",
+      "phase": "regular",
+      "list": "IR",
+      "status": "activated"
+    },
+    {
+      "player": "Justin Dedich",
+      "playerId": "4360859",
+      "pos": "G",
+      "date": "2026-11-21",
+      "activatedDate": "2026-11-25",
+      "phase": "regular",
+      "list": "IR",
+      "status": "activated"
     }
   ]
 }

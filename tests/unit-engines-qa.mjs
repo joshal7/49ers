@@ -79,7 +79,10 @@ import {
   resolvePlacedBeforeWeekFromDate,
   isSeasonEndingIrRecord,
   classifyIrAndReserveTimeline,
+  computeTeamHealthSummary,
+  evaluateRecentIrInjuryReportWindow,
   evaluateWeeklyIrActivationWindow,
+  hasPlacedOnIrSignal,
   hasWindowDefinitelyNotOpeningSignal,
   hasDefiniteIrNonActivationOrWindowClosedSignal,
   sanitizeIrBeatNoteForCurrentWeek,
@@ -31407,6 +31410,581 @@ await testAsync(
     assert.ok(repaired.includes('49ers (8-2 NFC)') && repaired.includes('Bears (7-2 NFC)'), 'Must preserve NFC conference sub-records');
     assert.ok(repaired.includes('San Francisco 49ers (15-2)') && repaired.includes('Chicago Bears (15-2)'), 'Must preserve reachable future 15-2 records');
     assert.ok(repaired.includes('a 7-4-1 Giants team'), 'Must still repair genuine impossible current-season hallucination in separate sentence');
+  }
+);
+
+await testAsync(
+  'In-Season IR Placement Detection (0% • IR), Inline IR Name Tag Eligibility & 1-Game vs 2-Game Grace Window',
+  async () => {
+    const { computePracticeTrajectoryDelta } = await import('../src/engine/digestExperienceEngine.js');
+    // 1. Active-voice & headline IR placement phrasing vs negation/speculation/return/historical guards
+    assert.equal(
+      hasPlacedOnIrSignal(
+        'The 49ers placed DL CJ West on injured reserve and promoted WR Brandin Cooks to the active roster.',
+        { currentWeek: 14, lastCompletedWeek: 13 }
+      ),
+      true,
+      'Active-voice club transaction tweet ("placed DL CJ West on injured reserve") must trigger IR placement'
+    );
+    assert.equal(
+      hasPlacedOnIrSignal(
+        'Losing Malik Mustapha for a month stings. On Tuesday, the San Francisco 49ers placed safety Malik Mustapha on injured reserve after he fractured his right forearm.',
+        { currentWeek: 14, lastCompletedWeek: 13 }
+      ),
+      true,
+      'Factual beat article ("placed safety Malik Mustapha on injured reserve") must trigger IR placement'
+    );
+    assert.equal(
+      hasPlacedOnIrSignal('Malik Mustapha heads to IR, but the 49ers have a playoff safety net', {
+        currentWeek: 14,
+        lastCompletedWeek: 13
+      }),
+      true,
+      'Unambiguous headline ("heads to IR") must trigger IR placement'
+    );
+    assert.equal(
+      hasPlacedOnIrSignal(
+        "Shanahan said that West will avoid surgery, but it's not yet clear whether the 49ers will place him on injured reserve.",
+        { currentWeek: 14, lastCompletedWeek: 13 }
+      ),
+      false,
+      'Speculative "not yet clear whether ... will place him on injured reserve" must NOT trigger IR placement'
+    );
+    assert.equal(
+      hasPlacedOnIrSignal('He could be facing a stint on injured reserve, though the plan would be to get him back.', {
+        currentWeek: 14,
+        lastCompletedWeek: 13
+      }),
+      false,
+      'Speculative "could be facing a stint on injured reserve" must NOT trigger IR placement'
+    );
+    assert.equal(
+      hasPlacedOnIrSignal('Loveland (knee) is expected to avoid being placed on injured reserve.', {
+        currentWeek: 14,
+        lastCompletedWeek: 13
+      }),
+      false,
+      'Negated "avoid being placed on injured reserve" must NOT trigger IR placement'
+    );
+    assert.equal(
+      hasPlacedOnIrSignal('The 49ers opened the practice window for DT CJ West off injured reserve.', {
+        currentWeek: 14,
+        lastCompletedWeek: 13
+      }),
+      false,
+      'Opening 21-day window off IR must NOT trigger IR placement'
+    );
+    assert.equal(
+      hasPlacedOnIrSignal('The 49ers activated Fred Warner from injured reserve.', {
+        currentWeek: 14,
+        lastCompletedWeek: 13
+      }),
+      false,
+      'Activation from IR must NOT trigger IR placement'
+    );
+    assert.equal(
+      hasPlacedOnIrSignal('West was placed on injured reserve in Week 4 with an ankle injury.', {
+        currentWeek: 14,
+        lastCompletedWeek: 13
+      }),
+      false,
+      'Historical prior-month/prior-week IR recap must NOT trigger a new IR placement'
+    );
+
+    // 2. Deterministic 1-game vs 2-game recent-IR grace window (including Bye-week exclusion and preseason guard)
+    const sched = [
+      { week: 1, dateIso: '2026-09-13T20:25:00Z', completed: true, opponent: { abbr: 'ARI' } },
+      { week: 13, dateIso: '2026-12-06T18:00:00Z', completed: true, opponent: { abbr: 'NYG' } },
+      { week: 14, dateIso: '2026-12-13T21:25:00Z', completed: false, opponent: { abbr: 'LAR' } },
+      { week: 15, dateIso: '2026-12-18T01:15:00Z', completed: false, opponent: { abbr: 'LAC' } },
+      { week: 16, dateIso: '2026-12-27T21:25:00Z', completed: false, opponent: { abbr: 'KC' } }
+    ];
+
+    // Preseason IR (Alfred Collins) never appears on weekly injury report
+    const preseasonEval = evaluateRecentIrInjuryReportWindow({
+      rosterBucket: 'ir',
+      status: 'Season-Ending IR',
+      irPlacedDateIso: '2026-08-20T18:00:00Z',
+      placedBeforeWeek: 1,
+      schedule: sched,
+      currentWeek: 14,
+      nowMs: Date.parse('2026-12-09T23:00:00Z')
+    });
+    assert.equal(preseasonEval.shouldStayOnReport, false, 'Preseason IR must NEVER appear on weekly injury report');
+
+    // Tuesday Dec 8 placement (5 days before Sun Dec 13 Week 14) -> 1 game (stays through end of Week 14, pulled off in Week 15)
+    const tueDuringWk14 = evaluateRecentIrInjuryReportWindow({
+      rosterBucket: 'ir',
+      status: 'Injured Reserve',
+      irPlacedDateIso: '2026-12-08T22:00:00Z',
+      placedBeforeWeek: 14,
+      schedule: sched,
+      currentWeek: 14,
+      nowMs: Date.parse('2026-12-09T23:00:00Z')
+    });
+    assert.equal(tueDuringWk14.gamesToStay, 1);
+    assert.equal(tueDuringWk14.cutoffWeek, 14);
+    assert.equal(tueDuringWk14.shouldStayOnReport, true, 'Tuesday IR placement stays on report through Week 14 game');
+
+    const schedAfterWk14 = sched.map(g => (g.week === 14 ? { ...g, completed: true } : g));
+    const tueAfterWk14 = evaluateRecentIrInjuryReportWindow({
+      rosterBucket: 'ir',
+      status: 'Injured Reserve',
+      irPlacedDateIso: '2026-12-08T22:00:00Z',
+      placedBeforeWeek: 14,
+      schedule: schedAfterWk14,
+      currentWeek: 15,
+      nowMs: Date.parse('2026-12-14T16:00:00Z')
+    });
+    assert.equal(tueAfterWk14.shouldStayOnReport, false, 'Tuesday IR placement must leave injury report once Week 14 finishes');
+
+    // Saturday Dec 12 placement (1 day before Sun Dec 13 Week 14) -> 2 games (stays through Week 14 AND Week 15, leaves in Week 16)
+    const satAfterWk14 = evaluateRecentIrInjuryReportWindow({
+      rosterBucket: 'ir',
+      status: 'Injured Reserve',
+      irPlacedDateIso: '2026-12-12T20:00:00Z',
+      placedBeforeWeek: 14,
+      schedule: schedAfterWk14,
+      currentWeek: 15,
+      nowMs: Date.parse('2026-12-14T16:00:00Z')
+    });
+    assert.equal(satAfterWk14.gamesToStay, 2);
+    assert.equal(satAfterWk14.cutoffWeek, 15);
+    assert.equal(satAfterWk14.shouldStayOnReport, true, 'Saturday IR placement (1 day before game) stays on report for 2 games (through Week 15)');
+
+    const schedAfterWk15 = schedAfterWk14.map(g => (g.week === 15 ? { ...g, completed: true } : g));
+    const satAfterWk15 = evaluateRecentIrInjuryReportWindow({
+      rosterBucket: 'ir',
+      status: 'Injured Reserve',
+      irPlacedDateIso: '2026-12-12T20:00:00Z',
+      placedBeforeWeek: 14,
+      schedule: schedAfterWk15,
+      currentWeek: 16,
+      nowMs: Date.parse('2026-12-18T16:00:00Z')
+    });
+    assert.equal(satAfterWk15.shouldStayOnReport, false, 'Saturday IR placement leaves injury report once Game 2 (Week 15) ends');
+
+    // Bye-week awareness: Friday Dec 11 placement (2 days before Week 14) with Week 15 Bye -> 2 actual games = cutoff Week 16
+    const schedWithBye15 = [
+      { week: 1, dateIso: '2026-09-13T20:25:00Z', completed: true, opponent: { abbr: 'ARI' } },
+      { week: 14, dateIso: '2026-12-13T21:25:00Z', completed: true, opponent: { abbr: 'LAR' } },
+      { week: 15, dateIso: '2026-12-20T21:25:00Z', completed: false, isByeWeek: true, opponent: { abbr: 'BYE' } },
+      { week: 16, dateIso: '2026-12-27T21:25:00Z', completed: false, opponent: { abbr: 'KC' } }
+    ];
+    const friByeEval = evaluateRecentIrInjuryReportWindow({
+      rosterBucket: 'ir',
+      status: 'Injured Reserve',
+      irPlacedDateIso: '2026-12-11T21:00:00Z',
+      placedBeforeWeek: 14,
+      schedule: schedWithBye15,
+      currentWeek: 16,
+      nowMs: Date.parse('2026-12-22T18:00:00Z')
+    });
+    assert.equal(friByeEval.gamesToStay, 2);
+    assert.equal(friByeEval.cutoffWeek, 16, '2-game grace window must skip Bye weeks and count 2 actual games');
+    assert.equal(friByeEval.shouldStayOnReport, true);
+
+    // 3. Full live reconciliation reproducing screenshot: West (0% Out + Maiocco tweet) & Mustapha (10% Doubtful + Holloway article)
+    const mockApp = {
+      meta: { seasonYear: 2026, currentWeek: 14, teamAbbr: 'SF' },
+      health: { week: 14, byeWeek: 8, practiceReport: [], irAndReserveTracker: [] },
+      scheduleMatchup: {
+        schedule: sched.map(g => ({ ...g })),
+        upcomingMatchup: { week: 14, oppAbbr: 'LAR', oppName: 'Los Angeles Rams', kickoffIso: '2026-12-13T21:25:00Z' }
+      },
+      roster: {
+        players: [
+          {
+            id: '4686308',
+            name: 'C.J. West',
+            position: 'DT',
+            jersey: 90,
+            rosterBucket: 'active',
+            capHit2026: 1_200_000,
+            health: {
+              status: 'Out',
+              injuryType: 'Knee - MCL',
+              isOnPracticeReport: true,
+              wed: 'DNP',
+              thu: '-',
+              fri: '-',
+              playProbabilityPct: 0,
+              playTier: 'OUT',
+              playBadgeLabel: '0% • Out',
+              longComment: 'Shanahan said that West will avoid surgery, not yet clear whether the 49ers will place him on injured reserve.'
+            }
+          },
+          {
+            id: '4696211',
+            name: 'Malik Mustapha',
+            position: 'S',
+            jersey: 6,
+            rosterBucket: 'active',
+            capHit2026: 1_100_000,
+            health: {
+              status: 'Doubtful',
+              injuryType: 'Forearm',
+              isOnPracticeReport: true,
+              sustainedInLastGame: true,
+              wed: '-',
+              thu: '-',
+              fri: '-',
+              playProbabilityPct: 10,
+              playTier: 'DOUBTFUL',
+              playBadgeLabel: '10% • Doubtful',
+              longComment: 'Mustapha suffered a right forearm fracture in Sunday win over the Giants and will need surgery.'
+            }
+          },
+          {
+            id: '4430835',
+            name: 'Alfred Collins',
+            position: 'DT',
+            jersey: 95,
+            rosterBucket: 'ir',
+            capHit2026: 1_500_000,
+            health: {
+              status: 'Season-Ending IR',
+              injuryType: 'Knee (Surgery)',
+              isSeasonEnding: true,
+              isPracticeWindowOpen: false,
+              isOnPracticeReport: false,
+              placedBeforeWeek: 1,
+              irPlacedDateIso: '2026-08-18T18:00:00Z',
+              wed: '-',
+              thu: '-',
+              fri: '-',
+              playProbabilityPct: 0,
+              playTier: 'OUT',
+              playBadgeLabel: '0% • Out for Season'
+            }
+          }
+        ]
+      },
+      news: {
+        rawStream: [
+          {
+            id: 'tw_maiocco_west_ir',
+            type: 'tweet',
+            author: 'Matt Maiocco',
+            reporterId: 'matt_maiocco',
+            trustTier: 1,
+            publishedAt: '2026-12-09T21:45:00Z',
+            url: 'https://x.com/MaioccoNBCS/status/1999111222',
+            fullText: 'The 49ers placed DL CJ West on injured reserve and promoted WR Brandin Cooks to the active roster.'
+          },
+          {
+            id: 'art_holloway_mustapha_ir',
+            type: 'article',
+            author: 'Patrick Holloway',
+            outletName: 'Niners Nation',
+            trustTier: 2,
+            publishedAt: '2026-12-09T20:30:00Z',
+            url: 'https://www.ninersnation.com/2026/12/9/mustapha-ir',
+            title: 'Malik Mustapha heads to IR, but the 49ers have a playoff safety net',
+            summary:
+              'Losing Malik Mustapha for a month stings. On Tuesday, the San Francisco 49ers placed safety Malik Mustapha on injured reserve after he fractured his right forearm.'
+          }
+        ]
+      }
+    };
+
+    reconcileRosterAndHealthWithNews(mockApp, { nowMs: Date.parse('2026-12-09T23:00:00Z') });
+    const westP = mockApp.roster.players[0];
+    const mustaphaP = mockApp.roster.players[1];
+    assert.equal(westP.rosterBucket, 'ir', 'C.J. West must transition to rosterBucket="ir"');
+    assert.equal(westP.health.playProbabilityPct, 0);
+    assert.equal(westP.health.playBadgeLabel, '0% • IR');
+    assert.equal(westP.health.isRecentIrPlacement, true);
+    assert.equal(mustaphaP.rosterBucket, 'ir', 'Malik Mustapha must transition to rosterBucket="ir"');
+    assert.equal(mustaphaP.health.playProbabilityPct, 0, 'Malik Mustapha must drop from 10% to 0% immediately upon IR placement');
+    assert.equal(mustaphaP.health.playBadgeLabel, '0% • IR');
+    assert.equal(mustaphaP.health.isRecentIrPlacement, true);
+
+    // Both West & Mustapha stay on Week 14 Injury Report (NOT Alfred Collins!) AND appear in IR Tracker
+    assert.ok(
+      mockApp.health.practiceReport.some(r => r.name === 'C.J. West' && r.rosterBucket === 'ir' && r.isRecentIrPlacement === true && r.isIrReturnWindow === false),
+      'West must stay on Week 14 Injury Report as recent IR placement (not IR 21d)'
+    );
+    assert.ok(
+      mockApp.health.practiceReport.some(r => r.name === 'Malik Mustapha' && r.rosterBucket === 'ir' && r.isRecentIrPlacement === true && r.isIrReturnWindow === false),
+      'Mustapha must stay on Week 14 Injury Report at 0% • IR'
+    );
+    assert.equal(
+      mockApp.health.practiceReport.some(r => r.name === 'Alfred Collins'),
+      false,
+      'Preseason IR player Alfred Collins must NOT appear on Week 14 Injury Report'
+    );
+    assert.equal(mockApp.health.irAndReserveTracker.length, 3, 'All 3 IR players (Collins, West, Mustapha) must be in Injured Reserve tracker');
+
+    // Scorecard summary must NOT double-count 0% • IR recent-IR rows in ruledOutCount
+    const summaryWk14 = computeTeamHealthSummary({
+      injuryReport: mockApp.health.practiceReport,
+      irReserve: mockApp.health.irAndReserveTracker,
+      totalStarters: 22
+    });
+    assert.equal(summaryWk14.ruledOutCount, 0, '0% • IR rows on injury report must not double-count into ruledOutCount');
+    assert.equal(summaryWk14.irCount, 3);
+
+    // Practice trajectory delta must suppress bogus +10% chips on 0% • IR rows
+    const mustaphaRow = mockApp.health.practiceReport.find(r => r.name === 'Malik Mustapha');
+    assert.equal(
+      computePracticeTrajectoryDelta(mustaphaRow, { playProbabilityPct: 10 }),
+      null,
+      '0% • IR recent-IR row must suppress stale practice trajectory delta chips'
+    );
+
+    // After Week 14 ends (rollover to Week 15): West & Mustapha (placed Tue/Wed >2d before game) leave Injury Report & stay in IR tracker
+    mockApp.scheduleMatchup.schedule[2].completed = true;
+    mockApp.scheduleMatchup.upcomingMatchup = { week: 15, oppAbbr: 'LAC', oppName: 'Los Angeles Chargers', kickoffIso: '2026-12-18T01:15:00Z' };
+    mockApp.health.week = 15;
+    reconcileRosterAndHealthWithNews(mockApp, { nowMs: Date.parse('2026-12-14T16:00:00Z') });
+    assert.equal(mockApp.health.practiceReport.some(r => r.name === 'C.J. West'), false, 'West must leave Injury Report once Week 14 finishes');
+    assert.equal(mockApp.health.practiceReport.some(r => r.name === 'Malik Mustapha'), false, 'Mustapha must leave Injury Report once Week 14 finishes');
+    assert.equal(mockApp.health.irAndReserveTracker.length, 3, 'West & Mustapha must remain in Injured Reserve tracker after leaving Injury Report');
+
+    // 4. Live ESPN roster reconciliation (`reconcileLiveEspnSfRosterAndDepthChart`) transitions active -> IR & PS -> active
+    const mockEspnSyncApp = {
+      meta: { seasonYear: 2026, currentWeek: 14, teamAbbr: 'DET' },
+      health: { week: 14, byeWeek: 9, practiceReport: [], irAndReserveTracker: [] },
+      scheduleMatchup: { schedule: sched.map(g => ({ ...g })), upcomingMatchup: { week: 14, kickoffIso: '2026-12-13T21:25:00Z' } },
+      roster: {
+        count: 2,
+        players: [
+          {
+            id: '5001',
+            name: 'Aidan Hutchinson',
+            position: 'DE',
+            jersey: 97,
+            rosterBucket: 'active',
+            health: { status: 'Doubtful', injuryType: 'Knee', isOnPracticeReport: true, playProbabilityPct: 10, playBadgeLabel: '10% • Doubtful', wed: 'DNP', thu: '-', fri: '-' }
+          },
+          {
+            id: '5002',
+            name: 'Tim Patrick',
+            position: 'WR',
+            jersey: 12,
+            rosterBucket: 'practice_squad',
+            health: { status: 'Practice Squad', isOnPracticeReport: false, playProbabilityPct: 0, playBadgeLabel: '0% • Prac. Squad', wed: '-', thu: '-', fri: '-' }
+          }
+        ]
+      }
+    };
+    const espnChanged = reconcileLiveEspnSfRosterAndDepthChart(
+      mockEspnSyncApp,
+      {
+        athletes: [
+          {
+            position: 'injuredReserveOrOut',
+            items: [{ id: '5001', fullName: 'Aidan Hutchinson', injuries: [{ status: 'Injured Reserve', date: '2026-12-12T18:00:00Z', details: { type: 'Knee' } }] }]
+          },
+          {
+            position: 'offense',
+            items: [{ id: '5002', fullName: 'Tim Patrick' }]
+          }
+        ]
+      },
+      null,
+      []
+    );
+    assert.equal(espnChanged, true);
+    const hutch = mockEspnSyncApp.roster.players.find(p => p.id === '5001');
+    const patrick = mockEspnSyncApp.roster.players.find(p => p.id === '5002');
+    assert.equal(hutch.rosterBucket, 'ir', 'Live ESPN roster sync must transition active player to IR');
+    assert.equal(hutch.health.playProbabilityPct, 0);
+    assert.equal(hutch.health.playBadgeLabel, '0% • IR');
+    assert.equal(hutch.health.isRecentIrPlacement, true);
+    assert.ok(mockEspnSyncApp.health.practiceReport.some(r => r.name === 'Aidan Hutchinson' && r.isRecentIrPlacement === true));
+    assert.ok(mockEspnSyncApp.health.irAndReserveTracker.some(r => r.name === 'Aidan Hutchinson'));
+    assert.equal(patrick.rosterBucket, 'active', 'Live ESPN roster sync must promote practice_squad player to active');
+    assert.equal(patrick.health.playProbabilityPct, 95);
+  }
+);
+
+await testAsync(
+  'IR/NFI Return Designation Accuracy (Missing-Designation Backfill, Typos, Dedup, NFI/PUP/PS-IR, Cutdown DFR) & Postseason +2 Slots',
+  async () => {
+    const {
+      analyzeIrReturnTransactions,
+      mergeLiveIrReturnAnalysis,
+      computeIrReturnAllotmentSummary
+    } = await import('../src/engine/injuryProbabilityModel.js');
+    const { renderSeasonView } = await import('../src/views/seasonMatchupView.js');
+
+    // 1. 49ers exact 2026 IR return sequence: C.J. West had NO "Designated" line and used "off injured reserve",
+    //    while Mykel Williams was PUP (must NOT count), George Kittle was active/PUP (must NOT count),
+    //    Brandon Aiyuk was Left Squad (must NOT count), and Dante Pettis was PS/IR (must NOT count).
+    const sfRes = analyzeIrReturnTransactions(
+      [
+        { date: '2026-07-26T07:00Z', description: 'Placed DT Alfred Collins, DE Mykel Williams, RB Isaac Guerendo and TE George Kittle on the active/PUP list.' },
+        { date: '2026-08-23T07:00Z', description: 'Reinstated TE George Kittle from the active/physically unable to perform list.' },
+        { date: '2026-09-23T07:00Z', description: 'Placed DT C.J. West on injured reserve.' },
+        { date: '2026-09-26T07:00Z', description: 'Placed WR Demarcus Robinson on injured reserve.' },
+        { date: '2026-10-01T07:00Z', description: 'Designated DE Mykel Williams to return from the PUP list.' },
+        { date: '2026-10-07T07:00Z', description: 'Placed WR Dante Pettis on the practice squad/injured list.' },
+        { date: '2026-10-10T07:00Z', description: 'Reinstated DL Mykel Williams from the PUP list.' },
+        { date: '2026-10-15T07:00Z', description: 'Designated WR Christian Kirk to return from injured reserve.' },
+        { date: '2026-10-24T07:00Z', description: 'Activated WR Christian Kirk from injured reserve.' },
+        { date: '2026-11-04T08:00Z', description: 'Designated DB Nate Hobbs and WR Demarcus Robinson to return from injured reserve.' },
+        { date: '2026-11-07T08:00Z', description: 'Activated WR Demarcus Robinson from injured reserve. Placed WR Christian Kirk on injured reserve.' },
+        { date: '2026-11-09T08:00Z', description: 'Reinstated WR Brandon Aiyuk from the reserve/left squad list.' },
+        { date: '2026-11-21T08:00Z', description: 'Waived WR Brandon Cooks. Activated DT CJ West off injured reserve.' },
+        { date: '2026-11-25T08:00Z', description: 'Reinstated CB Nate Hobbs from injured reserve. Designated OL Austen Pleasants to return from injured reserve.' },
+        { date: '2026-11-28T08:00Z', description: 'Activated T Austen Pleasants from injured reserve.' }
+      ],
+      {
+        seasonYear: 2026,
+        postseasonStartIso: '2027-01-11T05:00:00Z',
+        teamRoster: [
+          { id: '1', name: 'Christian Kirk', position: 'WR' },
+          { id: '2', name: 'Nate Hobbs', position: 'CB' },
+          { id: '3', name: 'Demarcus Robinson', position: 'WR' },
+          { id: '4', name: 'C.J. West', position: 'DT' },
+          { id: '5', name: 'Austen Pleasants', position: 'OT' }
+        ]
+      }
+    );
+    assert.equal(sfRes.usedRegularSeasonIrDesignations, 5, '49ers must have 5 used regular-season IR returns (incl. C.J. West)');
+    assert.equal(sfRes.remainingRegularSeasonIrDesignations, 3, '49ers must have 3 regular-season IR returns left');
+    assert.equal(sfRes.maxPostseasonIrDesignations, 2);
+    assert.equal(sfRes.maxTotalIrDesignations, 10);
+    assert.deepEqual(
+      sfRes.irReturnHistory.map(e => e.player),
+      ['Christian Kirk', 'Nate Hobbs', 'Demarcus Robinson', 'C.J. West', 'Austen Pleasants']
+    );
+
+    // 2. League-wide ESPN phrasing quirks, typos, deduplication, NFI vs PUP, cutdown DFR, and 2nd stint per player
+    const quirksRes = analyzeIrReturnTransactions(
+      [
+        // Preseason active/NFI clearance must NOT count; training-camp PUP tracks Wharton
+        { date: '2026-07-22T07:00Z', description: 'Placed DT Tershawn Wharton on the active/PUP list.' },
+        { date: '2026-08-03T07:00Z', description: 'Reinstated DT Bobby Brown III from the active/non-football injury list.' },
+        // Compound cutdown-day IR + Reserve/NFI DFR (2 slots consumed immediately)
+        { date: '2026-08-30T07:00Z', description: 'Placed QB Dillon Gabriel on injured reserve and TE Joe Royer on the reserve/non-football illness list, designated for return.' },
+        // Later designation/activation of Dillon Gabriel for the SAME stint must NOT double-count
+        { date: '2026-10-06T07:00Z', description: 'Designated QB Dillon Gabriel to return from injured reserve.' },
+        { date: '2026-10-26T07:00Z', description: 'Reinstated QB Dillon Gabriel from injured reserve.' },
+        // Consecutive-day duplicate + suffix variant ("David Sills V" / "David Sills") -> count ONCE
+        { date: '2026-10-12T07:00Z', description: 'Designated WR David Sills V to return from injured reserve.' },
+        { date: '2026-10-22T07:00Z', description: 'Designated WR David Sills to return from injured reserve.' },
+        // Ambiguous plural "injured lists": Tershawn Wharton is on PUP -> excluded; Taylor Moton -> counted
+        { date: '2026-10-13T07:00Z', description: 'Designated RT Taylor Moton and DT Tershawn Wharton to return from injured lists.' },
+        // ESPN mislabeled PUP player as IR on designation, then activated off PUP within 28d -> reclassified PUP (0 slots!)
+        { date: '2026-10-14T07:00Z', description: 'Designated DT Jordon Riley to return from injured reserve.' },
+        { date: '2026-10-24T07:00Z', description: 'Activated DT Jordan Riley off reserve/physically unable to perform list.' },
+        // ESPN typo "form injured reserve" + slash prefix "FB/DL" + typo "to injured reservel" + out-of-order Activated->Designated
+        { date: '2026-11-19T08:00Z', description: 'Designated LB Swayze Bozeman to return to injured reservel.' },
+        { date: '2026-11-21T08:00Z', description: 'Activated FB/DL Scott Matlock form injured reserve.' },
+        { date: '2026-11-29T08:00Z', description: 'Activated RB RJ Harvey from injured reserve.' },
+        { date: '2026-12-02T08:00Z', description: 'Designated RB RJ Harvey to return from injured reserve.' },
+        // Practice squad injured list reinstatement must NEVER count
+        { date: '2026-12-08T08:00Z', description: 'Reinstated RB Jawhar Jordan to the practice squad from the injured list.' },
+        // Postseason IR return (after Jan 11, 2027) counts toward postseason phase!
+        { date: '2027-01-14T08:00Z', description: 'Designated DE Sam Okuayinonu to return from injured reserve.' }
+      ],
+      { seasonYear: 2026, postseasonStartIso: '2027-01-11T05:00:00Z' }
+    );
+    assert.equal(quirksRes.usedRegularSeasonIrDesignations, 7, 'Expected exactly 7 regular-season IR/NFI returns (Gabriel, Royer[NFI], Sills, Moton, Bozeman, Matlock, Harvey)');
+    assert.equal(quirksRes.usedPostseasonIrDesignations, 1, 'Expected 1 postseason IR return (Sam Okuayinonu)');
+    assert.equal(quirksRes.usedTotalIrDesignations, 8);
+    assert.equal(quirksRes.remainingRegularSeasonIrDesignations, 1);
+    assert.equal(quirksRes.remainingCombinedIrDesignations, 2);
+
+    // 3. Same player placed back on IR and returning a 2nd time in the same season counts twice (NFL max 2/player)
+    const secondStintRes = analyzeIrReturnTransactions(
+      [
+        { date: '2026-09-10T07:00Z', description: 'Placed WR Christian Kirk on injured reserve.' },
+        { date: '2026-10-15T07:00Z', description: 'Designated WR Christian Kirk to return from injured reserve.' },
+        { date: '2026-10-24T07:00Z', description: 'Activated WR Christian Kirk from injured reserve.' },
+        { date: '2026-11-07T08:00Z', description: 'Placed WR Christian Kirk on injured reserve.' },
+        { date: '2026-12-10T08:00Z', description: 'Designated WR Christian Kirk to return from injured reserve.' }
+      ],
+      { seasonYear: 2026, postseasonStartIso: '2027-01-11T05:00:00Z' }
+    );
+    assert.equal(secondStintRes.usedRegularSeasonIrDesignations, 2, '2nd separate IR return stint for same player must consume a 2nd slot');
+
+    // 4. Partial-window live merge preserves earlier-season designations while incorporating new live returns
+    const partialLive = analyzeIrReturnTransactions(
+      [{ date: '2026-12-12T08:00Z', description: 'Designated DE Sam Okuayinonu to return from injured reserve.' }],
+      { seasonYear: 2026, postseasonStartIso: '2027-01-11T05:00:00Z' }
+    );
+    assert.equal(partialLive.coversFullSeason, false);
+    const mergedLive = mergeLiveIrReturnAnalysis(
+      {
+        usedIrDesignations: 5,
+        maxRegularSeasonIrDesignations: 8,
+        maxPostseasonIrDesignations: 2,
+        irReturnHistory: sfRes.irReturnHistory
+      },
+      partialLive
+    );
+    assert.equal(mergedLive.usedRegularSeasonIrDesignations, 6, 'Partial live merge must preserve prior 5 + add new 6th return');
+    assert.equal(mergedLive.remainingIrDesignations, 2);
+
+    // 5. Postseason allotment states: Regular Season (In Contention), Regular Season (Eliminated), Active Playoffs (Carryover + 2 Bonus)
+    const regContending = computeIrReturnAllotmentSummary(
+      {
+        usedRegularSeasonIrDesignations: 5,
+        usedPostseasonIrDesignations: 0,
+        maxRegularSeasonIrDesignations: 8,
+        maxPostseasonIrDesignations: 2,
+        irReturnHistory: sfRes.irReturnHistory
+      },
+      { regularSeasonGames: [{ week: 14, completed: false }], postseasonGames: [], postseasonStatus: { state: 'UNCLINCHED_IN_HUNT', hasClinchedPlayoffs: false } }
+    );
+    assert.equal(regContending.badgeLabel, '3/8 (+2 Playoffs)');
+    assert.equal(regContending.postseasonBonusEligible, true);
+
+    const regEliminated = computeIrReturnAllotmentSummary(
+      {
+        usedRegularSeasonIrDesignations: 5,
+        usedPostseasonIrDesignations: 0,
+        maxRegularSeasonIrDesignations: 8,
+        maxPostseasonIrDesignations: 2
+      },
+      { regularSeasonGames: [{ week: 14, completed: false }], postseasonGames: [], postseasonStatus: { state: 'ELIMINATED', hasClinchedPlayoffs: false } }
+    );
+    assert.equal(regEliminated.badgeLabel, '3/8');
+    assert.equal(regEliminated.postseasonBonusEligible, false);
+
+    const activePlayoffs = computeIrReturnAllotmentSummary(
+      {
+        usedRegularSeasonIrDesignations: 5,
+        usedPostseasonIrDesignations: 1,
+        maxRegularSeasonIrDesignations: 8,
+        maxPostseasonIrDesignations: 2
+      },
+      {
+        regularSeasonGames: [{ week: 18, completed: true }],
+        postseasonGames: [{ week: 20, seasonType: 'POST', completed: false }],
+        postseasonStatus: { state: 'CLINCHED_FIRST_ROUND_BYE', hasClinchedPlayoffs: true }
+      }
+    );
+    assert.equal(activePlayoffs.isInPostseason, true);
+    assert.equal(activePlayoffs.remainingDisplay, 4, '3 regular-season carryover + 2 postseason bonus - 1 postseason used = 4/10 left');
+    assert.equal(activePlayoffs.badgeLabel, '4/10 (Playoffs)');
+
+    // 6. Health view HTML renders "+2 Playoffs" badge and collapsible IR return usage breakdown
+    const sfHealthDisk = JSON.parse(fs.readFileSync(path.join(rootDir, 'data', 'teams', '49ers', 'health.json'), 'utf8'));
+    const sfSchedDisk = JSON.parse(fs.readFileSync(path.join(rootDir, 'data', 'teams', '49ers', 'schedule-matchup.json'), 'utf8'));
+    const sfSeasonalDisk = JSON.parse(fs.readFileSync(path.join(rootDir, 'data', 'teams', '49ers', 'seasonal.json'), 'utf8'));
+    const sfRosterDisk = JSON.parse(fs.readFileSync(path.join(rootDir, 'data', 'teams', '49ers', 'roster.json'), 'utf8'));
+    const healthHtml = renderSeasonView(
+      {
+        meta: { seasonYear: 2026, teamAbbr: 'SF' },
+        health: sfHealthDisk,
+        scheduleMatchup: sfSchedDisk,
+        seasonal: sfSeasonalDisk,
+        roster: sfRosterDisk,
+        news: { rawStream: [] }
+      },
+      { activeSeasonSub: 'health' }
+    );
+    assert.ok(
+      healthHtml.includes('Returns Left: 3/8 (+2 Playoffs)'),
+      'Health header pill must show accurate 3/8 (+2 Playoffs) for 49ers'
+    );
+    assert.ok(healthHtml.includes('data-ir-returns-details'), 'Injured Reserve card must include collapsible IR return usage disclosure');
+    assert.ok(healthHtml.includes('C.J. West'), 'IR return breakdown must include C.J. West');
   }
 );
 

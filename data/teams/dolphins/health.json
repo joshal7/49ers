@@ -4,8 +4,8 @@
   "byeWeek": 6,
   "sourceUrl": "https://www.miamidolphins.com/team/injury-report/",
   "espnInjuryUrl": "https://www.espn.com/nfl/team/injuries/_/name/mia/miami-dolphins",
-  "usedIrDesignations": 2,
-  "remainingIrDesignations": 6,
+  "usedIrDesignations": 4,
+  "remainingIrDesignations": 4,
   "maxRegularSeasonIrDesignations": 8,
   "gameDayRoster": null,
   "practiceReport": [
@@ -461,6 +461,55 @@
       "playProbabilityPct": 0,
       "playBadgeLabel": "0% • Out for Season",
       "beatNote": "Biggers suffered a lateral meniscus tear in Week 10, and he will now miss the remainder of the 2026 campaign while on IR. Fellow defensive lineman Jordan Phillips (biceps) was also placed on IR on Tuesday, and as a result, Kenneth Grant will operate as the team's top dog at defensive tackle moving forward this season."
+    }
+  ],
+  "usedRegularSeasonIrDesignations": 4,
+  "usedPostseasonIrDesignations": 0,
+  "usedTotalIrDesignations": 4,
+  "remainingRegularSeasonIrDesignations": 4,
+  "remainingCombinedIrDesignations": 6,
+  "maxPostseasonIrDesignations": 2,
+  "maxTotalIrDesignations": 10,
+  "irReturnHistory": [
+    {
+      "player": "Kenneth Grant",
+      "playerId": "4894654",
+      "pos": "DT",
+      "date": "2026-10-07",
+      "activatedDate": "2026-10-10",
+      "phase": "regular",
+      "list": "IR",
+      "status": "activated"
+    },
+    {
+      "player": "Kyle Louis",
+      "playerId": "4880273",
+      "pos": "LB",
+      "date": "2026-10-24",
+      "activatedDate": "2026-10-24",
+      "phase": "regular",
+      "list": "IR",
+      "status": "activated"
+    },
+    {
+      "player": "Ronnie Harrison Jr.",
+      "playerId": "3859006",
+      "pos": "LB",
+      "date": "2026-11-24",
+      "activatedDate": "2026-11-28",
+      "phase": "regular",
+      "list": "IR",
+      "status": "activated"
+    },
+    {
+      "player": "Malik Willis",
+      "playerId": "4242512",
+      "pos": "QB",
+      "date": "2026-12-09",
+      "activatedDate": null,
+      "phase": "regular",
+      "list": "IR",
+      "status": "window_open"
     }
   ]
 }

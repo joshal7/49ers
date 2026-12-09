@@ -227,5 +227,24 @@
       "playBadgeLabel": "0% • Out for Season",
       "beatNote": "nfi-r"
     }
+  ],
+  "usedRegularSeasonIrDesignations": 1,
+  "usedPostseasonIrDesignations": 0,
+  "usedTotalIrDesignations": 1,
+  "remainingRegularSeasonIrDesignations": 7,
+  "remainingCombinedIrDesignations": 9,
+  "maxPostseasonIrDesignations": 2,
+  "maxTotalIrDesignations": 10,
+  "irReturnHistory": [
+    {
+      "player": "Jordan Hancock",
+      "playerId": "4596480",
+      "pos": "CB",
+      "date": "2026-11-04",
+      "activatedDate": "2026-11-14",
+      "phase": "regular",
+      "list": "IR",
+      "status": "activated"
+    }
   ]
 }

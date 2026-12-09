@@ -4,8 +4,8 @@
   "byeWeek": 11,
   "sourceUrl": "https://www.packers.com/team/injury-report/",
   "espnInjuryUrl": "https://www.espn.com/nfl/team/injuries/_/name/gb/green-bay-packers",
-  "usedIrDesignations": 5,
-  "remainingIrDesignations": 3,
+  "usedIrDesignations": 4,
+  "remainingIrDesignations": 4,
   "maxRegularSeasonIrDesignations": 8,
   "gameDayRoster": null,
   "practiceReport": [
@@ -429,6 +429,55 @@
       "playProbabilityPct": 0,
       "playBadgeLabel": "0% • Out for Season",
       "beatNote": "Bako-Bewele sustained a complete tear of his right patellar tendon in the Packers' Week 2 overtime win over the Jets. The right tackle is out for the season and has thus been placed on injured reserve. Laken Tomlinson is the new reserve offensive lineman for the team, and Anthony Belton is expected to be the starting right tackle for the remainder of the 2026 season."
+    }
+  ],
+  "usedRegularSeasonIrDesignations": 4,
+  "usedPostseasonIrDesignations": 0,
+  "usedTotalIrDesignations": 4,
+  "remainingRegularSeasonIrDesignations": 4,
+  "remainingCombinedIrDesignations": 6,
+  "maxPostseasonIrDesignations": 2,
+  "maxTotalIrDesignations": 10,
+  "irReturnHistory": [
+    {
+      "player": "Savion Williams",
+      "playerId": "4431487",
+      "pos": "WR",
+      "date": "2026-10-07",
+      "activatedDate": "2026-10-17",
+      "phase": "regular",
+      "list": "IR",
+      "status": "activated"
+    },
+    {
+      "player": "Chris Brooks",
+      "playerId": "3149687",
+      "pos": "RB",
+      "date": "2026-11-04",
+      "activatedDate": "2026-11-14",
+      "phase": "regular",
+      "list": "IR",
+      "status": "activated"
+    },
+    {
+      "player": "Skyy Moore",
+      "playerId": "4430191",
+      "pos": "WR",
+      "date": "2026-11-11",
+      "activatedDate": "2026-11-14",
+      "phase": "regular",
+      "list": "IR",
+      "status": "activated"
+    },
+    {
+      "player": "Jonathan Ford",
+      "playerId": "4259762",
+      "pos": "DT",
+      "date": "2026-12-02",
+      "activatedDate": null,
+      "phase": "regular",
+      "list": "IR",
+      "status": "window_open"
     }
   ]
 }

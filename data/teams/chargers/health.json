@@ -4,8 +4,8 @@
   "byeWeek": 7,
   "sourceUrl": "https://www.chargers.com/team/injury-report/",
   "espnInjuryUrl": "https://www.espn.com/nfl/team/injuries/_/name/lac/los-angeles-chargers",
-  "usedIrDesignations": 3,
-  "remainingIrDesignations": 5,
+  "usedIrDesignations": 6,
+  "remainingIrDesignations": 2,
   "maxRegularSeasonIrDesignations": 8,
   "gameDayRoster": null,
   "practiceReport": [
@@ -406,6 +406,75 @@
       "playProbabilityPct": 0,
       "playBadgeLabel": "0% • Out for Season",
       "beatNote": "Biadasz's placement on injured reserve means the 2020 fourth-rounder will be sidelined for the entire 2026 season. He suffered multiple injuries to his left knee -- including his ACL -- during Tuesday's training camp practice. There was initial optimism that he would be available toward the tail end of the regular season, but Biadasz will now shift his focus toward being fully healthy for the 2027 campaign. Jake Slaughter figures to serve as the Chargers' starting center moving forward."
+    }
+  ],
+  "usedRegularSeasonIrDesignations": 6,
+  "usedPostseasonIrDesignations": 0,
+  "usedTotalIrDesignations": 6,
+  "remainingRegularSeasonIrDesignations": 2,
+  "remainingCombinedIrDesignations": 4,
+  "maxPostseasonIrDesignations": 2,
+  "maxTotalIrDesignations": 10,
+  "irReturnHistory": [
+    {
+      "player": "Scott Matlock",
+      "playerId": "4373684",
+      "pos": "FB",
+      "date": "2026-10-06",
+      "activatedDate": "2026-10-10",
+      "phase": "regular",
+      "list": "IR",
+      "status": "activated"
+    },
+    {
+      "player": "Branson Taylor",
+      "playerId": "4433914",
+      "pos": "G",
+      "date": "2026-10-06",
+      "activatedDate": "2026-10-10",
+      "phase": "regular",
+      "list": "IR",
+      "status": "activated"
+    },
+    {
+      "player": "KeAndre Lambert-Smith",
+      "playerId": "4430870",
+      "pos": "WR",
+      "date": "2026-10-17",
+      "activatedDate": "2026-10-17",
+      "phase": "regular",
+      "list": "IR",
+      "status": "activated"
+    },
+    {
+      "player": "David Njoku",
+      "playerId": "3123076",
+      "pos": "TE",
+      "date": "2026-11-05",
+      "activatedDate": "2026-11-16",
+      "phase": "regular",
+      "list": "IR",
+      "status": "activated"
+    },
+    {
+      "player": "Denzel Perryman",
+      "playerId": "2579621",
+      "pos": "LB",
+      "date": "2026-11-05",
+      "activatedDate": "2026-11-16",
+      "phase": "regular",
+      "list": "IR",
+      "status": "activated"
+    },
+    {
+      "player": "Trey Pipkins III",
+      "playerId": "4411189",
+      "pos": "OT",
+      "date": "2026-11-13",
+      "activatedDate": "2026-11-21",
+      "phase": "regular",
+      "list": "IR",
+      "status": "activated"
     }
   ]
 }

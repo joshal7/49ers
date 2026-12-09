@@ -369,5 +369,54 @@
       "playBadgeLabel": "0% • Out for Season",
       "beatNote": "Crawford was not given a tag that designated his return during 2026, meaning the rookie third-rounder will spend the entirety of his first season on IR. The linebacker will need to look toward 2027 to make his NFL debut. With Crawford out, Malcolm Koonce becomes the primary depth option at outside linebacker behind Kwity Paye and Maxx Crosby."
     }
+  ],
+  "usedRegularSeasonIrDesignations": 4,
+  "usedPostseasonIrDesignations": 0,
+  "usedTotalIrDesignations": 4,
+  "remainingRegularSeasonIrDesignations": 4,
+  "remainingCombinedIrDesignations": 6,
+  "maxPostseasonIrDesignations": 2,
+  "maxTotalIrDesignations": 10,
+  "irReturnHistory": [
+    {
+      "player": "Dont'e Thornton Jr.",
+      "playerId": "4432775",
+      "pos": "WR",
+      "date": "2026-10-07",
+      "activatedDate": "2026-10-27",
+      "phase": "regular",
+      "list": "IR",
+      "status": "activated"
+    },
+    {
+      "player": "Carter Runyon",
+      "playerId": "5155825",
+      "pos": "TE",
+      "date": "2026-10-14",
+      "activatedDate": "2026-11-04",
+      "phase": "regular",
+      "list": "IR",
+      "status": "activated"
+    },
+    {
+      "player": "Jack Bech",
+      "playerId": "4603186",
+      "pos": "WR",
+      "date": "2026-10-26",
+      "activatedDate": null,
+      "phase": "regular",
+      "list": "IR",
+      "status": "window_open"
+    },
+    {
+      "player": "Patrick Johnson",
+      "playerId": "4243916",
+      "pos": "DE",
+      "date": "2026-11-25",
+      "activatedDate": "2026-11-28",
+      "phase": "regular",
+      "list": "IR",
+      "status": "activated"
+    }
   ]
 }

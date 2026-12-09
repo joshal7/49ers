@@ -4,8 +4,8 @@
   "byeWeek": 8,
   "sourceUrl": "https://www.giants.com/team/injury-report/",
   "espnInjuryUrl": "https://www.espn.com/nfl/team/injuries/_/name/nyg/new-york-giants",
-  "usedIrDesignations": 1,
-  "remainingIrDesignations": 7,
+  "usedIrDesignations": 2,
+  "remainingIrDesignations": 6,
   "maxRegularSeasonIrDesignations": 8,
   "gameDayRoster": null,
   "practiceReport": [
@@ -595,6 +595,35 @@
       "playProbabilityPct": 0,
       "playBadgeLabel": "0% • Out for Season",
       "beatNote": "Edmunds will miss the rest of the 2026 season due to a torn chest muscle, so his placement on injured reserve opens up a spot on the Giants' 53-man roster. Micah McFadden is expected to start at inside linebacker alongside Arvell Reese for the rest of the season in Edmunds' absence, with Jack Kelly and Zaire Barnes providing depth at the position."
+    }
+  ],
+  "usedRegularSeasonIrDesignations": 2,
+  "usedPostseasonIrDesignations": 0,
+  "usedTotalIrDesignations": 2,
+  "remainingRegularSeasonIrDesignations": 6,
+  "remainingCombinedIrDesignations": 8,
+  "maxPostseasonIrDesignations": 2,
+  "maxTotalIrDesignations": 10,
+  "irReturnHistory": [
+    {
+      "player": "Paulson Adebo",
+      "playerId": "4242547",
+      "pos": "CB",
+      "date": "2026-10-24",
+      "activatedDate": "2026-10-24",
+      "phase": "regular",
+      "list": "IR",
+      "status": "activated"
+    },
+    {
+      "player": "Tyrone Tracy Jr.",
+      "playerId": "4360516",
+      "pos": "RB",
+      "date": "2026-12-02",
+      "activatedDate": null,
+      "phase": "regular",
+      "list": "IR",
+      "status": "window_open"
     }
   ]
 }

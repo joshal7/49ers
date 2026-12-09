@@ -4,8 +4,8 @@
   "byeWeek": 14,
   "sourceUrl": "https://www.dallascowboys.com/team/injury-report/",
   "espnInjuryUrl": "https://www.espn.com/nfl/team/injuries/_/name/dal/dallas-cowboys",
-  "usedIrDesignations": 4,
-  "remainingIrDesignations": 4,
+  "usedIrDesignations": 6,
+  "remainingIrDesignations": 2,
   "maxRegularSeasonIrDesignations": 8,
   "gameDayRoster": null,
   "practiceReport": [
@@ -361,6 +361,75 @@
       "playProbabilityPct": 0,
       "playBadgeLabel": "0% • Out for Season",
       "beatNote": "ir"
+    }
+  ],
+  "usedRegularSeasonIrDesignations": 6,
+  "usedPostseasonIrDesignations": 0,
+  "usedTotalIrDesignations": 6,
+  "remainingRegularSeasonIrDesignations": 2,
+  "remainingCombinedIrDesignations": 4,
+  "maxPostseasonIrDesignations": 2,
+  "maxTotalIrDesignations": 10,
+  "irReturnHistory": [
+    {
+      "player": "Tyler Smith",
+      "playerId": "4568652",
+      "pos": "G",
+      "date": "2026-09-09",
+      "activatedDate": "2026-10-08",
+      "phase": "regular",
+      "list": "IR",
+      "status": "activated"
+    },
+    {
+      "player": "Jonathan Bullard",
+      "playerId": "2980097",
+      "pos": "DT",
+      "date": "2026-10-29",
+      "activatedDate": "2026-11-14",
+      "phase": "regular",
+      "list": "IR",
+      "status": "activated"
+    },
+    {
+      "player": "Marist Liufau",
+      "playerId": "4427816",
+      "pos": "LB",
+      "date": "2026-11-07",
+      "activatedDate": "2026-11-07",
+      "phase": "regular",
+      "list": "IR",
+      "status": "activated"
+    },
+    {
+      "player": "Jalen Thompson",
+      "playerId": "4043089",
+      "pos": "S",
+      "date": "2026-11-18",
+      "activatedDate": "2026-11-25",
+      "phase": "regular",
+      "list": "IR",
+      "status": "activated"
+    },
+    {
+      "player": "Malachi Lawrence",
+      "playerId": "4710067",
+      "pos": "LB",
+      "date": "2026-11-30",
+      "activatedDate": "2026-12-07",
+      "phase": "regular",
+      "list": "IR",
+      "status": "activated"
+    },
+    {
+      "player": "Devin Moore",
+      "playerId": "4702577",
+      "pos": "CB",
+      "date": "2026-12-01",
+      "activatedDate": "2026-12-01",
+      "phase": "regular",
+      "list": "IR",
+      "status": "activated"
     }
   ]
 }

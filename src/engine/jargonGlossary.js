@@ -430,10 +430,10 @@ export const JARGON_GLOSSARY = {
       'Rookie prospect not selected across the 7 rounds of the NFL Draft who signs a 3-year rookie free-agent contract, often lured by guaranteed base-salary commitments and depth-chart path.'
   },
   ir: {
-    term: 'IR (Injured Reserve & 21-Day Window)',
+    term: 'IR (Injured Reserve & Return Slots)',
     category: 'Health & Roster',
     definition:
-      'Players placed on Injured Reserve in-season (or designated to return at final cuts) must miss at least 4 regular-season games (excluding bye weeks). Opening their return window starts a 21-day practice period to activate them to the 53-man roster.'
+      'Players placed on Injured Reserve in-season (or up to 2 designated for return at final 53-man cuts) must miss at least 4 games (excluding bye weeks). Teams get 8 regular-season return designations shared across IR and Reserve/NFI (opening the 21-day practice window consumes a slot immediately), plus 2 bonus postseason-only slots if they reach the playoffs (unused regular-season slots carry over, 10 max). Reserve/PUP returns do not count.'
   },
   pup: {
     term: 'PUP (Physically Unable to Perform)',

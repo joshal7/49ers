@@ -7,8 +7,8 @@ const SW_SUB_MATCH = SW_HOST.match(/^([a-z0-9-]+)\.joshal\.com$/);
 const SW_RAW_SUB = SW_SUB_MATCH ? SW_SUB_MATCH[1] : '49ers';
 const SW_TEAM_SLUG = IS_NFL_HUB_HOST ? 'nfl' : SW_RAW_SUB;
 const SW_DATA_BASE = `./data/teams/${SW_TEAM_SLUG}`;
-const APP_ASSET_VERSION = '214';
-const STYLES_ASSET_VERSION = '104';
+const APP_ASSET_VERSION = '216';
+const STYLES_ASSET_VERSION = '106';
 const CACHE_NAME = IS_NFL_HUB_HOST
   ? `nfl-hub-v${APP_ASSET_VERSION}`
   : `${SW_TEAM_SLUG}-app-v${APP_ASSET_VERSION}`;

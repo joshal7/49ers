@@ -453,5 +453,24 @@
       "playBadgeLabel": "0% • Out for Season",
       "beatNote": "Hyppolite is dealing with a shoulder injury that he picked up during the Bears' second preseason game against the Browns on Aug. 15. He was waived/injured by Chicago on Sunday, but he was moved to IR on Monday after going unclaimed. Hyppolite will be forced to sit for the entire 2026 season unless he reaches an injury settlement with the Bears."
     }
+  ],
+  "usedRegularSeasonIrDesignations": 1,
+  "usedPostseasonIrDesignations": 0,
+  "usedTotalIrDesignations": 1,
+  "remainingRegularSeasonIrDesignations": 7,
+  "remainingCombinedIrDesignations": 9,
+  "maxPostseasonIrDesignations": 2,
+  "maxTotalIrDesignations": 10,
+  "irReturnHistory": [
+    {
+      "player": "Hayden Large",
+      "playerId": "5150662",
+      "pos": "TE",
+      "date": "2026-12-01",
+      "activatedDate": null,
+      "phase": "regular",
+      "list": "IR",
+      "status": "window_open"
+    }
   ]
 }

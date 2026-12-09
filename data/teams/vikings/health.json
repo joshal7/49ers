@@ -392,5 +392,44 @@
       "playBadgeLabel": "0% • Out for Season",
       "beatNote": "Batty suffered a torn ACL during Friday's preseason loss to the Broncos and will now be forced to miss the upcoming season. He logged 12 tackles (nine solo) across 12 games with Minnesota last season and will now shift his focus to getting healthy for the 2027 campaign."
     }
+  ],
+  "usedRegularSeasonIrDesignations": 3,
+  "usedPostseasonIrDesignations": 0,
+  "usedTotalIrDesignations": 3,
+  "remainingRegularSeasonIrDesignations": 5,
+  "remainingCombinedIrDesignations": 7,
+  "maxPostseasonIrDesignations": 2,
+  "maxTotalIrDesignations": 10,
+  "irReturnHistory": [
+    {
+      "player": "Michael Jurgens",
+      "playerId": "4362010",
+      "pos": "C",
+      "date": "2026-10-07",
+      "activatedDate": "2026-10-10",
+      "phase": "regular",
+      "list": "IR",
+      "status": "activated"
+    },
+    {
+      "player": "Benjamin Yurosek",
+      "playerId": null,
+      "pos": "",
+      "date": "2026-10-07",
+      "activatedDate": "2026-10-10",
+      "phase": "regular",
+      "list": "IR",
+      "status": "activated"
+    },
+    {
+      "player": "Jordan Mason",
+      "playerId": "4360569",
+      "pos": "RB",
+      "date": "2026-10-19",
+      "activatedDate": "2026-10-24",
+      "phase": "regular",
+      "list": "IR",
+      "status": "activated"
+    }
   ]
 }

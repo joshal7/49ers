@@ -4,8 +4,8 @@
   "byeWeek": 11,
   "sourceUrl": "https://www.clevelandbrowns.com/team/injury-report/",
   "espnInjuryUrl": "https://www.espn.com/nfl/team/injuries/_/name/cle/cleveland-browns",
-  "usedIrDesignations": 4,
-  "remainingIrDesignations": 4,
+  "usedIrDesignations": 5,
+  "remainingIrDesignations": 3,
   "maxRegularSeasonIrDesignations": 8,
   "gameDayRoster": null,
   "practiceReport": [
@@ -336,6 +336,65 @@
       "playProbabilityPct": 0,
       "playBadgeLabel": "0% • Out for Season",
       "beatNote": "out"
+    }
+  ],
+  "usedRegularSeasonIrDesignations": 5,
+  "usedPostseasonIrDesignations": 0,
+  "usedTotalIrDesignations": 5,
+  "remainingRegularSeasonIrDesignations": 3,
+  "remainingCombinedIrDesignations": 5,
+  "maxPostseasonIrDesignations": 2,
+  "maxTotalIrDesignations": 10,
+  "irReturnHistory": [
+    {
+      "player": "Dillon Gabriel",
+      "playerId": "4427238",
+      "pos": "QB",
+      "date": "2026-08-30",
+      "activatedDate": "2026-10-26",
+      "phase": "regular",
+      "list": "IR",
+      "status": "activated"
+    },
+    {
+      "player": "Joe Royer",
+      "playerId": "4565859",
+      "pos": "TE",
+      "date": "2026-08-30",
+      "activatedDate": null,
+      "phase": "regular",
+      "list": "NFI",
+      "status": "cutdown_dfr"
+    },
+    {
+      "player": "Kalia Davis",
+      "playerId": "4243541",
+      "pos": "DT",
+      "date": "2026-10-06",
+      "activatedDate": null,
+      "phase": "regular",
+      "list": "IR",
+      "status": "window_open"
+    },
+    {
+      "player": "Dylan Sampson",
+      "playerId": "5081397",
+      "pos": "RB",
+      "date": "2026-10-14",
+      "activatedDate": "2026-10-24",
+      "phase": "regular",
+      "list": "IR",
+      "status": "activated"
+    },
+    {
+      "player": "Raheim Sanders",
+      "playerId": "4601080",
+      "pos": "RB",
+      "date": "2026-11-24",
+      "activatedDate": "2026-11-28",
+      "phase": "regular",
+      "list": "IR",
+      "status": "activated"
     }
   ]
 }

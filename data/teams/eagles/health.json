@@ -4,8 +4,8 @@
   "byeWeek": 10,
   "sourceUrl": "https://www.philadelphiaeagles.com/team/injury-report/",
   "espnInjuryUrl": "https://www.espn.com/nfl/team/injuries/_/name/phi/philadelphia-eagles",
-  "usedIrDesignations": 2,
-  "remainingIrDesignations": 6,
+  "usedIrDesignations": 6,
+  "remainingIrDesignations": 2,
   "maxRegularSeasonIrDesignations": 8,
   "gameDayRoster": null,
   "practiceReport": [
@@ -364,6 +364,75 @@
       "playProbabilityPct": 0,
       "playBadgeLabel": "0% • Out for Season",
       "beatNote": "Placed on Injured Reserve (Undisclosed) on May 5, 2026; ineligible to return in 2026 under NFL CBA rules."
+    }
+  ],
+  "usedRegularSeasonIrDesignations": 6,
+  "usedPostseasonIrDesignations": 0,
+  "usedTotalIrDesignations": 6,
+  "remainingRegularSeasonIrDesignations": 2,
+  "remainingCombinedIrDesignations": 4,
+  "maxPostseasonIrDesignations": 2,
+  "maxTotalIrDesignations": 10,
+  "irReturnHistory": [
+    {
+      "player": "Jakorian Bennett",
+      "playerId": null,
+      "pos": "",
+      "date": "2026-10-14",
+      "activatedDate": null,
+      "phase": "regular",
+      "list": "IR",
+      "status": "window_open"
+    },
+    {
+      "player": "Grant Calcaterra",
+      "playerId": "4241374",
+      "pos": "TE",
+      "date": "2026-10-14",
+      "activatedDate": "2026-10-26",
+      "phase": "regular",
+      "list": "IR",
+      "status": "activated"
+    },
+    {
+      "player": "Landon Dickerson",
+      "playerId": "4035624",
+      "pos": "G",
+      "date": "2026-10-14",
+      "activatedDate": "2026-10-26",
+      "phase": "regular",
+      "list": "IR",
+      "status": "activated"
+    },
+    {
+      "player": "Eli Stowers",
+      "playerId": "4431574",
+      "pos": "TE",
+      "date": "2026-10-14",
+      "activatedDate": "2026-10-26",
+      "phase": "regular",
+      "list": "IR",
+      "status": "activated"
+    },
+    {
+      "player": "Will Shipley",
+      "playerId": "4431545",
+      "pos": "RB",
+      "date": "2026-11-16",
+      "activatedDate": "2026-11-21",
+      "phase": "regular",
+      "list": "IR",
+      "status": "activated"
+    },
+    {
+      "player": "Tank Bigsby",
+      "playerId": "4429013",
+      "pos": "RB",
+      "date": "2026-12-02",
+      "activatedDate": null,
+      "phase": "regular",
+      "list": "IR",
+      "status": "window_open"
     }
   ]
 }

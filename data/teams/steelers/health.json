@@ -408,5 +408,64 @@
       "playBadgeLabel": "0% • Out for Season",
       "beatNote": "ir"
     }
+  ],
+  "usedRegularSeasonIrDesignations": 5,
+  "usedPostseasonIrDesignations": 0,
+  "usedTotalIrDesignations": 5,
+  "remainingRegularSeasonIrDesignations": 3,
+  "remainingCombinedIrDesignations": 5,
+  "maxPostseasonIrDesignations": 2,
+  "maxTotalIrDesignations": 10,
+  "irReturnHistory": [
+    {
+      "player": "DeShon Elliott",
+      "playerId": "3929846",
+      "pos": "S",
+      "date": "2026-10-08",
+      "activatedDate": "2026-10-24",
+      "phase": "regular",
+      "list": "IR",
+      "status": "activated"
+    },
+    {
+      "player": "Derrick Harmon",
+      "playerId": "4682980",
+      "pos": "DT",
+      "date": "2026-11-11",
+      "activatedDate": "2026-11-14",
+      "phase": "regular",
+      "list": "IR",
+      "status": "activated"
+    },
+    {
+      "player": "Gennings Dunker",
+      "playerId": "4431258",
+      "pos": "G",
+      "date": "2026-11-18",
+      "activatedDate": "2026-11-29",
+      "phase": "regular",
+      "list": "IR",
+      "status": "activated"
+    },
+    {
+      "player": "Michael Pittman Jr.",
+      "playerId": "4035687",
+      "pos": "WR",
+      "date": "2026-11-18",
+      "activatedDate": "2026-11-26",
+      "phase": "regular",
+      "list": "IR",
+      "status": "activated"
+    },
+    {
+      "player": "Roman Wilson",
+      "playerId": "4431492",
+      "pos": "WR",
+      "date": "2026-11-18",
+      "activatedDate": "2026-11-21",
+      "phase": "regular",
+      "list": "IR",
+      "status": "activated"
+    }
   ]
 }

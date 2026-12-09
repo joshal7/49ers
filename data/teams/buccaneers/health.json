@@ -157,5 +157,54 @@
       "playBadgeLabel": "0% • IR",
       "beatNote": "Gainwell is set to miss a minimum of four games after being placed on IR on Wednesday, which puts his earliest possible return date as Week 17 when the Buccaneers play the Rams. He had chipped in 321 rushing yards and 187 receiving yards, along with a receiving touchdown, over 264 offensive snaps prior to being placed on IR. Bucky Irving could have an even bigger workload down the stretch now, and Sean Tucker could factor more into the backfield mix as well."
     }
+  ],
+  "usedRegularSeasonIrDesignations": 4,
+  "usedPostseasonIrDesignations": 0,
+  "usedTotalIrDesignations": 4,
+  "remainingRegularSeasonIrDesignations": 4,
+  "remainingCombinedIrDesignations": 6,
+  "maxPostseasonIrDesignations": 2,
+  "maxTotalIrDesignations": 10,
+  "irReturnHistory": [
+    {
+      "player": "David Sills V",
+      "playerId": null,
+      "pos": "",
+      "date": "2026-10-12",
+      "activatedDate": null,
+      "phase": "regular",
+      "list": "IR",
+      "status": "window_open"
+    },
+    {
+      "player": "Jalen McMillan",
+      "playerId": "4430834",
+      "pos": "WR",
+      "date": "2026-11-25",
+      "activatedDate": "2026-11-29",
+      "phase": "regular",
+      "list": "IR",
+      "status": "activated"
+    },
+    {
+      "player": "Christian Rozeboom",
+      "playerId": "3909013",
+      "pos": "LB",
+      "date": "2026-11-25",
+      "activatedDate": "2026-11-30",
+      "phase": "regular",
+      "list": "IR",
+      "status": "activated"
+    },
+    {
+      "player": "Josh Hayes",
+      "playerId": "4248533",
+      "pos": "CB",
+      "date": "2026-12-07",
+      "activatedDate": "2026-12-07",
+      "phase": "regular",
+      "list": "IR",
+      "status": "activated"
+    }
   ]
 }

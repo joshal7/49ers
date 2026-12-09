@@ -4,8 +4,8 @@
   "byeWeek": 10,
   "sourceUrl": "https://www.denverbroncos.com/team/injury-report/",
   "espnInjuryUrl": "https://www.espn.com/nfl/team/injuries/_/name/den/denver-broncos",
-  "usedIrDesignations": 3,
-  "remainingIrDesignations": 5,
+  "usedIrDesignations": 5,
+  "remainingIrDesignations": 3,
   "maxRegularSeasonIrDesignations": 8,
   "gameDayRoster": null,
   "practiceReport": [
@@ -234,6 +234,65 @@
       "playProbabilityPct": 0,
       "playBadgeLabel": "0% • Out for Season",
       "beatNote": "ir"
+    }
+  ],
+  "usedRegularSeasonIrDesignations": 5,
+  "usedPostseasonIrDesignations": 0,
+  "usedTotalIrDesignations": 5,
+  "remainingRegularSeasonIrDesignations": 3,
+  "remainingCombinedIrDesignations": 5,
+  "maxPostseasonIrDesignations": 2,
+  "maxTotalIrDesignations": 10,
+  "irReturnHistory": [
+    {
+      "player": "Jonah Coleman",
+      "playerId": "4702555",
+      "pos": "RB",
+      "date": "2026-10-24",
+      "activatedDate": "2026-10-24",
+      "phase": "regular",
+      "list": "IR",
+      "status": "activated"
+    },
+    {
+      "player": "Jonathon Cooper",
+      "playerId": "4040608",
+      "pos": "LB",
+      "date": "2026-10-24",
+      "activatedDate": "2026-10-24",
+      "phase": "regular",
+      "list": "IR",
+      "status": "activated"
+    },
+    {
+      "player": "Pat Bryant",
+      "playerId": "4600981",
+      "pos": "WR",
+      "date": "2026-11-04",
+      "activatedDate": "2026-11-07",
+      "phase": "regular",
+      "list": "IR",
+      "status": "activated"
+    },
+    {
+      "player": "Tyler Badie",
+      "playerId": "4362748",
+      "pos": "RB",
+      "date": "2026-11-24",
+      "activatedDate": "2026-11-26",
+      "phase": "regular",
+      "list": "IR",
+      "status": "activated"
+    },
+    {
+      "player": "RJ Harvey",
+      "playerId": "4568490",
+      "pos": "RB",
+      "date": "2026-11-29",
+      "activatedDate": "2026-11-29",
+      "phase": "regular",
+      "list": "IR",
+      "status": "activated"
     }
   ]
 }

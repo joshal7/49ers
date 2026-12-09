@@ -426,5 +426,34 @@
       "playBadgeLabel": "0% • Out for Season",
       "beatNote": "Waletzko did not get claimed after the Chiefs waived him with an undisclosed injury Thursday, and he's now in line to spend the entire 2026 on IR. He last suited up for a regular-season contest back in 2024 with the Cowboys."
     }
+  ],
+  "usedRegularSeasonIrDesignations": 2,
+  "usedPostseasonIrDesignations": 0,
+  "usedTotalIrDesignations": 2,
+  "remainingRegularSeasonIrDesignations": 6,
+  "remainingCombinedIrDesignations": 8,
+  "maxPostseasonIrDesignations": 2,
+  "maxTotalIrDesignations": 10,
+  "irReturnHistory": [
+    {
+      "player": "Cooper McDonald",
+      "playerId": "4567826",
+      "pos": "LB",
+      "date": "2026-10-20",
+      "activatedDate": "2026-10-24",
+      "phase": "regular",
+      "list": "IR",
+      "status": "activated"
+    },
+    {
+      "player": "L'Jarius Sneed",
+      "playerId": "4040432",
+      "pos": "CB",
+      "date": "2026-12-08",
+      "activatedDate": null,
+      "phase": "regular",
+      "list": "IR",
+      "status": "window_open"
+    }
   ]
 }

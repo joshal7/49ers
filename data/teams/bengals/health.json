@@ -4,8 +4,8 @@
   "byeWeek": 6,
   "sourceUrl": "https://www.bengals.com/team/injury-report/",
   "espnInjuryUrl": "https://www.espn.com/nfl/team/injuries/_/name/cin/cincinnati-bengals",
-  "usedIrDesignations": 4,
-  "remainingIrDesignations": 4,
+  "usedIrDesignations": 5,
+  "remainingIrDesignations": 3,
   "maxRegularSeasonIrDesignations": 8,
   "gameDayRoster": null,
   "practiceReport": [
@@ -222,6 +222,65 @@
       "playProbabilityPct": 0,
       "playBadgeLabel": "0% • Out for Season",
       "beatNote": "Hudson suffered a torn pectoral muscle during the team's 31-24 win over Miami in Week 5, so his transition to IR comes as no surprise. In his absence, Mike Gesicki, Drew Sample and Erick All will continue to operate as the team's primary options at tight end."
+    }
+  ],
+  "usedRegularSeasonIrDesignations": 5,
+  "usedPostseasonIrDesignations": 0,
+  "usedTotalIrDesignations": 5,
+  "remainingRegularSeasonIrDesignations": 3,
+  "remainingCombinedIrDesignations": 5,
+  "maxPostseasonIrDesignations": 2,
+  "maxTotalIrDesignations": 10,
+  "irReturnHistory": [
+    {
+      "player": "Brian Parker II",
+      "playerId": "4689117",
+      "pos": "OT",
+      "date": "2026-08-30",
+      "activatedDate": "2026-11-23",
+      "phase": "regular",
+      "list": "IR",
+      "status": "activated"
+    },
+    {
+      "player": "Ja'Sir Taylor",
+      "playerId": "4240434",
+      "pos": "CB",
+      "date": "2026-08-30",
+      "activatedDate": null,
+      "phase": "regular",
+      "list": "IR",
+      "status": "cutdown_dfr"
+    },
+    {
+      "player": "Jalen Davis",
+      "playerId": "3125356",
+      "pos": "CB",
+      "date": "2026-11-12",
+      "activatedDate": "2026-12-03",
+      "phase": "regular",
+      "list": "IR",
+      "status": "activated"
+    },
+    {
+      "player": "Andrei Iosivas",
+      "playerId": "4368003",
+      "pos": "WR",
+      "date": "2026-11-12",
+      "activatedDate": "2026-11-28",
+      "phase": "regular",
+      "list": "IR",
+      "status": "activated"
+    },
+    {
+      "player": "Swayze Bozeman",
+      "playerId": "4570546",
+      "pos": "LB",
+      "date": "2026-11-19",
+      "activatedDate": "2026-11-23",
+      "phase": "regular",
+      "list": "IR",
+      "status": "activated"
     }
   ]
 }

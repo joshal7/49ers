@@ -87,6 +87,7 @@ import {
 import {
   buildTeamInjuryNewsFeed,
   canonicalOpponentHealthSnapshotKey,
+  computeIrReturnAllotmentSummary,
   computeOpponentPriorDayPlayProbability,
   computeTeamHealthSummary,
   isEffectiveOffDefStarter,
@@ -1429,6 +1430,14 @@ function renderUpcomingMatchup(appData, matchupStatsUnit = 'offense', userPrefs 
                         ? ` <span class="delta-chip ${oppDelta.tone} mono" data-health-delta data-opp-health-delta title="${esc(oppDelta.tooltipLabel || oppDelta.displayLabel)}">${esc(oppDelta.compactLabel || oppDelta.displayLabel)}</span>`
                         : '';
                       const oppRowTrigger = buildOppSheetTriggerAttrs(op, um.oppAbbr || '');
+                      const isOppIrRow =
+                        op.rosterBucket === 'ir' ||
+                        Boolean(op.isIrReturnWindow) ||
+                        Boolean(op.isRecentIrPlacement);
+                      const oppIrNameTagHtml = isOppIrRow
+                        ? ' <span class="badge badge-danger mono ir-inline-tag" data-ir-name-tag>IR</span>'
+                        : '';
+                      const oppSubSuffix = op.isIrReturnWindow ? 'IR 21d' : formatOppImportanceTag(op);
                       return `
                     <tr ${oppRowTrigger ? `style="cursor:pointer" ${oppRowTrigger}` : ''}>
                       <td class="sticky-first-col">
@@ -1436,15 +1445,15 @@ function renderUpcomingMatchup(appData, matchupStatsUnit = 'offense', userPrefs 
                           ${renderPlayerAvatarHtml(op, 26)}
                           <div class="sticky-player-meta">
                             <div class="sticky-player-name">
-                              ${
+                              <span class="sticky-player-name-text">${
                                 oppRowTrigger
                                   ? `<button type="button" class="inline-player-link opp-inline-player-btn" ${oppRowTrigger}><strong>${esc(op.name)}</strong></button>`
                                   : op.espnUrl
                                     ? `<a href="${esc(op.espnUrl)}" target="_blank" rel="noopener noreferrer" class="ext-link"><strong>${esc(op.name)}</strong></a>`
                                     : `<strong>${esc(op.name)}</strong>`
-                              }
+                              }</span>${oppIrNameTagHtml}
                             </div>
-                            <div class="sticky-player-sub">${esc(op.position)}${op.jersey != null ? ` #${op.jersey}` : ''} • ${esc(formatOppImportanceTag(op))}</div>
+                            <div class="sticky-player-sub">${esc(op.position)}${op.jersey != null ? ` #${op.jersey}` : ''} • ${esc(oppSubSuffix)}</div>
                           </div>
                         </div>
                       </td>
@@ -1833,8 +1842,17 @@ function formatIrCardBadgeAndSubtitle(ir, seasonYear = 2026, { isOpponent = fals
   };
 }
 
+function formatShortIrReturnDate(iso = '') {
+  if (!iso || !/^\d{4}-\d{2}-\d{2}/.test(String(iso))) return '';
+  const dt = new Date(`${String(iso).slice(0, 10)}T12:00:00Z`);
+  if (Number.isNaN(dt.getTime())) return String(iso).slice(0, 10);
+  return dt.toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
+}
+
 function renderTeamHealthAndIr(appData, userPrefs = null, reportersById = null) {
   const h = appData?.health || {};
+  const scheduleModel = resolveCompleteScheduleModel(appData);
+  const irAllotment = computeIrReturnAllotmentSummary(h, scheduleModel);
   const sfGameDay = resolveTeamGameDayModel(appData, { is49ers: true });
   const postGameInjuryModel = !sfGameDay?.isActive ? resolveTeamPostGameInjuryModel(appData) : null;
   const rawSfReport = sfGameDay?.isActive
@@ -1843,7 +1861,7 @@ function renderTeamHealthAndIr(appData, userPrefs = null, reportersById = null) 
   const sfActive53 = (appData?.roster?.players || []).filter(p => !p.rosterBucket || p.rosterBucket === 'active');
   const sfReport = sfGameDay?.isActive
     ? resolveGameDayInjuryRows(rawSfReport, sfGameDay, { activeRosterPlayers: sfActive53 }).filter(
-        r => !(r?.rosterBucket === 'ir' && Number(r?.playProbabilityPct ?? 0) === 0)
+        r => !(r?.rosterBucket === 'ir' && !r?.isRecentIrPlacement && Number(r?.playProbabilityPct ?? 0) === 0)
       )
     : rawSfReport;
 
@@ -1855,6 +1873,53 @@ function renderTeamHealthAndIr(appData, userPrefs = null, reportersById = null) 
   const directPosts = Array.isArray(appData?.news?.rawStream) ? appData.news.rawStream : [];
 
   const activeTeamH = getActiveTeamConfig();
+  const irReturnsDisclosureHtml = `
+      <details class="ir-returns-disclosure" data-ir-returns-details>
+        <summary class="ir-returns-summary">
+          <span class="ir-returns-summary-title mono">IR Return Slots: ${esc(irAllotment.summaryLabel)}</span>
+          <span class="ir-returns-summary-caret" aria-hidden="true">▾</span>
+        </summary>
+        <div class="ir-returns-body">
+          <div class="ir-returns-rule-note">${esc(irAllotment.ruleCaption)}</div>
+          ${
+            irAllotment.history.length > 0
+              ? `<div class="ir-returns-list">
+                  ${irAllotment.history
+                    .map((ev, idx) => {
+                      const matched =
+                        ev.playerId
+                          ? { id: ev.playerId, position: ev.pos }
+                          : lookupRosterPlayerByName(ev.player, appData?.roster?.players || []);
+                      const pid = matched?.id || '';
+                      const pos = ev.pos || matched?.position || '';
+                      const dtStr = formatShortIrReturnDate(ev.date);
+                      const statusTag =
+                        ev.status === 'activated'
+                          ? 'Activated'
+                          : ev.status === 'cutdown_dfr'
+                            ? 'Cutdown DFR'
+                            : '21d Window';
+                      const listTag = ev.list === 'NFI' ? ' · NFI' : '';
+                      const phaseTag = ev.phase === 'postseason' ? ' · Playoffs' : '';
+                      const nameHtml = pid
+                        ? `<button type="button" class="inline-player-link ir-return-player-btn" data-action="open-player-sheet" data-player-id="${esc(pid)}" data-initial-tab="health">${esc(ev.player)}</button>`
+                        : `<strong>${esc(ev.player)}</strong>`;
+                      return `
+                        <div class="ir-return-row">
+                          <span class="ir-return-idx mono">#${idx + 1}</span>
+                          <span class="ir-return-name">${nameHtml}${pos ? ` <span class="ir-return-pos">${esc(pos)}</span>` : ''}</span>
+                          <span class="ir-return-meta mono">${esc(statusTag)}${esc(listTag)}${esc(phaseTag)}${dtStr ? ` · ${esc(dtStr)}` : ''}</span>
+                        </div>
+                      `;
+                    })
+                    .join('')}
+                </div>`
+              : `<div class="ir-returns-empty">No regular-season or postseason IR/NFI return designations used yet.</div>`
+          }
+        </div>
+      </details>
+    `;
+
   return `
     ${renderGameDayRosterCard(sfGameDay, {
       is49ers: true,
@@ -1886,7 +1951,7 @@ function renderTeamHealthAndIr(appData, userPrefs = null, reportersById = null) 
           <a href="${esc(h.espnInjuryUrl || 'https://www.espn.com/nfl/injuries')}" target="_blank" rel="noopener noreferrer" class="source-chip-link">
             <span>ESPN</span>${iconSvg('externalLink', 11)}
           </a>
-          <span class="badge badge-gold mono">${jargonTerm('IR', 'ir')} Returns Left: ${h.remainingIrDesignations}/${h.maxRegularSeasonIrDesignations}</span>
+          <span class="badge badge-gold mono" data-ir-returns-badge title="${esc(irAllotment.summaryLabel)}">${jargonTerm('IR', 'ir')} Returns Left: ${esc(irAllotment.badgeLabel)}</span>
         </div>
       </div>
 
@@ -1914,14 +1979,21 @@ function renderTeamHealthAndIr(appData, userPrefs = null, reportersById = null) 
                 const trajArrowHtml = delta
                   ? ` <span class="delta-chip ${delta.tone} mono" data-health-delta title="${esc(delta.tooltipLabel || delta.displayLabel)}">${esc(delta.compactLabel || delta.displayLabel)}</span>`
                   : '';
+                const isIrRow =
+                  p.rosterBucket === 'ir' ||
+                  Boolean(p.isIrReturnWindow) ||
+                  Boolean(p.isRecentIrPlacement);
+                const irNameTagHtml = isIrRow
+                  ? ' <span class="badge badge-danger mono ir-inline-tag" data-ir-name-tag>IR</span>'
+                  : '';
                 return `
               <tr style="cursor:pointer" data-action="open-player-sheet" data-player-id="${esc(p.playerId)}" data-initial-tab="health">
                 <td class="sticky-first-col">
                   <div class="sticky-player-cell">
                     ${renderPlayerAvatarHtml(p, 26)}
                     <div class="sticky-player-meta">
-                      <div class="sticky-player-name"><strong>${esc(p.name)}</strong></div>
-                      <div class="sticky-player-sub">${esc(p.position)}${p.jersey != null ? ` #${p.jersey}` : ''}${p.isIrReturnWindow || p.rosterBucket === 'ir' ? ' • IR 21d' : ''}</div>
+                      <div class="sticky-player-name"><strong class="sticky-player-name-text">${esc(p.name)}</strong>${irNameTagHtml}</div>
+                      <div class="sticky-player-sub">${esc(p.position)}${p.jersey != null ? ` #${p.jersey}` : ''}${p.isIrReturnWindow ? ' • IR 21d' : ''}</div>
                     </div>
                   </div>
                 </td>
@@ -1962,7 +2034,11 @@ function renderTeamHealthAndIr(appData, userPrefs = null, reportersById = null) 
                     <span class="health-injury-player-ident">
                       ${renderPlayerAvatarHtml(entry, 34, { showJerseyBadge: entry.jersey != null })}
                       <span class="health-injury-player-label">
-                        <strong>${esc(entry.name)} <span style="color:var(--gold-bright)">(${esc(entry.position)}${entry.injuryType ? ` • ${esc(entry.injuryType)}` : ''})</span></strong>
+                        <strong>${esc(entry.name)}${
+                          entry.rosterBucket === 'ir' || entry.isIrReturnWindow || entry.isRecentIrPlacement
+                            ? ' <span class="badge badge-danger mono ir-inline-tag" data-ir-name-tag>IR</span>'
+                            : ''
+                        } <span style="color:var(--gold-bright)">(${esc(entry.position)}${entry.injuryType ? ` • ${esc(entry.injuryType)}` : ''})</span></strong>
                       </span>
                     </span>
                     <span class="badge ${playProbBadgeClass(entry.playProbabilityPct)} mono">${esc(entry.playBadgeLabel)}</span>
@@ -1987,6 +2063,7 @@ function renderTeamHealthAndIr(appData, userPrefs = null, reportersById = null) 
     <section class="card" id="injuredReserveCard">
       <div class="card-eyebrow">${h.byeWeek ? `Week ${esc(String(h.byeWeek))} Bye Excluded` : 'Bye Week Excluded'}</div>
       <h3 class="card-title" style="margin-bottom:8px">Injured Reserve (${(h.irAndReserveTracker || []).length})</h3>
+      ${irReturnsDisclosureHtml}
       <div style="display:flex;flex-direction:column;gap:8px">
         ${(h.irAndReserveTracker || [])
           .map(ir => {

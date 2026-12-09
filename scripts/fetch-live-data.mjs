@@ -121,12 +121,14 @@ import {
   refreshLiveStandingsMetricsInTeamStats
 } from '../src/engine/statsLeaderboardEngine.js';
 import {
+  analyzeIrReturnTransactions,
   canonicalInjuryPlayerKey,
   classifyIrAndReserveTimeline,
   computePlayerPlayProbability,
   computeTeamHealthSummary,
   detectOpen21DayIrWindowFromHistory,
   doesClauseMentionPlayer,
+  evaluateRecentIrInjuryReportWindow,
   extractPracticeDaysFromText,
   isRestOrPersonalInjuryLabel,
   parseOfficialClubInjuryReportHtml,
@@ -1859,7 +1861,7 @@ async function buildTeamBundle(team, leagueCtx, { geminiApiKey = '', overflowApi
     fetchJsonSafe(`https://site.api.espn.com/apis/site/v2/sports/football/nfl/teams/${team.espnId}/schedule?seasontype=3`),
     fetchJsonSafe(`https://site.api.espn.com/apis/site/v2/sports/football/nfl/injuries?team=${team.espnId}`),
     fetchJsonSafe(`https://site.api.espn.com/apis/site/v2/sports/football/nfl/news?team=${team.espnId}&limit=25`),
-    fetchJsonSafe(`https://site.api.espn.com/apis/site/v2/sports/football/nfl/transactions?team=${team.espnId}&limit=200`),
+    fetchJsonSafe(`https://site.api.espn.com/apis/site/v2/sports/football/nfl/transactions?team=${team.espnId}&limit=300`),
     fetchTextSafe(`https://overthecap.com/salary-cap/${team.otcSlug}`, 14000),
     fetchTextSafe(team.clubRosterUrl, 12000),
     fetchTextSafe(team.clubInjuryUrl, 12000),
@@ -2737,6 +2739,21 @@ async function buildTeamBundle(team, leagueCtx, { geminiApiKey = '', overflowApi
               : ''
       });
 
+      const recentIrEval =
+        rosterBucket === 'ir'
+          ? evaluateRecentIrInjuryReportWindow({
+              rosterBucket: 'ir',
+              status: irClassification?.status || rawStatus || 'Injured Reserve',
+              fantasyStatusAbbr: irFantasyAbbr,
+              isPracticeWindowOpen: Boolean(irClassification?.isPracticeWindowOpen),
+              irPlacedDateIso: irClassification?.irPlacedDateIso || txRec?.placedOnIrDate || null,
+              placedBeforeWeek: irClassification?.placedBeforeWeek ?? null,
+              schedule: espnScheduleRaw?.events || schedule,
+              currentWeek,
+              seasonConcluded: Boolean(nextUnplayed?.completed)
+            })
+          : { shouldStayOnReport: false };
+
       const resolvedHealthStatus =
         rosterBucket === 'practice_squad'
           ? 'Practice Squad'
@@ -2842,6 +2859,8 @@ async function buildTeamBundle(team, leagueCtx, { geminiApiKey = '', overflowApi
           designatedDateIso: txRec?.designatedToReturnDate || persistedIrWin.designatedDateIso || null,
           blurbDateIso: espnInj?.date || inlineInj?.date || null,
           placedBeforeWeek: irClassification?.placedBeforeWeek ?? null,
+          irPlacedDateIso: irClassification?.irPlacedDateIso || txRec?.placedOnIrDate || null,
+          isRecentIrPlacement: Boolean(recentIrEval.shouldStayOnReport),
           earliestEligibleWeek: irClassification?.earliestEligibleWeek ?? null,
           projectedReturnWeek: irClassification?.projectedReturnWeek ?? null,
           byeWeekNote: irClassification?.byeWeekNote || '',
@@ -2863,7 +2882,8 @@ async function buildTeamBundle(team, leagueCtx, { geminiApiKey = '', overflowApi
               : Boolean(
                   isIrReturnQuestionable ||
                     irClassification?.isPracticeWindowOpen ||
-                    hasOfficialIrPractice
+                    hasOfficialIrPractice ||
+                    recentIrEval.shouldStayOnReport
                 ),
           wed,
           thu,
@@ -3101,16 +3121,35 @@ async function buildTeamBundle(team, leagueCtx, { geminiApiKey = '', overflowApi
         })
       : null;
 
+    const oppRecentIrEval = isOppIr
+      ? evaluateRecentIrInjuryReportWindow({
+          rosterBucket: 'ir',
+          status: oppIrCls?.status || finalOppStatus || 'Injured Reserve',
+          fantasyStatusAbbr: inj?.details?.fantasyStatus?.abbreviation || '',
+          isPracticeWindowOpen: Boolean(oppIrCls?.isPracticeWindowOpen),
+          irPlacedDateIso: oppIrCls?.irPlacedDateIso || null,
+          placedBeforeWeek: oppIrCls?.placedBeforeWeek ?? null,
+          schedule: espnScheduleRaw?.events || schedule,
+          currentWeek,
+          seasonConcluded: Boolean(nextUnplayed?.completed)
+        })
+      : { shouldStayOnReport: false };
+
     const oppRow = {
       playerId: oppPid,
       name: nm,
       position: pos,
       headshotUrl: headshot,
+      rosterBucket: isOppIr ? 'ir' : 'active',
       injuryType: oppIrCls?.injuryType || effectiveOppInj || (isOppIr ? 'Reserve / IR' : 'Injury'),
       gameStatus: oppIrCls?.status || finalOppStatus,
       status: oppIrCls?.status || finalOppStatus,
       isSeasonEnding: Boolean(oppIrCls?.isSeasonEnding),
       isPracticeWindowOpen: Boolean(oppIrCls?.isPracticeWindowOpen),
+      isIrReturnWindow: Boolean(isOppIr && oppIrCls?.isPracticeWindowOpen),
+      isRecentIrPlacement: Boolean(oppRecentIrEval.shouldStayOnReport),
+      ...(oppIrCls?.irPlacedDateIso ? { irPlacedDateIso: oppIrCls.irPlacedDateIso } : {}),
+      ...(oppIrCls?.placedBeforeWeek != null ? { placedBeforeWeek: oppIrCls.placedBeforeWeek } : {}),
       earliestEligibleWeek: oppIrCls ? oppIrCls.earliestEligibleWeek ?? Math.max(5, currentWeek) : null,
       projectedReturnWeek: oppIrCls?.projectedReturnWeek || null,
       byeWeekNote: oppIrCls?.byeWeekNote || null,
@@ -3123,8 +3162,14 @@ async function buildTeamBundle(team, leagueCtx, { geminiApiKey = '', overflowApi
       factors: Array.isArray(oppProb.factors) && oppProb.factors.length > 0 ? oppProb.factors : [effectiveOppStatus || 'Monitor weekly practice progression'],
       beatComment: oppComment
     };
-    if (isOppIr && !offRec) oppIrReserve.push(oppRow);
-    else oppInjuryReport.push(oppRow);
+    if (isOppIr && !offRec) {
+      oppIrReserve.push(oppRow);
+      if (oppRecentIrEval.shouldStayOnReport) {
+        oppInjuryReport.push({ ...oppRow, wed: '-', thu: '-', fri: '-' });
+      }
+    } else {
+      oppInjuryReport.push(oppRow);
+    }
   }
   // Also include any opponent official-report players missing from ESPN injuries
   if (officialInj?.oppByKey) {
@@ -3300,8 +3345,8 @@ async function buildTeamBundle(team, leagueCtx, { geminiApiKey = '', overflowApi
           (p.health.isOnPracticeReport ||
             ['out', 'doubtful', 'questionable'].includes(String(p.health.status || '').toLowerCase()))) ||
         (p.rosterBucket === 'ir' &&
-          (p.health.isIrReturnQuestionable || p.health.isPracticeWindowOpen) &&
-          p.health.playProbabilityPct > 0)
+          (((p.health.isIrReturnQuestionable || p.health.isPracticeWindowOpen) && p.health.playProbabilityPct > 0) ||
+            Boolean(p.health.isRecentIrPlacement)))
     )
     .map(p => ({
       playerId: p.id,
@@ -3311,6 +3356,9 @@ async function buildTeamBundle(team, leagueCtx, { geminiApiKey = '', overflowApi
       headshotUrl: p.headshotUrl,
       rosterBucket: p.rosterBucket,
       isIrReturnWindow: Boolean(p.rosterBucket === 'ir' && (p.health.isPracticeWindowOpen || p.health.isIrReturnQuestionable)),
+      isRecentIrPlacement: Boolean(p.rosterBucket === 'ir' && p.health.isRecentIrPlacement),
+      ...(p.health.irPlacedDateIso ? { irPlacedDateIso: p.health.irPlacedDateIso } : {}),
+      ...(p.health.placedBeforeWeek != null ? { placedBeforeWeek: p.health.placedBeforeWeek } : {}),
       sustainedInLastGame: Boolean(p.health.sustainedInLastGame),
       ...(p.health.sustainedInWeek ? { sustainedInWeek: Number(p.health.sustainedInWeek) } : {}),
       blurbDateIso: p.health.blurbDateIso || null,
@@ -3340,6 +3388,8 @@ async function buildTeamBundle(team, leagueCtx, { geminiApiKey = '', overflowApi
       isSeasonEnding: Boolean(p.health.isSeasonEnding),
       isPracticeWindowOpen: Boolean(p.health.isPracticeWindowOpen),
       isPracticeWindowExpected: false,
+      isRecentIrPlacement: Boolean(p.health.isRecentIrPlacement),
+      ...(p.health.irPlacedDateIso ? { irPlacedDateIso: p.health.irPlacedDateIso } : {}),
       wed: p.health.wed || '-',
       thu: p.health.thu || '-',
       fri: p.health.fri || '-',
@@ -5304,16 +5354,36 @@ async function buildTeamBundle(team, leagueCtx, { geminiApiKey = '', overflowApi
     draftClass2026: draftClass2026Obj
   };
 
-  const usedIrDesignations = Number(teamTxAnalysis?.regularSeasonIrDesignationsCount || 0);
+  const regScheduleDates = (schedule || [])
+    .filter(g => String(g?.seasonType || '').toUpperCase() === 'REG' && g?.dateIso)
+    .map(g => Date.parse(g.dateIso))
+    .filter(ms => !Number.isNaN(ms));
+  const lastRegGameMs = regScheduleDates.length > 0 ? Math.max(...regScheduleDates) : NaN;
+  const postseasonStartIso = !Number.isNaN(lastRegGameMs)
+    ? new Date(lastRegGameMs + 86_400_000).toISOString()
+    : null;
+  const irReturnSummary = analyzeIrReturnTransactions(espnTxRaw?.transactions || [], {
+    seasonYear,
+    postseasonStartIso,
+    teamRoster: players
+  });
   const healthJson = {
     updatedAt: nowIso,
     week: currentWeek,
     byeWeek,
     sourceUrl: team.clubInjuryUrl,
     espnInjuryUrl: `https://www.espn.com/nfl/team/injuries/_/name/${team.espnAbbr}/${team.otcSlug}`,
-    usedIrDesignations,
-    remainingIrDesignations: Math.max(0, 8 - usedIrDesignations),
-    maxRegularSeasonIrDesignations: 8,
+    usedIrDesignations: irReturnSummary.usedRegularSeasonIrDesignations,
+    usedRegularSeasonIrDesignations: irReturnSummary.usedRegularSeasonIrDesignations,
+    usedPostseasonIrDesignations: irReturnSummary.usedPostseasonIrDesignations,
+    usedTotalIrDesignations: irReturnSummary.usedTotalIrDesignations,
+    remainingIrDesignations: irReturnSummary.remainingRegularSeasonIrDesignations,
+    remainingRegularSeasonIrDesignations: irReturnSummary.remainingRegularSeasonIrDesignations,
+    remainingCombinedIrDesignations: irReturnSummary.remainingCombinedIrDesignations,
+    maxRegularSeasonIrDesignations: irReturnSummary.maxRegularSeasonIrDesignations,
+    maxPostseasonIrDesignations: irReturnSummary.maxPostseasonIrDesignations,
+    maxTotalIrDesignations: irReturnSummary.maxTotalIrDesignations,
+    irReturnHistory: irReturnSummary.irReturnHistory,
     gameDayRoster: null,
     practiceReport,
     irAndReserveTracker
