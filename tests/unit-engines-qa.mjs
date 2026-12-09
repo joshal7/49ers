@@ -31808,7 +31808,7 @@ await testAsync(
       mergeLiveIrReturnAnalysis,
       computeIrReturnAllotmentSummary
     } = await import('../src/engine/injuryProbabilityModel.js');
-    const { renderSeasonView } = await import('../src/views/seasonMatchupView.js');
+    const { renderSeasonMatchupViewHtml } = await import('../src/views/seasonMatchupView.js');
 
     // 1. 49ers exact 2026 IR return sequence: C.J. West had NO "Designated" line and used "off injured reserve",
     //    while Mykel Williams was PUP (must NOT count), George Kittle was active/PUP (must NOT count),
@@ -31968,17 +31968,17 @@ await testAsync(
     const sfSchedDisk = JSON.parse(fs.readFileSync(path.join(rootDir, 'data', 'teams', '49ers', 'schedule-matchup.json'), 'utf8'));
     const sfSeasonalDisk = JSON.parse(fs.readFileSync(path.join(rootDir, 'data', 'teams', '49ers', 'seasonal.json'), 'utf8'));
     const sfRosterDisk = JSON.parse(fs.readFileSync(path.join(rootDir, 'data', 'teams', '49ers', 'roster.json'), 'utf8'));
-    const healthHtml = renderSeasonView(
-      {
+    const healthHtml = renderSeasonMatchupViewHtml({
+      seasonSub: 'health',
+      appData: {
         meta: { seasonYear: 2026, teamAbbr: 'SF' },
         health: sfHealthDisk,
         scheduleMatchup: sfSchedDisk,
         seasonal: sfSeasonalDisk,
         roster: sfRosterDisk,
         news: { rawStream: [] }
-      },
-      { activeSeasonSub: 'health' }
-    );
+      }
+    });
     assert.ok(
       healthHtml.includes('Returns Left: 3/8 (+2 Playoffs)'),
       'Health header pill must show accurate 3/8 (+2 Playoffs) for 49ers'
