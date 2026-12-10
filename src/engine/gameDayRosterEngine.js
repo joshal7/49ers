@@ -828,7 +828,7 @@ export function parseOfficialClubInactivesArticle(
         .replace(/\binactives?\b|\blist\b|\bplayers?\b/gi, '')
         .trim()
         .toLowerCase();
-      const aliases = NFL_TEAM_NICKNAME_MAP[abbr] || [];
+      const aliases = [...(NFL_TEAM_NICKNAME_MAP[abbr] || []), ...getTeamHeaderHints(abbr)];
       return aliases.some(al => stripped === al || stripped.endsWith(` ${al}`) || stripped.startsWith(`${al} `))
         ? abbr
         : null;
@@ -1012,9 +1012,21 @@ export function parseOfficialClubInactivesArticle(
  * Parses RotoWire's structured league-wide NFL Inactives HTML (`rotowire.com/football/inactives.php`)
  * into per-team `{ [teamAbbr]: [{ name, position, reason }] }` arrays for both 49ers and Opponent.
  */
-export function parseRotoWireInactivesHtml(html = '', targetTeams = null) {
+export function parseRotoWireInactivesHtml(html = '', targetTeams = null, { expectedWeek = null } = {}) {
   const byTeam = {};
   if (!html || typeof html !== 'string') return byTeam;
+  // Guard against stale prior-week RotoWire pages before T-90m (e.g., Week 12 still displayed on Week 13 morning):
+  // if the page title/H1 explicitly states a different NFL Week number than `expectedWeek`, reject the stale scrape!
+  const expWkNum = Number(expectedWeek);
+  if (Number.isFinite(expWkNum) && expWkNum > 0) {
+    const pageHead = html.slice(0, 6000);
+    const titleOrH1Match = pageHead.match(/<(?:title|h1)\b[^>]*>([\s\S]{0,240}?)<\/(?:title|h1)>/i);
+    const headText = titleOrH1Match ? titleOrH1Match[1] : pageHead.slice(0, 1200);
+    const wkMatches = [...headText.matchAll(/\bweek\s+(\d{1,2})\b/gi)].map(m => Number(m[1]));
+    if (wkMatches.length > 0 && !wkMatches.includes(expWkNum)) {
+      return byTeam;
+    }
+  }
   const filterSet = Array.isArray(targetTeams) && targetTeams.length > 0
     ? new Set(targetTeams.map(t => normalizeCanonicalTeamAbbr(t)))
     : null;
@@ -1654,7 +1666,8 @@ export function extractLiveInGameInjurySignals(
 
       const fallbackClauseBody =
         effectivePlayers.length === 1
-          ? extractMedicalBodyPartFromClause(clause) || extractMedicalBodyPartFromClause(text)
+          ? extractMedicalBodyPartFromClause(clause) ||
+            (seenInTweetByKey.size <= 1 ? extractMedicalBodyPartFromClause(text) : '')
           : '';
 
       for (const pm of effectivePlayers) {
@@ -2361,11 +2374,18 @@ export function buildTeamGameDayRosterModel({
     const isLivePlayedOnField = Boolean(
       player.id && livePlayedIdSet.has(String(player.id))
     );
+    const isUndatedRotoWireFeed = Boolean(
+      liveFeedData?.officialPosted &&
+        Number(liveFeedData?.sourceRank || 0) <= 3 &&
+        /rotowire/i.test(String(liveFeedData?.sourceLabel || ''))
+    );
+    const hasOfficialActiveOverride =
+      feedActiveKeySet.has(k) || (isUndatedRotoWireFeed && wireSignals.activeKeys.has(k));
     const isWireActive =
       isLivePlayedOnField ||
       (!isLateWarmupScratch &&
-        (wireSignals.activeKeys.has(k) || feedActiveKeySet.has(k)) &&
-        !isCompInactive);
+        ((wireSignals.activeKeys.has(k) || feedActiveKeySet.has(k)) &&
+          (!isCompInactive || hasOfficialActiveOverride)));
 
     const isEmergencyQb =
       wireSignals.emergencyQbKeys.has(k) ||
@@ -4944,6 +4964,7 @@ export function buildPostGameInjuryReportModel({
     inactiveKeySet
   );
 
+  const allRosterPlayerNames = matchers.map(m => m.name).filter(Boolean);
   for (const sig of inGameSignals.list || []) {
     if (!sig?.key || isExcludedPregameNonParticipant(sig.key)) continue;
     const outcome = sig.state === 'returned' ? 'returned' : 'did_not_return';
@@ -4961,7 +4982,7 @@ export function buildPostGameInjuryReportModel({
     applyReturnOutcome(rec, outcome, sig.state === 'out' || sig.state === 'returned' ? 3 : 2);
     const src = extractPostGameSourceMeta(sig.latestItem || {}, `${teamName} Beat`);
     const scopedSigSummary = sig.latestSummary
-      ? scopeBeatTextToPlayer(sig.latestSummary, rec.name) || sig.latestSummary
+      ? scopeBeatTextToPlayer(sig.latestSummary, rec.name, allRosterPlayerNames) || sig.latestSummary
       : '';
     const sigDetail = extractPostGameInjuryDetail(scopedSigSummary, rec.injuryType);
     if (sigDetail) {
@@ -5010,12 +5031,17 @@ export function buildPostGameInjuryReportModel({
             : [];
       if (targets.length === 0) continue;
 
-      const didReturn = POSTGAME_RETURNED_RE.test(clause) && !POSTGAME_DID_NOT_RETURN_RE.test(clause);
-      const didNotReturn = POSTGAME_DID_NOT_RETURN_RE.test(clause);
+      const clauseDidReturn = POSTGAME_RETURNED_RE.test(clause) && !POSTGAME_DID_NOT_RETURN_RE.test(clause);
+      const clauseDidNotReturn = POSTGAME_DID_NOT_RETURN_RE.test(clause);
 
       for (const pm of targets) {
         if (preExistingIrKeys.has(pm.key) && !playedIdSet.has(rosterByKey.get(pm.key)?.playerId || '')) continue;
         const playerSpan = scopeClauseSpanForPlayer(clause, pm, targets, { allowAnySurname: true });
+        const didReturn =
+          (POSTGAME_RETURNED_RE.test(playerSpan) && !POSTGAME_DID_NOT_RETURN_RE.test(playerSpan)) ||
+          (targets.length === 1 && clauseDidReturn);
+        const didNotReturn =
+          POSTGAME_DID_NOT_RETURN_RE.test(playerSpan) || (targets.length === 1 && clauseDidNotReturn);
         const injPart = extractMedicalBodyPartFromClause(playerSpan) || (targets.length === 1 ? extractMedicalBodyPartFromClause(clause) : '');
         const hasInjContext = Boolean(injPart) || matchesPostGameOriginCue(playerSpan) || didReturn || didNotReturn;
         if (!hasInjContext) continue;
@@ -5184,11 +5210,22 @@ export function buildPostGameInjuryReportModel({
         const hasOriginCue =
           matchesPostGameOriginCue(playerSpan) || (clauseOrigin && targets.length === 1);
         // Explicit parenthetical injury notation in a post-game report (e.g. "WR Deebo Samuel (shoulder)" in a beat update)
+        // Strictly scope diagnostic/medical verification to `clause` (never unscoped multi-sentence `text`!),
+        // and reject healthy/cleared references like "With Deebo Samuel (knee) back at full strength".
+        const isHealthyFullStrengthParen =
+          /\b(?:back\s+at\s+full\s+strength|fully\s+healthy|cleared\s+to\s+play|played\s+through|no\s+issues|looked\s+great)\b/i.test(
+            playerSpan
+          );
         const hasExplicitParentheticalInjury =
+          !isHealthyFullStrengthParen &&
           Boolean(extractedBody) &&
           /\(\s*[a-zA-Z /-]{3,24}\s*\)/.test(playerSpan) &&
           pubMs >= completedAtMs - 15 * 60_000 &&
-          (Boolean(clauseDiag?.isDiagnostic) || Boolean(diag?.isDiagnostic) || /\b(?:evaluat|day[\s-]to[\s-]day|week[\s-]to[\s-]week|mri|x-?ray|injur|return|out|status|update)\b/i.test(text));
+          (Boolean(diag?.isDiagnostic) ||
+            Boolean(clauseDiag?.isDiagnostic) ||
+            /\b(?:evaluat|day[\s-]to[\s-]day|week[\s-]to[\s-]week|mri|x-?ray|injur|return|out|status|update)\b/i.test(
+              clause
+            ));
 
         // For newly-discovered players post-game, require verified medical/exit evidence
         // (body part, diagnostic, parenthetical injury tag, or explicit medical-exit clause — never bare "during Sunday's win"!)
@@ -5250,7 +5287,7 @@ export function buildPostGameInjuryReportModel({
               ? clause
               : playerSpan
             : !isMultiLineBulletRoundup && clauses.length > 1 && mentioned.length === 1
-              ? scopeBeatTextToPlayer(text, pm.name) || clause
+              ? scopeBeatTextToPlayer(text, pm.name, allRosterPlayerNames) || clause
               : clause;
         const itemDiag = diag || (targets.length === 1 ? extractPostGameDiagnosticUpdate(scopedText, rec.injuryType) : null);
 
@@ -5325,7 +5362,7 @@ export function buildPostGameInjuryReportModel({
       rec.injuryType = row.injuryType;
     }
     if (note) {
-      const scoped = scopeBeatTextToPlayer(note, rec.name) || note;
+      const scoped = scopeBeatTextToPlayer(note, rec.name, allRosterPlayerNames) || note;
       const noteDetail = extractPostGameInjuryDetail(scoped, rec.injuryType);
       if (noteDetail) {
         rec.injuryType = mergePostGameInjuryDetail(rec.injuryType, noteDetail);

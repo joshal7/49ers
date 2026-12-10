@@ -24,6 +24,7 @@ import {
   evaluateRecentIrInjuryReportWindow,
   extractDepthChartSnapPctMap,
   extractPracticeDaysFromText,
+  hasConfirmedOpen21DayIrWindowSignal,
   hasPlacedOnIrSignal,
   isBareStatusPlaceholderComment,
   isMidWeekHealthyAdditionRow,
@@ -945,7 +946,15 @@ export function hydrateLiveBootSnapshotOnBoot(appData, nowMs = Date.now()) {
 
   // Only patch meta/schedule when snapshot is strictly newer than the loaded static JSON bundle
   if (savedMs > upstreamMs + 60_000) {
-    if (snap.meta?.teamRecord && snap.meta.teamRecord !== appData.meta.teamRecord) {
+    const countGamesInWlt = recStr => {
+      const m = String(recStr || '').trim().match(/^(\d{1,2})-(\d{1,2})(?:-(\d))?$/);
+      return m ? Number(m[1]) + Number(m[2]) + Number(m[3] || 0) : -1;
+    };
+    if (
+      snap.meta?.teamRecord &&
+      snap.meta.teamRecord !== appData.meta.teamRecord &&
+      countGamesInWlt(snap.meta.teamRecord) >= countGamesInWlt(appData.meta.teamRecord)
+    ) {
       appData.meta.teamRecord = snap.meta.teamRecord;
       mutated = true;
     }
@@ -2593,6 +2602,37 @@ function decodeItemHtmlEntitiesInPlace(item) {
       }
     }
   }
+  for (const nestedListKey of ['confirmingReports', 'relatedStories']) {
+    if (Array.isArray(item[nestedListKey]) && item[nestedListKey].length > 0) {
+      let listMutated = false;
+      const decodedList = item[nestedListKey].map(sub => {
+        const subDec = decodeItemHtmlEntitiesInPlace(sub);
+        if (subDec !== sub) listMutated = true;
+        return subDec;
+      });
+      if (listMutated) {
+        if (next === item) next = { ...item };
+        next[nestedListKey] = decodedList;
+      }
+    }
+  }
+  if (item.playerSnippets && typeof item.playerSnippets === 'object' && !Array.isArray(item.playerSnippets)) {
+    let snipMutated = false;
+    const nextSnips = { ...item.playerSnippets };
+    for (const [k, v] of Object.entries(nextSnips)) {
+      if (typeof v === 'string' && v.includes('&')) {
+        const dec = decodeHtmlEntities(v);
+        if (dec !== v) {
+          nextSnips[k] = dec;
+          snipMutated = true;
+        }
+      }
+    }
+    if (snipMutated) {
+      if (next === item) next = { ...item };
+      next.playerSnippets = nextSnips;
+    }
+  }
   return next;
 }
 
@@ -2872,25 +2912,44 @@ function hydrateBundlePostLoad(rawFiles) {
     );
   }
 
-  if (news?.dailyBrief && typeof news.dailyBrief === 'object') {
-    const db = news.dailyBrief;
-    if (typeof db.headline === 'string' && db.headline.includes('&')) db.headline = decodeHtmlEntities(db.headline);
-    if (typeof db.summary === 'string' && db.summary.includes('&')) db.summary = decodeHtmlEntities(db.summary);
-    if (Array.isArray(db.bullets)) {
-      db.bullets = db.bullets.map(b => (typeof b === 'string' && b.includes('&') ? decodeHtmlEntities(b) : b));
-    }
-    if (Array.isArray(db.sources)) {
-      db.sources = db.sources.map(s => decodeItemHtmlEntitiesInPlace(s));
+  for (const briefKey of ['dailyBrief', 'dailyTopNewsBrief']) {
+    if (news?.[briefKey] && typeof news[briefKey] === 'object') {
+      const db = news[briefKey];
+      if (typeof db.headline === 'string' && db.headline.includes('&')) db.headline = decodeHtmlEntities(db.headline);
+      if (typeof db.summary === 'string' && db.summary.includes('&')) db.summary = decodeHtmlEntities(db.summary);
+      if (Array.isArray(db.bullets)) {
+        db.bullets = db.bullets.map(b => (typeof b === 'string' && b.includes('&') ? decodeHtmlEntities(b) : b));
+      }
+      if (Array.isArray(db.sources)) {
+        db.sources = db.sources.map(s => decodeItemHtmlEntitiesInPlace(s));
+      }
     }
   }
   if (Array.isArray(seasonal?.completedTrades)) {
     seasonal.completedTrades = seasonal.completedTrades.map(t => decodeItemHtmlEntitiesInPlace(t));
   }
+  if (Array.isArray(seasonal?.tradeWarRoom?.completed2026Moves)) {
+    seasonal.tradeWarRoom.completed2026Moves = seasonal.tradeWarRoom.completed2026Moves.map(t =>
+      decodeItemHtmlEntitiesInPlace(t)
+    );
+  }
   if (Array.isArray(beatPodcasts?.episodes)) {
     beatPodcasts.episodes = beatPodcasts.episodes.map(ep => decodeItemHtmlEntitiesInPlace(ep));
   }
-  if (Array.isArray(health?.injuryReport)) {
-    health.injuryReport = health.injuryReport.map(row => decodeItemHtmlEntitiesInPlace(row));
+  for (const healthListKey of ['injuryReport', 'practiceReport', 'irAndReserveTracker']) {
+    if (Array.isArray(health?.[healthListKey])) {
+      health[healthListKey] = health[healthListKey].map(row => decodeItemHtmlEntitiesInPlace(row));
+    }
+  }
+  if (Array.isArray(roster?.players)) {
+    for (const p of roster.players) {
+      if (!p?.health || typeof p.health !== 'object') continue;
+      for (const hk of ['shortComment', 'longComment', 'irBeatNote', 'beatComment']) {
+        if (typeof p.health[hk] === 'string' && p.health[hk].includes('&')) {
+          p.health[hk] = decodeHtmlEntities(p.health[hk]);
+        }
+      }
+    }
   }
 
   if (meta && typeof meta === 'object' && meta.updatedAt && !meta._upstreamUpdatedAt) {
@@ -5949,11 +6008,29 @@ export async function hydrateLiveEspnGameHighlightsAndPlays(
           }
           if (boxJerseyById.size > 0) {
             for (const p of appData.roster?.players || []) {
+              // Never overwrite an authoritative official club-roster jersey (e.g. C.J. West #90) with a lagging ESPN number!
+              if (p?.jerseySource === 'club' && p.jersey != null) continue;
               const liveJ = p?.id ? boxJerseyById.get(String(p.id)) : undefined;
               if (liveJ !== undefined && liveJ !== p.jersey) {
                 p.jersey = liveJ;
               }
             }
+          }
+        }
+        // Mirror on-field played ID extraction for the opposing club so opponent Game-Day Inactives also self-heal live!
+        const liveOppBoxTeam = (summaryRaw?.boxscore?.players || []).find(
+          b => b?.team?.abbreviation && normalizeTeamAbbrClient(b.team.abbreviation) !== activeTeam.abbr
+        );
+        if (liveOppBoxTeam && stState === 'in') {
+          const liveOppIds = new Set((appData._liveInGameOppPlayedPlayerIds || []).map(String));
+          for (const sg of liveOppBoxTeam.statistics || []) {
+            for (const ae of sg?.athletes || []) {
+              const pid = ae?.athlete?.id != null ? String(ae.athlete.id) : '';
+              if (pid) liveOppIds.add(pid);
+            }
+          }
+          if (liveOppIds.size > 0) {
+            appData._liveInGameOppPlayedPlayerIds = [...liveOppIds];
           }
         }
         if (stState === 'post' && targetGame && appData.scheduleMatchup) {
@@ -7779,6 +7856,7 @@ export async function hydrateLiveGameDayRosters(appData, nowMs = Date.now(), opt
       irReserve: oh.irReserve || [],
       newsItems: oppNewsCombined,
       liveFeedData: appData.liveGameDay.opp || null,
+      livePlayedPlayerIds: appData._liveInGameOppPlayedPlayerIds || [],
       windowState
     });
 
@@ -7985,6 +8063,7 @@ export function reconcileLiveEspnSfRosterAndDepthChart(
               existing.health.shortComment
             );
             const irClass = classifyIrAndReserveTimeline({
+              playerName: existing.name,
               statusRaw: inlineInj?.status || 'Injured Reserve',
               fantasyStatusAbbr: inlineInj?.details?.fantasyStatus?.abbreviation || 'IR',
               injuryType: inlineInj?.details?.type || existing.health.injuryType || 'Undisclosed',
@@ -9150,6 +9229,29 @@ export async function hydrateLiveEspnOverlay(appData, { skipPostReconcile = fals
         ? teamRecords.get(oppAbbr)?.record || nextGame.opponent?.record || um.oppRecord
         : nextGame.opponent?.record || 'Matchup TBD';
       if (oppLiveRec) um.oppRecord = oppLiveRec;
+      // Reconcile `appData.meta.teamRecord` directly against completed regular-season schedule games
+      // whenever ESPN `/schedule` reflects the just-finished Final before `/standings` catches up (10–45m lag),
+      // eliminating stale pre-game records (e.g. 7-3-1 instead of 7-4-1) across headers, Matchup, Stats & Post-Game Briefs!
+      const completedRegSched = (appData.scheduleMatchup.schedule || []).filter(
+        g => g && g.completed && String(g.seasonType || 'REG').toUpperCase() === 'REG' && /^(?:W|L|T)$/i.test(String(g.result || '').trim())
+      );
+      if (completedRegSched.length > 0) {
+        const curRecM = String(appData.meta.teamRecord || '').trim().match(/^(\d{1,2})-(\d{1,2})(?:-(\d))?$/);
+        const curGamesPlayed = curRecM ? Number(curRecM[1]) + Number(curRecM[2]) + Number(curRecM[3] || 0) : 0;
+        if (completedRegSched.length > curGamesPlayed) {
+          let rw = 0;
+          let rl = 0;
+          let rt = 0;
+          for (const g of completedRegSched) {
+            const res = String(g.result || '').trim().toUpperCase();
+            if (res === 'W') rw += 1;
+            else if (res === 'L') rl += 1;
+            else if (res === 'T') rt += 1;
+          }
+          appData.meta.teamRecord = rt > 0 ? `${rw}-${rl}-${rt}` : `${rw}-${rl}`;
+          mutated = true;
+        }
+      }
       if (appData.meta.teamRecord) {
         const divOrdPart = (appData.meta.standingSummary || '').split('•')[0]?.trim() || activeTeam.division || 'NFC West';
         um.sfRecord = `${appData.meta.teamRecord} (${divOrdPart})`;
@@ -9673,6 +9775,8 @@ export async function hydrateLiveEspnOverlay(appData, { skipPostReconcile = fals
 
       if (liveOnFieldJerseyById.size > 0 || liveOnFieldJerseyByNorm.size > 0) {
         for (const p of appData.roster?.players || []) {
+          // Never revert an official club-roster verified jersey back to a stale ESPN boxscore number!
+          if (p?.jerseySource === 'club' && p.jersey != null) continue;
           const liveJ =
             (p?.id && liveOnFieldJerseyById.get(String(p.id))) ??
             (p?.name && liveOnFieldJerseyByNorm.get(normPlayerNameKey(p.name))) ??
@@ -10272,14 +10376,15 @@ export async function hydrateLiveEspnOverlay(appData, { skipPostReconcile = fals
         }
         if (blurbDateIso) rp.health.blurbDateIso = blurbDateIso;
 
+        const curWkForIrWin = Number(
+          appData.scheduleMatchup.upcomingMatchup?.week || appData.health?.week || appData.meta?.currentWeek || 0
+        ) || null;
         if (
           rp.rosterBucket === 'ir' &&
           !rp.health.isSeasonEnding &&
           String(fantasyAbbr).toUpperCase() !== 'RESERVE-EX' &&
           (rp.health.isPracticeWindowOpen ||
-            /\b(?:21-day\s+practice\s+window\s+opened|opened\s+(?:the\s+|his\s+|[a-z']+s?\s+)?(?:21-day\s+|injured\s+reserve\s+|ir\s+)?practice\s+window)\b/i.test(
-              combinedText
-            )) &&
+            hasConfirmedOpen21DayIrWindowSignal(combinedText, { currentWeek: curWkForIrWin })) &&
           !/\bnot\s+(?:yet\s+)?ready\s+to\s+return\s+to\s+practice\b/i.test(combinedText)
         ) {
           rp.health.isPracticeWindowOpen = true;
@@ -10288,13 +10393,22 @@ export async function hydrateLiveEspnOverlay(appData, { skipPostReconcile = fals
           }
         }
 
+        const isFutureWeekActivationProse =
+          /\b(?:expected|likely|slated|projected)\s+to\s+be\s+activated\b[^.;]{0,36}\b(?:next\s+week|in\s+week\s+(\d{1,2})|in\s+(?:the\s+)?playoffs?)\b/i.test(
+            combinedText
+          ) &&
+          (!curWkForIrWin ||
+            Number(combinedText.match(/\bin\s+week\s+(\d{1,2})\b/i)?.[1] || curWkForIrWin + 1) > curWkForIrWin);
         const isIrReturnQ =
           rp.rosterBucket === 'ir' &&
           !rp.health.isSeasonEnding &&
           String(fantasyAbbr).toUpperCase() !== 'RESERVE-EX' &&
-          /(listed as questionable|questionable for sunday|likely will be activated|expected to be activated)/i.test(
+          !isFutureWeekActivationProse &&
+          (/(listed as questionable|questionable for sunday|questionable for monday|questionable for thursday|questionable for saturday)/i.test(
             combinedText
-          );
+          ) ||
+            (Boolean(rp.health.isPracticeWindowOpen) &&
+              /(likely will be activated|expected to be activated)/i.test(combinedText)));
 
         const hasExplicitGameDesignation = ['out', 'doubtful', 'questionable'].includes(rawLower);
         const isEspnLiveIrStatus =
@@ -10323,6 +10437,8 @@ export async function hydrateLiveEspnOverlay(appData, { skipPostReconcile = fals
             appData.scheduleMatchup.upcomingMatchup?.week || appData.health?.week || appData.meta?.currentWeek || 1
           );
           const irClass = classifyIrAndReserveTimeline({
+            playerName: rp.name,
+            rosterPlayerNames: (appData.roster?.players || []).map(x => x.name),
             statusRaw: isEspnLiveIrStatus ? rawStatus : 'Injured Reserve',
             fantasyStatusAbbr: fantasyAbbr || 'IR',
             injuryType: bodyPart || rp.health.injuryType || 'Undisclosed',
@@ -10736,11 +10852,21 @@ export async function hydrateLiveEspnOverlay(appData, { skipPostReconcile = fals
         const shortC = pickMeaningfulInjuryComment(rawOppShort, existingRep?.shortComment);
         const longC = pickMeaningfulInjuryComment(rawOppLong, existingRep?.longComment, shortC);
         const combinedLower = `${shortC} ${longC}`.toLowerCase();
-        const isIrRetQ =
-          stLower.includes('injured reserve') &&
-          /listed as questionable|questionable for sunday|questionable ahead of|expected to be activated|likely will be activated/i.test(
+        const oppWkForIrWin = Number(appData.scheduleMatchup.upcomingMatchup?.week || appData.meta?.currentWeek || 0) || null;
+        const isOppFutureWeekActivation =
+          /\b(?:expected|likely|slated|projected)\s+to\s+be\s+activated\b[^.;]{0,36}\b(?:next\s+week|in\s+week\s+(\d{1,2})|in\s+(?:the\s+)?playoffs?)\b/i.test(
             combinedLower
           ) &&
+          (!oppWkForIrWin ||
+            Number(combinedLower.match(/\bin\s+week\s+(\d{1,2})\b/i)?.[1] || oppWkForIrWin + 1) > oppWkForIrWin);
+        const oppHasOpenWindow =
+          Boolean(existingRep?.isPracticeWindowOpen || existingRep?.isIrReturnWindow) ||
+          hasConfirmedOpen21DayIrWindowSignal(`${shortC} ${longC}`, { currentWeek: oppWkForIrWin });
+        const isIrRetQ =
+          stLower.includes('injured reserve') &&
+          !isOppFutureWeekActivation &&
+          (/listed as questionable|questionable for sunday|questionable ahead of/i.test(combinedLower) ||
+            (oppHasOpenWindow && /expected to be activated|likely will be activated/i.test(combinedLower))) &&
           !/not activated|didn't activate|did not activate|remains on injured reserve|ruled out|will miss/i.test(
             combinedLower
           );
@@ -11363,6 +11489,9 @@ export async function hydrateLiveEspnOverlay(appData, { skipPostReconcile = fals
           shortComment: existing?.shortComment || '',
           longComment: existing?.longComment || '',
           isStarter: Boolean(existing?.isStarter || meta.isStarter),
+          rosterBucket: isIrRetQ ? 'ir' : existing?.rosterBucket || 'active',
+          isIrReturnWindow: Boolean(isIrRetQ || existing?.isIrReturnWindow),
+          isRecentIrPlacement: Boolean(existing?.isRecentIrPlacement),
           isIrReturnQuestionable: isIrRetQ,
           playProbabilityPct: prob.probabilityPct,
           playTier: prob.tier,
@@ -11897,10 +12026,12 @@ export async function hydrateLiveOpponentWeeklyPracticeWire(
             publishedAtMs: pubMs,
             allowHeuristicFill: false
           });
-          const oppWireOfficialCovered = oh._officialCoveredSlots || {};
+          const rowOfficialSlots = row._officialSlots || {};
           for (const slot of ['wed', 'thu', 'fri']) {
+            // Allow blank `'-'` cells to backfill as `Est XXX` even during partial CMS rollouts where OTHER players
+            // already received official tags (only skip when THIS player's slot is already official or filled)!
             if (
-              !oppWireOfficialCovered[slot] &&
+              !rowOfficialSlots[slot] &&
               (!row[slot] || row[slot] === '-') &&
               parsed[slot] &&
               parsed[slot] !== '-'

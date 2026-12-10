@@ -205,7 +205,7 @@ const NON_ACTIVE_INJURY_REFERENCE_CLAUSE_REGEX =
   /\b(?:play(?:s|ed|ing)?\s+through|return(?:s|ed|ing)?\s+from|recover(?:s|ed|ing|y)?\s+from|rehab(?:s|bed|bing)?\s+from|coming\s+back\s+from|comeback\s+from|bounc(?:e|es|ed|ing)\s+back\s+from|back\s+from)\s+(?:a\s+|an\s+|his\s+|her\s+|the\s+)?(?:(?:left|right|season-ending|significant|major|severe)\s+)*(?:torn\s+(?:acl|achilles|pectoral|meniscus|patellar)|fractured?\s+[a-z]+|[a-z]+\s+fracture|broken\s+(?:ankle|leg|arm|foot|collarbone|clavicle|wrist|hand|rib|ribs|thumb|finger|fibula|tibia)|high[- ]ankle\s+sprain|lisfranc(?:\s+injury)?|concussion(?:\s+protocol)?|season-ending\s+[a-z\s]{1,20}?injury)\b/gi;
 
 const NEGATED_ROSTER_MOVE_CLAUSE_REGEX =
-  /\b(?:avoid(?:s|ed|ing)?\s+(?:being\s+)?(?:placed\s+on\s+(?:injured\s+reserve|ir)|going\s+on\s+(?:injured\s+reserve|ir))|won['’]?t\s+be\s+(?:placed\s+on\s+(?:injured\s+reserve|ir)|activated\s+(?:from|off)\s+(?:injured\s+reserve|ir)|designated\s+(?:for|to)\s+return|waived|released|traded)|will\s+not\s+be\s+(?:placed\s+on\s+(?:injured\s+reserve|ir)|activated\s+(?:from|off)\s+(?:injured\s+reserve|ir)|designated\s+(?:for|to)\s+return|waived|released|traded)|not\s+(?:expected|planning|going|likely|slated)\s+to\s+(?:be\s+placed\s+on\s+(?:injured\s+reserve|ir)|open\s+(?:the\s+|his\s+|[a-z .'-]{0,24}\s+)?(?:21-day\s+)?practice\s+window|activate\s+[a-z .'-]{0,28}(?:from|off)\s+(?:ir|injured\s+reserve)|designate\s+[a-z .'-]{0,28}(?:for|to)\s+return)|did(?:n['’]?t|\s+not)\s+(?:activate\s+[a-z .'-]{0,28}(?:from|off)\s+(?:ir|injured\s+reserve)|open\s+(?:the\s+|his\s+|[a-z .'-]{0,24}\s+)?(?:21-day\s+)?practice\s+window|place\s+[a-z .'-]{0,28}on\s+(?:ir|injured\s+reserve)))\b/gi;
+  /\b(?:avoid(?:s|ed|ing)?\s+(?:being\s+)?(?:placed\s+on\s+(?:injured\s+reserve|ir)|going\s+on\s+(?:injured\s+reserve|ir)|surgery)|won['’]?t\s+(?:be\s+(?:placed\s+on\s+(?:injured\s+reserve|ir)|activated\s+(?:from|off)\s+(?:injured\s+reserve|ir)|designated\s+(?:for|to)\s+return|waived|released|traded)|need\s+surgery|undergo\s+surgery)|will\s+not\s+(?:be\s+(?:placed\s+on\s+(?:injured\s+reserve|ir)|activated\s+(?:from|off)\s+(?:injured\s+reserve|ir)|designated\s+(?:for|to)\s+return|waived|released|traded)|need\s+surgery|undergo\s+surgery)|not\s+(?:expected|planning|going|likely|slated)\s+to\s+(?:be\s+placed\s+on\s+(?:injured\s+reserve|ir)|open\s+(?:the\s+|his\s+|[a-z .'-]{0,24}\s+)?(?:21-day\s+)?practice\s+window|activate\s+[a-z .'-]{0,28}(?:from|off)\s+(?:ir|injured\s+reserve)|designate\s+[a-z .'-]{0,28}(?:for|to)\s+return|undergo\s+(?:[a-z-]+\s+){0,2}surgery|need\s+(?:[a-z-]+\s+){0,2}surgery|trade\s+[a-z .'-]{0,28})|no\s+(?:plans|intention|immediate\s+plans)\s+to\s+(?:place\s+[a-z .'-]{0,28}on\s+(?:ir|injured\s+reserve)|trade\s+[a-z .'-]{0,28}|sign\s+[a-z .'-]{0,28})|unlikely\s+to\s+(?:go\s+on\s+(?:ir|injured\s+reserve)|be\s+placed\s+on\s+(?:ir|injured\s+reserve)|undergo\s+(?:[a-z-]+\s+){0,2}surgery)|declined\s+to\s+(?:activate|open|trade|sign)\s+[a-z .'-]{0,32}|not\s+trading\s+[a-z .'-]{0,28}|no\s+(?:trade\s+imminent|contract\s+extension(?:\s+yet)?)|did(?:n['’]?t|\s+not)\s+(?:activate\s+[a-z .'-]{0,28}(?:from|off)\s+(?:ir|injured\s+reserve)|open\s+(?:the\s+|his\s+|[a-z .'-]{0,24}\s+)?(?:21-day\s+)?practice\s+window|place\s+[a-z .'-]{0,28}on\s+(?:ir|injured\s+reserve)|need\s+surgery|undergo\s+surgery))\b/gi;
 
 const EDITORIAL_ANALYSIS_URL_PATH_REGEX =
   /\/(?:[a-z0-9-]+-(?:analysis|opinion|editorial|commentary|film-study|film-room|mailbag|preview|previews|podcast|podcasts|power-rankings)|analysis|opinion|editorial|commentary|column|columns|film-study|film-room|feature|features|mailbag|preview|previews|podcast|podcasts|power-rankings)\//i;
@@ -1461,8 +1461,12 @@ export function classifyBreakingItem(item = {}, nowMs = Date.now(), gameContext 
     isSpeculativeComparison ||
     (MINOR_OR_SPECULATIVE_INJURY_NOISE_REGEX.test(`${leadClaim} ${fullTweetOrLead}`) &&
       !hasSeriousInjuryEscalation);
+  const activeInjuryLeadNoNegations = activeInjuryLead
+    .replace(NEGATED_ROSTER_MOVE_CLAUSE_REGEX, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
   const isDiagnosticScheduledOnly =
-    DIAGNOSTIC_SCHEDULED_ONLY_REGEX.test(leadClaim) && !MATERIAL_INJURY_DIAGNOSIS_REGEX.test(activeInjuryLead);
+    DIAGNOSTIC_SCHEDULED_ONLY_REGEX.test(leadClaim) && !MATERIAL_INJURY_DIAGNOSIS_REGEX.test(activeInjuryLeadNoNegations);
   const isNegatedCatastrophicTear = NEGATED_CATASTROPHIC_INJURY_REGEX.test(leadClaim);
 
   const matchesInGame =
@@ -1478,7 +1482,7 @@ export function classifyBreakingItem(item = {}, nowMs = Date.now(), gameContext 
     !isOpposingTeamOnlySubject &&
     !isMinorOrSpeculativeInjury &&
     !isDiagnosticScheduledOnly &&
-    MATERIAL_INJURY_DIAGNOSIS_REGEX.test(activeInjuryLead);
+    MATERIAL_INJURY_DIAGNOSIS_REGEX.test(activeInjuryLeadNoNegations);
   const matchesPostGameInjury =
     !isSpeculative &&
     !isSecondaryOrCommentary &&
@@ -1496,11 +1500,13 @@ export function classifyBreakingItem(item = {}, nowMs = Date.now(), gameContext 
     PRE_GAME_AVAILABILITY_NOISE_REGEX.test(leadClaim) || isPreGamePlayAvailabilityItem(item);
 
   // Guard TIER1_MAJOR against negated catastrophic injuries ("avoided a torn ACL" / "NOT a torn ACL"),
+  // negated surgeries/trades/IR moves ("not expected to undergo surgery", "no plans to place X on IR"),
   // retrospective/return-from references ("return from torn ACL"), and visual-comparison speculation
   // ("looked very similar to the fractured ankle / torn ACL").
+  const leadNoNegatedMoves = activeInjuryLead.replace(NEGATED_ROSTER_MOVE_CLAUSE_REGEX, ' ').replace(/\s+/g, ' ').trim();
   const leadForTier1 = isNegatedCatastrophicTear
-    ? activeInjuryLead.replace(/\b(?:torn\s+(?:acl|achilles|pectoral|patellar)|season-ending\s+[a-z]+)\b/gi, '')
-    : activeInjuryLead;
+    ? leadNoNegatedMoves.replace(/\b(?:torn\s+(?:acl|achilles|pectoral|patellar)|season-ending\s+[a-z]+)\b/gi, '')
+    : leadNoNegatedMoves;
   const matchesTier1Major =
     !isSpeculative &&
     !isSpeculativeComparison &&
@@ -1736,18 +1742,28 @@ export function classifyBreakingItem(item = {}, nowMs = Date.now(), gameContext 
     };
   }
 
-  // 3. LIVE / RECENT SIDELINE IN-GAME INJURY UPDATES (<16h), calibrated by Injury Severity × Player Value
+  // 3. LIVE / RECENT SIDELINE IN-GAME INJURY UPDATES (<16h), calibrated by Injury Severity × Player Value.
+  //    Guard against midweek practice/status updates (e.g. Wednesday "cleared concussion protocol" or Friday
+  //    "downgraded to out") wearing red `LIVE INJURY UPDATE` when no game is active/recent and there is no
+  //    explicit sideline-exit / return-to-game cue (`blue medical tent`, `questionable to return`, `carted`, etc.).
   if (matchesInGame && ageHours <= 16 && (effectiveTrustTier <= 2 || hasConfirmedInGameStatus || Boolean(item.isFirstMoverInjuryScoop))) {
     const injPri = computeInGameInjuryPriority(item, ctx?.rosterPlayers, activeTeam);
     if (injPri.severityTier !== 'minor') {
+      const hasExplicitSidelineGameCue =
+        /\b(?:questionable\s+to\s+return|doubtful\s+to\s+return|probable\s+to\s+return|out\s+for\s+the\s+(?:rest|remainder|game|night|day)|will\s+not\s+return|won['’]?t\s+return|did\s+not\s+return|done\s+for\s+the\s+(?:day|night|game)|blue\s+medical\s+tent|medical\s+tent|locker\s+room|(?:into|to|down)\s+the\s+tunnel|carted|(?:medical|air)\s*cart|air\s*cast|walked\s+off\s+with\s+trainers|helped\s+off|pregame\s+warmups?|exited\s+(?:the|tonight['’]?s|sunday['’]?s|monday['’]?s|thursday['’]?s|saturday['’]?s|today['’]?s)\s+(?:game|contest|matchup)|left\s+(?:the|tonight['’]?s|sunday['’]?s|monday['’]?s|thursday['’]?s|saturday['’]?s|today['’]?s)\s+(?:game|contest|matchup)|returned\s+to\s+(?:the|tonight['’]?s|sunday['’]?s|monday['’]?s|thursday['’]?s|saturday['’]?s|today['’]?s)?\s*(?:game|action))\b/i.test(
+          activeInjuryLead
+        );
+      const isInOrNearGameWindow = Boolean(
+        ctx?.inGame || ctx?.postGame48h || hasExplicitSidelineGameCue || item.isFirstMoverInjuryScoop
+      );
       const isHighValueOrFirstMover = injPri.valueScore >= 0.5 || Boolean(item.isFirstMoverInjuryScoop);
-      const isUrgent = ageHours <= 4.5 && isHighValueOrFirstMover;
+      const isUrgent = ageHours <= 4.5 && isHighValueOrFirstMover && isInOrNearGameWindow;
       return {
         isBreaking: isUrgent,
         isUrgentBreaking: isUrgent,
-        isInGameInjury: ageHours <= 8,
+        isInGameInjury: ageHours <= 8 && isInOrNearGameWindow,
         isPostGameInjuryUpdate: Boolean(ctx?.postGame48h),
-        storyTier: 'in_game_injury',
+        storyTier: isInOrNearGameWindow ? 'in_game_injury' : 'injury_update',
         breakingPriority: isUrgent
           ? Number((3.02 + injPri.impactScore * 0.45).toFixed(3))
           : decayPriority(2.45 + injPri.impactScore * 0.35, ageHours, 7.5),
@@ -2641,7 +2657,17 @@ export function sortNewsWithBreakingPriority(
         buildStorySignatureKey(item) ||
         item.id ||
         item.title;
-      if (seenUrgentKeys.has(sigKey)) continue;
+      if (seenUrgentKeys.has(sigKey)) {
+        // Downgrade duplicate breaking items sharing the same story signature so 2–3 tweets about
+        // the exact same trade/signing/IR move or multi-player injury never stack multiple red BREAKING badges!
+        item.isUrgentBreaking = false;
+        item.isBreaking = false;
+        item.breakingBadge =
+          item.category === 'injury' || item.isInGameInjury || item.isPostGameInjuryUpdate
+            ? 'INJURY UPDATE'
+            : 'ROSTER MOVE';
+        continue;
+      }
       urgentSeen += 1;
       seenUrgentKeys.add(sigKey);
       if (urgentSeen > maxUrgentBreakingBadges) {

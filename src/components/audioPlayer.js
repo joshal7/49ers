@@ -223,12 +223,14 @@ export class PodcastAudioController {
     } catch {}
   }
 
-  _stopSilentCarrierGestureLock() {
+  _stopSilentCarrierGestureLock({ preservePlaybackForSwap = false } = {}) {
     if (!this._isCarrierLooping) return;
     this._isCarrierLooping = false;
     try {
       this.audio.loop = false;
-      this.audio.pause();
+      if (!preservePlaybackForSwap) {
+        this.audio.pause();
+      }
       this.audio.volume = 1.0;
     } catch {}
   }
@@ -313,7 +315,27 @@ export class PodcastAudioController {
 
     this.audio.addEventListener('error', () => {
       if (this._isCarrierLooping || !this.currentEpisode) return;
-      // If a remote audio stream ever expires or fails, fall back seamlessly to Instant Dual-Host Speech
+      // Allow 1 transient audio reload retry before ever falling back to OS device speech
+      const retryCount = Number(this._audioErrorRetryCount || 0);
+      if (retryCount < 1 && this.currentEpisode.audioUrl) {
+        this._audioErrorRetryCount = retryCount + 1;
+        const retryUrl = this.currentEpisode.audioUrl;
+        setTimeout(() => {
+          if (this.currentEpisode?.audioUrl === retryUrl) {
+            try {
+              this.audio.src = retryUrl;
+              this.audio.load();
+              if (this.isPlaying) {
+                const p = this.audio.play();
+                if (p && typeof p.catch === 'function') p.catch(() => {});
+              }
+            } catch {}
+          }
+        }, 350);
+        return;
+      }
+      this._audioErrorRetryCount = 0;
+      // If a remote audio stream persistently expires or fails, fall back seamlessly to Instant Dual-Host Speech
       if (Array.isArray(this.currentEpisode.transcript) && this.currentEpisode.transcript.length > 0) {
         this.currentEpisode.audioUrl = null;
         this.currentEpisode.useInstantSpeech = true;

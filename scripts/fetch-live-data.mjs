@@ -2326,17 +2326,19 @@ async function buildTeamBundle(team, leagueCtx, { geminiApiKey = '', overflowApi
       const contractsByYear = { ...(otcEntry?.contractsByYear || {}) };
       const curYrKey = String(seasonYear);
       const nonActiveCurCharge = otcNonActiveEntry?.chargesByYear?.[curYrKey] || null;
-      const capHit2026 = Number(
+      let capHit2026 = Number(
         contractsByYear[curYrKey]?.capNumber ||
           nonActiveCurCharge?.capNumber ||
           0
       );
       // If a player was just activated off IR/PS onto the Active 53 before OverTheCap moved them out of the non-active table,
-      // preserve their current-year OTC cap charge in `contractsByYear` so all 53 active roster players stay in the Cap Simulator!
+      // preserve their current-year OTC cap charge in BOTH `contractsByYear` AND `capHit2026` so all 53 active players
+      // render accurate salaries in Roster & Cap (zero `$0` / `—` salary holes!).
       if (rosterBucket === 'active' && !contractsByYear[curYrKey]) {
         const carryCap = capHit2026 > 0 ? capHit2026 : 840000;
         const carryBase = Number(nonActiveCurCharge?.baseSalary || carryCap);
         const carryBonus = Math.max(0, carryCap - carryBase);
+        capHit2026 = carryCap;
         contractsByYear[curYrKey] = {
           baseSalary: carryBase,
           proratedBonus: carryBonus,
@@ -2348,6 +2350,8 @@ async function buildTeamBundle(team, leagueCtx, { geminiApiKey = '', overflowApi
           capSavingsPostJune1: Math.max(0, carryCap - Number(nonActiveCurCharge?.deadMoney || carryBonus)),
           guaranteedSalary: 0
         };
+      } else if (capHit2026 === 0 && contractsByYear[curYrKey]?.capNumber > 0) {
+        capHit2026 = Number(contractsByYear[curYrKey].capNumber);
       }
       const resolvedOtcId =
         otcEntry?.otcId || otcNonActiveEntry?.otcId || otcDir?.otcId || resolvedIdentity.otcId || null;
@@ -2523,16 +2527,17 @@ async function buildTeamBundle(team, leagueCtx, { geminiApiKey = '', overflowApi
         secondaryMedicalInjury ||
         '';
 
+      const scopedIrActivationNote = scopeBeatTextToPlayer(`${rawShortComment} ${rawLongComment}`, fullName) || scopedShortComment || `${rawShortComment} ${rawLongComment}`;
       const notActivatedForCurrentWeek =
         /not activated|didn't activate|did not activate|remains on injured reserve|ruled out|will miss /i.test(
-          `${rawShortComment} ${rawLongComment}`
+          scopedIrActivationNote
         );
       const isIrReturnQuestionable =
         rosterBucket === 'ir' &&
         !notActivatedForCurrentWeek &&
         (offInjRec?.gameStatus === 'Questionable' ||
           /(listed as questionable|questionable for sunday|likely will be activated|expected to be activated)/i.test(
-            `${rawShortComment} ${rawLongComment}`
+            scopedIrActivationNote
           ));
       const hasOfficialIrPractice =
         rosterBucket === 'ir' &&
@@ -2558,6 +2563,7 @@ async function buildTeamBundle(team, leagueCtx, { geminiApiKey = '', overflowApi
       const irClassification =
         rosterBucket === 'ir' || rosterBucket === 'suspended'
           ? classifyIrAndReserveTimeline({
+              playerName: fullName,
               statusRaw: rawStatus,
               fantasyStatusAbbr: irFantasyAbbr,
               injuryType: explicitInjType || leadParenBodyPart || 'Undisclosed',
@@ -2820,6 +2826,7 @@ async function buildTeamBundle(team, leagueCtx, { geminiApiKey = '', overflowApi
             null,
           espnJersey: a.jersey
         }),
+        ...(offRosRec?.jersey != null ? { jerseySource: 'club' } : {}),
         position: pos,
         unit,
         rosterBucket,
@@ -3114,6 +3121,7 @@ async function buildTeamBundle(team, leagueCtx, { geminiApiKey = '', overflowApi
 
     const oppIrCls = isOppIr
       ? classifyIrAndReserveTimeline({
+          playerName: nm,
           statusRaw: effectiveOppStatus || rawOppStatus || 'Injured Reserve',
           fantasyStatusAbbr: inj?.details?.fantasyStatus?.abbreviation || '',
           injuryType: effectiveOppInj || 'Reserve / IR',

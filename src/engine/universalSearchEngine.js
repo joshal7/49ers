@@ -327,21 +327,34 @@ const STOP_WORDS = new Set([
   'today', 'tomorrow', 'yesterday', 'week', 'year', 'time', 'http', 'https', 'www', 'com'
 ]);
 
-const SOURCE_ALIASES_BY_NAME = {
-  'nbc sports bay area': ['nbcsba', 'nbc', 'bay area', 'maiocco', 'jennifer lee chan'],
+const LEAGUE_SOURCE_ALIASES_BY_NAME = {
   'profootballtalk': ['pft', 'florio', 'nbc pft'],
-  '49ers webzone': ['webzone', '49erswebzone'],
-  'niners nation': ['ninersnation', 'sbnation'],
-  'the athletic': ['athletic', 'barrows', 'kawakami', 'lombardi'],
-  '49ers.com official': ['49ers.com', 'official', 'team site'],
+  'the athletic': ['athletic'],
   'the qb school': ['qb school', 'jto', 'osullivan', "o'sullivan", 'jt osullivan'],
-  "jonnydel's football academy": ['jonnydel', '49ers playbook', 'football academy'],
-  'knbr 680': ['knbr', 'radio', '680'],
-  'the sf standard': ['sf standard', 'standard', 'kawakami'],
-  'espn': ['espn', 'wagoner', 'schefter', 'espn nfl'],
+  'espn': ['espn', 'schefter', 'espn nfl'],
   'nfl network': ['nfln', 'rapoport', 'pelissero', 'garafolo'],
   'nfl trade rumors': ['trade rumors', 'nfltr']
 };
+
+const SF_ONLY_SOURCE_ALIASES_BY_NAME = {
+  'nbc sports bay area': ['nbcsba', 'nbc', 'bay area', 'maiocco', 'jennifer lee chan'],
+  '49ers webzone': ['webzone', '49erswebzone'],
+  'niners nation': ['ninersnation', 'sbnation'],
+  'the athletic': ['barrows', 'kawakami', 'lombardi'],
+  '49ers.com official': ['49ers.com', 'official', 'team site'],
+  "jonnydel's football academy": ['jonnydel', '49ers playbook', 'football academy'],
+  'knbr 680': ['knbr', 'radio', '680'],
+  'the sf standard': ['sf standard', 'standard', 'kawakami'],
+  'espn': ['wagoner']
+};
+
+function getSourceAliasesForName(normKey = '') {
+  if (!normKey) return [];
+  const base = LEAGUE_SOURCE_ALIASES_BY_NAME[normKey] || [];
+  const isSf = getActiveTeamConfig()?.abbr === 'SF';
+  const sfExtra = isSf ? SF_ONLY_SOURCE_ALIASES_BY_NAME[normKey] || [] : [];
+  return sfExtra.length > 0 ? [...base, ...sfExtra] : base;
+}
 
 export function normalizeSearchText(s = '') {
   return String(s || '')
@@ -549,8 +562,8 @@ export function buildUniversalSearchLexicon({
     }
 
     const extraAliases = [
-      ...(SOURCE_ALIASES_BY_NAME[normalizeSearchText(cleanName)] || []),
-      ...(SOURCE_ALIASES_BY_NAME[normalizeSearchText(cleanOutlet)] || []),
+      ...getSourceAliasesForName(normalizeSearchText(cleanName)),
+      ...getSourceAliasesForName(normalizeSearchText(cleanOutlet)),
       ...aliases
     ];
     const aliasNorms = [...new Set(extraAliases.map(normalizeSearchText).filter(Boolean))];
@@ -1167,8 +1180,11 @@ function doesItemMatchSource(item = {}, sourceFilter = null) {
   if (targetName && targetName.length >= 2 && hay.includes(targetName)) return true;
   if (targetOutlet && targetOutlet.length >= 3 && hay.includes(targetOutlet)) return true;
 
-  // Check alias expansions (e.g., NBC Sports Bay Area <-> NBCSBA)
-  const aliases = SOURCE_ALIASES_BY_NAME[targetName] || SOURCE_ALIASES_BY_NAME[targetOutlet] || [];
+  // Check alias expansions (team-scoped so SF beat aliases never leak into other 31 clubs)
+  const aliases = [
+    ...getSourceAliasesForName(targetName),
+    ...getSourceAliasesForName(targetOutlet)
+  ];
   if (aliases.some(al => hay.includes(normalizeSearchText(al)))) return true;
 
   return false;
@@ -1279,10 +1295,10 @@ export function matchNewsItemSearchQuery(item = {}, rawQuery = '', { sourceFilte
   const normConfirming = normalizeSearchText(confirmingStr);
   const normCategory = normalizeSearchText(`${item.category || ''} ${item.type || ''} ${item.breakingBadge || ''}`);
 
-  // Add outlet/source alias expansions to source haystack so "nbcsba", "pft", "webzone", "qbschool" match cleanly
+  // Add outlet/source alias expansions to source haystack (team-scoped for all 32 NFL clubs)
   const sourceAliasExtra = [
-    ...(SOURCE_ALIASES_BY_NAME[normalizeSearchText(item.outletName || '')] || []),
-    ...(SOURCE_ALIASES_BY_NAME[normalizeSearchText(displayAuthor)] || [])
+    ...getSourceAliasesForName(normalizeSearchText(item.outletName || '')),
+    ...getSourceAliasesForName(normalizeSearchText(displayAuthor))
   ].join(' ');
   const normSourceExpanded = normalizeSearchText(`${sourceStr} ${sourceAliasExtra}`);
 

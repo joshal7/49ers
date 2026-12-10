@@ -1041,7 +1041,9 @@ await test('4. Headless Chrome E2E: Cross-team Matchup opposing player dossiers 
   } finally {
     cdp.close();
     chrome.proc.kill('SIGKILL');
-    fs.rmSync(chrome.userDataDir, { recursive: true, force: true });
+    try {
+      fs.rmSync(chrome.userDataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 120 });
+    } catch {}
     server.close();
   }
 });

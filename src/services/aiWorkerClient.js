@@ -749,7 +749,7 @@ async function callGeminiDirectWithCascade({
         if (thinkingConfig?.thinkingLevel === 'XHIGH') {
           const highFallbackPayload = {
             systemInstruction: { parts: [{ text: systemInstructionText }] },
-            ...(useGoogleSearch ? { tools: [{ google_search: {} }] } : {}),
+            ...(effectiveUseSearch ? { tools: [{ google_search: {} }] } : {}),
             generationConfig: {
               temperature,
               thinkingConfig: { thinkingLevel: 'HIGH' }
@@ -764,7 +764,12 @@ async function callGeminiDirectWithCascade({
         if (res.status === 400) {
           const dynamicPayload = {
             systemInstruction: { parts: [{ text: systemInstructionText }] },
-            generationConfig: { temperature },
+            generationConfig: {
+              temperature,
+              ...(thinkingConfig?.thinkingLevel === 'MEDIUM' || thinkingConfig?.thinkingLevel === 'LOW'
+                ? { thinkingConfig: { thinkingLevel: 'LOW' } }
+                : {})
+            },
             contents: [{ role: 'user', parts: [{ text: userText }] }]
           };
           try {
@@ -1175,18 +1180,20 @@ async function callGeminiDirectStreamWithCascade({
       }
       if (/thinking|xhigh|medium|invalid_argument/i.test(errPreview)) {
         if (thinkingConfig?.thinkingLevel === 'XHIGH' || thinkingConfig?.thinkingLevel === 'MEDIUM') {
-          const highFallbackPayload = {
+          // Never upgrade Fast-mode MEDIUM -> HIGH on 400 (which explodes latency); downgrade MEDIUM -> LOW, XHIGH -> HIGH!
+          const nextLevel = thinkingConfig?.thinkingLevel === 'MEDIUM' ? 'LOW' : 'HIGH';
+          const fallbackThinkingPayload = {
             systemInstruction: { parts: [{ text: systemInstructionText }] },
             ...(effectiveUseSearch ? { tools: [{ google_search: {} }] } : {}),
             generationConfig: {
               temperature,
-              thinkingConfig: { thinkingLevel: 'HIGH' }
+              thinkingConfig: { thinkingLevel: nextLevel }
             },
             contents: [{ role: 'user', parts: [{ text: userText }] }]
           };
           try {
-            res = await fetchPostJsonWithTimeout(activeUrl, highFallbackPayload, perAttemptTimeoutMs);
-            if (res.ok) thinkingLevelUsed = 'HIGH';
+            res = await fetchPostJsonWithTimeout(activeUrl, fallbackThinkingPayload, perAttemptTimeoutMs);
+            if (res.ok) thinkingLevelUsed = nextLevel;
           } catch {}
         }
         if (res.status === 400) {
@@ -4361,6 +4368,26 @@ export function collectAuthoritative2026TeamRecords(appData = null) {
   if (activeAbbr && parsedSelf) {
     setRec(activeAbbr, parsedSelf.w, parsedSelf.l, parsedSelf.t);
   }
+  // Reconcile active team's record directly from completed regular-season schedule games so
+  // lagging ESPN `/standings` (10–45m post-Final lag!) NEVER poisons post-game briefs with pre-game W-L-T!
+  const completedRegGames = (appData.scheduleMatchup?.schedule || []).filter(
+    g => g && g.completed && String(g.seasonType || 'REG').toUpperCase() === 'REG' && /^(?:W|L|T)$/i.test(String(g.result || '').trim())
+  );
+  if (activeAbbr && completedRegGames.length > 0) {
+    let sw = 0;
+    let sl = 0;
+    let st = 0;
+    for (const g of completedRegGames) {
+      const r = String(g.result || '').trim().toUpperCase();
+      if (r === 'W') sw += 1;
+      else if (r === 'L') sl += 1;
+      else if (r === 'T') st += 1;
+    }
+    const existingSelf = byAbbr.get(activeAbbr);
+    if (!existingSelf || completedRegGames.length > existingSelf.gamesPlayed) {
+      setRec(activeAbbr, sw, sl, st);
+    }
+  }
   return byAbbr;
 }
 
@@ -4401,7 +4428,7 @@ const PRE_GAME_RECORD_FRAMING_RE =
   /\b(?:entering(?:\s+(?:the\s+game|sunday|monday|thursday|saturday|week\s+\d+))?(?:\s+at)?|entered(?:\s+at)?|coming\s+in(?:\s+at)?|came\s+in(?:\s+at)?|prior\s+to|previously|previously\s+at|who\s+entered|who\s+were|formerly)\s*$/i;
 
 const HYPOTHETICAL_OR_SUBRECORD_CONTEXT_RE =
-  /\b(?:if\b|would|could|might|proj(?:ected|ection)?|finish(?:es|ing)?|win(?:s|ning)?\s+out|lose(?:s|ing)?\s+out|scenario|hypothetical|simulat(?:ed|ion)|tie[-\s]?break(?:er|ing)?|becomes?|reach(?:es|ing)?|end(?:s|ing)?\s+(?:the\s+season\s+)?at|both\s+(?:teams?\s+)?(?:at|finish|sit)|drop(?:s|ping)?\s+to|climb(?:s|ing)?\s+to|fall(?:s|ing)?\s+to|move(?:s|ing)?\s+to|improve(?:s|ing)?\s+to|path\s+to|nfc|afc|conference|division(?:al)?|common\s+(?:games?|opponents?)|home\s+record|road\s+record|away\s+record|last\s+season|prior\s+season|in\s+20(?:1\d|2[0-5])\b|20(?:1\d|2[0-5])\s+season|since\s+20|all[-\s]?time)\b/i;
+  /\b(?:if\b|had\s+[a-z0-9 .'-]{1,28}\s+(?:beaten|beat|won|lost|defeated|dropped|pulled\s+off)|would|could|might|proj(?:ected|ection)?|finish(?:es|ing)?|win(?:s|ning)?\s+out|lose(?:s|ing)?\s+out|scenario|hypothetical|counterfactual|simulat(?:ed|ion)|tie[-\s]?break(?:er|ing)?|becomes?|reach(?:es|ing)?|end(?:s|ing)?\s+(?:the\s+season\s+)?at|both\s+(?:teams?\s+)?(?:at|finish|sit)|drop(?:s|ping)?\s+to|climb(?:s|ing)?\s+to|fall(?:s|ing)?\s+to|move(?:s|ing)?\s+to|improve(?:s|ing)?\s+to|path\s+to|nfc|afc|conference|division(?:al)?|common\s+(?:games?|opponents?)|home\s+record|road\s+record|away\s+record|last\s+season|prior\s+season|in\s+20(?:1\d|2[0-5])\b|20(?:1\d|2[0-5])\s+season|since\s+20|all[-\s]?time)\b/i;
 
 function recordNeedsAnArticle(recDisplay = '') {
   return /^(?:8|11|18)-/.test(String(recDisplay || ''));
@@ -4474,6 +4501,7 @@ export function repairHallucinatedTeamRecordsInText(text = '', appData = null, o
       if (delta === 1 && enforceExactPostGame) {
         const beforeSlice = String(fullStr || '').slice(Math.max(0, matchIdx - 42), matchIdx);
         if (PRE_GAME_RECORD_FRAMING_RE.test(beforeSlice)) return false;
+        if (HYPOTHETICAL_OR_SUBRECORD_CONTEXT_RE.test(aroundSlice)) return false;
         // Only promote a 1-game-older pre-game record (fewer games played) to the post-game record
         if (citedGames < auth.gamesPlayed) return true;
       }
@@ -6607,8 +6635,13 @@ export async function hydrateDailyTopNewsBriefFromSharedKv({
   const kvPromise = (async () => {
     try {
       const workerCycleKey = `${activeCycle}-v5`;
+      const briefOppAbbr = String(
+        cycleState.targetGame?.opponent?.abbr || appData?.scheduleMatchup?.upcomingMatchup?.oppAbbr || ''
+      )
+        .replace(/[^A-Za-z0-9]/g, '')
+        .toUpperCase();
       const kvGetRes = await fetchWithTimeout(
-        `${baseUrl}/api/daily-news-brief?team=${encodeURIComponent(activeTeam.abbr)}&cycleKey=${encodeURIComponent(workerCycleKey)}&allowLatest=1`,
+        `${baseUrl}/api/daily-news-brief?team=${encodeURIComponent(activeTeam.abbr)}&cycleKey=${encodeURIComponent(workerCycleKey)}&allowLatest=1${briefOppAbbr ? `&oppAbbr=${encodeURIComponent(briefOppAbbr)}` : ''}`,
         {
           method: 'GET',
           cache: 'no-store',
@@ -6887,6 +6920,12 @@ export async function refreshDailyTopNewsBriefIfDue({
         return { updated: false, reason: 'no_source_candidates' };
       }
     const workerCycleKey = `${activeCycle}-v5`;
+    const briefOppAbbr = String(
+      cycleState.targetGame?.opponent?.abbr || appData?.scheduleMatchup?.upcomingMatchup?.oppAbbr || ''
+    )
+      .replace(/[^A-Za-z0-9]/g, '')
+      .toUpperCase();
+    let staleKvInvalidated = false;
 
     // 1. ALWAYS check Shared Worker KV first whenever `workerBaseUrl` is configured (even if a local
     //    `geminiApiKey` is set or a prior direct synthesis attempt is cooling down!) — 0 Gemini credits spent
@@ -6894,7 +6933,7 @@ export async function refreshDailyTopNewsBriefIfDue({
     if (baseUrl && !force) {
       try {
         const kvGetRes = await fetchWithTimeout(
-          `${baseUrl}/api/daily-news-brief?team=${encodeURIComponent(activeTeam.abbr)}&cycleKey=${encodeURIComponent(workerCycleKey)}`,
+          `${baseUrl}/api/daily-news-brief?team=${encodeURIComponent(activeTeam.abbr)}&cycleKey=${encodeURIComponent(workerCycleKey)}${briefOppAbbr ? `&oppAbbr=${encodeURIComponent(briefOppAbbr)}` : ''}`,
           {
             method: 'GET',
             cache: 'no-store',
@@ -6930,6 +6969,11 @@ export async function refreshDailyTopNewsBriefIfDue({
                 modelUsed: fromKv.modelUsed,
                 cycleKey: activeCycle
               };
+            }
+            if (fromKv) {
+              // KV returned an entry for this cycleKey that failed live-state freshness (e.g. practice report
+              // arrived after 5pm brief): signal `forceRefresh: true` on POST so Worker regenerates instead of looping!
+              staleKvInvalidated = true;
             }
           }
         }
@@ -6985,8 +7029,9 @@ export async function refreshDailyTopNewsBriefIfDue({
               },
               body: JSON.stringify({
                 teamAbbr: activeTeam.abbr,
+                ...(briefOppAbbr ? { oppAbbr: briefOppAbbr } : {}),
                 cycleKey: workerCycleKey,
-                forceRefresh: Boolean(force),
+                forceRefresh: Boolean(force || staleKvInvalidated),
                 prompt: promptText,
                 systemPrompt
               })
@@ -6997,7 +7042,7 @@ export async function refreshDailyTopNewsBriefIfDue({
             const json = await parseJsonResponseOrThrow(res);
             modelUsed = json?.modelUsed || modelUsed;
             rawSynthesizedText = String(json?.rawText || '');
-            normalized = parseAndSanitizeDailyTopNewsBrief(
+            const candidate = parseAndSanitizeDailyTopNewsBrief(
               json?.data || json?.rawText,
               sourceCandidates,
               appData,
@@ -7010,6 +7055,10 @@ export async function refreshDailyTopNewsBriefIfDue({
                 source: 'live-gemini-daily'
               }
             );
+            // Never persist a Worker `cached: true` brief back into localStorage if it still fails live-state freshness
+            if (candidate && (!json?.cached || !isDailyBriefStaleForLiveState(candidate, appData, nowMs))) {
+              normalized = candidate;
+            }
           }
         } catch {
           // Fall through to direct browser key if Worker is unreachable and `effectiveKey` is configured
@@ -7061,6 +7110,7 @@ export async function refreshDailyTopNewsBriefIfDue({
               },
               body: JSON.stringify({
                 teamAbbr: activeTeam.abbr,
+                ...(briefOppAbbr ? { oppAbbr: briefOppAbbr } : {}),
                 cycleKey: workerCycleKey,
                 seedRawText: rawSynthesizedText,
                 seedData: normalized,

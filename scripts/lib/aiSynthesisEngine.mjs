@@ -425,6 +425,7 @@ async function callGeminiCascade(
           (!quotaState || isSearchGroundingAllowed(quotaState, Date.now()))
       );
       const searchModes = trySearchFirst ? [true, false] : [false];
+      let searchFailedQuota = false;
 
       for (const useSearch of searchModes) {
         const { tools: _origTools, ...payloadWithoutTools } = payload || {};
@@ -475,8 +476,9 @@ async function callGeminiCascade(
                 nowMs: Date.now(),
                 config: quotaConfig
               });
-              // If search=true failed 429 and direct search=false just succeeded 200, disable search for rest of PT day!
-              if (trySearchFirst && !useSearch) {
+              // Only disable search for rest of PT day when search failed with genuine quota/permission error (429/403),
+              // NOT on transient 500/timeout errors!
+              if (trySearchFirst && !useSearch && searchFailedQuota) {
                 markSearchGroundingUnavailableToday(quotaState, Date.now());
               }
             });
@@ -499,6 +501,9 @@ async function callGeminiCascade(
           });
         }
         reservationId = null;
+        if (useSearch && (res.status === 429 || res.status === 403)) {
+          searchFailedQuota = true;
+        }
         if (useSearch && (res.status === 429 || res.status === 400 || res.status === 403)) {
           // Immediately retry direct (`search=false`) on this same model before failing over!
           continue;

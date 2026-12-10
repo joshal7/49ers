@@ -1297,8 +1297,29 @@ function buildTieredRumorsForTeam({
     const title = String(item.title || '');
     const text = `${title} ${item.summary || ''}`;
     if (/\bmock draft\b/i.test(title)) return false;
-    if (item.category === 'trades') return true;
-    return /\b(trade[ds]?|trading|trade deadline|trade block|acquir(?:ed|ing)|salary cap|cap space|contract extension)\b/i.test(text);
+    // Never let IR return designations, injury reports, or GM/coach extensions masquerade as Trade Rumors!
+    if (
+      /\b(?:designate[ds]?\s+[\s\S]{0,36}\s+for\s+return|practice\s+window|activated\s+from\s+(?:ir|injured\s+reserve)|placed\s+on\s+(?:ir|injured\s+reserve))\b/i.test(
+        title
+      )
+    ) {
+      return false;
+    }
+    if (
+      /\b(?:general\s+manager|gm\b|head\s+coach|offensive\s+coordinator|defensive\s+coordinator|john\s+lynch|kyle\s+shanahan)\b[\s\S]{0,40}\b(?:extension|extended|contract)\b/i.test(
+        title
+      ) &&
+      !/\b(?:trade[ds]?|trading|trade\s+block|trade\s+deadline|acquir(?:ed|ing))\b/i.test(title)
+    ) {
+      return false;
+    }
+    if (item.category === 'trades') {
+      // Even when categorized under combined `Trades & Roster`, require trade/acquisition/cap-move intent for Trade Hub rumors
+      return /\b(trade[ds]?|trading|trade deadline|trade block|acquir(?:ed|ing)|free agent|signing|signed|released|waived|salary cap|cap space|restructur(?:e|ed|ing))\b/i.test(
+        text
+      );
+    }
+    return /\b(trade[ds]?|trading|trade deadline|trade block|acquir(?:ed|ing))\b/i.test(title);
   });
 
   for (const item of tradeNews.slice(0, 3)) {

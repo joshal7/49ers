@@ -74,8 +74,10 @@ import {
   decodeHtmlEntities,
   extractXSyndicationMedia,
   isAllowedInlineVideoStreamUrl,
+  isCommercialFantasyOrBettingFiller,
   isLeagueWideFilmAnalyticsTweet,
   isPromotionalAdvertisement,
+  isStaleSeasonHeadline,
   normalizeMultilineSocialText,
   stripHtmlAndDecodeEntities
 } from '../src/engine/linkIntegrity.js';
@@ -577,6 +579,7 @@ async function callGeminiSinglePass(
         attempts.push({ withSearch: false, thinkingConfig: { thinkingLevel: 'HIGH' } });
       }
 
+      let searchFailedQuota = false;
       for (let idx = 0; idx < attempts.length; idx++) {
         const { withSearch, thinkingConfig } = attempts[idx];
         const attemptTimeoutMs = withSearch
@@ -616,6 +619,9 @@ async function callGeminiSinglePass(
             });
             activeReservationId = null;
             stateDirty = true;
+            if (withSearch && (res.status === 429 || res.status === 403)) {
+              searchFailedQuota = true;
+            }
             if (withSearch && (res.status === 400 || res.status === 403 || res.status === 429 || res.status >= 500)) continue;
             if (!withSearch && res.status === 400 && thinkingConfig?.thinkingLevel === 'XHIGH') continue;
             break;
@@ -637,8 +643,8 @@ async function callGeminiSinglePass(
             nowMs: Date.now()
           });
           activeReservationId = null;
-          if (trySearchFirst && !withSearch) {
-            // Search failed 429 while direct succeeded 200 -> disable search for rest of PT day (zero wasted 2x retries!)
+          if (trySearchFirst && !withSearch && searchFailedQuota) {
+            // Only disable search for rest of PT day on genuine 429/403 quota/permission failures (not transient 500/timeouts!)
             markSearchGroundingUnavailableToday(quotaState, Date.now());
           }
           stateDirty = true;
@@ -2427,9 +2433,11 @@ export default {
             ).replace(/&amp;/g, '&');
             if (!title || !/^https:\/\//i.test(link) || seenUrls.has(link)) continue;
             if (isPromotionalAdvertisement({ type: 'article', title, summary, url: link })) continue;
+            if (isCommercialFantasyOrBettingFiller(title, summary, link) || isStaleSeasonHeadline(title)) continue;
             if ((src.filterByTeam || src.sfOnly) && teamMentionRe && !teamMentionRe.test(`${title} ${summary}`)) continue;
-            seenUrls.add(link);
             const pubMs = pubRaw ? Date.parse(pubRaw) : nowEdgeMs;
+            if (Number.isFinite(pubMs) && nowEdgeMs - pubMs > 14 * 86_400_000) continue;
+            seenUrls.add(link);
             items.push({
               id: `team_edge_${team.slug}_${src.outletId}_${items.length}`,
               type: 'article',
@@ -2476,6 +2484,13 @@ export default {
                   return;
                 }
                 const handle = syn.user?.screen_name || fallbackHandle;
+                const handleLower = String(handle || '').toLowerCase();
+                const isNationalEmbeddedHandle = WORKER_NATIONAL_HANDLE_SET.has(handleLower);
+                const snowMs = Number((BigInt(sid) >> 22n) + 1288834974657n);
+                // Reject stale embedded tweets (>14 days old) and off-team national-insider tweets (e.g. Schefter/Rapoport
+                // tweets about another club embedded inside a PFR/USA Today Wire roundup) before emitting to client!
+                if (Number.isFinite(snowMs) && nowEdgeMs - snowMs > 14 * 86_400_000) return;
+                if (isNationalEmbeddedHandle && teamMentionRe && !teamMentionRe.test(txt)) return;
                 const bestMp4 = synMedia.mp4Url;
                 const durMs = synMedia.durationMs;
                 const durFmt =
@@ -2483,7 +2498,6 @@ export default {
                     ? `${Math.floor(durMs / 60000)}:${String(Math.round((durMs % 60000) / 1000)).padStart(2, '0')}`
                     : '';
                 const thumb = synMedia.imageUrl || '';
-                const snowMs = Number((BigInt(sid) >> 22n) + 1288834974657n);
                 const postUrl = `https://x.com/${handle}/status/${sid}`;
                 if (seenUrls.has(postUrl)) return;
                 seenUrls.add(postUrl);
@@ -2506,8 +2520,8 @@ export default {
                   hasInlineChartImage: Boolean(synMedia.isPhoto || (synMedia.imageUrls && synMedia.imageUrls.length > 1)) || undefined,
                   duration: durFmt || undefined,
                   embeddable: true,
-                  outletId: 'x_beat',
-                  outletName: 'X Beat',
+                  outletId: isNationalEmbeddedHandle ? 'nfl_network' : 'x_beat',
+                  outletName: isNationalEmbeddedHandle ? 'NFL Insiders' : 'X Beat',
                   author: syn.user?.name ? decodeHtmlEntities(syn.user.name) : `@${handle}`,
                   authorHandle: `@${handle}`,
                   authorProfileUrl: `https://x.com/${handle}`,
@@ -2708,7 +2722,7 @@ export default {
           })
         ]);
 
-        const rwByTeam = parseRotoWireInactivesHtml(rotoHtml, targetTeams);
+        const rwByTeam = parseRotoWireInactivesHtml(rotoHtml, targetTeams, { expectedWeek: week });
         const discoveredByTeam = {};
         const sourceUrlByTeam = {};
         targetTeams.forEach((abbr, idx) => {
@@ -2813,10 +2827,12 @@ export default {
                 if (parsed.activeNames?.length >= 44) {
                   slot.activeNames = Array.from(new Set([...(slot.activeNames || []), ...parsed.activeNames]));
                 }
-                if (slot.inactives.length < 3 && !parsed.usedDidNotPlayMode) {
+                // GameId-scoped ESPN Official Game Roster strictly supersedes undated RotoWire scrapes (`sourceRank <= 3`),
+                // while respecting Official Club Inactives Articles (`sourceRank === 4`).
+                if ((slot.inactives.length < 3 || Number(slot.sourceRank || 0) < 4) && !parsed.usedDidNotPlayMode && parsed.inactives.length >= 3) {
                   slot.inactives = parsed.inactives;
-                  slot.officialPosted = parsed.inactives.length >= 3;
-                  slot.sourceRank = 3;
+                  slot.officialPosted = true;
+                  slot.sourceRank = 3.5;
                   slot.sourceLabel = 'ESPN Official Game Roster';
                 }
               } catch {}
@@ -2889,10 +2905,12 @@ export default {
           /[^A-Za-z0-9@_-]/g,
           ''
         );
+        const oppAbbr = String(url.searchParams.get('oppAbbr') || '').replace(/[^A-Za-z0-9]/g, '').toUpperCase();
         const allowLatest = url.searchParams.get('allowLatest') === '1';
         const kvKey = `daily_news_brief_v7:${team.abbr}:${cycleKey}`;
         const existing = await env.SHARED_CACHE?.get(kvKey, 'json');
-        if (existing && !hasCrossTeam49ersLeak(existing.rawText || JSON.stringify(existing.data || ''), team)) {
+        const effectiveGetOpp = oppAbbr || String(existing?.oppAbbr || '').toUpperCase();
+        if (existing && !hasCrossTeam49ersLeak(existing.rawText || JSON.stringify(existing.data || ''), team, effectiveGetOpp)) {
           return jsonResp({ cached: true, teamAbbr: team.abbr, ...existing }, 200, cors, noStoreHeaders);
         }
         if (allowLatest) {
@@ -2902,10 +2920,11 @@ export default {
             !requestedPostGame ||
             (/@postgame-/i.test(String(latest?.cycleKey || '')) &&
               String(latest?.cycleKey || '').slice(0, 10) >= cycleKey.slice(0, 10));
+          const effectiveLatestOpp = oppAbbr || String(latest?.oppAbbr || '').toUpperCase();
           if (
             latest &&
             latestIsSameOrNewerPostGame &&
-            !hasCrossTeam49ersLeak(latest.rawText || JSON.stringify(latest.data || ''), team)
+            !hasCrossTeam49ersLeak(latest.rawText || JSON.stringify(latest.data || ''), team, effectiveLatestOpp)
           ) {
             return jsonResp(
               { cached: true, latestFallback: true, teamAbbr: team.abbr, ...latest },
@@ -2931,12 +2950,14 @@ export default {
           return jsonResp({ error: 'Invalid daily news brief payload' }, 400, cors, noStoreHeaders);
         }
         const cycleKey = String(body.cycleKey || new Date().toISOString().slice(0, 10)).replace(/[^A-Za-z0-9@_-]/g, '');
+        const oppAbbr = String(body.oppAbbr || url.searchParams.get('oppAbbr') || '').replace(/[^A-Za-z0-9]/g, '').toUpperCase();
         const kvKey = `daily_news_brief_v7:${team.abbr}:${cycleKey}`;
         const existing = await env.SHARED_CACHE?.get(kvKey, 'json');
+        const effectivePostOpp = oppAbbr || String(existing?.oppAbbr || '').toUpperCase();
         if (
           existing &&
           !body.forceRefresh &&
-          !hasCrossTeam49ersLeak(existing.rawText || JSON.stringify(existing.data || ''), team)
+          !hasCrossTeam49ersLeak(existing.rawText || JSON.stringify(existing.data || ''), team, effectivePostOpp)
         ) {
           return jsonResp({ cached: true, teamAbbr: team.abbr, ...existing }, 200, cors, noStoreHeaders);
         }
@@ -2958,11 +2979,12 @@ export default {
             return jsonResp({ error: 'Invalid daily news brief seed payload' }, 400, cors, noStoreHeaders);
           }
           const seedCheckText = `${cleanSeedRawText} ${JSON.stringify(validSeedData || '')}`;
-          if (hasCrossTeam49ersLeak(seedCheckText, team)) {
+          if (hasCrossTeam49ersLeak(seedCheckText, team, oppAbbr)) {
             return jsonResp({ error: 'Rejected cross-team contamination in daily brief seed' }, 422, cors, noStoreHeaders);
           }
           const seeded = {
             teamAbbr: team.abbr,
+            ...(oppAbbr ? { oppAbbr } : {}),
             cycleKey,
             modelUsed: String(body.modelUsed || PRIMARY_GEMINI_REASONING_MODEL).slice(0, 64),
             generatedAt: String(body.generatedAt || new Date().toISOString()).slice(0, 40),
@@ -3013,6 +3035,7 @@ export default {
           if (!gen.ok) return jsonResp({ error: gen.error }, gen.status || 502, cors, noStoreHeaders);
           const payloadOut = {
             teamAbbr: team.abbr,
+            ...(oppAbbr ? { oppAbbr } : {}),
             cycleKey,
             modelUsed: gen.modelUsed,
             thinkingLevel: gen.thinkingLevelUsed,
@@ -3020,7 +3043,7 @@ export default {
             generatedAt: new Date().toISOString(),
             rawText: gen.rawText
           };
-          if (isCacheableStructuredIntel(gen.rawText, team)) {
+          if (isCacheableStructuredIntel(gen.rawText, team, oppAbbr)) {
             const serializedOut = JSON.stringify(payloadOut);
             const existingLatestGen = await env.SHARED_CACHE?.get(latestKvKey, 'json').catch(() => null);
             const shouldPromoteGenLatest = shouldAdvanceLatestBriefPointer(existingLatestGen, payloadOut);

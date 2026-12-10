@@ -605,8 +605,9 @@ function renderAnimatedFootballFieldCard(model, fieldAnimKey = 0) {
     uprightH: 30.5
   };
 
-  // Field Goal dotted parabolic trajectory from kick spot through the target goalpost uprights (ESPN-style)
-  const fgTargetIsRight = sit.possessionSide === 'away';
+  // Field Goal dotted parabolic trajectory from kick spot through the KICKING team's target uprights
+  // (on a missed FG, `sit.possessionSide` has already flipped to the defense, so always use `sit.fgKickingSide`!)
+  const fgTargetIsRight = (sit.fgKickingSide || sit.possessionSide) === 'away';
   const fgTargetPt = fgTargetIsRight
     ? { x: gpR.crossX, y: gpR.crossY - 15.5 }
     : { x: gpL.crossX, y: gpL.crossY - 15.5 };

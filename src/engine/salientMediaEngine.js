@@ -44,7 +44,7 @@ const DEPARTED_PLAYER_PHOTO_TITLE_RE =
 const RIVAL_TROLL_TITLE_RE =
   /\b(?:jab\s+at|poke(?:s|d)?\s+fun\s+at|troll(?:s|ed|ing)?|mocks?|mocked|roast(?:s|ed)?)\b/i;
 const GENERIC_CLUB_GRAPHIC_TITLE_RE =
-  /\b(?:power\s+rankings?|how\s+to\s+watch|where\s+to\s+watch|watch,?\s*listen|tv,?\s*stream|ways\s+to\s+watch|where\s+the\s+[a-z0-9\s]+\s+stand|viewing\s+guide|broadcast\s+info|game\s+preview|matchup\s+preview|keys\s+to\s+(?:victory|winning|beat(?:ing)?)|bold\s+predictions?|score\s+predictions?|staff\s+predictions?|expert\s+picks|injury\s+report|practice\s+report|game\s+status(?:\s+report)?|game\s+designations?|inactives?(?:\s+list|\s+report)?|depth\s+chart|roster\s+moves?|transactions?|waiver\s+claims?|uniform\s+combination|release\s+uniform|schedule\s+release|mailbag|wallpaper|sweepstakes|giveaway|foodie\s+passport|small\s+business|community\s+(?:support|event|clinic|outreach)|cheerleaders?|junior\s+cheer|cheer\s+clinic|off\s+the\s+field|mock\s+draft|betting\s+odds|point\s+spreads?|s\d+\s*ep\.?\s*\d+|season\s+\d+\s*,?\s*ep(?:isode)?\.?\s*\d+|the\s+sound\s+of\s+the\s+)\b/i;
+  /\b(?:power\s+rankings?|playoff\s+picture|game\s+recap|coaching\s+notebook|how\s+to\s+watch|where\s+to\s+watch|watch,?\s*listen|tv,?\s*stream|ways\s+to\s+watch|where\s+the\s+[a-z0-9\s]+\s+stand|viewing\s+guide|broadcast\s+info|game\s+preview|matchup\s+preview|keys\s+to\s+(?:victory|winning|beat(?:ing)?)|bold\s+predictions?|score\s+predictions?|staff\s+predictions?|expert\s+picks|injury\s+report|practice\s+report|game\s+status(?:\s+report)?|game\s+designations?|inactives?(?:\s+list|\s+report)?|depth\s+chart|roster\s+moves?|transactions?|waiver\s+claims?|uniform\s+combination|release\s+uniform|schedule\s+release|mailbag|wallpaper|sweepstakes|giveaway|foodie\s+passport|small\s+business|community\s+(?:support|event|clinic|outreach)|cheerleaders?|junior\s+cheer|cheer\s+clinic|off\s+the\s+field|mock\s+draft|betting\s+odds|point\s+spreads?|s\d+\s*ep\.?\s*\d+|season\s+\d+\s*,?\s*ep(?:isode)?\.?\s*\d+|the\s+sound\s+of\s+the\s+)\b/i;
 const GENERIC_CLUB_GRAPHIC_URL_RE =
   /(?:[/_-])(?:injury-report|practice-report|game-status|inactives|how-to-watch|where-to-watch|broadcast-info|viewing-guide|power-rankings|depth-chart|roster-moves|transactions|uniform-combination|schedule-release|mailbag|betting-odds)(?:[/_.-]|$)/i;
 const BRANDED_LOWER_THIRD_TITLE_RE =
@@ -946,7 +946,20 @@ export function resolveSalientCardVisual(
     allowSquareOrGraphic: !isHeroSlot
   });
   if (editorialHit) {
-    const opt = optimizeImageUrlForSlot(editorialHit.rawUrl, slot);
+    // On player-scoped cards (`excl` set, e.g. Dominick Puni's Injury News card), reject a multi-player
+    // roundup's editorial photo when the headline's lead player is clearly a DIFFERENT teammate (e.g. Purdy).
+    let blockWrongPlayerEditorial = false;
+    if (excl) {
+      const headlineSubject = findSalientRosterPlayer(
+        { title: item.title || '', summary: '', fullText: '' },
+        rosterPlayers,
+        null
+      );
+      if (headlineSubject && String(headlineSubject.id) !== excl) {
+        blockWrongPlayerEditorial = true;
+      }
+    }
+    const opt = blockWrongPlayerEditorial ? { src: '' } : optimizeImageUrlForSlot(editorialHit.rawUrl, slot);
     if (opt.src) {
       return {
         kind: 'editorial',
@@ -972,8 +985,14 @@ export function resolveSalientCardVisual(
   if (isHeadshotImageUrl(item.imageUrl)) {
     const hsPid = extractEspnHeadshotPlayerId(item.imageUrl);
     const idx = getRosterLookupIndex(rosterPlayers);
-    const rosterMatch = (hsPid && idx?.byId.get(hsPid)) || findSalientRosterPlayer(item, rosterPlayers, null);
-    const opt = optimizeImageUrlForSlot(item.imageUrl, slot);
+    const headlineSubject = findSalientRosterPlayer(item, rosterPlayers, null);
+    const headshotPlayer = hsPid ? idx?.byId.get(hsPid) || null : null;
+    // Never render a mismatched upstream ESPN headshot (e.g. Purdy's headshot attached to a Deebo/Evans item,
+    // or an unrelated off-team player headshot when the headline names an active roster player).
+    const headshotMatchesHeadline =
+      !headlineSubject || !hsPid || String(headlineSubject.id) === String(hsPid);
+    const rosterMatch = headshotMatchesHeadline ? headshotPlayer || headlineSubject : null;
+    const opt = headshotMatchesHeadline && rosterMatch ? optimizeImageUrlForSlot(item.imageUrl, slot) : { src: '' };
     if (opt.src) {
       return {
         kind: 'player',
@@ -1205,9 +1224,11 @@ export function resolveDailyBriefHeroMedia(
     const hasAccidental49ersPhotoLeak =
       activeTeamCfg.abbr !== 'SF' &&
       !/\b(?:49ers|niners|san francisco)\b/i.test(String(dailyBrief?.headline || '')) &&
-      /\b(?:49ers|niners|san francisco|george kittle|brock purdy|kyle shanahan)\b/i.test(
+      /\b(?:49ers|niners|san francisco|george kittle|brock purdy|kyle shanahan|christian mccaffrey|nick bosa|fred warner|trent williams)\b/i.test(
         `${item.imageCaption || ''} ${item.imageAlt || ''} ${rawUrl}`
       );
+    // Hard-block accidental 49ers photo leaks on non-SF clubs (never let citation/wire bonuses override!)
+    if (hasAccidental49ersPhotoLeak) continue;
 
     // Source media quality & authenticity
     const isYtThumb = /i\.ytimg\.com/i.test(rawUrl);
@@ -1242,10 +1263,10 @@ export function resolveDailyBriefHeroMedia(
 
     // Editorial photo authenticity (clean full-bleed wire/action photography >> branded templates/collages)
     // Note: Official club `.png` uploads are frequently split-screen ad/title graphics (e.g. "GAME RECAP
-    // POWERED BY LG", "6 THINGS THAT STOOD OUT", BuzzBallz/SAP overlays), whereas DSLR action photos are `.jpg`.
+    // POWERED BY LG", "COACHING NOTEBOOK", "PLAYOFF PICTURE", BuzzBallz/SAP overlays), whereas DSLR action photos are `.jpg`.
     const isClubPngTemplateRisk = isOfficialClubPhoto && /\.png(?:\?|$)/i.test(rawUrl);
     if (isOfficialClubPhoto) {
-      score += item.type === 'video' ? 8 : isClubPngTemplateRisk ? 8 : 20;
+      score += item.type === 'video' ? 8 : isClubPngTemplateRisk ? -42 : 20;
     } else if (isEspnWirePhoto) {
       score += 30;
     } else if (isTrustedBeatPhoto) {

@@ -82,6 +82,7 @@ import {
   computeTeamHealthSummary,
   evaluateRecentIrInjuryReportWindow,
   evaluateWeeklyIrActivationWindow,
+  hasConfirmedOpen21DayIrWindowSignal,
   hasPlacedOnIrSignal,
   hasWindowDefinitelyNotOpeningSignal,
   hasDefiniteIrNonActivationOrWindowClosedSignal,
@@ -32561,6 +32562,432 @@ test(
     assert.equal(puniRowB?.estimatedSlots?.thu, false, 'Official participation report must clear Est flag on Puni');
     assert.equal(macRowB?.thu, 'FP', 'Continuity rule must fill official FP for Mac Jones once full report posts');
     assert.equal(macRowB?.estimatedSlots?.thu, false, 'Continuity-rule official FP must NOT be marked estimated');
+  }
+);
+
+test(
+  'IR 21-day practice window guard: prospective/future-week projections ("expected to be designated for return in Week 16") NEVER put IR players on Injury Report with >0% (De\'Zhaun Stribling & all 32 teams)',
+  () => {
+    const striblingBlurb =
+      "San Francisco GM John Lynch said Thursday that Stribling (ankle) is expected to be designated for return from injured reserve in Week 16, David Lombardi of SFStandard.com reports.";
+
+    // 1. Negative / prospective / future-week cases MUST all return false
+    const mustReject = [
+      striblingBlurb,
+      'Stribling could be designated for return from IR next week.',
+      'The 49ers plan to designate Stribling for return in Week 16.',
+      'The 49ers plan on designating Stribling for return next week.',
+      'The 49ers expect to open Stribling\'s 21-day practice window next week.',
+      'Stribling is slated to have his 21-day practice window opened in Week 16.',
+      'Stribling has not yet been designated to return from injured reserve.',
+      'Stribling was placed on IR without a designation to return.',
+      'Before being designated to return from IR, Stribling must clear medical.',
+      'Stribling is designated for return from IR in Week 16.'
+    ];
+    for (const s of mustReject) {
+      assert.equal(
+        hasConfirmedOpen21DayIrWindowSignal(s, { currentWeek: 14 }),
+        false,
+        `Prospective/negated IR blurb must NOT count as an open 21-day window: "${s}"`
+      );
+    }
+
+    // 2. Confirmed actual openings MUST return true
+    const mustAccept = [
+      "The 49ers designated WR De'Zhaun Stribling to return from injured reserve Wednesday.",
+      "49ers opened WR De'Zhaun Stribling's 21-day practice window Thursday.",
+      "De'Zhaun Stribling was designated for return from IR today.",
+      'Stribling has been designated to return from injured reserve.',
+      "Stribling's 21-day practice window was opened Wednesday.",
+      'Stribling had his 21-day practice window opened Thursday.',
+      "49ers opened Stribling's 21-day practice window Wednesday, targeting a Week 15 return."
+    ];
+    for (const s of mustAccept) {
+      assert.equal(
+        hasConfirmedOpen21DayIrWindowSignal(s, { currentWeek: 14 }),
+        true,
+        `Confirmed 21-day window opening MUST return true: "${s}"`
+      );
+    }
+
+    // 3. Full reconcileRosterAndHealthWithNews reproduction: Stribling stays 0% • IR & OFF Week 14 Injury Report
+    //    AND opponent IR player with same prospective blurb also stays 0% • IR & OFF opponent Injury Report
+    const nowMs = Date.parse('2026-12-10T22:57:00Z');
+    const mockApp = {
+      meta: { seasonYear: 2026, currentWeek: 14, teamAbbr: 'SF' },
+      roster: {
+        players: [
+          {
+            id: '4710714',
+            name: "De'Zhaun Stribling",
+            position: 'WR',
+            jersey: 7,
+            rosterBucket: 'ir',
+            health: {
+              status: 'Injured Reserve',
+              injuryType: 'Ankle (Surgery)',
+              isSeasonEnding: false,
+              isPracticeWindowOpen: false,
+              isPracticeWindowExpected: false,
+              placedBeforeWeek: 5,
+              earliestEligibleWeek: 10,
+              projectedReturnWeek: 'Est. Week 16 (Dec 27)',
+              wed: '-',
+              thu: '-',
+              fri: '-',
+              playProbabilityPct: 0,
+              playBadgeLabel: '0% • IR',
+              shortComment: striblingBlurb,
+              longComment: striblingBlurb
+            }
+          }
+        ]
+      },
+      health: { week: 14, byeWeek: 8, practiceReport: [], irAndReserveTracker: [] },
+      scheduleMatchup: {
+        upcomingMatchup: {
+          week: 14,
+          oppAbbr: 'LAR',
+          oppName: 'Rams',
+          kickoffIso: '2026-12-13T21:25:00Z',
+          opponentHealth: {
+            teamAbbr: 'LAR',
+            injuryReport: [],
+            irReserve: [
+              {
+                playerId: '9999001',
+                name: 'Blake Corum',
+                position: 'RB',
+                status: 'Injured Reserve',
+                injuryType: 'Ankle',
+                isSeasonEnding: false,
+                isPracticeWindowOpen: false,
+                playProbabilityPct: 0,
+                playBadgeLabel: '0% • IR'
+              }
+            ]
+          }
+        },
+        schedule: [
+          { week: 13, dateIso: '2026-12-06T18:00:00Z', completed: true },
+          { week: 14, dateIso: '2026-12-13T21:25:00Z', completed: false }
+        ]
+      },
+      _oppNewsWire: [
+        {
+          id: 'opp_ir_future',
+          publishedAt: '2026-12-10T16:30:00Z',
+          title: 'Sean McVay said Blake Corum is expected to be designated for return from injured reserve in Week 16.',
+          wireSource: 'espn_player_wire',
+          trustTier: 1
+        }
+      ],
+      news: {
+        rawStream: [
+          {
+            id: 'espn_pwire_4710714_thu',
+            publishedAt: '2026-12-10T16:34:00Z',
+            title: striblingBlurb,
+            wireSource: 'espn_player_wire',
+            trustTier: 1,
+            primaryPlayer: { id: '4710714', name: "De'Zhaun Stribling" }
+          }
+        ]
+      }
+    };
+
+    reconcileRosterAndHealthWithNews(mockApp, { nowMs });
+    const striblingAfter = mockApp.roster.players[0].health;
+    assert.equal(striblingAfter.isPracticeWindowOpen, false, 'Stribling 21-day window must remain closed until actually opened');
+    assert.equal(striblingAfter.playProbabilityPct, 0, 'Stribling must stay 0% play likelihood while IR window is closed');
+    assert.equal(striblingAfter.playBadgeLabel, '0% • IR');
+    assert.equal(
+      mockApp.health.practiceReport.some(r => r.name === "De'Zhaun Stribling"),
+      false,
+      'Stribling must NOT appear on Week 14 Injury Report without an open 21-day practice window'
+    );
+    const oppIrAfter = mockApp.scheduleMatchup.upcomingMatchup.opponentHealth.irReserve[0];
+    assert.equal(oppIrAfter.isPracticeWindowOpen, false, 'Opponent IR player with Week 16 projection must NOT open 21-day window');
+    assert.equal(oppIrAfter.playProbabilityPct, 0, 'Opponent IR player with closed window must remain 0%');
+
+    // 4. Once 49ers ACTUALLY designate Stribling to return, his 21-day window opens cleanly
+    mockApp.news.rawStream.push({
+      id: 'official_stribling_open',
+      publishedAt: '2026-12-10T22:00:00Z',
+      title: "The 49ers designated WR De'Zhaun Stribling to return from injured reserve Thursday.",
+      wireSource: 'official_transactions',
+      trustTier: 1
+    });
+    reconcileRosterAndHealthWithNews(mockApp, { nowMs });
+    assert.equal(mockApp.roster.players[0].health.isPracticeWindowOpen, true, 'Confirmed designation MUST open 21-day window');
+    assert.ok(mockApp.roster.players[0].health.playProbabilityPct > 0, 'Confirmed open 21-day window gives >0% activation odds');
+  }
+);
+
+await testAsync(
+  'Repeated-Issue Audit Hardening: multi-day practice timing, teammate paren guard, IR season-ending/21d expiry, stale RotoWire week guard, Breaking/Live Injury gates, Bluesky PDS video, Gamecast missed-FG/own-fumble/4th-down, Search alias isolation & Markdown links',
+  async () => {
+    const { resolvePracticeSlotFromReportTiming, extractInjuryBodyPartFromProse } = await import(
+      '../src/engine/injuryProbabilityModel.js'
+    );
+    const { buildEspnPlayerNewsAnchorUrl, normalizeMarkdownInlineLinksInText } = await import(
+      '../src/engine/linkIntegrity.js'
+    );
+    const { parseEspnSummaryToGamecast } = await import('../src/engine/gamecastEngine.js');
+    const { renderMarkdownSafe } = await import('../src/views/uiHelpers.js');
+    const { buildUniversalSearchLexicon } = await import('../src/engine/universalSearchEngine.js');
+    const { setActiveTeamConfig, getActiveTeamConfig } = await import('../src/config/teamRegistry.js');
+    const { collectAuthoritative2026TeamRecords, repairHallucinatedTeamRecordsInText } = await import(
+      '../src/services/aiWorkerClient.js'
+    );
+    // 1. Cluster 1: Multi-day transition sentence resolves active day (Thu), not background day (Wed)
+  const slot = resolvePracticeSlotFromReportTiming({
+    text: "After missing Wednesday's practice, Brock Purdy returned to Thursday's practice.",
+    kickoffIso: '2026-12-13T21:05:00Z',
+    publishedAtMs: Date.parse('2026-12-10T22:00:00Z'),
+    seasonYear: 2026
+  });
+  assert.equal(slot, 'thu', 'Multi-day transition tweet must resolve to active Thursday slot, not Wednesday');
+
+  // 2. Cluster 2: Teammate parenthetical body part never bleeds onto un-parenthesized teammate
+  const samuelBody = extractInjuryBodyPartFromProse(
+    'Renardo Green (knee) and Deebo Samuel both missed practice Thursday.',
+    '',
+    'Deebo Samuel'
+  );
+  assert.equal(samuelBody, '', 'Must NOT assign Renardo Green (knee) parenthetical to Deebo Samuel');
+
+  // 3. Cluster 3: Self-named subordinate season-ending prose + structural ACL + expired 21-day window
+  const collinsSub = classifyIrAndReserveTimeline({
+    playerName: 'Alfred Collins',
+    statusRaw: 'Injured Reserve',
+    injuryType: 'Knee',
+    placedDateIso: '2026-10-15T18:00:00Z',
+    beatNote: 'After Alfred Collins suffered a season-ending knee injury, the 49ers placed him on IR.',
+    currentWeek: 10,
+    byeWeek: 8,
+    seasonYear: 2026
+  });
+  assert.equal(collinsSub.isSeasonEnding, true, 'Self-named subordinate season-ending clause must classify as Season-Ending IR');
+  assert.equal(collinsSub.projectedReturnWeek, 'Out for Season');
+
+  const tornAclIr = classifyIrAndReserveTimeline({
+    playerName: 'Brandon Aiyuk',
+    statusRaw: 'Injured Reserve',
+    injuryType: 'Knee',
+    placedDateIso: '2026-10-22T18:00:00Z',
+    beatNote: 'Brandon Aiyuk suffered a torn ACL in Sunday game and was placed on injured reserve.',
+    currentWeek: 10,
+    byeWeek: 8,
+    seasonYear: 2026
+  });
+  assert.equal(tornAclIr.isSeasonEnding, true, 'Un-negated torn ACL on IR must classify as Season-Ending IR');
+
+  const expired21d = classifyIrAndReserveTimeline({
+    playerName: 'Sample Reserve',
+    statusRaw: 'Injured Reserve',
+    injuryType: 'Ankle',
+    placedDateIso: '2026-09-15T18:00:00Z',
+    designatedDateIso: '2026-10-20T18:00:00Z',
+    isDesignatedToReturnOpen: true,
+    isActivated: false,
+    nowMs: Date.parse('2026-11-15T18:00:00Z'),
+    currentWeek: 11,
+    byeWeek: 8,
+    seasonYear: 2026
+  });
+  assert.equal(expired21d.isPracticeWindowOpen, false, 'Expired 21-day window (>=21.5d) must close open window flag');
+  assert.equal(expired21d.isSeasonEnding, true, 'Expired 21-day window without activation must flip to season-ending');
+
+  // 4. Cluster 5: Stale prior-week RotoWire page rejected when expectedWeek mismatches
+  const staleRwHtml = `<html><head><title>NFL Week 12 Inactives | RotoWire</title></head><body><img src="/images/teamlogo/football/SF.svg"><ul class="list"><li><span>WR</span><a>Jordan Watkins</a></li><li><span>CB</span><a>Nate Hobbs</a></li><li><span>RB</span><a>Isaac Guerendo</a></li></ul></body></html>`;
+  const rwRejected = parseRotoWireInactivesHtml(staleRwHtml, ['SF'], { expectedWeek: 13 });
+  assert.equal((rwRejected.SF || []).length, 0, 'Stale Week 12 RotoWire HTML must be rejected when expectedWeek is 13');
+  const rwAccepted = parseRotoWireInactivesHtml(staleRwHtml, ['SF'], { expectedWeek: 12 });
+  assert.equal((rwAccepted.SF || []).length, 3, 'Matching Week 12 RotoWire HTML must parse cleanly');
+
+  // 5. Cluster 10: Midweek non-game injury tweet does NOT wear LIVE INJURY UPDATE, and negated surgery does NOT fire BREAKING
+  const wedNowMs = Date.parse('2026-12-09T21:00:00Z');
+  const midweekUpdate = classifyBreakingItem(
+    {
+      id: 'wed_kittle_clear',
+      type: 'tweet',
+      title: 'Injury update: George Kittle cleared concussion protocol Wednesday.',
+      author: 'Matt Maiocco',
+      trustTier: 1,
+      publishedAt: new Date(wedNowMs - 20 * 60_000).toISOString()
+    },
+    wedNowMs,
+    { inGame: false, postGame48h: false }
+  );
+  assert.notEqual(midweekUpdate.breakingBadge, 'LIVE INJURY UPDATE', 'Midweek practice injury update must NOT wear LIVE INJURY UPDATE');
+
+  const negatedSurgery = classifyBreakingItem(
+    {
+      id: 'neg_surg_1',
+      type: 'tweet',
+      title: '49ers TE George Kittle is not expected to undergo surgery on his ankle, per source.',
+      author: 'Adam Schefter',
+      trustTier: 1,
+      publishedAt: new Date(wedNowMs - 15 * 60_000).toISOString()
+    },
+    wedNowMs,
+    { inGame: false, postGame48h: false }
+  );
+  assert.equal(negatedSurgery.isBreaking, false, 'Negated surgery ("not expected to undergo surgery") must NOT fire BREAKING');
+
+  // 6. Cluster 13 & 20: Bluesky PDS redirect video host allowlisted & balanced-paren anchor URL encoded
+  assert.equal(
+    isAllowedInlineVideoStreamUrl(
+      'https://shiitake.us-east.host.bsky.network/xrpc/com.atproto.sync.getBlob?did=did:plc:abc&cid=bafk123'
+    ),
+    true,
+    'Bluesky PDS redirect host (*.host.bsky.network) must be allowlisted for /api/video-stream'
+  );
+  const encAnchor = buildEspnPlayerNewsAnchorUrl('4035687', 'Dre Greenlaw', 'Greenlaw (knee) was limited at practice Thursday');
+  const normMdLink = normalizeMarkdownInlineLinksInText(`[ESPN](${encAnchor})`);
+  assert.ok(!normMdLink.includes('knee)'), 'normalizeMarkdownInlineLinksInText must percent-encode parens inside Markdown link destinations');
+  const healedMultiParen = normalizeMarkdownInlineLinksInText(
+    '[ESPN](https://www.espn.com/nfl/player/_/id/4035687/dre-greenlaw#:~:text=Greenlaw%20(knee)%20and%20Bosa%20(hip))'
+  );
+  assert.ok(healedMultiParen.includes('%28knee%29') && healedMultiParen.includes('%28hip%29'), 'Multi-paren Markdown URL must encode all parenthetical pairs');
+
+  // 7. Cluster 4 & 16: Completed schedule games reconcile lagging /standings teamRecord + preserve counterfactual past records
+  const lagAppData = {
+    meta: { teamAbbr: 'SF', teamRecord: '10-2' },
+    scheduleMatchup: {
+      schedule: [
+        ...Array.from({ length: 11 }, (_, idx) => ({ week: idx + 1, seasonType: 'REG', completed: true, result: 'W' })),
+        { week: 12, seasonType: 'REG', completed: true, result: 'L' },
+        { week: 13, seasonType: 'REG', completed: true, result: 'L' }
+      ],
+      upcomingMatchup: { week: 14, oppAbbr: 'LAR', oppRecord: '10-3' }
+    }
+  };
+  const authRecs = collectAuthoritative2026TeamRecords(lagAppData);
+  assert.equal(authRecs.get('SF')?.display, '11-2', 'Schedule-completed games must override lagging /standings record');
+  const counterfactual = 'Had SF beaten SEA earlier, the 49ers (12-1) would already own the top seed.';
+  assert.equal(
+    repairHallucinatedTeamRecordsInText(counterfactual, lagAppData, { isPostGame: true, strictPostGameAbbrs: ['SF'] }),
+    counterfactual,
+    'Counterfactual past record ("Had SF beaten...") must NOT be overwritten'
+  );
+
+  // 8. Cluster 8: Universal Search must NOT attach SF beat aliases (barrows/wagoner) on non-SF clubs
+  const prevTeam = getActiveTeamConfig();
+  try {
+    setActiveTeamConfig('DET');
+    const detIdx = buildUniversalSearchLexicon({
+      appData: {
+        meta: { teamAbbr: 'DET' },
+        roster: { players: [] },
+        news: {
+          rawStream: [
+            {
+              id: 'det_espn_1',
+              type: 'article',
+              title: 'Lions offense dominates Red Zone',
+              outletName: 'ESPN',
+              author: 'Eric Woodyard',
+              publishedAt: '2026-12-10T18:00:00Z'
+            }
+          ]
+        }
+      },
+      reporters: []
+    });
+    const espnSrc = (detIdx.sources || []).find(s => s.normName === 'espn' || s.normOutlet === 'espn');
+    assert.ok(!espnSrc?.aliasNorms?.includes('wagoner'), 'Non-SF club (DET) ESPN source must NOT include SF alias "wagoner"');
+  } finally {
+    setActiveTeamConfig(prevTeam?.abbr || 'SF');
+  }
+
+  // 9. Cluster 18: Gamecast missed FG preserves fgKickingSide, own fumble keeps possession, 4th-down stop flips possession
+  const makeSummary = (lastPlay, driveTeamId, rawSitPossId, rawSitDown) => ({
+    header: {
+      id: '401873999',
+      competitions: [
+        {
+          id: '401873999',
+          status: { type: { state: 'in', detail: '4:12 - 2nd' }, period: 2, displayClock: '4:12' },
+          competitors: [
+            { homeAway: 'away', id: '25', score: '14', team: { id: '25', abbreviation: 'SF', displayName: 'San Francisco 49ers' } },
+            { homeAway: 'home', id: '14', score: '10', team: { id: '14', abbreviation: 'LAR', displayName: 'Los Angeles Rams' } }
+          ]
+        }
+      ]
+    },
+    drives: {
+      current: {
+        id: 'd1',
+        team: { id: driveTeamId, abbreviation: driveTeamId === '25' ? 'SF' : 'LAR' },
+        plays: [lastPlay]
+      }
+    },
+    situation: {
+      possession: rawSitPossId,
+      shortDownDistanceText: rawSitDown,
+      possessionText: 'LAR 25',
+      yardLine: 75,
+      lastPlay: { id: lastPlay.id, text: lastPlay.text }
+    }
+  });
+
+  const missedFgGc = parseEspnSummaryToGamecast(
+    makeSummary(
+      {
+        id: 'p_fg_miss',
+        type: { text: 'Field Goal Missed' },
+        text: 'J.Moody 43 yard field goal is No Good, Wide Right.',
+        start: { down: 4, distance: 6, yardLine: 75, possessionText: 'LAR 25', team: { id: '25' } },
+        end: { down: 1, distance: 10, yardLine: 67, possessionText: 'LAR 33', team: { id: '14' } }
+      },
+      '25',
+      '14',
+      '1st & 10'
+    )
+  );
+  assert.equal(missedFgGc.situation.possessionSide, 'home', 'Missed FG possession flips to defense (home)');
+  assert.equal(missedFgGc.situation.fgKickingSide, 'away', 'Missed FG fgKickingSide must stay kicking team (away) so arc aims forward');
+
+  const ownFumbleGc = parseEspnSummaryToGamecast(
+    makeSummary(
+      {
+        id: 'p_own_fumb',
+        type: { text: 'Rush' },
+        text: '(4:12) B.Purdy fumbles (Aborted) at LAR 25, RECOVERED by SF-C.McCaffrey at LAR 27.',
+        statYardage: -2,
+        start: { down: 2, distance: 6, yardLine: 75, possessionText: 'LAR 25', team: { id: '25' } },
+        end: { yardLine: 73, possessionText: 'LAR 27' }
+      },
+      '25',
+      '25',
+      '3rd & 8'
+    )
+  );
+  assert.equal(ownFumbleGc.situation.possessionSide, 'away', 'Own-team fumble recovery must KEEP possession on offense');
+
+  const todGc = parseEspnSummaryToGamecast(
+    makeSummary(
+      {
+        id: 'p_4th_stop',
+        type: { text: 'Pass Incompletion' },
+        text: '(4:12) B.Purdy pass incomplete short left to G.Kittle.',
+        statYardage: 0,
+        start: { down: 4, distance: 3, yardLine: 75, possessionText: 'LAR 25', team: { id: '25' } },
+        end: { yardLine: 75, possessionText: 'LAR 25' }
+      },
+      '25',
+      '25', // Stale rawSit.possession still on SF!
+      '1st & 10'
+    )
+  );
+  assert.equal(todGc.situation.possessionSide, 'home', '4th-down incomplete pass must flip possession immediately even when rawSit.possession lags');
+
+  // 10. Cluster 20: renderMarkdownSafe parses Markdown inline links & decodes HTML entities
+  const renderedMd = renderMarkdownSafe('Check [ESPN Report](https://www.espn.com/nfl/story/_/id/123) &gt; baseline &amp; stats.');
+  assert.ok(renderedMd.includes('href="https://www.espn.com/nfl/story/_/id/123"'), 'renderMarkdownSafe must render Markdown link as clickable anchor');
+  assert.ok(!renderedMd.includes('&amp;gt;'), 'renderMarkdownSafe must not double-escape decoded entities');
   }
 );
 

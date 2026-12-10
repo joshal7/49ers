@@ -20,7 +20,7 @@ import {
   setCurrentNavigationContext
 } from './services/crossTeamLinkService.js';
 
-const RUNNING_APP_ASSET_VERSION = '218';
+const RUNNING_APP_ASSET_VERSION = '220';
 
 const ACTIVE_TEAM =
   typeof window !== 'undefined' && window.location
@@ -423,8 +423,13 @@ function reanchorBottomFixedChrome(force = false) {
   if (!nav) return;
   const layoutH = window.innerHeight || root.clientHeight || 0;
   if (layoutH <= 0) return;
+  const vv = window.visualViewport;
+  const effectiveBottom =
+    vv && Number.isFinite(vv.height) && vv.height > 120
+      ? Math.round(vv.height + (Number.isFinite(vv.offsetTop) ? vv.offsetTop : 0))
+      : layoutH;
   const rect = nav.getBoundingClientRect();
-  const drifted = Math.abs(rect.bottom - layoutH) > 4;
+  const drifted = Math.abs(rect.bottom - layoutH) > 4 || Math.abs(rect.bottom - effectiveBottom) > 6;
   if (!force && !drifted) return;
   if (reanchorBottomDockRaf) cancelAnimationFrame(reanchorBottomDockRaf);
   // Nudge WebKit's fixed-layer ScrollingTree cleanly back to bottom: 0 without layout jump
@@ -2756,7 +2761,10 @@ function subscribeYouTubeIframeErrors(iframeEl) {
     } catch {}
   };
   iframeEl.addEventListener('load', sendHandshake, { once: true });
+  // Retry handshake across slow mobile cellular boot windows so YouTube `onError` never misses
   setTimeout(sendHandshake, 450);
+  setTimeout(sendHandshake, 1500);
+  setTimeout(sendHandshake, 3000);
 }
 
 function bindYouTubeEmbedErrorListener() {
@@ -4139,10 +4147,13 @@ function bindEvents() {
   });
   document.addEventListener('focusout', e => {
     if (e.target?.id === 'universalSearchInput' || e.target?.matches?.('input, textarea')) {
-      setTimeout(() => {
-        syncVisualViewportVars();
-        reanchorBottomFixedChrome(true);
-      }, 150);
+      // iOS Safari keyboard dismissal animation takes 300–450ms; re-anchor across multiple ticks so `.bottom-nav` never floats mid-screen
+      for (const delayMs of [150, 400, 650]) {
+        setTimeout(() => {
+          syncVisualViewportVars();
+          reanchorBottomFixedChrome(true);
+        }, delayMs);
+      }
     }
   });
 

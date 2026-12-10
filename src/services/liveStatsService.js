@@ -384,16 +384,20 @@ async function hydrateLivePowerRankingsIfDue(appData, { workerBase = '', force =
   const cacheKey = getTeamStatsCacheKey(activeTeam.slug, seasonYear);
   const nowMs = Date.now();
 
-  const existingConsistent = resolveConsistentPowerRankings(appData.scheduleMatchup.powerRankings || {}, {
-    schedule: appData.scheduleMatchup.schedule || [],
-    currentWeek,
-    sfRecord: appData.meta?.teamRecord || null,
-    nowMs,
-    teamAbbr: activeTeam.abbr
-  });
+  const existingConsistent = resolveConsistentPowerRankings(
+    appData.scheduleMatchup.powerRankings || {},
+    appData.scheduleMatchup.schedule || [],
+    {
+      currentWeek,
+      sfRecord: appData.meta?.teamRecord || null,
+      nowMs,
+      teamAbbr: activeTeam.abbr
+    }
+  );
   const lastPrMs = lastPowerRankingsSyncByTeam.get(cacheKey) || 0;
+  const existingActiveSources = Array.isArray(existingConsistent?.sources) ? existingConsistent.sources : [];
   const prIsStaleOrEmpty =
-    existingConsistent.activeSources.length < 2 || existingConsistent.awaitingFreshUpdate;
+    existingActiveSources.length < 2 || existingConsistent?.cohortStatus === 'awaiting_postgame_updates';
   if (!force && !prIsStaleOrEmpty && nowMs - lastPrMs < POWER_RANKINGS_REFRESH_TTL_MS) {
     return false;
   }
@@ -458,30 +462,38 @@ async function hydrateLivePowerRankingsIfDue(appData, { workerBase = '', force =
   const combined = [...mergedById.values()];
   const consistent = resolveConsistentPowerRankings(
     { sources: combined, allSources: combined },
+    appData.scheduleMatchup.schedule || [],
     {
-      schedule: appData.scheduleMatchup.schedule || [],
       currentWeek,
       sfRecord: appData.meta?.teamRecord || null,
       nowMs,
       teamAbbr: activeTeam.abbr
     }
   );
-  if (consistent.activeSources.length === 0 && existingConsistent.activeSources.length > 0) {
+  const nextActiveSources = Array.isArray(consistent?.sources) ? consistent.sources : [];
+  if (nextActiveSources.length === 0 && existingActiveSources.length > 0) {
     return false;
   }
 
   appData.scheduleMatchup.powerRankings = {
     ...(appData.scheduleMatchup.powerRankings || {}),
     consensusRank: consistent.consensusRank,
-    consensusRange: consistent.consensusRange,
+    averageRank: consistent.averageRank,
+    medianRank: consistent.medianRank,
+    previousRank: consistent.previousRank,
+    rangeMin: consistent.rangeMin,
+    rangeMax: consistent.rangeMax,
+    rangeDisplay: consistent.rangeDisplay,
     rangeShort: consistent.rangeShort,
     weekLabel: consistent.weekLabel,
-    targetWeek: consistent.targetWeek,
-    includedWeek: consistent.includedWeek,
-    sourcesCount: consistent.activeSources.length,
-    sources: consistent.activeSources,
+    consistentThroughWeek: consistent.consistentThroughWeek,
+    cohortStatus: consistent.cohortStatus,
+    synthesizedTakeaway: consistent.synthesizedTakeaway || appData.scheduleMatchup.powerRankings?.synthesizedTakeaway,
+    sourcesCount: nextActiveSources.length,
+    sources: nextActiveSources,
     allSources: combined,
-    disregardedOutlets: consistent.disregardedSources.map(s => s.shortName || s.outlet),
+    excludedStaleSources: consistent.excludedStaleSources || [],
+    disregardedOutlets: (consistent.excludedStaleSources || []).map(s => s.shortName || s.outlet),
     asOfIso: new Date(nowMs).toISOString()
   };
   return true;

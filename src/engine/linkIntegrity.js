@@ -1185,7 +1185,14 @@ export function isOffTopicLeagueFiller({
   const matchers = getTeamWireMatchers();
   const u = String(url || '').trim();
   const t = stripAggregatorBoilerplate(String(title || '').trim());
-  const s = matchers.isSf ? stripHistoricalSfBioSentences(String(summary || '').trim()) : String(summary || '').trim();
+  const rawSummary = String(summary || '').trim();
+  const s = matchers.isSf
+    ? stripHistoricalSfBioSentences(rawSummary)
+    : rawSummary
+        .replace(matchers.formerTeamPrefixRe, ' ')
+        .replace(matchers.historicalBioRe, ' ')
+        .replace(/\s+/g, ' ')
+        .trim();
   if (u && OFF_TOPIC_LEAGUE_FILLER_URL_REGEX.test(u)) return true;
   if (isPromotionalAdvertisement({ url: u, title: t, summary: s })) return true;
   if (isCommercialFantasyOrBettingFiller(t, s, u)) return true;
@@ -1193,7 +1200,13 @@ export function isOffTopicLeagueFiller({
   if (/\b(fantasy|lineup help|sleepers|waiver wire|d\/st)\b/i.test(t) && !matchers.teamShortRe.test(t)) {
     return true;
   }
-  const combinedClean = matchers.isSf ? stripNon49ersEntityContexts(`${t} ${s}`) : `${t} ${s}`;
+  const combinedClean = matchers.isSf
+    ? stripNon49ersEntityContexts(`${t} ${s}`)
+    : `${t} ${s}`
+        .replace(matchers.formerTeamPrefixRe, ' ')
+        .replace(matchers.historicalBioRe, ' ')
+        .replace(/\s+/g, ' ')
+        .trim();
   if (isDedicatedTeamBeat) {
     // Dedicated team beat writers frequently tweet game-day crowd/warmup/locker-room color without repeating "#49ers"
     if (NON_NFL_OTHER_SPORT_HEADLINE_REGEX.test(t) && !matchers.explicitEntityRe.test(combinedClean) && !hasRosterMatch) {
@@ -1351,8 +1364,9 @@ export function decodeMarkdownLinkUrlParens(rawUrl = '') {
 export function normalizeMarkdownInlineLinksInText(rawText = '') {
   if (typeof rawText !== 'string' || !rawText) return '';
   // 1. Re-join any split `[Label](https://...%20(word)` + optional space + `%20...tail)` artifact
+  //    (supporting multiple parenthetical pairs like `Greenlaw%20(knee)%20and%20Bosa%20(hip)`)
   const healedSplit = rawText.replace(
-    /\[([^\]]{1,80})\]\((https:\/\/[^\s)]+\([^)\s]+)\)\s*(%[0-9A-Fa-f]{2}[^\s()]*)\)/g,
+    /\[([^\]]{1,80})\]\((https:\/\/[^\s)]+\([^)\s]+)\)\s*(%[0-9A-Fa-f]{2}(?:[^\s()]|\([^)\s]*\))*)\)/g,
     (_, label, headUrl, tailFragment) => `[${label}](${encodeMarkdownLinkUrl(`${headUrl})${tailFragment}`)})`
   );
   // 2. Encode any literal parentheses inside balanced `[Label](https://...)` destinations
@@ -1933,7 +1947,11 @@ export function isAllowedInlineVideoStreamUrl(rawUrl) {
     if (parsed.protocol !== 'https:') return false;
     if (ALLOWED_INLINE_VIDEO_STREAM_HOST_RE.test(parsed.hostname)) return true;
     // Allow official ATProto Bluesky direct video/mp4 blobs (`com.atproto.sync.getBlob`)
-    if (/^bsky\.social$/i.test(parsed.hostname) && parsed.pathname === '/xrpc/com.atproto.sync.getBlob') {
+    // including PDS redirect targets (`*.us-east.host.bsky.network`, `*.us-west.host.bsky.network`, `*.bsky.network`)
+    if (
+      (/^(?:bsky\.social|[a-z0-9-]+\.(?:[a-z0-9-]+\.)?host\.bsky\.network)$/i.test(parsed.hostname)) &&
+      parsed.pathname === '/xrpc/com.atproto.sync.getBlob'
+    ) {
       return Boolean(parsed.searchParams.get('did') && parsed.searchParams.get('cid'));
     }
     return false;

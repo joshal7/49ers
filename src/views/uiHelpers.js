@@ -6,6 +6,9 @@ import { annotateJargonPlainText, jargonTerm, jargonInfoIcon } from '../engine/j
 import { resolveReporterFromNameOrHandle } from '../engine/beatAttributionEngine.js';
 import {
   buildMockDraftTeamUrl,
+  decodeHtmlEntities,
+  MARKDOWN_HTTPS_INLINE_LINK_SOURCE,
+  normalizeMarkdownInlineLinksInText,
   sanitizeExternalUrl,
   sanitizeTweetInlineLinkUrl,
   toEspnTeamSlug
@@ -752,13 +755,46 @@ export function rankBadgeClass(rank) {
 }
 
 export function renderMarkdownSafe(md = '') {
-  const lines = String(md || '').split(/\r?\n/);
+  const normalizedMd = normalizeMarkdownInlineLinksInText(decodeHtmlEntities(String(md || '')));
+  const lines = normalizedMd.split(/\r?\n/);
   const html = [];
   let inList = false;
   const seenJargon = new Set();
   const seenPlayers = new Set();
+  const mdLinkSplitRe = new RegExp(`(${MARKDOWN_HTTPS_INLINE_LINK_SOURCE})`, 'g');
+  const mdLinkExactRe = new RegExp(`^${MARKDOWN_HTTPS_INLINE_LINK_SOURCE}$`);
 
   const formatSegmentWithBoldAndJargon = seg => {
+    // Parse Markdown inline `[Label](https://...)` links first so AI-cited links never render raw `%20` URLs!
+    const linkParts = String(seg || '').split(mdLinkSplitRe);
+    // Note: split with nested capturing groups emits extra capture items; iterate via matchAll instead for precision
+    if (/\[[^\]]{1,80}\]\(https:\/\//.test(seg || '')) {
+      const linkRe = new RegExp(MARKDOWN_HTTPS_INLINE_LINK_SOURCE, 'g');
+      let out = '';
+      let lastIdx = 0;
+      let m;
+      while ((m = linkRe.exec(seg)) !== null) {
+        if (m.index > lastIdx) {
+          out += formatPlainBoldAndJargon(seg.slice(lastIdx, m.index));
+        }
+        const safeHref = sanitizeExternalUrl(m[2], null);
+        const label = decodeHtmlEntities(m[1] || '');
+        if (safeHref) {
+          out += `<a class="inline-ext-link" href="${esc(safeHref)}" target="_blank" rel="noopener noreferrer">${esc(label)}</a>`;
+        } else {
+          out += esc(label);
+        }
+        lastIdx = m.index + m[0].length;
+      }
+      if (lastIdx < seg.length) {
+        out += formatPlainBoldAndJargon(seg.slice(lastIdx));
+      }
+      return out;
+    }
+    return formatPlainBoldAndJargon(seg);
+  };
+
+  const formatPlainBoldAndJargon = seg => {
     // Split on **bold** markers, preserving roster & jargon links inside or outside bold safely
     const parts = String(seg || '').split(/(\*\*[^*]+\*\*)/g);
     return parts

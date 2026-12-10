@@ -1138,6 +1138,61 @@ export function hasWindowDefinitelyNotOpeningSignal(beatNote = '') {
   );
 }
 
+const CONFIRMED_OPEN_21D_WINDOW_AFFIRM_RE =
+  /\b(?:designated\b[^.;]{0,80}\b(?:to|for)\s+return\b|opened\s+(?:the\s+|his\s+)?(?:[a-z0-9' -]{0,36}\s+)?(?:21-day\s+|injured\s+reserve\s+|ir\s+|pup\s+)?practice\s+window\b|(?:21-day\s+|injured\s+reserve\s+|ir\s+|pup\s+)?practice\s+window\s+(?:has\s+been\s+|was\s+|is\s+(?:now\s+)?)?opened\b|21-day\s+window\s+(?:has\s+been\s+|was\s+|is\s+(?:now\s+)?)?opened\b|had\s+his\s+(?:21-day\s+)?(?:practice\s+)?window\s+opened\b)/i;
+
+const PROSPECTIVE_OR_NEGATED_21D_WINDOW_RE = new RegExp(
+  [
+    // Passive-future / infinitive "be designated" ("expected to be designated", "will be designated", "could be designated", "slated to be designated", etc.)
+    `\\b(?:be|being)\\s+designated\\b`,
+    // Prospective, conditional, or negated modifiers before designate/designated/open/opened/have ... window opened
+    `\\b(?:not|n['’]?t|never|yet\\s+to|could|might|may|will|would|should|won['’]?t|will\\s+not|aren['’]?t|isn['’]?t|wasn['’]?t|weren['’]?t|didn['’]?t|doesn['’]?t|don['’]?t|hasn['’]?t|haven['’]?t|hopeful\\s+to|hoping\\s+to|hope(?:s)?\\s+to|plan(?:s|ning)?\\s+(?:to|on)|expect(?:s|ed|ing)?\\s+to|likely\\s+to|unlikely\\s+to|slated\\s+to|projected\\s+to|scheduled\\s+to|set\\s+to|poised\\s+to|aiming\\s+to|looking\\s+to|trying\\s+to|eligible\\s+to|candidate\\s+to|on\\s+track\\s+to|in\\s+line\\s+to|wait(?:ing)?\\s+to|decid(?:e|ing)\\s+(?:whether|when)\\s+to|targeting\\b[^.;]{0,36}\\bto)\\s+(?:yet\\s+)?(?:soon\\s+|eventually\\s+)?(?:been\\s+|be\\s+|have\\s+(?:his|the)\\s+(?:[a-z0-9' -]{0,28}\\s+)?window\\s+)?(?:designat(?:e|ed|ing)|open(?:ed|ing)?)\\b`,
+    // Conditional clauses ("if/whether the team opens/designates...", "before/prior to being designated/opening", "without a designation to return")
+    `\\b(?:if|whether)\\b[^.;]{0,42}\\b(?:designat(?:e|ed|es|ing)|open(?:s|ed|ing)?)\\b`,
+    `\\b(?:without\\s+(?:a\\s+designation\\s+(?:to|for)\\s+return|being\\s+designated|opening)|(?:before|prior\\s+to)\\s+(?:being\\s+designated|opening))\\b`,
+    // Explicit "not (yet) ready to return to practice"
+    `\\bnot\\s+(?:yet\\s+)?ready\\s+to\\s+return\\s+to\\s+practice\\b`
+  ].join('|'),
+  'i'
+);
+
+/**
+ * Strictly determines whether a beat report, ESPN blurb, or transaction line confirms that an IR/PUP player's
+ * 21-day practice window HAS ACTUALLY BEEN OPENED (past/present completed action) — NEVER returning true for
+ * prospective/future-week projections like "expected to be designated for return from injured reserve in Week 16"
+ * or "could open his practice window next week".
+ */
+export function hasConfirmedOpen21DayIrWindowSignal(rawText = '', { currentWeek = null } = {}) {
+  const norm = stripInitialAndHonorificDots(String(rawText || '').trim());
+  if (!norm) return false;
+  const curWk = Number.isFinite(Number(currentWeek)) && Number(currentWeek) > 0 ? Number(currentWeek) : null;
+  const sentences = norm
+    .split(/(?<=[.!?])\s+|\s*;\s*/)
+    .map(s => s.trim())
+    .filter(Boolean);
+
+  for (const sent of sentences) {
+    if (!CONFIRMED_OPEN_21D_WINDOW_AFFIRM_RE.test(sent)) continue;
+    if (hasWindowDefinitelyNotOpeningSignal(sent)) continue;
+    if (PROSPECTIVE_OR_NEGATED_21D_WINDOW_RE.test(sent)) continue;
+    // Guard shorthand future-week designations (e.g. "designated for return in Week 16" when currently Week 14)
+    if (curWk !== null) {
+      const futureDesigMatch = sent.match(
+        /\b(?:designated\b[^.;]{0,80}\b(?:to|for)\s+return|(?:21-day\s+|practice\s+)?window\s+opened)\b[^.;]{0,36}\b(?:in|for|until|by|ahead\s+of)\s+week\s+(\d{1,2})\b/i
+      );
+      if (futureDesigMatch) {
+        const refWk = Number(futureDesigMatch[1]);
+        const isTargetingReturnClause = /\b(?:targeting|aiming|hoping|eyeing)\b[^.;]{0,28}\bweek\s+\d{1,2}\b/i.test(sent);
+        if (Number.isFinite(refWk) && refWk > curWk && !isTargetingReturnClause) {
+          continue;
+        }
+      }
+    }
+    return true;
+  }
+  return false;
+}
+
 export function hasDefiniteIrNonActivationOrWindowClosedSignal(beatNote = '') {
   if (!beatNote) return false;
   const norm = stripInitialAndHonorificDots(beatNote);
@@ -1494,6 +1549,7 @@ export function stripForeignTeammateSeasonEndingClauses(noteText = '', playerNam
     .replace(/\b(?:jr\.?|sr\.?|ii|iii|iv|v)\b/g, '')
     .split(/[^a-z]+/)
     .filter(t => t.length >= 3);
+  if (selfTokens.length === 0) return raw;
   const clauseRe =
     /\b(?:[Ww]ith|[Bb]ecause|[Ss]ince|[Aa]fter|[Ff]ollowing|[Ww]hile|[Rr]eplacing)\s+([A-Z][a-zA-Z'.-]+(?:\s+[A-Z][a-zA-Z'.-]+){0,2})(?:\s*\([^)]{1,40}\))?[^,.;!?]{0,95}\b(?:out for (?:the )?(?:rest of (?:the )?)?(?:\d{4} )?(?:year|season)|for the rest of the (?:year|season)|done for the (?:year|season)|season-ending[^,.;!?]{0,35})[,;]?\s*/g;
   return raw.replace(clauseRe, (match, namedPlayer) => {
@@ -1580,15 +1636,7 @@ export function detectOpen21DayIrWindowFromHistory({
         leadNote = '';
         continue;
       }
-      if (
-        /\b(?:designated\b[^.;]{0,80}\b(?:to|for)\s+return\s+from|opened\s+(?:the\s+|his\s+)?(?:[a-z0-9' -]{0,36}\s+)?(?:21-day\s+|injured\s+reserve\s+|ir\s+|pup\s+)?practice\s+window|21-day\s+(?:practice\s+)?window\s+(?:has\s+been\s+|was\s+|is\s+)?opened)\b/i.test(
-          normScoped
-        ) &&
-        !/\b(?:not|n't|could|might|may|hopeful\s+to|plan\s+to|expect\s+to|won't|will\s+not|aren't|isn't)\s+(?:be\s+)?open/i.test(
-          normScoped
-        ) &&
-        !hasWindowDefinitelyNotOpeningSignal(normScoped)
-      ) {
+      if (hasConfirmedOpen21DayIrWindowSignal(normScoped, { currentWeek })) {
         if (openedAtMs === null) {
           openedAtMs = pubMs;
           leadNote = scoped;
@@ -1629,9 +1677,7 @@ export function detectOpen21DayIrWindowFromHistory({
     curWk >= minEligWk &&
     !hasWindowDefinitelyNotOpeningSignal(noteStr) &&
     !/\bnot\s+(?:yet\s+)?ready\s+to\s+return\s+to\s+practice\b/i.test(noteStr) &&
-    (/\b(?:had\s+his\s+21-day\s+practice\s+window\s+opened|21-day\s+practice\s+window\s+(?:was\s+|is\s+|has\s+been\s+)?opened)\b/i.test(
-      noteStr
-    ) ||
+    (hasConfirmedOpen21DayIrWindowSignal(noteStr, { currentWeek: curWk }) ||
       ((abbrUpper === 'IR-R' || abbrUpper === 'PUP-R') &&
         /\b(?:upgraded\s+to\s+a\s+full\s+practice\s+session\s+friday|trio\s+of\s+(?:full|limited)\s+practices|three\s+(?:full|limited)\s+practices)\b/i.test(
           noteStr
@@ -1950,10 +1996,48 @@ export function extractInjuryBodyPartFromProse(rawText = '', fallbackInjury = ''
   }
 
   // 1. Explicit parenthetical body-part tag: e.g. "Green (back)", "Evans (Achilles)", "West (knee)"
+  //    Never steal a parenthetical directly attached to a DIFFERENT named player (e.g. "Renardo Green (knee) and Deebo Samuel both missed practice").
+  const selfNameTokensForParen = playerName
+    ? String(playerName)
+        .toLowerCase()
+        .replace(/\b(?:jr\.?|sr\.?|ii|iii|iv|v)\b/g, '')
+        .split(/[^a-z]+/)
+        .filter(t => t.length >= 2)
+    : [];
+  const NON_PLAYER_PAREN_PREFIX_RE =
+    /^(?:qb|rb|fb|wr|te|ol|ot|og|c|g|t|dl|de|dt|nt|edge|lb|ilb|olb|cb|db|s|fs|ss|k|p|ls|the|a|an|with|from|for|and|or|after|out|dnp|lp|fp|ir|pup|nfi|status|injury|report|update|questionable|doubtful|limited|full|game|week|day|season|practice)$/i;
   const parenMatches = [...text.matchAll(/\(\s*([a-zA-Z][a-zA-Z /,-]{2,26})\s*\)/g)];
+  const foreignParenSpans = [];
   for (const pm of parenMatches) {
+    if (selfNameTokensForParen.length > 0 && typeof pm.index === 'number') {
+      const beforeParen = text.slice(Math.max(0, pm.index - 28), pm.index).trimEnd();
+      const prevCapMatch = beforeParen.match(/\b([A-Z][a-z'.-]+)$/);
+      if (prevCapMatch) {
+        const prevWord = prevCapMatch[1];
+        const prevLower = prevWord.toLowerCase();
+        if (
+          !NON_PLAYER_PAREN_PREFIX_RE.test(prevWord) &&
+          !selfNameTokensForParen.some(tok => prevLower === tok || (tok.length >= 4 && prevLower.includes(tok)))
+        ) {
+          foreignParenSpans.push([pm.index, pm.index + pm[0].length]);
+          continue;
+        }
+      }
+    }
     const normParen = normalizeParenBodyPart(pm[1]);
     if (normParen) return normParen;
+  }
+  // Remove foreign-player parentheticals (e.g. "Renardo Green (knee)") before Step 2 keyword scans
+  // so another player's parenthetical body part never leaks into `Deebo Samuel`!
+  if (foreignParenSpans.length > 0) {
+    let strippedText = '';
+    let cursor = 0;
+    for (const [sIdx, eIdx] of foreignParenSpans) {
+      strippedText += text.slice(cursor, sIdx) + ' ';
+      cursor = eIdx;
+    }
+    strippedText += text.slice(cursor);
+    text = strippedText.replace(/\s+/g, ' ').trim();
   }
 
   // 2. Specific compound & high-precision medical diagnoses
@@ -2205,13 +2289,7 @@ export function evaluateCorroboratedNewsInjurySignal({
       doesClauseMentionPlayer(fullBody, playerName)
     ) {
       const normScopedWin = stripInitialAndHonorificDots(scoped);
-      if (
-        /\b(?:designated\b[^.;]{0,80}\b(?:to|for)\s+return|opened\s+(?:the\s+|his\s+)?(?:[a-z0-9' -]{0,36}\s+)?(?:21-day\s+|injured\s+reserve\s+|ir\s+|pup\s+)?practice\s+window|21-day\s+(?:practice\s+)?window\s+(?:has\s+been\s+|was\s+|is\s+)?opened)\b/i.test(
-          normScopedWin
-        ) &&
-        !/\b(?:not|n't|could|might|may|hopeful to|plan to|expect to|won't|will not|aren't|isn't)\s+(?:be\s+)?open/i.test(normScopedWin) &&
-        !hasWindowDefinitelyNotOpeningSignal(normScopedWin)
-      ) {
+      if (hasConfirmedOpen21DayIrWindowSignal(normScopedWin, { currentWeek: effCurrentWeekNum })) {
         hasOfficialTxDesignation = true;
       }
       if (
@@ -3261,11 +3339,18 @@ export function resolvePracticeSlotFromReportTiming({
     return null;
   };
 
-  // Ignore game-day references like "Sunday's game" / "Monday's presser" when looking for practice weekday
-  const practiceDayMatch = lower.match(
-    /\b(?:practice[d]?|particip(?:at(?:e|ed|ing|ion)|ants?)|limited|session|report|dnp|non-participants?|observer|sidelined|sat out)\b[^.;]{0,36}?\b(wednesday|thursday|friday|monday|tuesday|saturday)\b|\b(wednesday|thursday|friday|monday|tuesday|saturday)(?:'s)?\s+(?:practice|session|walkthrough|injury report|pre[- ]practice)/i
+  // Ignore game-day references like "Sunday's game" / "Monday's presser" when looking for practice weekday,
+  // and ignore retrospective transition clauses like "After missing Wednesday's practice, Purdy returned Thursday"
+  // or "Following Wednesday's report, here is Thursday's participation report" by taking the active (latest) practice weekday.
+  const activeTimingLower = lower.replace(
+    /\b(?:after|following|since)\s+(?:missing|sitting\s+out|logging|being\s+(?:limited|held\s+out)|not\s+practicing(?:\s+on)?|an?\s+)?(?:monday|tuesday|wednesday|thursday|friday|saturday)(?:'s)?\s+(?:practice|session|walkthrough|injury\s+report|participation\s+report|report)\b[,;:]?\s*/gi,
+    ' '
   );
-  const matchedDayWord = (practiceDayMatch?.[1] || practiceDayMatch?.[2] || '').slice(0, 3).toLowerCase();
+  const practiceDayRe =
+    /\b(?:practice[d]?|particip(?:at(?:e|ed|ing|ion)|ants?)|limited|session|report|dnp|non-participants?|observer|sidelined|sat out|returned)\b[^.;]{0,36}?\b(wednesday|thursday|friday|monday|tuesday|saturday)\b|\b(wednesday|thursday|friday|monday|tuesday|saturday)(?:'s)?\s+(?:practice|session|walkthrough|injury report|participation report|pre[- ]practice)/gi;
+  const allPracticeDayMatches = [...activeTimingLower.matchAll(practiceDayRe)];
+  const chosenDayMatch = allPracticeDayMatches.length > 0 ? allPracticeDayMatches[allPracticeDayMatches.length - 1] : null;
+  const matchedDayWord = (chosenDayMatch?.[1] || chosenDayMatch?.[2] || '').slice(0, 3).toLowerCase();
   if (matchedDayWord) {
     const slot = mapWeekdayNameToSlot(matchedDayWord);
     if (slot) return slot;
@@ -3691,7 +3776,8 @@ export function extractLivePracticeParticipationFromWire({
   kickoffIso = '',
   lastCompletedGameEndMs = 0,
   nowMs = Date.now(),
-  seasonYear = 2026
+  seasonYear = 2026,
+  currentWeek = null
 } = {}) {
   const updatesByPlayerId = new Map();
   const fullReportObservedSlots = new Set();
@@ -3834,20 +3920,11 @@ export function extractLivePracticeParticipationFromWire({
       seasonYear
     });
 
-    // 1. Check 21-day IR practice window openings regardless of slot
-    if (
-      /\b(?:designated\b[^.]{0,80}\bto return from (?:injured reserve|the pup list)|opened (?:the )?(?:[a-z']+s? )?(?:21-day |injured reserve |ir |pup )?practice window)\b/i.test(
-        fullBody
-      ) &&
-      !/\b(?:could|might|may|hopeful to|plan(?:s|ning)? to|expect(?:s|ed|ing)? to)\s+open\b/i.test(fullBody)
-    ) {
-      const winSentences = fullBody.split(/(?<=[.!?])\s+/);
+    // 1. Check 21-day IR practice window openings regardless of slot (strictly confirmed, never prospective/future-week!)
+    if (hasConfirmedOpen21DayIrWindowSignal(fullBody, { currentWeek })) {
+      const winSentences = fullBody.split(/(?<=[.!?])\s+|\s*;\s*/);
       for (const ws of winSentences) {
-        if (
-          /\b(?:designated\b[^.]{0,80}\bto return|opened (?:the )?(?:[a-z']+s? )?(?:21-day |injured reserve |ir |pup )?practice window)\b/i.test(
-            ws
-          )
-        ) {
+        if (hasConfirmedOpen21DayIrWindowSignal(ws, { currentWeek })) {
           for (const p of matchPlayersInSegment(ws, { primaryOwnerId })) {
             const rec = ensureEntry(p);
             rec.openedPracticeWindow = true;
@@ -3913,8 +3990,18 @@ export function extractLivePracticeParticipationFromWire({
         }
       }
       const matchedStructuredCount = pendingStructuredRecords.length;
+      const explicitCompleteSummaryCue =
+        /\b(?:everyone\s+else\s+(?:practiced\s+in\s+full|was\s+a\s+full\s+participant)|no\s+limited\s+participants?|only\s+(?:non-participants?|dnp|players?\s+not\s+practicing))\b/i.test(
+          fullBody
+        );
+      // Require >=2 distinct participation buckets (e.g. DNP + Limited, or Limited + Full) or explicit
+      // completeness phrasing before treating a beat tweet as a complete report that auto-fills omitted
+      // prior-day players with locked `FP` (prevents Tweet 1 of a 2-tweet thread from fabricating FP on LP players).
       const isAuthoritativeFullSummary =
-        isOfficialParticipationSummary && matchedStructuredCount >= 2 && isSlotCausallyValid(slot, pubMs);
+        isOfficialParticipationSummary &&
+        matchedStructuredCount >= 2 &&
+        (headerMatches.length >= 2 || explicitCompleteSummaryCue) &&
+        isSlotCausallyValid(slot, pubMs);
       for (const recItem of pendingStructuredRecords) {
         recordSlotCode(recItem.p, recItem.slot, recItem.segCode, recItem.inj, fullBody, pubMs, false, {
           isEstimated: !isAuthoritativeFullSummary
@@ -5606,6 +5693,11 @@ export function resolvePlacedBeforeWeekFromDate(placedDateIso, scheduleEvents = 
 const SEASON_ENDING_PROSE_REGEX =
   /\b(out for (?:the )?(?:\d{4} )?season|miss the entire|done for the (?:year|season)|for the rest of the (?:year|season)|season-ending|without a designation to return|spend the entire (?:\d{4} )?season|stay on (?:the (?:team's )?)?(?:ir|injured reserve) (?:list )?for the (?:year|season)|placed on season-ending|ending (?:his|their) (?:\d{4} )?(?:rookie )?season)\b/i;
 
+const STRUCTURAL_SEASON_ENDER_INJURY_RE =
+  /\b(?:suffer(?:ed|s|ing)?|sustain(?:ed|s|ing)?|diagnosed\s+with|confirmed|has\s+a|with\s+a|from\s+a)?\s*(?:torn\s+(?:acl|achilles|patellar\s+tendon|pectoral(?:\s+muscle)?)|ruptured\s+(?:achilles|patellar\s+tendon)|acl\s+tear|achilles\s+(?:tear|rupture))\b/i;
+const NEGATED_OR_RECOVERED_STRUCTURAL_RE =
+  /\b(?:not\s+(?:a\s+)?torn|avoided\s+(?:a\s+)?(?:torn|ruptured)|no\s+(?:acl|achilles|ligament|structural)\s+(?:tear|rupture|damage)|intact|return(?:ed|ing)?\s+from|recover(?:ed|ing|y)?\s+from|rehab(?:bing|bed)?\s+from|back\s+from|last\s+(?:year|season)|202[0-5])\b/i;
+
 /**
  * Determines whether an IR/Reserve record is season-ending using 3 deterministic NFL/CBA signals:
  *  1. Verified medical/beat/transaction prose ("out for the season", "season-ending", "without a designation to return", etc.)
@@ -5642,6 +5734,15 @@ export function isSeasonEndingIrRecord({
     return true;
   }
 
+  if (
+    STRUCTURAL_SEASON_ENDER_INJURY_RE.test(combinedProse) &&
+    !NEGATED_OR_RECOVERED_STRUCTURAL_RE.test(combinedProse) &&
+    !/expected\s+return/i.test(cbsStatusText || '') &&
+    String(fantasyStatusAbbr || '').toUpperCase() !== 'IR-R'
+  ) {
+    return true;
+  }
+
   const returnMs = parseFlexibleIsoMs(returnDateIso);
   const postSeasonSentinelMs = Date.UTC(Number(seasonYear) + 1, 1, 1); // Feb 1 of next calendar year
   if (returnMs !== null && returnMs >= postSeasonSentinelMs) {
@@ -5673,6 +5774,9 @@ export function isSeasonEndingIrRecord({
  * projected return label, and grounded factual note — with ZERO synthetic modulo math or fake rehab notes.
  */
 export function classifyIrAndReserveTimeline({
+  playerName = '',
+  rosterPlayerNames = [],
+  nowMs = null,
   statusRaw = 'Injured Reserve',
   fantasyStatusAbbr = '',
   injuryType = 'Undisclosed',
@@ -5762,19 +5866,38 @@ export function classifyIrAndReserveTimeline({
     };
   }
 
-  // 2. Season-Ending IR Check
+  // 2. Season-Ending IR Check (including expired 21-day CBA activation window >= 21.5 days without activation)
   const effectivePlacedIso = txPlacedDateIso || placedDateIso;
-  const seasonEnding = isSeasonEndingIrRecord({
-    statusRaw,
-    fantasyStatusAbbr,
-    returnDateIso,
-    placedDateIso: effectivePlacedIso,
-    beatNote: combinedNote,
-    txNote,
-    cbsStatusText,
-    isDesignatedToReturnOpen,
-    seasonYear
-  });
+  const designatedMs = parseFlexibleIsoMs(designatedDateIso);
+  const timelineForRef = buildNormalizedNflWeekTimeline(scheduleEvents);
+  const currentWeekRefEv = timelineForRef.find(item => item.week === Number(currentWeek)) || null;
+  const effectiveExpiryRefMs =
+    nowMs != null && Number.isFinite(Number(nowMs))
+      ? Number(nowMs)
+      : currentWeekRefEv?.ms != null
+        ? currentWeekRefEv.ms
+        : Date.now();
+  const is21DayWindowExpired = Boolean(
+    isDesignatedToReturnOpen &&
+      !isActivated &&
+      designatedMs !== null &&
+      Number.isFinite(effectiveExpiryRefMs) &&
+      (effectiveExpiryRefMs - designatedMs) / 86_400_000 >= 21.5
+  );
+  const seasonEnding =
+    is21DayWindowExpired ||
+    isSeasonEndingIrRecord({
+      playerName,
+      statusRaw,
+      fantasyStatusAbbr,
+      returnDateIso,
+      placedDateIso: effectivePlacedIso,
+      beatNote: combinedNote,
+      txNote,
+      cbsStatusText,
+      isDesignatedToReturnOpen: Boolean(isDesignatedToReturnOpen && !is21DayWindowExpired),
+      seasonYear
+    });
 
   const timeline = buildNormalizedNflWeekTimeline(scheduleEvents);
   const cbsWkMatch = String(cbsStatusText || '').match(/Expected Return\s*-\s*Week\s*(\d{1,2})/i);
@@ -5834,7 +5957,10 @@ export function classifyIrAndReserveTimeline({
     }
     const rawDateWk = resolvePlacedBeforeWeekFromDate(placedDateIso, scheduleEvents, currentWeek);
     if (rawDateWk !== placedBeforeWeek) return null;
-    if (hasPlacedOnIrSignal(combinedNote, { currentWeek }) || placedBeforeWeek >= Math.max(2, Number(currentWeek || 1) - 1)) {
+    if (
+      hasPlacedOnIrSignal(combinedNote, { currentWeek, playerName, rosterPlayerNames }) ||
+      placedBeforeWeek >= Math.max(2, Number(currentWeek || 1) - 1)
+    ) {
       return placedDateIso;
     }
     return null;
@@ -5864,8 +5990,10 @@ export function classifyIrAndReserveTimeline({
       irPlacedDateIso: resolvedAuthenticIrPlacedDateIso,
       earliestEligibleWeek: null,
       missedGameWeeks: [],
-      projectedReturnWeek: 'Out for Season',
-      byeWeekNote: `Season-ending IR — ineligible to return in ${seasonYear}`,
+      projectedReturnWeek: is21DayWindowExpired ? 'Out for Season (21d Expired)' : 'Out for Season',
+      byeWeekNote: is21DayWindowExpired
+        ? `21-day IR activation window expired without 53-man activation — season-ending under NFL CBA`
+        : `Season-ending IR — ineligible to return in ${seasonYear}`,
       beatNote: factualNote
     };
   }
@@ -6314,7 +6442,8 @@ export function reconcileRosterAndHealthWithNews(appData = {}, { nowMs = Date.no
     kickoffIso: upcomingKickoffIso,
     lastCompletedGameEndMs,
     nowMs,
-    seasonYear
+    seasonYear,
+    currentWeek
   });
   const fullReportObservedSlots = liveWirePracticeMap._fullReportObservedSlots || new Set();
 
@@ -6549,6 +6678,9 @@ export function reconcileRosterAndHealthWithNews(appData = {}, { nowMs = Date.no
         p.health.shortComment
       );
       const irClass = classifyIrAndReserveTimeline({
+        playerName: p.name,
+        rosterPlayerNames,
+        nowMs,
         statusRaw: newsSig.placedOnIrIsSeasonEnding ? 'Season-Ending IR' : 'Injured Reserve',
         fantasyStatusAbbr: 'IR',
         injuryType: p.health.injuryType || newsSig.inferredInjuryType || 'Undisclosed',
@@ -7361,7 +7493,8 @@ export function reconcileRosterAndHealthWithNews(appData = {}, { nowMs = Date.no
             kickoffIso: upcomingKickoffIso,
             lastCompletedGameEndMs,
             nowMs,
-            seasonYear
+            seasonYear,
+            currentWeek
           })
         : new Map();
     const oppPracByKey = new Map();
@@ -8820,7 +8953,7 @@ export function computeInjuryNewsRankScore(
     gameContext = null
   } = {}
 ) {
-  const guard = evaluatePlayerNewsCandidateGuard(item, {
+  let guard = evaluatePlayerNewsCandidateGuard(item, {
     player,
     rosterPlayerNames,
     nowMs,
@@ -8830,6 +8963,30 @@ export function computeInjuryNewsRankScore(
     gameContext,
     requireScopedClause: true
   });
+  if (!guard) {
+    // Prevent Overview-vs-Health divergence when an injury tweet/article mentions ONLY this player
+    // (no other roster player) so sentence/pronoun splitting doesn't silently drop valid injury news.
+    const unScopedGuard = evaluatePlayerNewsCandidateGuard(item, {
+      player,
+      rosterPlayerNames,
+      nowMs,
+      maxAgeDays,
+      lastCompletedKickoffMs,
+      appData,
+      gameContext,
+      requireScopedClause: false
+    });
+    if (unScopedGuard) {
+      const targetKey = canonicalInjuryPlayerKey(player?.name || '');
+      const mentionsOtherRosterPlayer = (rosterPlayerNames || []).some(otherName => {
+        if (!otherName || canonicalInjuryPlayerKey(otherName) === targetKey) return false;
+        return doesClauseMentionPlayer(unScopedGuard.fullBody, otherName);
+      });
+      if (!mentionsOtherRosterPlayer) {
+        guard = unScopedGuard;
+      }
+    }
+  }
   if (!guard) return null;
 
   const { fullBody, scoped, checkScope, pubMs, ageHours, ctx, effectiveCompletedKoMs, hasLongTermOrIrTimeline, cls } =
@@ -9511,7 +9668,11 @@ export function buildTeamInjuryNewsFeed(
     });
 
     let topItem = rankedNews[0] || null;
-    if ((row.isInGameInjury || row.isInGameReturned) && row.inGameLatestItem) {
+    if (
+      (row.isInGameInjury || row.isInGameReturned) &&
+      row.inGameLatestItem &&
+      isItemAllowedByUserPrefs(row.inGameLatestItem, userPrefs, reportersById)
+    ) {
       const inGamePubMs = Date.parse(row.inGameLatestItem.publishedAt || '') || 0;
       const topPubMs = topItem ? Date.parse(topItem.publishedAt || '') || 0 : 0;
       if (!topItem || inGamePubMs >= topPubMs) {
@@ -9536,6 +9697,61 @@ export function buildTeamInjuryNewsFeed(
         isInGameInjury: Boolean(row.isInGameInjury),
         isInGameReturned: Boolean(row.isInGameReturned),
         topItem
+      });
+    }
+  }
+
+  // Also surface active/IR roster players NOT yet on `practiceReport` who have fresh (<=48h)
+  // breaking/in-game injury tweets in `rawStream` (e.g., Mon/Tue/in-game injuries before Wed report posts).
+  const FRESH_WIRE_INJURY_WINDOW_MS = 48 * 3_600_000;
+  const recentBreakingInjItems = rawStream.filter(it => {
+    if (!it || !isItemAllowedByUserPrefs(it, userPrefs, reportersById)) return false;
+    const pubMs = Date.parse(it.publishedAt || '') || 0;
+    if (!pubMs || nowMs - pubMs > FRESH_WIRE_INJURY_WINDOW_MS) return false;
+    return Boolean(
+      it.isInGameInjury ||
+        it.isPostGameInjuryUpdate ||
+        it.category === 'injury' ||
+        /^(?:LIVE )?INJURY\b/i.test(String(it.breakingBadge || ''))
+    );
+  });
+  if (recentBreakingInjItems.length > 0 && rosterPlayers.length > 0) {
+    for (const rp of rosterPlayers) {
+      if (!rp?.name || rp.rosterBucket === 'ps') continue;
+      const pid = String(rp.id || canonicalInjuryPlayerKey(rp.name));
+      if (!pid || seenPlayerIds.has(pid)) continue;
+      const hasFreshMention = recentBreakingInjItems.some(it => {
+        const blob = `${it.title || ''} ${it.fullText || it.summary || ''}`;
+        return doesClauseMentionPlayer(blob, rp.name);
+      });
+      if (!hasFreshMention) continue;
+      const rankedExtra = rankPlayerInjuryNews(rp, {
+        rawStream: recentBreakingInjItems,
+        appData,
+        userPrefs,
+        reportersById,
+        nowMs,
+        maxAgeDays: 2,
+        maxItems: 1
+      });
+      if (!rankedExtra[0]) continue;
+      seenPlayerIds.add(pid);
+      entries.push({
+        playerId: rp.id || '',
+        name: rp.name,
+        position: rp.position || 'ATH',
+        jersey: rp.jersey ?? null,
+        headshotUrl: rp.headshotUrl || '',
+        rosterBucket: rp.rosterBucket || 'active',
+        isIrReturnWindow: Boolean(rp.rosterBucket === 'ir' && rp.health?.isPracticeWindowOpen),
+        isRecentIrPlacement: Boolean(rp.health?.isRecentIrPlacement),
+        injuryType: rp.health?.injuryType || 'Injury Update',
+        playProbabilityPct: Number(rp.health?.playProbabilityPct ?? (rp.rosterBucket === 'ir' ? 0 : 65)),
+        playBadgeLabel: rp.health?.playBadgeLabel || (rp.rosterBucket === 'ir' ? 'IR' : 'Monitoring'),
+        capHit2026: Number(rp.capHit2026 || 0),
+        isInGameInjury: Boolean(rankedExtra[0].isInGameInjury),
+        isInGameReturned: false,
+        topItem: rankedExtra[0]
       });
     }
   }

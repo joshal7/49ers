@@ -528,10 +528,11 @@ function classifyPlayKind(play = {}) {
         text
       ));
   const isFumble = /\bfumble/.test(typeText) || /\bfumbles?\b/.test(text);
+  const isOwnFumbleRecoveryType = /\bfumble\s+recovery\s*\(own\)/i.test(typeText);
   const isTurnover =
     isInterception ||
-    /\b(fumble\s+recovery\s*\(opponent\)|fumble\s+return)/.test(typeText) ||
-    /\bfumbles.*recovered\s+by\b/.test(text);
+    /\b(fumble\s+recovery\s*\(opponent\)|fumble\s+return)/i.test(typeText) ||
+    (!isOwnFumbleRecoveryType && /\bfumbles.*recovered\s+by\b/i.test(text));
   const isPenalty = /\bpenalty\b/.test(typeText) || /^penalty\b/.test(text);
   const isFieldGoal = /\bfield\s+goal\b/.test(typeText) || /\bfield\s+goal\b/.test(text);
   const isFieldGoalGood =
@@ -1632,6 +1633,7 @@ export function parseEspnSummaryToGamecast(summaryJson, { gameMeta = {}, activeT
           isRun: kind.isRun,
           isSack: kind.isSack,
           isIncomplete: kind.isIncomplete,
+          isFumble: kind.isFumble,
           isTurnover: kind.isTurnover,
           isPenalty: kind.isPenalty,
           isFieldGoal: kind.isFieldGoal,
@@ -1914,20 +1916,30 @@ export function parseEspnSummaryToGamecast(summaryJson, { gameMeta = {}, activeT
   ) {
     // Possession-change / special-teams plays: update possession, 1st & 10, and landing spot IMMEDIATELY!
     const effDriveSide = effectiveDrive?.teamSide || possessionSide;
+    const effDriveAbbr = effDriveSide === 'away' ? away.abbr : home.abbr;
     let postSide = effDriveSide;
+    let isActualPossessionFlip = true;
     if (effectivePlay.isKickoff) {
       postSide = resolveKickoffReceivingSide(effectivePlay.text, effDriveSide, effectivePlay.endTeamId, away, home);
     } else if (effectivePlay.endTeamId && effectivePlay.endTeamId === away.espnId) {
       postSide = 'away';
     } else if (effectivePlay.endTeamId && effectivePlay.endTeamId === home.espnId) {
       postSide = 'home';
-    } else if (effectivePlay.isPunt) {
+    } else if (effectivePlay.isPunt || effectivePlay.isFumble) {
+      // Parse "RECOVERED by <TEAM>-" so an offense recovering its OWN fumble (or a muffed punt recovered by
+      // the kicking team) keeps possession instead of blindly flipping possession & forcing 1st & 10!
       const recMatch = String(effectivePlay.text || '').match(/\bRECOVERED\s+by\s+([A-Z]{2,4})-/i);
       const recAbbr = recMatch ? normalizeCanonicalTeamAbbr(recMatch[1]) : '';
-      const kickingAbbr = effDriveSide === 'away' ? away.abbr : home.abbr;
-      postSide = recAbbr && recAbbr === kickingAbbr ? effDriveSide : effDriveSide === 'away' ? 'home' : 'away';
+      if (effectivePlay.isPunt) {
+        postSide = recAbbr && recAbbr === effDriveAbbr ? effDriveSide : effDriveSide === 'away' ? 'home' : 'away';
+      } else {
+        postSide = recAbbr && recAbbr === effDriveAbbr ? effDriveSide : effDriveSide === 'away' ? 'home' : 'away';
+      }
     } else {
       postSide = effDriveSide === 'away' ? 'home' : 'away';
+    }
+    if (effectivePlay.isFumble && !effectivePlay.isPunt && !effectivePlay.isKickoff && postSide === effDriveSide) {
+      isActualPossessionFlip = false;
     }
 
     possessionSide = postSide;
@@ -1951,18 +1963,62 @@ export function parseEspnSummaryToGamecast(summaryJson, { gameMeta = {}, activeT
     if (ballPos == null) ballPos = 50;
 
     const postYte = possessionSide === 'away' ? Math.round(100 - ballPos) : Math.round(ballPos);
-    resolvedDownNum = 1;
-    resolvedDistanceYds = Math.min(10, Math.max(1, postYte));
-    resolvedDownOnly =
-      (canTrustRawSit && /^1st\b/i.test(rawSitDownClean) ? rawSitDownClean : '') ||
-      (effectivePlay.endShortDownDist && /^1st\b/i.test(effectivePlay.endShortDownDist)
-        ? effectivePlay.endShortDownDist
-        : '') ||
-      formatDownAndDistance(1, resolvedDistanceYds, postYte);
-    resolvedSpotOnly =
-      effectivePlay.endSpot ||
-      (canTrustRawSit && rawSitSpotClean ? rawSitSpotClean : '') ||
-      formatFieldXToSpot(ballPos);
+    if (!isActualPossessionFlip) {
+      // Offense recovered its own fumble: advance down/distance normally instead of resetting to 1st & 10!
+      const startDownF = Number(effectivePlay.down || 0);
+      const startDistF = Number(effectivePlay.distance || 0);
+      const playDirF = effDriveSide === 'away' ? 1 : -1;
+      const gainedF =
+        effectivePlay.endPos != null && effectivePlay.startPos != null
+          ? Math.round((effectivePlay.endPos - effectivePlay.startPos) * playDirF)
+          : Number(effectivePlay.yards || 0);
+      if (canTrustRawSit && rawSitDownClean) {
+        resolvedDownOnly = rawSitDownClean;
+        resolvedDownNum = rawSit?.down || null;
+        resolvedDistanceYds = rawSit?.distance || null;
+      } else if (effectivePlay.endShortDownDist) {
+        resolvedDownOnly = effectivePlay.endShortDownDist;
+        resolvedDownNum = effectivePlay.endDown || null;
+        resolvedDistanceYds = effectivePlay.endDistance || null;
+      } else if (startDownF >= 1 && startDownF <= 4 && startDistF > 0) {
+        if (gainedF >= startDistF) {
+          resolvedDownNum = 1;
+          resolvedDistanceYds = Math.min(10, Math.max(1, postYte));
+          resolvedDownOnly = formatDownAndDistance(1, resolvedDistanceYds, postYte);
+        } else if (startDownF + 1 > 4) {
+          possessionSide = effDriveSide === 'away' ? 'home' : 'away';
+          const oppYteF = possessionSide === 'away' ? Math.round(100 - ballPos) : Math.round(ballPos);
+          resolvedDownNum = 1;
+          resolvedDistanceYds = Math.min(10, Math.max(1, oppYteF));
+          resolvedDownOnly = formatDownAndDistance(1, resolvedDistanceYds, oppYteF);
+        } else {
+          resolvedDownNum = startDownF + 1;
+          resolvedDistanceYds = Math.max(1, startDistF - gainedF);
+          resolvedDownOnly = formatDownAndDistance(resolvedDownNum, resolvedDistanceYds, postYte);
+        }
+      } else {
+        resolvedDownNum = 1;
+        resolvedDistanceYds = Math.min(10, Math.max(1, postYte));
+        resolvedDownOnly = formatDownAndDistance(1, resolvedDistanceYds, postYte);
+      }
+      resolvedSpotOnly =
+        effectivePlay.endSpot ||
+        (canTrustRawSit && rawSitSpotClean ? rawSitSpotClean : '') ||
+        formatFieldXToSpot(ballPos);
+    } else {
+      resolvedDownNum = 1;
+      resolvedDistanceYds = Math.min(10, Math.max(1, postYte));
+      resolvedDownOnly =
+        (canTrustRawSit && /^1st\b/i.test(rawSitDownClean) ? rawSitDownClean : '') ||
+        (effectivePlay.endShortDownDist && /^1st\b/i.test(effectivePlay.endShortDownDist)
+          ? effectivePlay.endShortDownDist
+          : '') ||
+        formatDownAndDistance(1, resolvedDistanceYds, postYte);
+      resolvedSpotOnly =
+        effectivePlay.endSpot ||
+        (canTrustRawSit && rawSitSpotClean ? rawSitSpotClean : '') ||
+        formatFieldXToSpot(ballPos);
+    }
   } else if (effectivePlay && !effectivePlay.isAdminStoppage) {
     // Normal scrimmage play (Pass, Run, Sack, Incomplete, Penalty): compute immediate post-play down & ball spot!
     const playSide = effectiveDrive?.teamSide || possessionSide;
@@ -1985,8 +2041,27 @@ export function parseEspnSummaryToGamecast(summaryJson, { gameMeta = {}, activeT
       (effectivePlay.yards !== 0 || effectivePlay.isIncomplete) &&
       !/\bno\s+play\b/i.test(effectivePlay.text || '');
 
+    const isFourthDownTurnoverOnDowns = (() => {
+      const sDown = Number(effectivePlay.down || 0);
+      const sDist = Number(effectivePlay.distance || 0);
+      if (sDown !== 4 || sDist <= 0) return false;
+      const pTxt = String(effectivePlay.text || '');
+      if (effectivePlay.isPenalty && /\bno\s+play\b/i.test(pTxt) && !/\bloss\s+of\s+down\b/i.test(pTxt)) return false;
+      if (/\b(?:automatic\s+first\s+down|first\s+down)\b/i.test(pTxt)) return false;
+      const gYds =
+        effEndPos != null && effStartPos != null
+          ? Math.round((effEndPos - effStartPos) * playDir)
+          : Number(effectivePlay.yards || 0);
+      return effectivePlay.isIncomplete || gYds < sDist;
+    })();
+
     if (canTrustRawSit && rawSitDownClean && rawSitBallPos != null) {
       ballPos = rawSitBallPos;
+      if (isFourthDownTurnoverOnDowns && possessionSide === playSide) {
+        // ESPN frequently updates downDistanceText ("1st & 10") one poll BEFORE flipping `rawSit.possession`
+        // after a 4th-down stop — force possession to flip immediately so the arrow/1st-down line face the right way!
+        possessionSide = playSide === 'away' ? 'home' : 'away';
+      }
       resolvedDownOnly = rawSitDownClean;
       resolvedSpotOnly = rawSitSpotClean || formatFieldXToSpot(ballPos);
       if (rawSit?.distance != null && Number.isFinite(Number(rawSit.distance)) && Number(rawSit.distance) > 0) {
@@ -1997,6 +2072,8 @@ export function parseEspnSummaryToGamecast(summaryJson, { gameMeta = {}, activeT
       if (effectivePlay.endTeamId) {
         if (effectivePlay.endTeamId === away.espnId) possessionSide = 'away';
         else if (effectivePlay.endTeamId === home.espnId) possessionSide = 'home';
+      } else if (isFourthDownTurnoverOnDowns) {
+        possessionSide = playSide === 'away' ? 'home' : 'away';
       } else {
         possessionSide = playSide;
       }
@@ -2083,8 +2160,10 @@ export function parseEspnSummaryToGamecast(summaryJson, { gameMeta = {}, activeT
 
   // Field Goal kick spot (ball sits at the scrimmage kick spot, e.g. GB 20 for a 38-yd FG, NOT the goal line!)
   let fgKickSpotPos0to100 = null;
+  let fgKickingSide = null;
   if (isFieldGoalLastPlay) {
-    const fgSide = effectiveDrive?.teamSide || possessionSide;
+    fgKickingSide = effectiveDrive?.teamSide || possessionSide;
+    const fgSide = fgKickingSide;
     if (effectivePlay?.startPos != null && effectivePlay.startPos > 0 && effectivePlay.startPos < 100) {
       fgKickSpotPos0to100 = effectivePlay.startPos;
     } else if (effectivePlay?.spotOnly) {
@@ -2206,7 +2285,7 @@ export function parseEspnSummaryToGamecast(summaryJson, { gameMeta = {}, activeT
     !rawActiveFieldDrive ||
       !rawActiveFieldDrive.teamSide ||
       scoringPlayType ||
-      isFieldGoalLastPlay ||
+      isFieldGoalGoodLastPlay ||
       rawActiveFieldDrive.teamSide === possessionSide
   );
   const activeFieldDrive = driveMatchesPossession ? rawActiveFieldDrive : null;
@@ -2252,6 +2331,7 @@ export function parseEspnSummaryToGamecast(summaryJson, { gameMeta = {}, activeT
     scoringTeamAbbr: scoringTeamObj.abbr || possessionAbbr,
     scoringTeamLogo: scoringTeamObj.logoUrl || buildEspnTeamLogoUrl(scoringTeamObj.abbr || possessionAbbr),
     fgKickSpotPos0to100: fgKickSpotPos0to100 != null ? Math.max(0, Math.min(100, fgKickSpotPos0to100)) : null,
+    fgKickingSide,
     ballPos0to100: Math.max(0, Math.min(100, ballPos)),
     prevPos0to100: Math.max(0, Math.min(100, prevPos)),
     driveStartPos0to100:

@@ -715,12 +715,27 @@ async function discoverEspnPanelRawArticle({ seasonYear, currentWeek, espnNewsAr
 
   if (!candidates.length) return null;
 
-  // Dedupe by story id, pick highest week then newest published timestamp
+  // Dedupe by story id; prefer current seasonYear (August..February window) before sorting by week & recency
+  // so early-season Week 1–3 queries never pick a prior-year Week 18 Power Rankings article!
   const byId = new Map();
   for (const c of candidates) {
     if (!byId.has(c.id)) byId.set(c.id, c);
   }
-  const best = [...byId.values()].sort(
+  const targetYr = Number(seasonYear) || new Date().getUTCFullYear();
+  const seasonWindowStartMs = Date.UTC(targetYr, 6, 15); // Jul 15 of target seasonYear
+  const seasonWindowEndMs = Date.UTC(targetYr + 1, 2, 15); // Mar 15 of seasonYear+1
+  const isCandidateCurrentSeason = c => {
+    const pubMs = Date.parse(c.published || '');
+    if (Number.isFinite(pubMs)) {
+      return pubMs >= seasonWindowStartMs && pubMs <= seasonWindowEndMs;
+    }
+    const yrMatch = `${c.headline || ''} ${c.url || ''}`.match(/\b(20\d{2})\b/);
+    return yrMatch ? Number(yrMatch[1]) === targetYr : false;
+  };
+  const allUnique = [...byId.values()];
+  const currentSeasonOnly = allUnique.filter(isCandidateCurrentSeason);
+  const pool = currentSeasonOnly.length > 0 ? currentSeasonOnly : allUnique;
+  const best = pool.sort(
     (a, b) =>
       (b.forWeek || 0) - (a.forWeek || 0) ||
       (Date.parse(b.published || '') || 0) - (Date.parse(a.published || '') || 0)
