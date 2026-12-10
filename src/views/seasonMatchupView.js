@@ -131,11 +131,34 @@ function buildOppSheetTriggerAttrs(player = {}, teamAbbr = '', { initialTab = 'o
     .join(' ');
 }
 
-function formatPracCell(val) {
+function formatPracCell(val, isEstimated = false) {
   const s = String(val ?? '').trim();
   if (!s || s === '-') return '—';
-  if (/^vet\s*rest$/i.test(s)) return 'Rest';
-  return s;
+  const base = /^vet\s*rest$/i.test(s) ? 'Rest' : s;
+  return isEstimated ? `Est ${base}` : base;
+}
+
+function renderPracCellHtml(val, isEstimated = false) {
+  const label = formatPracCell(val, isEstimated);
+  if (!isEstimated || label === '—') return esc(label);
+  return `<span class="prac-est" data-practice-est title="Early beat report estimate — updates automatically when the official club injury report posts">${esc(label)}</span>`;
+}
+
+function renderPracticeRowTripleHtml(row = {}) {
+  const est = row?.estimatedSlots || row?._estimatedSlots || {};
+  return `${renderPracCellHtml(row?.wed, Boolean(est.wed))} / ${renderPracCellHtml(row?.thu, Boolean(est.thu))} / ${renderPracCellHtml(row?.fri, Boolean(est.fri))}`;
+}
+
+function hasAnyEstimatedPracticeSlot(rows = []) {
+  return (Array.isArray(rows) ? rows : []).some(r => {
+    const est = r?.estimatedSlots || r?._estimatedSlots;
+    if (!est) return false;
+    return (
+      (est.wed && r.wed && r.wed !== '-') ||
+      (est.thu && r.thu && r.thu !== '-') ||
+      (est.fri && r.fri && r.fri !== '-')
+    );
+  });
 }
 
 function formatCompactPlayBadge(label) {
@@ -1379,7 +1402,11 @@ function renderUpcomingMatchup(appData, matchupStatsUnit = 'offense', userPrefs 
       ${
         oppInjReport.length > 0
           ? `
-            <div class="sub-label" style="margin-bottom:6px">Practice Participation</div>
+            <div class="sub-label" style="margin-bottom:6px">Practice Participation${
+              hasAnyEstimatedPracticeSlot(oppInjReport)
+                ? ' <span class="prac-est-legend" data-practice-est-legend title="Provisional early beat observations — replaced automatically once the official club injury report posts">· Est = Beat (Official Pending)</span>'
+                : ''
+            }</div>
             <div class="table-scroll health-table-scroll" data-health-table="opp" style="margin-bottom:10px">
               <table class="data-table sticky-col-table narrow-health-table">
                 <thead>
@@ -1458,7 +1485,7 @@ function renderUpcomingMatchup(appData, matchupStatsUnit = 'offense', userPrefs 
                         </div>
                       </td>
                       <td>${esc(op.injuryType || op.gameStatus || 'Undisclosed')}</td>
-                      <td class="mono">${esc(formatPracCell(op.wed))} / ${esc(formatPracCell(op.thu))} / ${esc(formatPracCell(op.fri))}</td>
+                      <td class="mono">${renderPracticeRowTripleHtml(op)}</td>
                       <td><span class="badge ${playProbBadgeClass(op.playProbabilityPct, op)} mono">${esc(formatCompactPlayBadge(op.playBadgeLabel))}</span>${oppDeltaHtml}</td>
                     </tr>
                   `;
@@ -1542,7 +1569,7 @@ function renderUpcomingMatchup(appData, matchupStatsUnit = 'offense', userPrefs 
                               : `<strong>${esc(op.name)}</strong>`
                         } <strong style="color:var(--gold-bright)">(${esc(op.position)} • ${esc(op.injuryType)})</strong>
                       </span>
-                      <span class="mono" style="font-size:11px;color:var(--text-muted)">${esc((op.factors || [])[0] || `${formatPracCell(op.wed)}/${formatPracCell(op.thu)}/${formatPracCell(op.fri)}`)}</span>
+                      <span class="mono" style="font-size:11px;color:var(--text-muted)">${esc((op.factors || [])[0] || `${formatPracCell(op.wed, Boolean(op.estimatedSlots?.wed))}/${formatPracCell(op.thu, Boolean(op.estimatedSlots?.thu))}/${formatPracCell(op.fri, Boolean(op.estimatedSlots?.fri))}`)}</span>
                     </div>
                     <div style="color:var(--text-secondary)">${escJargon(op.longComment || op.shortComment || op.archetypeNote || '')}</div>
                   </div>
@@ -1940,7 +1967,11 @@ function renderTeamHealthAndIr(appData, userPrefs = null, reportersById = null) 
         <div class="card-header-left">
           <div class="card-icon-badge" aria-hidden="true">${iconSvg('heartPulse', 18)}</div>
           <div class="card-title-group">
-            <div class="card-eyebrow">${jargonTerm('DNP', 'dnp')} · ${jargonTerm('LP', 'lp')} · ${jargonTerm('FP', 'fp')}</div>
+            <div class="card-eyebrow">${jargonTerm('DNP', 'dnp')} · ${jargonTerm('LP', 'lp')} · ${jargonTerm('FP', 'fp')}${
+              hasAnyEstimatedPracticeSlot(sfReport)
+                ? ' · <span class="prac-est-legend" data-practice-est-legend title="Provisional early beat observations — replaced automatically once the official club injury report posts">Est = Beat (Official Pending)</span>'
+                : ''
+            }</div>
             <h2 class="card-title">${h.week ? `Week ${esc(String(h.week))} ` : 'Weekly '}Injury Report</h2>
           </div>
         </div>
@@ -1998,7 +2029,7 @@ function renderTeamHealthAndIr(appData, userPrefs = null, reportersById = null) 
                   </div>
                 </td>
                 <td>${esc(p.injuryType)}</td>
-                <td class="mono">${esc(formatPracCell(p.wed))} / ${esc(formatPracCell(p.thu))} / ${esc(formatPracCell(p.fri))}</td>
+                <td class="mono">${renderPracticeRowTripleHtml(p)}</td>
                 <td><span class="badge ${playProbBadgeClass(p.playProbabilityPct, p)} mono">${esc(formatCompactPlayBadge(p.playBadgeLabel))}</span>${trajArrowHtml}</td>
               </tr>
             `;
@@ -2095,7 +2126,7 @@ function renderTeamHealthAndIr(appData, userPrefs = null, reportersById = null) 
             <div style="font-size:11.5px;color:var(--text-muted);margin-top:2px">
               ${meta.subtitleHtml}${
                 hasIrPrac
-                  ? ` <span class="mono" style="color:var(--text-primary)">• W/T/F: ${esc(formatPracCell(ir.wed))} / ${esc(formatPracCell(ir.thu))} / ${esc(formatPracCell(ir.fri))}</span>`
+                  ? ` <span class="mono" style="color:var(--text-primary)">• W/T/F: ${renderPracticeRowTripleHtml(ir)}</span>`
                   : ''
               }
             </div>

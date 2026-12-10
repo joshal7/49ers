@@ -1392,9 +1392,17 @@ function renderContractTab(p, txScenario, teamContext = null) {
   `;
 }
 
-function formatDossierPracVal(val) {
+function formatDossierPracVal(val, isEstimated = false) {
   const s = String(val ?? '').trim();
-  return !s || s === '-' ? '—' : s;
+  if (!s || s === '-') return '—';
+  const base = /^vet\s*rest$/i.test(s) ? 'Rest' : s;
+  return isEstimated ? `Est ${base}` : base;
+}
+
+function renderDossierPracValHtml(val, isEstimated = false) {
+  const label = formatDossierPracVal(val, isEstimated);
+  if (!isEstimated || label === '—') return esc(label);
+  return `<span class="prac-est" data-practice-est title="Early beat report estimate — updates automatically when the official club injury report posts">${esc(label)}</span>`;
 }
 
 function renderHealthTab(
@@ -1430,11 +1438,12 @@ function renderHealthTab(
   });
   const showInjuryNewsCard = isEligibleByStatus || injuryItems.length > 0;
 
+  const estSlots = h._estimatedSlots || h.estimatedSlots || {};
   const practiceBoxesHtml = `
     <div class="kpi-grid" data-practice-days-grid>
-      <div class="kpi-box"><div class="kpi-label">Wednesday</div><div class="kpi-val mono">${esc(formatDossierPracVal(h.wed))}</div></div>
-      <div class="kpi-box"><div class="kpi-label">Thursday</div><div class="kpi-val mono">${esc(formatDossierPracVal(h.thu))}</div></div>
-      <div class="kpi-box"><div class="kpi-label">Friday</div><div class="kpi-val mono">${esc(formatDossierPracVal(h.fri))}</div></div>
+      <div class="kpi-box"><div class="kpi-label">Wednesday</div><div class="kpi-val mono">${renderDossierPracValHtml(h.wed, Boolean(estSlots.wed))}</div></div>
+      <div class="kpi-box"><div class="kpi-label">Thursday</div><div class="kpi-val mono">${renderDossierPracValHtml(h.thu, Boolean(estSlots.thu))}</div></div>
+      <div class="kpi-box"><div class="kpi-label">Friday</div><div class="kpi-val mono">${renderDossierPracValHtml(h.fri, Boolean(estSlots.fri))}</div></div>
     </div>
   `;
 

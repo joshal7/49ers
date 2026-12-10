@@ -160,7 +160,8 @@ const STORAGE_KEY = 'joshal_49ers_hq_prefs_v1';
 const LEGACY_WEEKLY_PRACTICE_CACHE_KEY = 'joshal_49ers_weekly_practice_v1';
 const LEGACY_WEEKLY_PRACTICE_V2_CACHE_KEY = 'joshal_49ers_weekly_practice_v2';
 const LEGACY_WEEKLY_PRACTICE_V3_CACHE_KEY = 'joshal_49ers_weekly_practice_v3';
-const WEEKLY_PRACTICE_CACHE_KEY = 'joshal_49ers_weekly_practice_v4';
+const LEGACY_WEEKLY_PRACTICE_V4_CACHE_KEY = 'joshal_49ers_weekly_practice_v4';
+const WEEKLY_PRACTICE_CACHE_KEY = 'joshal_49ers_weekly_practice_v5';
 const GAMEDAY_INACTIVES_CACHE_KEY = 'joshal_49ers_gameday_inactives_v1';
 const LEGACY_POST_GAME_INJURIES_CACHE_KEY = 'joshal_49ers_postgame_injuries_v1';
 const POST_GAME_INJURIES_CACHE_KEY = 'joshal_49ers_postgame_injuries_v2';
@@ -1239,6 +1240,8 @@ export function hydrateLiveBootSnapshotOnBoot(appData, nowMs = Date.now()) {
             rp.health.wed = '-';
             rp.health.thu = '-';
             rp.health.fri = '-';
+            rp.health._estimatedSlots = {};
+            rp.health._officialSlots = {};
             if (String(rp.health.fantasyStatusAbbr || '').toUpperCase() === 'INACTIVE') {
               rp.health.fantasyStatusAbbr = '';
             }
@@ -1867,11 +1870,14 @@ function mergeNonDestructivePreGameRows(existingPreRows = [], latestRows = []) {
     const fresh = latestByKey.get(k);
     if (!fresh) return { ...prev };
     const next = { ...prev };
+    const nextEst = { ...(prev.estimatedSlots || {}) };
     for (const slot of ['wed', 'thu', 'fri']) {
       if (fresh[slot] && fresh[slot] !== '-') {
         next[slot] = fresh[slot];
+        nextEst[slot] = Boolean(fresh.estimatedSlots?.[slot]);
       }
     }
+    next.estimatedSlots = nextEst;
     if (isRealMedicalInjuryLabel(fresh.injuryType)) {
       next.injuryType = fresh.injuryType;
     } else if (!next.injuryType && fresh.injuryType) {
@@ -1982,7 +1988,7 @@ export function persistWeeklyPracticeSnapshot(appData) {
       }
     } catch {}
 
-    const mergeCacheEntries = (prevMap, rows, { pruneOmittedKeys = false } = {}) => {
+    const mergeCacheEntries = (prevMap, rows, { pruneOmittedKeys = false, officialCoveredSlots = {} } = {}) => {
       const merged = {};
       const activeKeys = new Set();
       for (const r of rows) {
@@ -1991,21 +1997,45 @@ export function persistWeeklyPracticeSnapshot(appData) {
       }
       for (const [k, rec] of Object.entries(prevMap || {})) {
         if (rec && typeof rec === 'object' && (!pruneOmittedKeys || activeKeys.has(k))) {
-          merged[k] = { ...rec };
+          const cleanRec = { ...rec, estimatedSlots: { ...(rec.estimatedSlots || {}) } };
+          for (const slot of ['wed', 'thu', 'fri']) {
+            if (officialCoveredSlots?.[slot] && cleanRec.estimatedSlots?.[slot]) {
+              cleanRec[slot] = '-';
+              cleanRec.estimatedSlots[slot] = false;
+            }
+          }
+          if (cleanRec.wed !== '-' || cleanRec.thu !== '-' || cleanRec.fri !== '-') {
+            merged[k] = cleanRec;
+          }
         }
       }
       for (const r of rows) {
         const k = canonicalInjuryPlayerKey(r?.name || '');
         if (!k) continue;
         const oldRec = merged[k] || {};
-        const wed = r.wed && r.wed !== '-' ? r.wed : oldRec.wed || '-';
-        const thu = r.thu && r.thu !== '-' ? r.thu : oldRec.thu || '-';
-        const fri = r.fri && r.fri !== '-' ? r.fri : oldRec.fri || '-';
-        if (wed !== '-' || thu !== '-' || fri !== '-') {
+        const pickSlot = slot => {
+          const curVal = r[slot] && r[slot] !== '-' ? r[slot] : '-';
+          const curEst = Boolean(r.estimatedSlots?.[slot] || r._estimatedSlots?.[slot]);
+          const oldVal = oldRec[slot] && oldRec[slot] !== '-' ? oldRec[slot] : '-';
+          const oldEst = Boolean(oldRec.estimatedSlots?.[slot]);
+          if (curVal !== '-') {
+            if (officialCoveredSlots?.[slot] && curEst) return { val: '-', est: false };
+            return { val: curVal, est: curEst };
+          }
+          if (oldVal !== '-' && !(officialCoveredSlots?.[slot] && oldEst)) {
+            return { val: oldVal, est: oldEst };
+          }
+          return { val: '-', est: false };
+        };
+        const w = pickSlot('wed');
+        const t = pickSlot('thu');
+        const f = pickSlot('fri');
+        if (w.val !== '-' || t.val !== '-' || f.val !== '-') {
           merged[k] = {
-            wed,
-            thu,
-            fri,
+            wed: w.val,
+            thu: t.val,
+            fri: f.val,
+            estimatedSlots: { wed: w.est, thu: t.est, fri: f.est },
             injuryType: isRealMedicalInjuryLabel(r.injuryType) ? r.injuryType : oldRec.injuryType || '',
             gameStatus:
               r.gameStatus && !/in \(active\)|inactive/i.test(String(r.gameStatus))
@@ -2023,8 +2053,14 @@ export function persistWeeklyPracticeSnapshot(appData) {
     const oppHasAuthoritativeReport = Boolean(
       um.opponentHealth?._hasLiveOfficialCurrentWeekReport && !um.opponentHealth?.gameDayRoster?.isActive
     );
-    const sfEntries = mergeCacheEntries(prevSf, sfSourceRows, { pruneOmittedKeys: sfHasAuthoritativeReport });
-    const oppEntries = mergeCacheEntries(prevOpp, oppSourceRows, { pruneOmittedKeys: oppHasAuthoritativeReport });
+    const sfEntries = mergeCacheEntries(prevSf, sfSourceRows, {
+      pruneOmittedKeys: sfHasAuthoritativeReport,
+      officialCoveredSlots: appData.health?._officialCoveredSlots || {}
+    });
+    const oppEntries = mergeCacheEntries(prevOpp, oppSourceRows, {
+      pruneOmittedKeys: oppHasAuthoritativeReport,
+      officialCoveredSlots: um.opponentHealth?._officialCoveredSlots || {}
+    });
     if (Object.keys(sfEntries).length === 0 && Object.keys(oppEntries).length === 0) return;
 
     window.localStorage.setItem(
@@ -2206,6 +2242,7 @@ export function hydrateCachedWeeklyPracticeAndInactives(appData) {
   const legacyWeeklyPracticeKey = teamStorageKeys?.weeklyPracticeLegacy || LEGACY_WEEKLY_PRACTICE_CACHE_KEY;
   const legacyWeeklyPracticeV2Key = teamStorageKeys?.weeklyPracticeLegacyV2 || LEGACY_WEEKLY_PRACTICE_V2_CACHE_KEY;
   const legacyWeeklyPracticeV3Key = teamStorageKeys?.weeklyPracticeLegacyV3 || LEGACY_WEEKLY_PRACTICE_V3_CACHE_KEY;
+  const legacyWeeklyPracticeV4Key = teamStorageKeys?.weeklyPracticeLegacyV4 || LEGACY_WEEKLY_PRACTICE_V4_CACHE_KEY;
   const weeklyPracticeKey = teamStorageKeys?.weeklyPractice || WEEKLY_PRACTICE_CACHE_KEY;
   const gdInactivesKey = teamStorageKeys?.gamedayInactives || GAMEDAY_INACTIVES_CACHE_KEY;
   const um = appData.scheduleMatchup?.upcomingMatchup || {};
@@ -2219,6 +2256,7 @@ export function hydrateCachedWeeklyPracticeAndInactives(appData) {
       window.localStorage.removeItem(legacyWeeklyPracticeKey);
       window.localStorage.removeItem(legacyWeeklyPracticeV2Key);
       window.localStorage.removeItem(legacyWeeklyPracticeV3Key);
+      window.localStorage.removeItem(legacyWeeklyPracticeV4Key);
     } catch {}
     const rawPrac = window.localStorage.getItem(weeklyPracticeKey);
     const hydrateNowMs = Date.now();
@@ -2266,6 +2304,10 @@ export function hydrateCachedWeeklyPracticeAndInactives(appData) {
           for (const slot of ['wed', 'thu', 'fri']) {
             if (slotAllowed[slot] && (!p.health[slot] || p.health[slot] === '-') && rec[slot] && rec[slot] !== '-') {
               p.health[slot] = rec[slot];
+              if (!p.health._estimatedSlots || typeof p.health._estimatedSlots !== 'object') {
+                p.health._estimatedSlots = {};
+              }
+              p.health._estimatedSlots[slot] = Boolean(rec.estimatedSlots?.[slot]);
               p.health._practiceRestoredFromCache = true;
             }
           }
@@ -2290,6 +2332,10 @@ export function hydrateCachedWeeklyPracticeAndInactives(appData) {
           for (const slot of ['wed', 'thu', 'fri']) {
             if (slotAllowed[slot] && (!row[slot] || row[slot] === '-') && rec[slot] && rec[slot] !== '-') {
               row[slot] = rec[slot];
+              if (!row.estimatedSlots || typeof row.estimatedSlots !== 'object') {
+                row.estimatedSlots = {};
+              }
+              row.estimatedSlots[slot] = Boolean(rec.estimatedSlots?.[slot]);
             }
           }
           if (!isRealMedicalInjuryLabel(row.injuryType) && isRealMedicalInjuryLabel(rec.injuryType)) {
@@ -2304,6 +2350,10 @@ export function hydrateCachedWeeklyPracticeAndInactives(appData) {
             for (const slot of ['wed', 'thu', 'fri']) {
               if (slotAllowed[slot] && (!row[slot] || row[slot] === '-') && rec[slot] && rec[slot] !== '-') {
                 row[slot] = rec[slot];
+                if (!row.estimatedSlots || typeof row.estimatedSlots !== 'object') {
+                  row.estimatedSlots = {};
+                }
+                row.estimatedSlots[slot] = Boolean(rec.estimatedSlots?.[slot]);
               }
             }
             if (!isRealMedicalInjuryLabel(row.injuryType) && isRealMedicalInjuryLabel(rec.injuryType)) {
@@ -10336,6 +10386,8 @@ export async function hydrateLiveEspnOverlay(appData, { skipPostReconcile = fals
           rp.health.wed = '-';
           rp.health.thu = '-';
           rp.health.fri = '-';
+          rp.health._estimatedSlots = {};
+          rp.health._officialSlots = {};
         } else if (rp.rosterBucket === 'active' || isIrReturnQ || rp.health.isPracticeWindowOpen) {
           const freshProseText = `${!isBareStatusPlaceholderComment(rawShortIn) ? rawShortIn : ''} ${!isBareStatusPlaceholderComment(rawLongIn) ? rawLongIn : ''}`.trim();
           if (freshProseText) {
@@ -10348,14 +10400,20 @@ export async function hydrateLiveEspnOverlay(appData, { skipPostReconcile = fals
               blurbDateIso: item.date || item.notes?.items?.[0]?.date || blurbDateIso || '',
               allowHeuristicFill: false
             });
-            if ((!rp.health.wed || rp.health.wed === '-') && parsedDays.wed && parsedDays.wed !== '-') {
-              rp.health.wed = parsedDays.wed;
+            const sfOfficialCovered = appData.health?._officialCoveredSlots || {};
+            if (!rp.health._estimatedSlots || typeof rp.health._estimatedSlots !== 'object') {
+              rp.health._estimatedSlots = {};
             }
-            if ((!rp.health.thu || rp.health.thu === '-') && parsedDays.thu && parsedDays.thu !== '-') {
-              rp.health.thu = parsedDays.thu;
-            }
-            if ((!rp.health.fri || rp.health.fri === '-') && parsedDays.fri && parsedDays.fri !== '-') {
-              rp.health.fri = parsedDays.fri;
+            for (const slot of ['wed', 'thu', 'fri']) {
+              if (
+                !sfOfficialCovered[slot] &&
+                (!rp.health[slot] || rp.health[slot] === '-') &&
+                parsedDays[slot] &&
+                parsedDays[slot] !== '-'
+              ) {
+                rp.health[slot] = parsedDays[slot];
+                rp.health._estimatedSlots[slot] = true;
+              }
             }
           }
         }
@@ -10511,6 +10569,11 @@ export async function hydrateLiveEspnOverlay(appData, { skipPostReconcile = fals
             wed: earlyWeekBlankPractice ? '-' : p.health.wed || '-',
             thu: earlyWeekBlankPractice ? '-' : p.health.thu || '-',
             fri: earlyWeekBlankPractice ? '-' : p.health.fri || '-',
+            estimatedSlots: {
+              wed: Boolean(!earlyWeekBlankPractice && p.health._estimatedSlots?.wed && p.health.wed && p.health.wed !== '-'),
+              thu: Boolean(!earlyWeekBlankPractice && p.health._estimatedSlots?.thu && p.health.thu && p.health.thu !== '-'),
+              fri: Boolean(!earlyWeekBlankPractice && p.health._estimatedSlots?.fri && p.health.fri && p.health.fri !== '-')
+            },
             injuryType:
               p.health.injuryType ||
               (p.health.wed === 'Vet Rest'
@@ -10550,6 +10613,11 @@ export async function hydrateLiveEspnOverlay(appData, { skipPostReconcile = fals
               wed: earlyWeekBlankPractice ? '-' : p.health.wed || '-',
               thu: earlyWeekBlankPractice ? '-' : p.health.thu || '-',
               fri: earlyWeekBlankPractice ? '-' : p.health.fri || '-',
+              estimatedSlots: {
+                wed: Boolean(!earlyWeekBlankPractice && p.health._estimatedSlots?.wed && p.health.wed && p.health.wed !== '-'),
+                thu: Boolean(!earlyWeekBlankPractice && p.health._estimatedSlots?.thu && p.health.thu && p.health.thu !== '-'),
+                fri: Boolean(!earlyWeekBlankPractice && p.health._estimatedSlots?.fri && p.health.fri && p.health.fri !== '-')
+              },
               placedBeforeWeek: p.health.placedBeforeWeek ?? 1,
               earliestEligibleWeek: p.health.earliestEligibleWeek ?? null,
               projectedReturnWeek: p.health.projectedReturnWeek || 'TBD',
@@ -10742,13 +10810,24 @@ export async function hydrateLiveEspnOverlay(appData, { skipPostReconcile = fals
                 allowHeuristicFill: false
               })
             : { wed: '-', thu: '-', fri: '-' };
-        const { wed, thu, fri } = earlyWeekBlankPractice
-          ? { wed: '-', thu: '-', fri: '-' }
-          : {
-              wed: existingRep?.wed && existingRep.wed !== '-' ? existingRep.wed : parsedOppDays.wed,
-              thu: existingRep?.thu && existingRep.thu !== '-' ? existingRep.thu : parsedOppDays.thu,
-              fri: existingRep?.fri && existingRep.fri !== '-' ? existingRep.fri : parsedOppDays.fri
-            };
+        const oppOfficialCoveredNow = oh._officialCoveredSlots || {};
+        const pickOppEspnSlot = slot => {
+          if (earlyWeekBlankPractice) return { val: '-', est: false };
+          if (existingRep?.[slot] && existingRep[slot] !== '-') {
+            return { val: existingRep[slot], est: Boolean(existingRep.estimatedSlots?.[slot]) };
+          }
+          if (!oppOfficialCoveredNow[slot] && parsedOppDays[slot] && parsedOppDays[slot] !== '-') {
+            return { val: parsedOppDays[slot], est: true };
+          }
+          return { val: '-', est: false };
+        };
+        const oppW = pickOppEspnSlot('wed');
+        const oppT = pickOppEspnSlot('thu');
+        const oppF = pickOppEspnSlot('fri');
+        const wed = oppW.val;
+        const thu = oppT.val;
+        const fri = oppF.val;
+        const oppEspnEstimatedSlots = { wed: oppW.est, thu: oppT.est, fri: oppF.est };
         const effectiveOppGameSt = isIrRetQ
           ? 'Questionable'
           : oppEarlyRoll
@@ -10794,6 +10873,8 @@ export async function hydrateLiveEspnOverlay(appData, { skipPostReconcile = fals
           wed,
           thu,
           fri,
+          estimatedSlots: oppEspnEstimatedSlots,
+          ...(existingRep?._officialSlots ? { _officialSlots: { ...existingRep._officialSlots } } : {}),
           injuryType: bodyPart || 'Undisclosed',
           gameStatus: isIrRetQ
             ? 'IR Return Window (Q)'
@@ -10884,21 +10965,36 @@ export async function hydrateLiveEspnOverlay(appData, { skipPostReconcile = fals
           if (!rp.health._officialSlots || typeof rp.health._officialSlots !== 'object') {
             rp.health._officialSlots = {};
           }
+          if (!rp.health._estimatedSlots || typeof rp.health._estimatedSlots !== 'object') {
+            rp.health._estimatedSlots = {};
+          }
           if (offRec.wed && offRec.wed !== '-') {
             rp.health.wed = offRec.wed;
             rp.health._officialSlots.wed = true;
+            rp.health._estimatedSlots.wed = false;
+          } else if (hasSfWedOfficial && rp.health._estimatedSlots.wed) {
+            rp.health.wed = '-';
+            rp.health._estimatedSlots.wed = false;
           } else if (!rp.health.wed) {
             rp.health.wed = '-';
           }
           if (offRec.thu && offRec.thu !== '-') {
             rp.health.thu = offRec.thu;
             rp.health._officialSlots.thu = true;
+            rp.health._estimatedSlots.thu = false;
+          } else if (hasSfThuOfficial && rp.health._estimatedSlots.thu) {
+            rp.health.thu = '-';
+            rp.health._estimatedSlots.thu = false;
           } else if (!rp.health.thu) {
             rp.health.thu = '-';
           }
           if (offRec.fri && offRec.fri !== '-') {
             rp.health.fri = offRec.fri;
             rp.health._officialSlots.fri = true;
+            rp.health._estimatedSlots.fri = false;
+          } else if (hasSfFridayOfficial && rp.health._estimatedSlots.fri) {
+            rp.health.fri = '-';
+            rp.health._estimatedSlots.fri = false;
           } else if (!rp.health.fri) {
             rp.health.fri = '-';
           }
@@ -11029,6 +11125,21 @@ export async function hydrateLiveEspnOverlay(appData, { skipPostReconcile = fals
             }
           }
         } else if (hasAnyLiveSfPractice && rp.rosterBucket === 'active' && rp.health.isOnPracticeReport) {
+          // Clear any pre-official beat estimates for days whose official club report has already published!
+          if (rp.health._estimatedSlots) {
+            if (hasSfWedOfficial && rp.health._estimatedSlots.wed) {
+              rp.health.wed = '-';
+              rp.health._estimatedSlots.wed = false;
+            }
+            if (hasSfThuOfficial && rp.health._estimatedSlots.thu) {
+              rp.health.thu = '-';
+              rp.health._estimatedSlots.thu = false;
+            }
+            if (hasSfFridayOfficial && rp.health._estimatedSlots.fri) {
+              rp.health.fri = '-';
+              rp.health._estimatedSlots.fri = false;
+            }
+          }
           // NEVER wipe a player explicitly listed Out/Doubtful/Questionable on live ESPN `/injuries`
           // or added via a newer later-day live wire observation while `49ers.com` HTML lags!
           const hasLiveEspnDesig = espnLiveDesignatedSfKeys.has(sfCanonKey);
@@ -11042,6 +11153,8 @@ export async function hydrateLiveEspnOverlay(appData, { skipPostReconcile = fals
             rp.health.wed = '-';
             rp.health.thu = '-';
             rp.health.fri = '-';
+            rp.health._estimatedSlots = {};
+            rp.health._officialSlots = {};
             rp.health.status = 'Active';
             rp.health.injuryType = '';
             rp.health.playProbabilityPct = 95;
@@ -11069,6 +11182,11 @@ export async function hydrateLiveEspnOverlay(appData, { skipPostReconcile = fals
             wed: p.health.wed || '-',
             thu: p.health.thu || '-',
             fri: p.health.fri || '-',
+            estimatedSlots: {
+              wed: Boolean(p.health._estimatedSlots?.wed && p.health.wed && p.health.wed !== '-'),
+              thu: Boolean(p.health._estimatedSlots?.thu && p.health.thu && p.health.thu !== '-'),
+              fri: Boolean(p.health._estimatedSlots?.fri && p.health.fri && p.health.fri !== '-')
+            },
             injuryType:
               p.health.injuryType ||
               (p.health.wed === 'Vet Rest'
@@ -11144,14 +11262,36 @@ export async function hydrateLiveEspnOverlay(appData, { skipPostReconcile = fals
         if (irKeySet.has(oppKey) && offOppRec.gameStatus !== 'Questionable') continue;
         const existing = oppReportByKey.get(oppKey) || null;
         const meta = rosterMetaByKey.get(oppKey) || existing || {};
-        const mergedWed = offOppRec.wed && offOppRec.wed !== '-' ? offOppRec.wed : existing?.wed || '-';
-        const mergedThu = offOppRec.thu && offOppRec.thu !== '-' ? offOppRec.thu : existing?.thu || '-';
-        const mergedFri = offOppRec.fri && offOppRec.fri !== '-' ? offOppRec.fri : existing?.fri || '-';
+        const resolveOfficialOppSlot = (slot, dayHasOfficial) => {
+          if (offOppRec[slot] && offOppRec[slot] !== '-') {
+            return { val: offOppRec[slot], est: false, off: true };
+          }
+          if (dayHasOfficial && existing?.estimatedSlots?.[slot]) {
+            return { val: '-', est: false, off: false };
+          }
+          const exVal = existing?.[slot] && existing[slot] !== '-' ? existing[slot] : '-';
+          return {
+            val: exVal,
+            est: Boolean(exVal !== '-' && existing?.estimatedSlots?.[slot]),
+            off: Boolean(exVal !== '-' && existing?._officialSlots?.[slot])
+          };
+        };
+        const oppWedRes = resolveOfficialOppSlot('wed', hasOppWedOfficial);
+        const oppThuRes = resolveOfficialOppSlot('thu', hasOppThuOfficial);
+        const oppFriRes = resolveOfficialOppSlot('fri', hasOppFridayOfficial);
+        const mergedWed = oppWedRes.val;
+        const mergedThu = oppThuRes.val;
+        const mergedFri = oppFriRes.val;
         const officialSlots = {
           ...(existing?._officialSlots || {}),
-          ...(offOppRec.wed && offOppRec.wed !== '-' ? { wed: true } : {}),
-          ...(offOppRec.thu && offOppRec.thu !== '-' ? { thu: true } : {}),
-          ...(offOppRec.fri && offOppRec.fri !== '-' ? { fri: true } : {})
+          ...(oppWedRes.off ? { wed: true } : {}),
+          ...(oppThuRes.off ? { thu: true } : {}),
+          ...(oppFriRes.off ? { fri: true } : {})
+        };
+        const oppEstimatedSlots = {
+          wed: oppWedRes.est,
+          thu: oppThuRes.est,
+          fri: oppFriRes.est
         };
 
         const offIsRest = isRestOrPersonalInjuryLabel(offOppRec.injuryType || '');
@@ -11213,6 +11353,7 @@ export async function hydrateLiveEspnOverlay(appData, { skipPostReconcile = fals
           thu: mergedThu,
           fri: mergedFri,
           _officialSlots: officialSlots,
+          estimatedSlots: oppEstimatedSlots,
           injuryType: effInj,
           gameStatus: isIrRetQ
             ? 'IR Return Window (Q)'
@@ -11249,6 +11390,20 @@ export async function hydrateLiveEspnOverlay(appData, { skipPostReconcile = fals
       if (hasAnyLiveOppPractice) {
         for (const [existingKey, existingRow] of [...oppReportByKey.entries()]) {
           if (liveOfficial.oppByKey.has(existingKey)) continue;
+          if (existingRow?.estimatedSlots) {
+            if (hasOppWedOfficial && existingRow.estimatedSlots.wed) {
+              existingRow.wed = '-';
+              existingRow.estimatedSlots.wed = false;
+            }
+            if (hasOppThuOfficial && existingRow.estimatedSlots.thu) {
+              existingRow.thu = '-';
+              existingRow.estimatedSlots.thu = false;
+            }
+            if (hasOppFridayOfficial && existingRow.estimatedSlots.fri) {
+              existingRow.fri = '-';
+              existingRow.estimatedSlots.fri = false;
+            }
+          }
           if (existingRow?.rosterBucket === 'ir' || existingRow?.isIrReturnWindow || existingRow?.isIrReturnQuestionable) {
             continue;
           }
@@ -11742,9 +11897,19 @@ export async function hydrateLiveOpponentWeeklyPracticeWire(
             publishedAtMs: pubMs,
             allowHeuristicFill: false
           });
+          const oppWireOfficialCovered = oh._officialCoveredSlots || {};
           for (const slot of ['wed', 'thu', 'fri']) {
-            if ((!row[slot] || row[slot] === '-') && parsed[slot] && parsed[slot] !== '-') {
+            if (
+              !oppWireOfficialCovered[slot] &&
+              (!row[slot] || row[slot] === '-') &&
+              parsed[slot] &&
+              parsed[slot] !== '-'
+            ) {
               row[slot] = parsed[slot];
+              if (!row.estimatedSlots || typeof row.estimatedSlots !== 'object') {
+                row.estimatedSlots = {};
+              }
+              row.estimatedSlots[slot] = true;
               rowUpdated = true;
               updatedAny = true;
             }

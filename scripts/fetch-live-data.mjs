@@ -2615,6 +2615,7 @@ async function buildTeamBundle(team, leagueCtx, { geminiApiKey = '', overflowApi
       let wed = '-';
       let thu = '-';
       let fri = '-';
+      const estimatedSlots = { wed: false, thu: false, fri: false };
       if (
         offInjRec &&
         (rosterBucket === 'active' ||
@@ -2634,11 +2635,14 @@ async function buildTeamBundle(team, leagueCtx, { geminiApiKey = '', overflowApi
           longComment,
           kickoffIso: nextUnplayed?.dateIso || '',
           blurbDateIso: espnInj?.date || inlineInj?.date || '',
-          allowHeuristicFill: true
+          allowHeuristicFill: false
         });
         wed = extracted.wed || '-';
         thu = extracted.thu || '-';
         fri = extracted.fri || '-';
+        estimatedSlots.wed = Boolean(wed && wed !== '-');
+        estimatedSlots.thu = Boolean(thu && thu !== '-');
+        estimatedSlots.fri = Boolean(fri && fri !== '-');
       }
 
       const downgradeProseRe =
@@ -2888,6 +2892,9 @@ async function buildTeamBundle(team, leagueCtx, { geminiApiKey = '', overflowApi
           wed,
           thu,
           fri,
+          ...(estimatedSlots.wed || estimatedSlots.thu || estimatedSlots.fri
+            ? { _estimatedSlots: estimatedSlots }
+            : {}),
           shortComment: effectiveShortComment,
           longComment: effectiveLongComment,
           playProbabilityPct: prob.probabilityPct,
@@ -3366,6 +3373,15 @@ async function buildTeamBundle(team, leagueCtx, { geminiApiKey = '', overflowApi
       wed: p.health.wed || '-',
       thu: p.health.thu || '-',
       fri: p.health.fri || '-',
+      ...(p.health._estimatedSlots?.wed || p.health._estimatedSlots?.thu || p.health._estimatedSlots?.fri
+        ? {
+            estimatedSlots: {
+              wed: Boolean(p.health._estimatedSlots?.wed && p.health.wed && p.health.wed !== '-'),
+              thu: Boolean(p.health._estimatedSlots?.thu && p.health.thu && p.health.thu !== '-'),
+              fri: Boolean(p.health._estimatedSlots?.fri && p.health.fri && p.health.fri !== '-')
+            }
+          }
+        : {}),
       injuryType: p.health.injuryType || 'Injury',
       gameStatus: p.health.status || 'Questionable',
       playProbabilityPct: p.health.playProbabilityPct,

@@ -28808,16 +28808,20 @@ await testAsync(
     assert.equal(wireRes.get('4427325')?.thu, 'LP', 'Wire extractor must preserve confirmed thu=LP');
     assert.equal(wireRes.get('4427325')?.fri || null, null, 'Wire extractor must NEVER fabricate fri=FP from speculative Friday morning blurb');
 
-    // 6. All 32 teams bumped to weeklyPractice v4 + legacy v3 cleanup key
+    // 6. All 32 teams bumped to weeklyPractice v5 + legacy v4 cleanup key
     assert.equal(ALL_NFL_TEAMS.length, 32, 'Must verify all 32 NFL teams');
     for (const tm of ALL_NFL_TEAMS) {
       assert.ok(
-        String(tm.storageKeys?.weeklyPractice || '').endsWith('_weekly_practice_v4'),
-        `${tm.abbr} weeklyPractice storage key must be bumped to v4`
+        String(tm.storageKeys?.weeklyPractice || '').endsWith('_weekly_practice_v5'),
+        `${tm.abbr} weeklyPractice storage key must be bumped to v5`
       );
       assert.ok(
         String(tm.storageKeys?.weeklyPracticeLegacyV3 || '').endsWith('_weekly_practice_v3'),
         `${tm.abbr} must define weeklyPracticeLegacyV3 for automatic stale cache eviction`
+      );
+      assert.ok(
+        String(tm.storageKeys?.weeklyPracticeLegacyV4 || '').endsWith('_weekly_practice_v4'),
+        `${tm.abbr} must define weeklyPracticeLegacyV4 for automatic stale cache eviction`
       );
     }
   }
@@ -32255,6 +32259,308 @@ await testAsync(
       'active',
       'Official ESPN Signed-53 transaction without Placed-IR must veto prose-driven IR override'
     );
+  }
+);
+
+test(
+  'Pre-official Est practice tags, hardened DNP/LP/speculative regexes & atomic official-report upgrade across all 32 teams',
+  () => {
+    const kickoffIso = '2026-12-13T21:25:00Z'; // Sun Dec 13 1:25 PM PT
+    const thu230PtMs = Date.parse('2026-12-10T22:30:00Z'); // Thu Dec 10 2:30 PM PT
+
+    // 1. Contraction DNP ("isn't practicing Thursday") — live Week 14 Mike Evans ESPN blurb
+    const evansDays = extractPracticeDaysFromText({
+      statusRaw: 'Questionable',
+      injuryType: 'Achilles',
+      shortComment: "Evans (Achilles) isn't practicing Thursday but was spotted working out off to the side, Nick Wagoner of ESPN.com reports.",
+      longComment: "Evans is poised to be listed as a non-participant for the second straight practice.",
+      kickoffIso,
+      blurbDateIso: '2026-12-10T21:28:00Z',
+      nowMs: thu230PtMs,
+      allowHeuristicFill: false
+    });
+    assert.equal(evansDays.thu, 'DNP', "Contraction \"isn't practicing Thursday\" must extract thu=DNP");
+    assert.equal(evansDays.fri, '-', 'Thursday blurb must never fabricate Friday');
+
+    // 2. Speculative "be listed as" projection MUST be blocked when alone
+    const specListedOnly = extractPracticeDaysFromText({
+      statusRaw: 'Questionable',
+      injuryType: 'Shoulder',
+      shortComment: 'Samuel is dealing with a shoulder injury.',
+      longComment: "He'll likely be listed as a limited participant Thursday.",
+      kickoffIso,
+      blurbDateIso: '2026-12-10T21:11:00Z',
+      nowMs: thu230PtMs,
+      allowHeuristicFill: false
+    });
+    assert.equal(specListedOnly.thu, '-', 'Speculative "He\'ll likely be listed as a limited participant Thursday" must be blocked');
+
+    // 3. Observed non-contact jersey practice return MUST extract LP
+    const deeboObserved = extractPracticeDaysFromText({
+      statusRaw: 'Questionable',
+      injuryType: 'Shoulder',
+      shortComment: 'Samuel (shoulder) was back at practice Thursday in a non-contact jersey, Matt Barrows of The Athletic reports.',
+      longComment: "He'll likely be listed as a limited participant Thursday.",
+      kickoffIso,
+      blurbDateIso: '2026-12-10T21:11:00Z',
+      nowMs: thu230PtMs,
+      allowHeuristicFill: false
+    });
+    assert.equal(deeboObserved.thu, 'LP', 'Observed non-contact jersey at Thursday practice must extract thu=LP');
+
+    // 4. Open-media beat tweet ("wearing a blue, no-contact jersey... No Dominick Puni (knee)") marks Est slots
+    //    AND negative "No injury concerns / No setback / No update" phrases NEVER trigger false DNP!
+    const roster = [
+      {
+        id: '3126486',
+        name: 'Deebo Samuel Sr.',
+        position: 'WR',
+        jersey: 19,
+        rosterBucket: 'active',
+        health: {
+          wed: 'DNP',
+          thu: '-',
+          fri: '-',
+          _officialSlots: { wed: true },
+          _estimatedSlots: { wed: false, thu: false, fri: false },
+          injuryType: 'Shoulder',
+          status: 'Questionable',
+          isOnPracticeReport: true,
+          playProbabilityPct: 38,
+          playBadgeLabel: '38% • Long Shot'
+        }
+      },
+      {
+        id: '5092959',
+        name: 'Dominick Puni',
+        position: 'G',
+        jersey: 77,
+        rosterBucket: 'active',
+        health: {
+          wed: 'DNP',
+          thu: '-',
+          fri: '-',
+          _officialSlots: { wed: true },
+          _estimatedSlots: { wed: false, thu: false, fri: false },
+          injuryType: 'Knee',
+          status: 'Questionable',
+          isOnPracticeReport: true,
+          playProbabilityPct: 50,
+          playBadgeLabel: '50% • GTD'
+        }
+      },
+      {
+        id: '16737',
+        name: 'Mike Evans',
+        position: 'WR',
+        jersey: 5,
+        rosterBucket: 'active',
+        health: {
+          wed: 'DNP',
+          thu: '-',
+          fri: '-',
+          _officialSlots: { wed: true },
+          _estimatedSlots: { wed: false, thu: false, fri: false },
+          injuryType: 'Achilles',
+          status: 'Questionable',
+          isOnPracticeReport: true,
+          playProbabilityPct: 55,
+          playBadgeLabel: '55% • GTD'
+        }
+      },
+      {
+        id: '4241464',
+        name: 'Mac Jones',
+        position: 'QB',
+        jersey: 10,
+        rosterBucket: 'active',
+        health: {
+          wed: 'LP',
+          thu: '-',
+          fri: '-',
+          _officialSlots: { wed: true },
+          _estimatedSlots: { wed: false, thu: false, fri: false },
+          injuryType: 'Ankle',
+          status: 'Questionable',
+          isOnPracticeReport: true,
+          playProbabilityPct: 78,
+          playBadgeLabel: '78% • GTD'
+        }
+      },
+      {
+        id: '4361741',
+        name: 'Brock Purdy',
+        position: 'QB',
+        jersey: 13,
+        rosterBucket: 'active',
+        health: {
+          wed: '-',
+          thu: '-',
+          fri: '-',
+          injuryType: '',
+          status: 'Active',
+          isOnPracticeReport: false,
+          playProbabilityPct: 95,
+          playBadgeLabel: '95% • Full Go'
+        }
+      }
+    ];
+
+    const wireMap = extractLivePracticeParticipationFromWire({
+      newsItems: [
+        {
+          id: 'bsky_barrows_thu',
+          publishedAt: '2026-12-10T21:03:42Z',
+          title: 'Deebo Samuel (shoulder), wearing a blue, no-contact jersey, was back at practice today. No Dominick Puni (knee)',
+          wireSource: 'bsky_mirror',
+          trustTier: 1
+        },
+        {
+          id: 'espn_pwire_16737_thu',
+          publishedAt: '2026-12-10T21:28:00Z',
+          title: "Evans (Achilles) isn't practicing Thursday but was spotted working out off to the side, Nick Wagoner of ESPN.com reports.",
+          wireSource: 'espn_player_wire',
+          primaryPlayer: { id: '16737', name: 'Mike Evans' }
+        },
+        {
+          id: 'bsky_safe_guard',
+          publishedAt: '2026-12-10T21:15:00Z',
+          title: 'No injury concerns for Brock Purdy at practice today. No setback for Mac Jones at practice.',
+          wireSource: 'bsky_mirror',
+          trustTier: 1
+        }
+      ],
+      rosterPlayers: roster,
+      kickoffIso,
+      lastCompletedGameEndMs: Date.parse('2026-12-07T01:00:00Z'),
+      nowMs: thu230PtMs,
+      seasonYear: 2026
+    });
+
+    assert.equal(wireMap.get('3126486')?.thu, 'LP');
+    assert.equal(wireMap.get('3126486')?.slotEstimated?.thu, true, 'Beat non-contact observation must be flagged estimated');
+    assert.equal(wireMap.get('5092959')?.thu, 'DNP');
+    assert.equal(wireMap.get('5092959')?.slotEstimated?.thu, true, 'Beat "No Dominick Puni" roll-call must be flagged estimated');
+    assert.equal(wireMap.get('16737')?.thu, 'DNP');
+    assert.equal(wireMap.get('16737')?.slotEstimated?.thu, true, 'Beat "isn\'t practicing" must be flagged estimated');
+    assert.equal(wireMap.get('4361741'), undefined, '"No injury concerns for Brock Purdy" must NEVER trigger false DNP');
+    assert.equal(wireMap.get('4241464'), undefined, '"No setback for Mac Jones" must NEVER trigger false DNP');
+
+    // 5. Full reconcileRosterAndHealthWithNews lifecycle:
+    //    Phase A (2:30 PM PT, official Thu NOT published): Est flags propagate onto practiceReport; Wed remains official
+    const mockApp = {
+      meta: { seasonYear: 2026, currentWeek: 14, teamAbbr: 'SF' },
+      roster: { players: roster },
+      health: {
+        week: 14,
+        byeWeek: 8,
+        _officialCoveredSlots: { wed: true, thu: false, fri: false },
+        practiceReport: [],
+        irAndReserveTracker: []
+      },
+      scheduleMatchup: {
+        upcomingMatchup: {
+          week: 14,
+          oppAbbr: 'LAR',
+          oppName: 'Rams',
+          kickoffIso,
+          opponentHealth: {
+            teamAbbr: 'LAR',
+            _officialCoveredSlots: { wed: true, thu: false, fri: false },
+            injuryReport: [
+              {
+                id: '4242335',
+                name: 'Puka Nacua',
+                position: 'WR',
+                wed: 'DNP',
+                thu: '-',
+                fri: '-',
+                _officialSlots: { wed: true },
+                injuryType: 'Knee',
+                gameStatus: 'Questionable',
+                playProbabilityPct: 50
+              }
+            ],
+            irReserve: []
+          }
+        },
+        schedule: [
+          { week: 13, dateIso: '2026-12-06T18:00:00Z', completed: true },
+          { week: 14, dateIso: kickoffIso, completed: false }
+        ]
+      },
+      _oppNewsWire: [
+        {
+          id: 'opp_nacua_thu',
+          publishedAt: '2026-12-10T21:10:00Z',
+          title: "Rams WR Puka Nacua (knee) isn't practicing Thursday.",
+          wireSource: 'espn_player_wire',
+          trustTier: 1
+        }
+      ],
+      news: {
+        rawStream: [
+          {
+            id: 'bsky_barrows_thu',
+            publishedAt: '2026-12-10T21:03:42Z',
+            title: 'Deebo Samuel (shoulder), wearing a blue, no-contact jersey, was back at practice today. No Dominick Puni (knee)',
+            wireSource: 'bsky_mirror',
+            trustTier: 1
+          },
+          {
+            id: 'espn_pwire_16737_thu',
+            publishedAt: '2026-12-10T21:28:00Z',
+            title: "Evans (Achilles) isn't practicing Thursday but was spotted working out off to the side, Nick Wagoner of ESPN.com reports.",
+            wireSource: 'espn_player_wire',
+            primaryPlayer: { id: '16737', name: 'Mike Evans' }
+          }
+        ]
+      }
+    };
+
+    reconcileRosterAndHealthWithNews(mockApp, { nowMs: thu230PtMs });
+    const deeboRowA = mockApp.health.practiceReport.find(r => r.playerId === '3126486');
+    const evansRowA = mockApp.health.practiceReport.find(r => r.playerId === '16737');
+    const puniRowA = mockApp.health.practiceReport.find(r => r.playerId === '5092959');
+    const macRowA = mockApp.health.practiceReport.find(r => r.playerId === '4241464');
+    assert.equal(deeboRowA?.thu, 'LP');
+    assert.equal(deeboRowA?.estimatedSlots?.wed, false, 'Official Wednesday slot must NOT be marked estimated');
+    assert.equal(deeboRowA?.estimatedSlots?.thu, true, 'Pre-official Thursday beat LP must be marked estimated');
+    assert.equal(evansRowA?.thu, 'DNP');
+    assert.equal(evansRowA?.estimatedSlots?.thu, true, 'Pre-official Thursday beat DNP must be marked estimated');
+    assert.equal(puniRowA?.thu, 'DNP');
+    assert.equal(puniRowA?.estimatedSlots?.thu, true, 'Pre-official Thursday beat roll-call DNP must be marked estimated');
+    assert.equal(macRowA?.thu, '-', 'Mac Jones without Thursday beat update stays blank awaiting official report');
+    assert.equal(macRowA?.estimatedSlots?.thu, false, 'Blank slot must NEVER be marked estimated');
+
+    const oppNacuaA = mockApp.scheduleMatchup.upcomingMatchup.opponentHealth.injuryReport[0];
+    assert.equal(oppNacuaA.thu, 'DNP', 'Opponent contraction DNP must populate Thursday');
+    assert.equal(oppNacuaA.estimatedSlots?.wed, false, 'Opponent official Wednesday must NOT be marked estimated');
+    assert.equal(oppNacuaA.estimatedSlots?.thu, true, 'Opponent pre-official Thursday beat DNP must be marked estimated');
+
+    //    Phase B (3:45 PM PT, official full-team participation report publishes):
+    //    All estimated Thursday tags upgrade to official (estimatedSlots.thu === false), AND Mac Jones fills FP!
+    const thu345PtMs = Date.parse('2026-12-10T23:45:00Z');
+    mockApp.news.rawStream.push({
+      id: 'official_thu_summary',
+      publishedAt: '2026-12-10T23:40:00Z',
+      title: '49ers Thursday participation report — Did not practice: WR Mike Evans (Achilles), G Dominick Puni (knee). Limited: WR Deebo Samuel (shoulder).',
+      wireSource: 'bsky_mirror',
+      trustTier: 1
+    });
+    reconcileRosterAndHealthWithNews(mockApp, { nowMs: thu345PtMs });
+    const deeboRowB = mockApp.health.practiceReport.find(r => r.playerId === '3126486');
+    const evansRowB = mockApp.health.practiceReport.find(r => r.playerId === '16737');
+    const puniRowB = mockApp.health.practiceReport.find(r => r.playerId === '5092959');
+    const macRowB = mockApp.health.practiceReport.find(r => r.playerId === '4241464');
+    assert.equal(deeboRowB?.thu, 'LP');
+    assert.equal(deeboRowB?.estimatedSlots?.thu, false, 'Official participation report must clear Est flag on Deebo');
+    assert.equal(evansRowB?.thu, 'DNP');
+    assert.equal(evansRowB?.estimatedSlots?.thu, false, 'Official participation report must clear Est flag on Evans');
+    assert.equal(puniRowB?.thu, 'DNP');
+    assert.equal(puniRowB?.estimatedSlots?.thu, false, 'Official participation report must clear Est flag on Puni');
+    assert.equal(macRowB?.thu, 'FP', 'Continuity rule must fill official FP for Mac Jones once full report posts');
+    assert.equal(macRowB?.estimatedSlots?.thu, false, 'Continuity-rule official FP must NOT be marked estimated');
   }
 );
 

@@ -4595,6 +4595,21 @@ button.featured-player-chip:active {
   font-size: 11.3px;
 }
 
+.prac-est {
+  font-style: italic;
+  color: var(--text-secondary);
+  border-bottom: 1px dashed var(--gold-border);
+  padding-bottom: 0.5px;
+  cursor: help;
+}
+
+.prac-est-legend {
+  font-style: italic;
+  color: var(--gold-bright);
+  letter-spacing: 0.02em;
+  text-transform: none;
+}
+
 .sticky-col-table th.sticky-first-col,
 .sticky-col-table td.sticky-first-col {
   position: sticky;

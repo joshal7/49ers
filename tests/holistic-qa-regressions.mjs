@@ -112,6 +112,7 @@ import {
   renderBriefProseWithInlineLinksHtml
 } from '../src/views/newsView.js';
 import { renderSeasonMatchupViewHtml } from '../src/views/seasonMatchupView.js';
+import { renderPlayerDossierSheetHtml } from '../src/views/playerSheetView.js';
 import {
   registerRosterPlayersForInlineLinks,
   escJargon,
@@ -3263,10 +3264,18 @@ await testAsync(
         }
       };
 
+      memStore.set('joshal_49ers_weekly_practice_v4', JSON.stringify({
+        seasonYear: 2026,
+        week: 11,
+        oppAbbr: 'MIN',
+        savedAtMs: Date.now() - 60_000,
+        sf: { mikeevans: { wed: 'DNP', thu: 'LP', fri: '-' } }
+      }));
       hydrateCachedWeeklyPracticeAndInactives(appMock);
       assert.equal(memStore.has('joshal_49ers_weekly_practice_v1'), false, 'Legacy v1 practice cache must be purged automatically');
       assert.equal(memStore.has('joshal_49ers_weekly_practice_v2'), false, 'Legacy v2 practice cache must be purged automatically');
       assert.equal(memStore.has('joshal_49ers_weekly_practice_v3'), false, 'Legacy v3 practice cache must be purged automatically');
+      assert.equal(memStore.has('joshal_49ers_weekly_practice_v4'), false, 'Legacy v4 unflagged practice cache must be purged automatically');
       assert.equal(appMock.roster.players[0].health.thu, '-', 'Poisoned legacy thu=LP must NOT restore onto Mike Evans');
       assert.equal(appMock.roster.players[1].health.fri, '-', 'Poisoned v2 fri=DNP must NOT restore onto healthy Mac Jones');
       assert.equal(appMock.roster.players[1].health.isOnPracticeReport, false, 'Healthy Mac Jones must remain off practice report after v2 purge');
@@ -3274,18 +3283,38 @@ await testAsync(
       assert.equal(appMock.health.practiceReport[0].thu, '-', 'Poisoned legacy thu=LP must NOT restore onto practiceReport');
       assert.equal(appMock.health.practiceReport[1].fri, '-', 'Poisoned v3 premature fri=FP must NOT restore onto practiceReport');
 
-      // Now persist legitimate v4 snapshot and confirm v4 round-trip works
+      // Now persist legitimate v5 snapshot (with estimatedSlots) and confirm v5 round-trip works
       appMock.health.practiceReport[0].thu = 'LP';
+      appMock.health.practiceReport[0].estimatedSlots = { wed: false, thu: true, fri: false };
       appMock.roster.players[0].health.thu = 'LP';
+      appMock.roster.players[0].health._estimatedSlots = { wed: false, thu: true, fri: false };
       persistWeeklyPracticeSnapshot(appMock);
-      assert.equal(memStore.has('joshal_49ers_weekly_practice_v4'), true, 'Legitimate snapshot must persist under v4 cache key');
+      assert.equal(memStore.has('joshal_49ers_weekly_practice_v5'), true, 'Legitimate snapshot must persist under v5 cache key');
+      assert.equal(
+        JSON.parse(memStore.get('joshal_49ers_weekly_practice_v5')).sf.mikeevans.estimatedSlots.thu,
+        true,
+        'v5 cache must persist estimatedSlots flag for provisional beat observations'
+      );
 
       appMock.roster.players[0].health.thu = '-';
+      appMock.roster.players[0].health._estimatedSlots = {};
       appMock.health.practiceReport[0].thu = '-';
+      appMock.health.practiceReport[0].estimatedSlots = {};
       hydrateCachedWeeklyPracticeAndInactives(appMock);
-      assert.equal(appMock.roster.players[0].health.thu, 'LP', 'Legitimate v4 snapshot must restore cleanly on reload');
+      assert.equal(appMock.roster.players[0].health.thu, 'LP', 'Legitimate v5 snapshot must restore cleanly on reload');
+      assert.equal(appMock.roster.players[0].health._estimatedSlots.thu, true, 'v5 restore must preserve estimatedSlots.thu=true');
+      assert.equal(appMock.health.practiceReport[0].estimatedSlots.thu, true, 'v5 restore must preserve practiceReport estimatedSlots.thu=true');
 
-      // Authoritative official report must prune omitted healthy players from v4 cache instead of retaining them forever
+      // Once official Thursday report posts, official value must overwrite Est and clear estimatedSlots.thu in v5 cache
+      appMock.health._officialCoveredSlots = { wed: true, thu: true, fri: false };
+      appMock.health.practiceReport[0].thu = 'DNP';
+      appMock.health.practiceReport[0].estimatedSlots = { wed: false, thu: false, fri: false };
+      persistWeeklyPracticeSnapshot(appMock);
+      const upgradedCache = JSON.parse(memStore.get('joshal_49ers_weekly_practice_v5')).sf.mikeevans;
+      assert.equal(upgradedCache.thu, 'DNP', 'Official Thursday value must overwrite earlier Est LP in v5 cache');
+      assert.equal(upgradedCache.estimatedSlots.thu, false, 'Official Thursday value must clear estimatedSlots.thu in v5 cache');
+
+      // Authoritative official report must prune omitted healthy players from v5 cache instead of retaining them forever
       appMock.health.practiceReport.push({
         playerId: '4241464',
         name: 'Mac Jones',
@@ -3298,15 +3327,15 @@ await testAsync(
         playProbabilityPct: 20
       });
       persistWeeklyPracticeSnapshot(appMock);
-      assert.ok(JSON.parse(memStore.get('joshal_49ers_weekly_practice_v4')).sf.macjones, 'Pre-official cache temporarily held Mac Jones');
+      assert.ok(JSON.parse(memStore.get('joshal_49ers_weekly_practice_v5')).sf.macjones, 'Pre-official cache temporarily held Mac Jones');
 
       appMock.health.practiceReport = appMock.health.practiceReport.filter(r => r.name !== 'Mac Jones');
       appMock.health._hasLiveOfficialCurrentWeekSfReport = true;
       persistWeeklyPracticeSnapshot(appMock);
       assert.equal(
-        Boolean(JSON.parse(memStore.get('joshal_49ers_weekly_practice_v4')).sf.macjones),
+        Boolean(JSON.parse(memStore.get('joshal_49ers_weekly_practice_v5')).sf.macjones),
         false,
-        'Authoritative official club report omitting Mac Jones must evict him from v4 weekly practice cache'
+        'Authoritative official club report omitting Mac Jones must evict him from v5 weekly practice cache'
       );
     } finally {
       globalThis.window = prevWin;
@@ -4008,6 +4037,121 @@ await test(
       }
     }
     assert.deepEqual(violations, [], `Found unfiltered promotional ads in static 32-team news data: ${violations.join('; ')}`);
+  }
+);
+
+test(
+  'Health, Matchup & Player Sheet render "Est XXX" + pending legend for pre-official beat slots and clear them once official report posts',
+  () => {
+    const deeboPlayer = {
+      id: '3126486',
+      name: 'Deebo Samuel Sr.',
+      position: 'WR',
+      jersey: 19,
+      rosterBucket: 'active',
+      health: {
+        wed: 'DNP',
+        thu: 'LP',
+        fri: '-',
+        _estimatedSlots: { wed: false, thu: true, fri: false },
+        injuryType: 'Shoulder',
+        status: 'Questionable',
+        playProbabilityPct: 60,
+        playBadgeLabel: '60% • GTD',
+        factors: ['Early beat observation: returned in non-contact jersey']
+      }
+    };
+
+    const mockApp = {
+      meta: { seasonYear: 2026, currentWeek: 14, teamAbbr: 'SF' },
+      roster: { players: [deeboPlayer] },
+      news: { rawStream: [] },
+      health: {
+        week: 14,
+        byeWeek: 8,
+        usedIrDesignations: 5,
+        remainingIrDesignations: 3,
+        maxRegularSeasonIrDesignations: 8,
+        practiceReport: [
+          {
+            playerId: '3126486',
+            name: 'Deebo Samuel Sr.',
+            position: 'WR',
+            jersey: 19,
+            rosterBucket: 'active',
+            wed: 'DNP',
+            thu: 'LP',
+            fri: '-',
+            estimatedSlots: { wed: false, thu: true, fri: false },
+            injuryType: 'Shoulder',
+            gameStatus: 'Questionable',
+            playProbabilityPct: 60,
+            playBadgeLabel: '60% • GTD'
+          }
+        ],
+        irAndReserveTracker: []
+      },
+      scheduleMatchup: {
+        upcomingMatchup: {
+          week: 14,
+          oppAbbr: 'LAR',
+          oppName: 'Rams',
+          kickoffIso: '2026-12-13T21:25:00Z',
+          opponentHealth: {
+            teamAbbr: 'LAR',
+            summary: { healthyStartersCount: 20, totalStarters: 22, questionableCount: 1, ruledOutCount: 0, irCount: 0 },
+            injuryReport: [
+              {
+                id: '4242335',
+                name: 'Puka Nacua',
+                position: 'WR',
+                jersey: 12,
+                wed: 'DNP',
+                thu: 'DNP',
+                fri: '-',
+                estimatedSlots: { wed: false, thu: true, fri: false },
+                injuryType: 'Knee',
+                gameStatus: 'Questionable',
+                playProbabilityPct: 35,
+                playBadgeLabel: '35% • Long Shot'
+              }
+            ],
+            irReserve: [],
+            keyStartersHealthy: []
+          }
+        },
+        schedule: [{ week: 14, dateIso: '2026-12-13T21:25:00Z', completed: false }]
+      }
+    };
+
+    // Phase 1: Pre-official beat window — Est LP / Est DNP + Est legend rendered across Health, Matchup & Player Sheet
+    const healthHtmlPre = renderSeasonMatchupViewHtml({ seasonSub: 'health', appData: mockApp, userPrefs: {} });
+    assert.ok(healthHtmlPre.includes('Est LP'), 'Health view must render "Est LP" for pre-official beat Thursday');
+    assert.ok(healthHtmlPre.includes('data-practice-est-legend'), 'Health view must show Est legend while official report is pending');
+    assert.ok(!healthHtmlPre.includes('Est DNP'), 'Official Wednesday DNP must NOT be prefixed with Est');
+
+    const matchupHtmlPre = renderSeasonMatchupViewHtml({ seasonSub: 'matchup', appData: mockApp, userPrefs: {} });
+    assert.ok(matchupHtmlPre.includes('Est DNP'), 'Matchup opponent table must render "Est DNP" for pre-official opponent Thursday');
+    assert.ok(matchupHtmlPre.includes('data-practice-est-legend'), 'Matchup opponent table must show Est legend while pending');
+
+    const sheetHtmlPre = renderPlayerDossierSheetHtml({ player: deeboPlayer, activeTab: 'health', rawStream: [], appData: mockApp });
+    assert.ok(sheetHtmlPre.includes('Est LP'), 'Player Sheet Health tab must render "Est LP" for pre-official Thursday');
+
+    // Phase 2: Official report arrives — Est tags & pending legend vanish cleanly
+    mockApp.health.practiceReport[0].estimatedSlots = { wed: false, thu: false, fri: false };
+    mockApp.scheduleMatchup.upcomingMatchup.opponentHealth.injuryReport[0].estimatedSlots = { wed: false, thu: false, fri: false };
+    deeboPlayer.health._estimatedSlots = { wed: false, thu: false, fri: false };
+
+    const healthHtmlOfficial = renderSeasonMatchupViewHtml({ seasonSub: 'health', appData: mockApp, userPrefs: {} });
+    assert.ok(!healthHtmlOfficial.includes('Est LP'), 'Health view must drop "Est" prefix once official report posts');
+    assert.ok(!healthHtmlOfficial.includes('data-practice-est-legend'), 'Health view must hide pending legend once all slots are official');
+
+    const matchupHtmlOfficial = renderSeasonMatchupViewHtml({ seasonSub: 'matchup', appData: mockApp, userPrefs: {} });
+    assert.ok(!matchupHtmlOfficial.includes('Est DNP'), 'Matchup opponent table must drop "Est" prefix once official report posts');
+    assert.ok(!matchupHtmlOfficial.includes('data-practice-est-legend'), 'Matchup opponent table must hide pending legend once official');
+
+    const sheetHtmlOfficial = renderPlayerDossierSheetHtml({ player: deeboPlayer, activeTab: 'health', rawStream: [], appData: mockApp });
+    assert.ok(!sheetHtmlOfficial.includes('Est LP'), 'Player Sheet Health tab must drop "Est" prefix once official report posts');
   }
 );
 
