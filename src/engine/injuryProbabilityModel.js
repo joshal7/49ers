@@ -631,9 +631,17 @@ export function scopeBeatTextToPlayer(rawText = '', targetPlayerName = '', roste
   const target = String(targetPlayerName || '').trim();
   if (!text || !target) return text;
 
-  const sentences = text
-    .split(/(?<=[.!?])\s+|\s*[;\n]+\s*|\b(?=[Ww]hile\s+[A-Z]|[Ww]hereas\s+[A-Z]|[Mm]eanwhile,?\s+|[Oo]n the plus side\b|[Ii]n any case,?\s+)/)
-    .map(s => s.trim())
+  // Protect dotted initials ("C.J.", "A.J.", "T.J.") and suffixes/honorifics ("Jr.", "Sr.", "St.", "vs.")
+  // BEFORE splitting sentences so names like "C.J. West" are NEVER cleaved into "C.J." + "West"!
+  const dotSafeText = text
+    .replace(/\b([A-Z])\.([A-Z])\./g, '$1__IDOT__$2__IDOT__')
+    .replace(/\b(Jr|Sr|St|Dr|Mr|Mrs|Ms|vs)\./gi, '$1__IDOT__');
+
+  const sentences = dotSafeText
+    .split(
+      /(?<=[.!?])\s+|\s*[;\n]+\s*|\s+[—–]\s+|\b(?=[Ww]hile\s+[A-Z]|[Ww]hereas\s+[A-Z]|[Mm]eanwhile,?\s+|[Oo]n the plus side\b|[Ii]n any case,?\s+)/
+    )
+    .map(s => s.replace(/__IDOT__/g, '.').trim())
     .filter(Boolean);
 
   const targetStripped = stripGenerationalSuffix(target);
@@ -692,15 +700,20 @@ export function scopeBeatTextToPlayer(rawText = '', targetPlayerName = '', roste
       const allowOtherSurname = Boolean(other.surname && other.surname !== targetSurname);
       if (doesClauseMentionPlayer(clause, other.name, { allowSurname: allowOtherSurname })) return true;
     }
-    // Also detect capitalized "First Last (injury)" or "WR First Last" for non-target players
+    // Also detect capitalized "First Last (injury)", "C.J. West", or "WR First Last" for non-target players
     const explicitOtherMatches = [
-      ...clause.matchAll(/\b([A-Z][a-z'.-]+\s+[A-Z][a-z'.-]+)\s*(?:\([a-zA-Z /,-]{3,24}\))?/g)
+      ...clause.matchAll(/\b((?:(?:[A-Z]\.){2,3}|[A-Z]{2}|[A-Z][a-z'.-]+)\s+[A-Z][a-z'.-]+)\s*(?:\([a-zA-Z /,-]{3,24}\))?/g)
     ];
     for (const m of explicitOtherMatches) {
       const pair = collapseInitialDots(m[1]).toLowerCase();
       if (SCOPE_NON_PLAYER_PAIRS.has(pair)) continue;
       if (pair !== targetCollapsed && !targetCollapsed.includes(pair) && !pair.includes(targetCollapsed)) {
-        if (/\([a-z /,-]{3,24}\)|\b(?:wr|rb|te|cb|dt|de|lb|qb|ot|saf)\b/i.test(m[0]) || /\b(?:expecting|ruled out|is inactive|was inactive|sidelined|placed on|need surgery|requires surgery|miss)\b/i.test(clause)) {
+        if (
+          /\([a-z /,-]{3,24}\)|\b(?:wr|rb|te|cb|dt|de|dl|lb|qb|ot|og|ol|saf|db|k|p)\b/i.test(m[0]) ||
+          /\b(?:expecting|ruled out|is inactive|was inactive|sidelined|placed|place\b[^.;]{0,40}\bon\s+(?:injured\s+reserve|ir\b)|need surgery|requires surgery|miss|injured\s+reserve|promoted|signed|waived|released|activated)\b/i.test(
+            clause
+          )
+        ) {
           return true;
         }
       }
@@ -791,6 +804,57 @@ export function scopeBeatTextToPlayer(rawText = '', targetPlayerName = '', roste
     return out.length > 0 ? out : [segStr];
   };
 
+  // Split dual-player transaction headlines/sentences joined by comma or "and" + a distinct roster verb:
+  // e.g. "49ers promote WR Brandin Cooks from the practice squad, place DL C.J. West on IR"
+  // or   "The 49ers placed DL CJ West on injured reserve and promoted WR Brandin Cooks to the active roster"
+  const DUAL_TX_VERB_BOUNDARY_RE =
+    /(?:,\s+(?:and\s+)?|\s+and\s+)(?=(?:(?:also|then)\s+)?(?:place[ds]?|puts?|mov(?:e|es|ed)|sen(?:d|ds|t)|transfer(?:s|red)?|promot(?:e|es|ed)|sign(?:s|ed)?|re-?sign(?:s|ed)?|elevat(?:e|es|ed)|activat(?:e|es|ed)|reinstat(?:e|es|ed)|designat(?:e|es|ed)|waiv(?:e|es|ed)|releas(?:e|es|ed)|cuts?|claim(?:s|ed)?|acquir(?:e|es|ed)|trad(?:e|es|ed)|add(?:s|ed)?)\b)/gi;
+
+  const splitDualPlayerTransactionClauses = segment => {
+    const segStr = String(segment || '');
+    if (!segStr) return [];
+    const segHasTarget =
+      doesClauseMentionPlayer(segStr, target) ||
+      (anyTargetMentioned && doesClauseMentionContextualTargetSurname(segStr));
+    if (!segHasTarget || !mentionsOtherNamedPlayer(segStr)) {
+      return [segStr];
+    }
+    const cuts = [0];
+    let m;
+    DUAL_TX_VERB_BOUNDARY_RE.lastIndex = 0;
+    while ((m = DUAL_TX_VERB_BOUNDARY_RE.exec(segStr)) !== null) {
+      const prevStart = cuts[cuts.length - 1];
+      const leftPart = segStr.slice(prevStart, m.index).trim();
+      const rightStart = m.index + m[0].length;
+      const rightPart = segStr.slice(rightStart).trim();
+      if (!leftPart || !rightPart) continue;
+      const leftHasTarget =
+        doesClauseMentionPlayer(leftPart, target) ||
+        (anyTargetMentioned && doesClauseMentionContextualTargetSurname(leftPart));
+      const rightHasTarget =
+        doesClauseMentionPlayer(rightPart, target) ||
+        (anyTargetMentioned && doesClauseMentionContextualTargetSurname(rightPart));
+      if (
+        (leftHasTarget && !rightHasTarget && mentionsOtherNamedPlayer(rightPart)) ||
+        (!leftHasTarget && rightHasTarget && mentionsOtherNamedPlayer(leftPart))
+      ) {
+        cuts.push(rightStart);
+      }
+    }
+    if (cuts.length === 1) return [segStr];
+    const out = [];
+    for (let i = 0; i < cuts.length; i++) {
+      const start = cuts[i];
+      const end = i + 1 < cuts.length ? cuts[i + 1] : segStr.length;
+      const piece = segStr.slice(start, end).replace(/,\s*$/, '').trim();
+      if (piece) out.push(piece);
+    }
+    return out.length > 0 ? out : [segStr];
+  };
+
+  const CORRESPONDING_MOVE_PIVOT_RE =
+    /^\s*(?:in\s+(?:a\s+)?corresponding\s+moves?|in\s+(?:other|related|separate)\s+(?:roster\s+)?moves?|correspondingly|to\s+(?:make|clear|create)\s+(?:room|a\s+roster\s+spot)|meanwhile)\b/i;
+
   const kept = [];
   let activeSubjectIsTarget = false;
   let anyTargetMentioned = false;
@@ -799,7 +863,7 @@ export function scopeBeatTextToPlayer(rawText = '', targetPlayerName = '', roste
     // Also split compound contrast clauses, trailing participial impact/replacement clauses
     // ("..., boosting hopes for Brock Purdy's offense", "..., clearing the way for Mac Jones to start"),
     // teammate-reaction clauses ("Brock Purdy, Trent Williams, and George Kittle react to Mike Evans' return to practice"),
-    // independent multi-player comma clauses, & subordinate multi-player causal/replacement clauses
+    // dual-player transaction clauses, independent multi-player comma clauses, & subordinate multi-player clauses
     const contrastParts = sent
       .split(
         /,\s*(?=(?:(?:[Ww]hile|[Ww]hereas|[Bb]ut|[Tt]hough|[Aa]lthough|[Ss]o)\s+(?:(?:fellow|WR|RB|CB|DT|DE|LB|TE|QB|OT|OL|DL|S)\s+)?[A-Z]|(?:boosting|helping|giving|opening|leaving|affecting|impacting|forcing|allowing|benefiting|hurting|creating|putting|keeping|clearing|paving|meaning|setting\s+up|prompting|leading)\b))/
@@ -812,6 +876,7 @@ export function scopeBeatTextToPlayer(rawText = '', targetPlayerName = '', roste
       .map(p => p.trim())
       .filter(Boolean);
     const parts = contrastParts
+      .flatMap(splitDualPlayerTransactionClauses)
       .flatMap(splitIndependentPlayerCommaClauses)
       .flatMap(splitSubordinateMultiPlayerClauses);
 
@@ -825,6 +890,11 @@ export function scopeBeatTextToPlayer(rawText = '', targetPlayerName = '', roste
         activeSubjectIsTarget = true;
         anyTargetMentioned = true;
       } else if (activeSubjectIsTarget) {
+        if (CORRESPONDING_MOVE_PIVOT_RE.test(clause)) {
+          // "In a corresponding move, ..." / "To make room, ..." pivots to a DIFFERENT player's roster move!
+          activeSubjectIsTarget = false;
+          continue;
+        }
         const isTeammateConsolationBackRef =
           /\b(?:hug(?:s|ged|ging)?|consol(?:e|es|ed|ing)|embrac(?:e|es|ed|ing)|check(?:s|ed|ing)?\s+on|encourag(?:e|es|ed|ing)|pray(?:s|ed|ing)?\s+for|gathered\s+around|walked\s+over\s+to|came\s+over\s+to)\b[\s\S]{0,36}\b(?:him|his)\b/i.test(
             clause
@@ -866,12 +936,28 @@ const PLACED_ON_IR_AFFIRMATIVE_RE =
 const PLACED_ON_IR_HISTORICAL_RE =
   /\b(?:placed|put|moved|sent|went|headed|landed)\b[^.;]{0,55}\b(?:injured\s+reserve|ir\b)[^.;]{0,45}\b(?:earlier\s+this\s+(?:season|year)|back\s+in\s+(?:august|september|october|november|week\s*\d+)|in\s+(?:preseason|training\s+camp|august|september)|ahead\s+of\s+week\s*1\b)\b/i;
 
+const PLACED_ON_IR_ACTIVE_OBJECT_RE =
+  /\b(?:placed|place|put|puts|moved|move|sent|send|transferred)\s+([^.;!?]{2,80}?)\s+(?:on|onto|to)\s+(?:the\s+)?(?:season[- ]ending\s+)?(?:injured\s+reserve|ir\b)/gi;
+
+const PLACED_ON_IR_PASSIVE_OR_INTRANSITIVE_RE =
+  /\b(?:(?:is|was|has\s+been|were|are|being)\s+(?:placed|put|moved|sent|transferred)|(?:heads?|headed|heading|goes|going|lands?|landed|landing))\s+(?:to|on|onto)\s+(?:the\s+)?(?:season[- ]ending\s+)?(?:injured\s+reserve|ir\b)/gi;
+
+const PLACED_ON_IR_PRESENT_MODAL_GUARD_RE =
+  /\b(?:will|would|could|might|may|should|to|not|n['’]?t|whether|if|unless|expected\s+to|likely\s+to|plans?\s+to|planning\s+to)\s+(?:be\s+)?(?:place|put|move|send)\b/i;
+
 /**
  * Detects an unambiguous, non-speculative, non-historical statement that a player has been
  * placed on Injured Reserve (active voice like "The 49ers placed DL CJ West on injured reserve",
  * "placed safety Malik Mustapha on injured reserve", or passive/headline "Malik Mustapha heads to IR").
+ *
+ * When `playerName` is supplied, enforces syntactic target-player binding so corresponding-move
+ * articles ("49ers promote WR Brandin Cooks from the practice squad, place DL C.J. West on IR")
+ * can NEVER falsely trigger IR placement for the non-IR player.
  */
-export function hasPlacedOnIrSignal(beatNote = '', { currentWeek = null, lastCompletedWeek = null } = {}) {
+export function hasPlacedOnIrSignal(
+  beatNote = '',
+  { currentWeek = null, lastCompletedWeek = null, playerName = '', rosterPlayerNames = [] } = {}
+) {
   if (!beatNote) return false;
   const curWk = Number.isFinite(Number(currentWeek)) && Number(currentWeek) >= 1 ? Number(currentWeek) : null;
   const prevWk =
@@ -880,14 +966,20 @@ export function hasPlacedOnIrSignal(beatNote = '', { currentWeek = null, lastCom
       : curWk && curWk > 1
         ? curWk - 1
         : null;
-  const norm = stripInitialAndHonorificDots(beatNote);
+  const target = String(playerName || '').trim();
+  const textToInspect =
+    target && Array.isArray(rosterPlayerNames) && rosterPlayerNames.length > 0
+      ? scopeBeatTextToPlayer(beatNote, target, rosterPlayerNames)
+      : beatNote;
+  if (!textToInspect) return false;
+
+  const norm = stripInitialAndHonorificDots(textToInspect);
   const sentences = norm
-    .split(/(?:[.!?]+|\n+)/)
+    .split(/(?:[.!?]+|\n+|\s+[—–|]\s+)/)
     .map(s => s.trim())
     .filter(Boolean);
 
   for (const sent of sentences) {
-    if (!PLACED_ON_IR_AFFIRMATIVE_RE.test(sent)) continue;
     if (PLACED_ON_IR_NEGATION_OR_SPECULATION_RE.test(sent)) continue;
     if (PLACED_ON_IR_HISTORICAL_RE.test(sent)) continue;
     // Reject historical week recaps (e.g. "was placed on IR in Week 4" when current week is 14)
@@ -899,14 +991,62 @@ export function hasPlacedOnIrSignal(beatNote = '', { currentWeek = null, lastCom
       });
       if (isHistoricalWeekPlacement) continue;
     }
-    return true;
+
+    if (!target) {
+      if (!PLACED_ON_IR_AFFIRMATIVE_RE.test(sent)) continue;
+      return true;
+    }
+
+    // Player-bound mode: verify syntactically that `target` IS the grammatical object/subject of the IR verb!
+    // 1. Active voice: "placed/place/put/moved/sent <OBJECT> on/to IR"
+    PLACED_ON_IR_ACTIVE_OBJECT_RE.lastIndex = 0;
+    let activeMatch;
+    while ((activeMatch = PLACED_ON_IR_ACTIVE_OBJECT_RE.exec(sent)) !== null) {
+      const prefixWindow = sent.slice(Math.max(0, activeMatch.index - 28), activeMatch.index + 12);
+      if (PLACED_ON_IR_PRESENT_MODAL_GUARD_RE.test(prefixWindow)) continue;
+      const obj = String(activeMatch[1] || '').trim();
+      if (doesClauseMentionPlayer(obj, target, { allowSurname: true })) {
+        return true;
+      }
+      // Bare pronoun object ("placed him on IR") is valid ONLY when no competing player is named in this sentence
+      // and target is established in this sentence or sole subject of the note.
+      if (/^(?:him|himself)$/i.test(obj)) {
+        const beforeVerb = sent.slice(0, activeMatch.index);
+        const targetInSent = doesClauseMentionPlayer(beforeVerb, target, { allowSurname: true });
+        const hasOtherNamed = /\b(?:(?:[A-Z]\.){2,3}|[A-Z]{2}|[A-Z][a-z'.-]+)\s+[A-Z][a-z'.-]+\b/.test(
+          beforeVerb.replace(new RegExp(target.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi'), '')
+        );
+        if (targetInSent || !hasOtherNamed) {
+          return true;
+        }
+      }
+    }
+
+    // 2. Passive / intransitive voice: "<SUBJECT> is/was placed on IR" or "<SUBJECT> heads/headed/goes/lands on IR"
+    PLACED_ON_IR_PASSIVE_OR_INTRANSITIVE_RE.lastIndex = 0;
+    let passiveMatch;
+    while ((passiveMatch = PLACED_ON_IR_PASSIVE_OR_INTRANSITIVE_RE.exec(sent)) !== null) {
+      const beforeVerb = sent.slice(0, passiveMatch.index).trim();
+      // Take the immediate subject clause after the last comma/conjunction unless comma is a short position/injury appositive
+      const clauses = beforeVerb.split(/,\s+(?!(?:who|which)\b)|(?:\s+and\s+|\s+while\s+|\s+but\s+)/i);
+      const immediateSubj = String(clauses[clauses.length - 1] || beforeVerb).trim();
+      if (doesClauseMentionPlayer(immediateSubj, target, { allowSurname: true })) {
+        return true;
+      }
+      if (/^(?:he|who)$/i.test(immediateSubj) && doesClauseMentionPlayer(beforeVerb, target, { allowSurname: true })) {
+        return true;
+      }
+    }
   }
   return false;
 }
 
-function hasAffirmativeRuledOutSignal(beatNote = '', { currentWeek = null, lastCompletedWeek = null } = {}) {
+function hasAffirmativeRuledOutSignal(
+  beatNote = '',
+  { currentWeek = null, lastCompletedWeek = null, playerName = '', rosterPlayerNames = [] } = {}
+) {
   if (!beatNote) return false;
-  if (hasPlacedOnIrSignal(beatNote, { currentWeek, lastCompletedWeek })) return true;
+  if (hasPlacedOnIrSignal(beatNote, { currentWeek, lastCompletedWeek, playerName, rosterPlayerNames })) return true;
   const curWk = Number.isFinite(Number(currentWeek)) && Number(currentWeek) >= 1 ? Number(currentWeek) : null;
   const prevWk =
     Number.isFinite(Number(lastCompletedWeek)) && Number(lastCompletedWeek) >= 1
@@ -1944,7 +2084,8 @@ export function evaluateCorroboratedNewsInjurySignal({
   windowStartMs = null,
   lastCompletedGameKickoffMs = null,
   lastCompletedWeek = null,
-  priorWeekInjuryType = ''
+  priorWeekInjuryType = '',
+  hasExistingInjury = false
 } = {}) {
   const empty = {
     hasSignal: false,
@@ -1956,6 +2097,8 @@ export function evaluateCorroboratedNewsInjurySignal({
     hasOfficialTxDesignation: false,
     hasOfficialActivationFromIr: false,
     hasOfficialPlacedOnIr: false,
+    hasAuthoritativePlacedOnIr: false,
+    placedOnIrSourceCount: 0,
     placedOnIrPubMs: 0,
     placedOnIrIsSeasonEnding: false,
     placedOnIrClause: '',
@@ -1988,7 +2131,9 @@ export function evaluateCorroboratedNewsInjurySignal({
   const observationsByReporter = new Map();
   let hasOfficialTxDesignation = false;
   let hasOfficialActivationFromIr = false;
-  let hasOfficialPlacedOnIr = false;
+  let hasAuthoritativePlacedOnIr = false;
+  const placedOnIrAllSources = new Set();
+  const placedOnIrTier2Sources = new Set();
   let placedOnIrPubMs = 0;
   let placedOnIrIsSeasonEnding = false;
   let placedOnIrClause = '';
@@ -2079,18 +2224,41 @@ export function evaluateCorroboratedNewsInjurySignal({
       }
     }
 
-    // Check official transactions, Tier-1 beat reporters, trusted wires (ESPN/RotoWire), and factual Tier-2 beat articles
-    // for immediate active-to-IR placement ("placed DL CJ West on injured reserve", "placed safety Malik Mustapha on injured reserve").
+    // Check official transactions, Tier-1 beat reporters, trusted wires (ESPN/RotoWire), and corroborated Tier-2 beat articles
+    // for immediate active-to-IR placement with strict player-bound syntactic verification.
     if (
       pubMs >= postGameMinMs &&
       (isOfficialSourceProbe || isTrustedWireProbe || trustTierProbe <= 2 || hasInlineTier1Probe) &&
-      hasPlacedOnIrSignal(scoped, { currentWeek: effCurrentWeekNum, lastCompletedWeek: completedWkNum })
+      hasPlacedOnIrSignal(scoped, {
+        currentWeek: effCurrentWeekNum,
+        lastCompletedWeek: completedWkNum,
+        playerName,
+        rosterPlayerNames
+      })
     ) {
-      hasOfficialPlacedOnIr = true;
+      const irSrcKey = String(
+        item.outletId || item.reporterId || item.author || item.outletName || item.wireSource || item.id || 'src'
+      )
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, '_')
+        .slice(0, 48);
+      placedOnIrAllSources.add(irSrcKey);
+      const isAuthoritativeIrSrc = Boolean(
+        isOfficialSourceProbe ||
+          trustTierProbe <= 1 ||
+          hasInlineTier1Probe ||
+          isPwireOwner ||
+          item.wireSource === 'rotowire_rss'
+      );
+      if (isAuthoritativeIrSrc) {
+        hasAuthoritativePlacedOnIr = true;
+      } else {
+        placedOnIrTier2Sources.add(irSrcKey);
+      }
       if (placedOnIrPubMs === 0 || pubMs < placedOnIrPubMs) {
         placedOnIrPubMs = pubMs;
       }
-      if (!placedOnIrClause || trustTierProbe <= 1 || isOfficialSourceProbe) {
+      if (!placedOnIrClause || isAuthoritativeIrSrc) {
         placedOnIrClause = scoped;
       }
       if (SEASON_ENDING_PHRASE_RE.test(stripForeignTeammateSeasonEndingClauses(scoped, playerName))) {
@@ -2252,7 +2420,12 @@ export function evaluateCorroboratedNewsInjurySignal({
       direction = 0.85;
     } else if (
       pubMs >= postGameMinMs &&
-      hasAffirmativeRuledOutSignal(scoped, { currentWeek: effCurrentWeekNum, lastCompletedWeek: completedWkNum })
+      hasAffirmativeRuledOutSignal(scoped, {
+        currentWeek: effCurrentWeekNum,
+        lastCompletedWeek: completedWkNum,
+        playerName,
+        rosterPlayerNames
+      })
     ) {
       signalType = 'RULED_OUT_WEEK';
       direction = -1.0;
@@ -2379,6 +2552,18 @@ export function evaluateCorroboratedNewsInjurySignal({
     }
   }
 
+  // Corroboration gate for news-driven active->IR placement:
+  // - 1 official transaction / club wire / Tier-1 beat reporter / owned ESPN or RotoWire injury wire suffices; OR
+  // - >=2 distinct corroborating Tier-2 outlets suffice; OR
+  // - 1 Tier-2 outlet ONLY when the player ALREADY has a verified active injury (never flip a healthy player from 1 aggregator!).
+  const placedOnIrSourceCount = placedOnIrAllSources.size;
+  const hasCorroboratedPlacedOnIr = Boolean(
+    hasAuthoritativePlacedOnIr ||
+      placedOnIrTier2Sources.size >= 2 ||
+      (placedOnIrTier2Sources.size === 1 && (Boolean(hasExistingInjury) || Boolean(priorWeekInjuryType)))
+  );
+  const hasOfficialPlacedOnIr = hasCorroboratedPlacedOnIr;
+
   const obsList = [...observationsByReporter.values()].sort((a, b) => b.pubMs - a.pubMs);
   if (obsList.length === 0) {
     if (hasOfficialActivationFromIr) {
@@ -2397,8 +2582,10 @@ export function evaluateCorroboratedNewsInjurySignal({
         hasSignal: true,
         signalType: 'PLACED_ON_IR',
         direction: -1.0,
-        confidence: 0.95,
+        confidence: hasAuthoritativePlacedOnIr || placedOnIrSourceCount >= 2 ? 0.96 : 0.9,
         hasOfficialPlacedOnIr: true,
+        hasAuthoritativePlacedOnIr: Boolean(hasAuthoritativePlacedOnIr || placedOnIrSourceCount >= 2),
+        placedOnIrSourceCount,
         placedOnIrPubMs,
         placedOnIrIsSeasonEnding,
         placedOnIrClause,
@@ -2508,6 +2695,10 @@ export function evaluateCorroboratedNewsInjurySignal({
     hasOfficialTxDesignation,
     hasOfficialActivationFromIr,
     hasOfficialPlacedOnIr: Boolean(hasOfficialPlacedOnIr && !hasOfficialActivationFromIr),
+    hasAuthoritativePlacedOnIr: Boolean(
+      (hasAuthoritativePlacedOnIr || placedOnIrSourceCount >= 2) && !hasOfficialActivationFromIr
+    ),
+    placedOnIrSourceCount: hasOfficialPlacedOnIr && !hasOfficialActivationFromIr ? placedOnIrSourceCount : 0,
     placedOnIrPubMs: hasOfficialPlacedOnIr && !hasOfficialActivationFromIr ? placedOnIrPubMs : 0,
     placedOnIrIsSeasonEnding: Boolean(hasOfficialPlacedOnIr && !hasOfficialActivationFromIr && placedOnIrIsSeasonEnding),
     placedOnIrClause: hasOfficialPlacedOnIr && !hasOfficialActivationFromIr ? placedOnIrClause : '',
@@ -6227,6 +6418,14 @@ export function reconcileRosterAndHealthWithNews(appData = {}, { nowMs = Date.no
       : null;
     const priorWeekInjuryType = String(priorWeekHistEntry?.injury || '').trim();
 
+    const existingInjStr = String(p.health.injuryType || '').trim();
+    const playerHasExistingVerifiedInjury = Boolean(
+      p.health.isOnPracticeReport ||
+        p.health.sustainedInLastGame ||
+        ['out', 'doubtful', 'questionable'].includes(String(p.health.status || '').trim().toLowerCase()) ||
+        (existingInjStr && !isRestOrPersonalInjuryLabel(existingInjStr) && !/^undisclosed$/i.test(existingInjStr))
+    );
+
     const newsSig = evaluateCorroboratedNewsInjurySignal({
       playerName: p.name,
       playerId: p.id,
@@ -6238,12 +6437,51 @@ export function reconcileRosterAndHealthWithNews(appData = {}, { nowMs = Date.no
       windowStartMs: lastCompletedGameEndMs,
       lastCompletedGameKickoffMs,
       lastCompletedWeek: priorCompletedWeek,
-      priorWeekInjuryType
+      priorWeekInjuryType,
+      hasExistingInjury: playerHasExistingVerifiedInjury
     });
+
+    // Official Roster & Transaction Cross-Reference Veto for news-driven active->IR transitions:
+    // If official ESPN transactions explicitly show a recent active-roster move (Signed 53 / Activated / Reinstated)
+    // for this player with NO official Placed IR move, or if live ESPN Roster still lists the player on active 53
+    // >=2h after an uncorroborated Tier-2 article, block the prose-driven IR override!
+    let vetoNewsPlacedOnIr = false;
+    if (p.rosterBucket === 'active' && newsSig.hasOfficialPlacedOnIr) {
+      const pKey = canonicalInjuryPlayerKey(p.name);
+      const pIdStr = String(p.id || '');
+      const irEventFloorMs = (newsSig.placedOnIrPubMs || nowMs) - 36 * 3_600_000;
+      const officialTxList = Array.isArray(appData?.roster?.transactions) ? appData.roster.transactions : [];
+      let latestOfficialPlacedIrMs = 0;
+      let latestOfficialActiveMoveMs = 0;
+      for (const tx of officialTxList) {
+        const txMs = Date.parse(`${String(tx?.date || '').slice(0, 10)}T12:00:00Z`);
+        if (Number.isNaN(txMs) || txMs < irEventFloorMs) continue;
+        const txMatch =
+          (pIdStr && tx?.playerId && String(tx.playerId) === pIdStr) ||
+          (pKey && canonicalInjuryPlayerKey(tx?.player || '') === pKey);
+        if (!txMatch) continue;
+        const tagStr = String(tx?.tag || '');
+        if (/^Placed\s*IR$/i.test(tagStr)) {
+          if (txMs > latestOfficialPlacedIrMs) latestOfficialPlacedIrMs = txMs;
+        } else if (/^(?:Signed\s*53|Activated|Reinstated|Claimed|Trade)$/i.test(tagStr)) {
+          if (txMs > latestOfficialActiveMoveMs) latestOfficialActiveMoveMs = txMs;
+        }
+      }
+      if (latestOfficialActiveMoveMs > 0 && latestOfficialPlacedIrMs < latestOfficialActiveMoveMs) {
+        vetoNewsPlacedOnIr = true;
+      } else if (
+        latestOfficialPlacedIrMs === 0 &&
+        p._liveEspnRosterBucket === 'active' &&
+        Number(p._liveEspnRosterSyncedAtMs || 0) >= (newsSig.placedOnIrPubMs || 0) + 2 * 3_600_000 &&
+        !newsSig.hasAuthoritativePlacedOnIr
+      ) {
+        vetoNewsPlacedOnIr = true;
+      }
+    }
 
     // Live active-to-IR placement transition detected from corroborated transaction/beat wire
     // (e.g., "The 49ers placed DL CJ West on injured reserve", "placed safety Malik Mustapha on injured reserve").
-    if (p.rosterBucket === 'active' && newsSig.hasOfficialPlacedOnIr) {
+    if (p.rosterBucket === 'active' && newsSig.hasOfficialPlacedOnIr && !vetoNewsPlacedOnIr) {
       const placedIso =
         p.health.irPlacedDateIso ||
         (newsSig.placedOnIrPubMs > 0 ? new Date(newsSig.placedOnIrPubMs).toISOString() : new Date(nowMs).toISOString());
@@ -7100,6 +7338,11 @@ export function reconcileRosterAndHealthWithNews(appData = {}, { nowMs = Date.no
           }
         }
 
+        const oppExistingInj = String(oppRow.injuryType || '').trim();
+        const oppHasExistingVerifiedInjury = Boolean(
+          ['out', 'doubtful', 'questionable'].includes(String(oppRow.gameStatus || '').trim().toLowerCase()) ||
+            (oppExistingInj && !isRestOrPersonalInjuryLabel(oppExistingInj) && !/^undisclosed$/i.test(oppExistingInj))
+        );
         const oppNewsSig = evaluateCorroboratedNewsInjurySignal({
           playerName: oppRow.name,
           playerId: oppPid,
@@ -7111,7 +7354,8 @@ export function reconcileRosterAndHealthWithNews(appData = {}, { nowMs = Date.no
           windowStartMs: lastCompletedGameEndMs,
           lastCompletedGameKickoffMs,
           lastCompletedWeek: priorOppCompletedWk,
-          priorWeekInjuryType: oppRow.injuryType || ''
+          priorWeekInjuryType: oppRow.injuryType || '',
+          hasExistingInjury: oppHasExistingVerifiedInjury
         });
 
         const bestOppNote = wirePrac?.latestNote || oppNewsSig.leadClause || '';

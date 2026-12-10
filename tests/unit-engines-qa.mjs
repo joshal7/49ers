@@ -31988,6 +31988,276 @@ await testAsync(
   }
 );
 
+await testAsync(
+  'Corresponding-Move False-IR Prevention (Brandin Cooks / C.J. West, Dotted Initials, Multi-Source Gate & Official Roster/Tx Veto)',
+  async () => {
+    const {
+      scopeBeatTextToPlayer,
+      hasPlacedOnIrSignal,
+      evaluateCorroboratedNewsInjurySignal,
+      reconcileRosterAndHealthWithNews
+    } = await import('../src/engine/injuryProbabilityModel.js');
+
+    const rosterNames = ['Brandin Cooks', 'C.J. West', 'Malik Mustapha', 'A.J. Brown', 'Jahan Dotson'];
+
+    // 1. Exact screenshot headline + PFT body: dotted initial "C.J. West", comma-verb clause, and "In a corresponding move" pivot
+    const cooksArticleTitle = '49ers promote WR Brandin Cooks from the practice squad, place DL C.J. West on IR';
+    const cooksArticleSummary =
+      'Pro Football Talk - The 49ers promoted wide receiver Brandin Cooks to the active roster on Wednesday, the team announced. In a corresponding move, the 49ers placed defensive lineman C.J. West on injured reserve. He sprained the MCL in his right knee.';
+    const cooksFullBody = `${cooksArticleTitle} — ${cooksArticleSummary}`;
+
+    const scopedForCooks = scopeBeatTextToPlayer(cooksFullBody, 'Brandin Cooks', rosterNames);
+    assert.equal(
+      /injured reserve|\bIR\b|MCL|C\.J\.\s*West/i.test(scopedForCooks),
+      false,
+      `Brandin Cooks scoped text must NOT bleed C.J. West IR/MCL clauses; got: ${scopedForCooks}`
+    );
+    assert.equal(
+      hasPlacedOnIrSignal(cooksFullBody, {
+        currentWeek: 14,
+        lastCompletedWeek: 13,
+        playerName: 'Brandin Cooks',
+        rosterPlayerNames: rosterNames
+      }),
+      false,
+      'Player-bound hasPlacedOnIrSignal must reject Brandin Cooks on C.J. West IR article'
+    );
+    assert.equal(
+      hasPlacedOnIrSignal(cooksFullBody, {
+        currentWeek: 14,
+        lastCompletedWeek: 13,
+        playerName: 'C.J. West',
+        rosterPlayerNames: rosterNames
+      }),
+      true,
+      'Player-bound hasPlacedOnIrSignal must accept C.J. West on same article'
+    );
+
+    // 2. Even WITHOUT rosterPlayerNames (e.g., new signee or opposing team), syntactic object binding rejects non-IR player
+    assert.equal(
+      hasPlacedOnIrSignal(cooksFullBody, {
+        currentWeek: 14,
+        lastCompletedWeek: 13,
+        playerName: 'Brandin Cooks'
+      }),
+      false,
+      'Syntactic active-voice object binding must reject Brandin Cooks even without rosterPlayerNames'
+    );
+
+    // 3. Tier-1 dual-player tweet ("placed DL CJ West on injured reserve and promoted WR Brandin Cooks to the active roster")
+    const dualTweet =
+      'The 49ers placed DL CJ West on injured reserve and promoted WR Brandin Cooks to the active roster.';
+    assert.equal(
+      hasPlacedOnIrSignal(dualTweet, {
+        currentWeek: 14,
+        lastCompletedWeek: 13,
+        playerName: 'Brandin Cooks',
+        rosterPlayerNames: rosterNames
+      }),
+      false,
+      'Dual-player Tier-1 tweet must NOT trigger IR placement for promoted player Brandin Cooks'
+    );
+    assert.equal(
+      hasPlacedOnIrSignal(dualTweet, {
+        currentWeek: 14,
+        lastCompletedWeek: 13,
+        playerName: 'C.J. West',
+        rosterPlayerNames: rosterNames
+      }),
+      true,
+      'Dual-player Tier-1 tweet MUST trigger IR placement for C.J. West'
+    );
+
+    // 4. Multi-source corroboration gate: 1 Tier-2 aggregator alone CANNOT flip a healthy player onto IR
+    const nowMs = Date.parse('2026-12-10T14:30:00Z');
+    const healthyOneTier2 = evaluateCorroboratedNewsInjurySignal({
+      playerName: 'Jahan Dotson',
+      playerId: '99901',
+      rosterBucket: 'active',
+      hasExistingInjury: false,
+      rosterPlayerNames: rosterNames,
+      currentWeek: 14,
+      nowMs,
+      newsItems: [
+        {
+          id: 'blog_only_1',
+          outletId: 'random_blog_a',
+          trustTier: 2,
+          type: 'article',
+          publishedAt: '2026-12-09T20:00:00Z',
+          title: 'Eagles place WR Jahan Dotson on injured reserve',
+          summary: 'The Eagles placed WR Jahan Dotson on injured reserve Wednesday.'
+        }
+      ]
+    });
+    assert.equal(
+      healthyOneTier2.hasOfficialPlacedOnIr,
+      false,
+      'Single uncorroborated Tier-2 blog article must NOT flip a healthy player onto IR'
+    );
+
+    // 2 distinct Tier-2 outlets corroborating DOES pass corroboration gate
+    const healthyTwoTier2 = evaluateCorroboratedNewsInjurySignal({
+      playerName: 'Jahan Dotson',
+      playerId: '99901',
+      rosterBucket: 'active',
+      hasExistingInjury: false,
+      rosterPlayerNames: rosterNames,
+      currentWeek: 14,
+      nowMs,
+      newsItems: [
+        {
+          id: 'blog_a',
+          outletId: 'outlet_a',
+          trustTier: 2,
+          type: 'article',
+          publishedAt: '2026-12-09T20:00:00Z',
+          title: 'Eagles place WR Jahan Dotson on injured reserve',
+          summary: 'The Eagles placed WR Jahan Dotson on injured reserve Wednesday.'
+        },
+        {
+          id: 'blog_b',
+          outletId: 'outlet_b',
+          trustTier: 2,
+          type: 'article',
+          publishedAt: '2026-12-09T20:15:00Z',
+          title: 'Jahan Dotson headed to IR',
+          summary: 'Philadelphia placed wide receiver Jahan Dotson on injured reserve.'
+        }
+      ]
+    });
+    assert.equal(
+      healthyTwoTier2.hasOfficialPlacedOnIr,
+      true,
+      '2 distinct corroborating Tier-2 outlets explicitly naming player must pass corroboration gate'
+    );
+
+    // 5. Full end-to-end reconcileRosterAndHealthWithNews: Brandin Cooks stays active (95% Full Go) while C.J. West moves to 0% IR;
+    //    AND official ESPN active-roster transaction vetoes even an erroneous direct IR claim!
+    const mockReconcileApp = {
+      meta: { seasonYear: 2026, currentWeek: 14, teamAbbr: 'SF' },
+      health: { week: 14, byeWeek: 8, practiceReport: [], irAndReserveTracker: [] },
+      scheduleMatchup: {
+        schedule: [
+          { week: 13, dateIso: '2026-12-06T18:00:00Z', completed: true, opponent: { abbr: 'NYG' } },
+          { week: 14, dateIso: '2026-12-13T21:25:00Z', completed: false, opponent: { abbr: 'LAR' } }
+        ],
+        upcomingMatchup: { week: 14, oppAbbr: 'LAR', oppName: 'Los Angeles Rams', kickoffIso: '2026-12-13T21:25:00Z' }
+      },
+      roster: {
+        transactions: [
+          { date: '2026-12-09', cat: 'signing', tag: 'Signed 53', player: 'Brandin Cooks', playerId: '16731' },
+          { date: '2026-12-09', cat: 'ir', tag: 'Placed IR', player: 'C.J. West', playerId: '4686308' }
+        ],
+        players: [
+          {
+            id: '16731',
+            name: 'Brandin Cooks',
+            position: 'WR',
+            jersey: 84,
+            rosterBucket: 'active',
+            _liveEspnRosterBucket: 'active',
+            _liveEspnRosterSyncedAtMs: nowMs,
+            health: {
+              status: 'Active',
+              injuryType: '',
+              isOnPracticeReport: false,
+              wed: '-',
+              thu: '-',
+              fri: '-',
+              playProbabilityPct: 95,
+              playTier: 'ACTIVE',
+              playBadgeLabel: '95% • Full Go'
+            }
+          },
+          {
+            id: '4686308',
+            name: 'C.J. West',
+            position: 'DT',
+            jersey: 90,
+            rosterBucket: 'active',
+            health: {
+              status: 'Out',
+              injuryType: 'Knee - MCL',
+              isOnPracticeReport: true,
+              wed: 'DNP',
+              thu: '-',
+              fri: '-',
+              playProbabilityPct: 0,
+              playTier: 'OUT',
+              playBadgeLabel: '0% • Out'
+            }
+          }
+        ]
+      },
+      news: {
+        rawStream: [
+          {
+            id: 'wz_cooks_west',
+            outletId: '49ers_webzone',
+            trustTier: 2,
+            type: 'article',
+            publishedAt: '2026-12-09T20:00:00Z',
+            title: cooksArticleTitle,
+            summary: cooksArticleSummary,
+            fullText: cooksFullBody,
+            mentionedPlayers: [
+              { id: '16731', name: 'Brandin Cooks' },
+              { id: '4686308', name: 'C.J. West' }
+            ]
+          },
+          {
+            id: 'tw_maiocco_dual',
+            reporterId: 'matt_maiocco',
+            author: 'Matt Maiocco',
+            trustTier: 1,
+            type: 'tweet',
+            publishedAt: '2026-12-09T21:00:00Z',
+            fullText: dualTweet
+          }
+        ]
+      }
+    };
+    reconcileRosterAndHealthWithNews(mockReconcileApp, { nowMs });
+    const cooksAfter = mockReconcileApp.roster.players.find(p => p.id === '16731');
+    const westAfter = mockReconcileApp.roster.players.find(p => p.id === '4686308');
+    assert.equal(cooksAfter.rosterBucket, 'active', 'Brandin Cooks must remain on active 53, NEVER falsely placed on IR');
+    assert.equal(cooksAfter.health.playProbabilityPct, 95);
+    assert.equal(cooksAfter.health.injuryType, '', 'Brandin Cooks must NOT inherit C.J. West Knee - MCL injury');
+    assert.equal(
+      mockReconcileApp.health.practiceReport.some(r => r.name === 'Brandin Cooks'),
+      false,
+      'Brandin Cooks must NOT appear on Week 14 Injury Report'
+    );
+    assert.equal(
+      mockReconcileApp.health.irAndReserveTracker.some(r => r.name === 'Brandin Cooks'),
+      false,
+      'Brandin Cooks must NOT appear in Injured Reserve tracker'
+    );
+    assert.equal(westAfter.rosterBucket, 'ir', 'C.J. West MUST still transition to IR');
+    assert.equal(westAfter.health.playBadgeLabel, '0% • IR');
+
+    // 6. Official ESPN active-roster transaction VETO test: even if a Tier-1 tweet erroneously wrote
+    //    "49ers placed Brandin Cooks on injured reserve", official ESPN transactions ("Signed 53" on 2026-12-09
+    //    with NO "Placed IR") vetoes the false news-driven IR flip!
+    mockReconcileApp.news.rawStream.push({
+      id: 'erroneous_t1_tweet',
+      reporterId: 'matt_maiocco',
+      author: 'Matt Maiocco',
+      trustTier: 1,
+      type: 'tweet',
+      publishedAt: '2026-12-09T22:00:00Z',
+      fullText: 'The 49ers placed WR Brandin Cooks on injured reserve.'
+    });
+    reconcileRosterAndHealthWithNews(mockReconcileApp, { nowMs });
+    assert.equal(
+      mockReconcileApp.roster.players.find(p => p.id === '16731').rosterBucket,
+      'active',
+      'Official ESPN Signed-53 transaction without Placed-IR must veto prose-driven IR override'
+    );
+  }
+);
+
 console.log(`\n======================================================`);
 console.log(`UNIT & DATA QA SUMMARY: ${passed} Passed, ${failed} Failed`);
 console.log(`======================================================\n`);

@@ -7909,6 +7909,9 @@ export function reconcileLiveEspnSfRosterAndDepthChart(
             existing.headshotUrl = hs.startsWith('http://') ? `https://${hs.slice(7)}` : hs;
             changed = true;
           }
+          // Stamp live ESPN authoritative roster bucket & sync time so prose-based IR heuristics can never contradict ESPN active-53 truth
+          existing._liveEspnRosterBucket = espnDefaultBucket;
+          existing._liveEspnRosterSyncedAtMs = Date.now();
           // Live roster-bucket transitions (e.g., active -> IR placement, practice_squad -> active promotion, IR -> active activation)
           const prevBucket = existing.rosterBucket || 'active';
           if (prevBucket === 'active' && espnDefaultBucket === 'ir' && existing.health) {
@@ -10257,7 +10260,9 @@ export async function hydrateLiveEspnOverlay(appData, { skipPostReconcile = fals
           (isEspnLiveIrStatus ||
             hasPlacedOnIrSignal(combinedText, {
               currentWeek: appData.scheduleMatchup.upcomingMatchup?.week || appData.health?.week || null,
-              lastCompletedWeek: latestCompletedSchedGame?.week || null
+              lastCompletedWeek: latestCompletedSchedGame?.week || null,
+              playerName: rp.name,
+              rosterPlayerNames: (appData.roster?.players || []).map(x => x.name)
             }));
 
         if (shouldTransitionActiveToIr) {
