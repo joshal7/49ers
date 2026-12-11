@@ -4696,11 +4696,19 @@ async function main() {
           oppParityDebug.hasPracticeParticipation &&
           oppParityDebug.has4GameTracker;
 
-        // 3. Verify Trade Window shows recent Buckner trade + inline <details> Earlier Completed Trades for Osa Odighizuwa
+        // 3. Verify Trade Window shows Buckner & Osa Odighizuwa with inline <details> Earlier Completed Trades
+        //    (collapsed when <=30d recent trades exist, auto-expanded when all trades are >30d post-deadline)
         document.querySelector('[data-action="set-season-sub"][data-season-sub="trade"]').click();
         const tradesListEl = document.getElementById('recentCompletedTradesList');
         const olderDetails = tradesListEl?.querySelector('details[data-older-trades-collapsible]');
-        const olderStartsCollapsed = olderDetails ? olderDetails.open === false : false;
+        const recentTradeCardCount = tradesListEl
+          ? [...tradesListEl.children].filter(el => el.tagName !== 'DETAILS').length
+          : 0;
+        const olderStartsCollapsed = olderDetails
+          ? recentTradeCardCount > 0
+            ? olderDetails.open === false
+            : olderDetails.open === true
+          : false;
         if (olderDetails) olderDetails.open = true;
         const tradesListText = tradesListEl?.textContent || '';
         const tradeHasBucknerAndInlineOsa =

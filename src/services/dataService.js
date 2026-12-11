@@ -2031,6 +2031,10 @@ export function persistWeeklyPracticeSnapshot(appData) {
             if (officialCoveredSlots?.[slot] && curEst) return { val: '-', est: false };
             return { val: curVal, est: curEst };
           }
+          // Never resurrect an earlier provisional Est slot that was explicitly superseded by newer beat sightings!
+          if (r._supersededEstSlots?.[slot] && oldEst) {
+            return { val: '-', est: false };
+          }
           if (oldVal !== '-' && !(officialCoveredSlots?.[slot] && oldEst)) {
             return { val: oldVal, est: oldEst };
           }
@@ -3278,6 +3282,7 @@ export function selfHealEarlyWeekStaleOutRowsOnBoot(appData, nowMs = Date.now())
       sustainedInLastGame: nextSustained,
       exitedPriorGameWithoutReturn: nextExitedNoReturn,
       weeklyHistory: rp.health.weeklyHistory2026 || [],
+      weeklyLog: rp.weeklyLog2026 || [],
       currentWeek: upcomingWeek,
       byeWeek: appData.health?.byeWeek ?? null,
       injuryType,
@@ -10522,15 +10527,21 @@ export async function hydrateLiveEspnOverlay(appData, { skipPostReconcile = fals
             if (!rp.health._estimatedSlots || typeof rp.health._estimatedSlots !== 'object') {
               rp.health._estimatedSlots = {};
             }
+            if (!rp.health._slotPubMs || typeof rp.health._slotPubMs !== 'object') {
+              rp.health._slotPubMs = { wed: 0, thu: 0, fri: 0 };
+            }
+            const espnBlurbMs = Date.parse(item.date || item.notes?.items?.[0]?.date || blurbDateIso || '') || 0;
             for (const slot of ['wed', 'thu', 'fri']) {
               if (
                 !sfOfficialCovered[slot] &&
+                !rp.health._supersededEstSlots?.[slot] &&
                 (!rp.health[slot] || rp.health[slot] === '-') &&
                 parsedDays[slot] &&
                 parsedDays[slot] !== '-'
               ) {
                 rp.health[slot] = parsedDays[slot];
                 rp.health._estimatedSlots[slot] = true;
+                if (espnBlurbMs > 0) rp.health._slotPubMs[slot] = espnBlurbMs;
               }
             }
           }
@@ -10581,6 +10592,7 @@ export async function hydrateLiveEspnOverlay(appData, { skipPostReconcile = fals
                 sfEarlyRoll?.exitedWithoutReturn || postKoSig?.exitedWithoutReturn || rp.health.exitedPriorGameWithoutReturn
               ),
           weeklyHistory: rp.health.weeklyHistory2026 || [],
+          weeklyLog: rp.weeklyLog2026 || [],
           currentWeek: appData.scheduleMatchup.upcomingMatchup?.week,
           byeWeek: appData.health?.byeWeek || 8,
           isIrReturnQuestionable: isIrReturnQ,
@@ -10588,6 +10600,7 @@ export async function hydrateLiveEspnOverlay(appData, { skipPostReconcile = fals
           wed: rp.health.wed,
           thu: rp.health.thu,
           fri: rp.health.fri,
+          estimatedSlots: rp.health._estimatedSlots || null,
           beatNote: sfEarlyRoll ? sfEarlyRoll.beatNoteForModel : combinedText
         });
 
@@ -11175,7 +11188,9 @@ export async function hydrateLiveEspnOverlay(appData, { skipPostReconcile = fals
               isSeasonEnding: false,
               fantasyStatusAbbr: rp.health.fantasyStatusAbbr || '',
               gameStatus: effGameStatus,
+              hasOfficialGameDesignations: Boolean(liveOfficial.hasSfGameDesignations),
               weeklyHistory: rp.health.weeklyHistory2026 || [],
+              weeklyLog: rp.weeklyLog2026 || [],
               currentWeek: appData.scheduleMatchup?.upcomingMatchup?.week,
               byeWeek: appData.health?.byeWeek || 8,
               isIrReturnQuestionable: false,
@@ -11183,6 +11198,7 @@ export async function hydrateLiveEspnOverlay(appData, { skipPostReconcile = fals
               wed: rp.health.wed,
               thu: rp.health.thu,
               fri: rp.health.fri,
+              estimatedSlots: rp.health._estimatedSlots || null,
               hasSideFieldRehab: Boolean(rp.health.hasSideFieldRehab),
               kickoffIso: nextGameKickoffIso,
               blurbDateIso: rp.health.blurbDateIso || null,
@@ -11453,13 +11469,16 @@ export async function hydrateLiveEspnOverlay(appData, { skipPostReconcile = fals
           name: existing?.name || offOppRec.name,
           position: existing?.position || meta.position || offOppRec.position || 'ATH',
           snapPct: existing?.snapPct ?? meta.snapPct ?? null,
+          isStarter: Boolean(existing?.isStarter || meta.isStarter),
           gameStatus: isIrRetQ ? 'Questionable' : effSt,
+          hasOfficialGameDesignations: Boolean(liveOfficial.hasOppGameDesignations),
           rosterBucket: isIrRetQ ? 'ir' : 'active',
           isIrReturnQuestionable: isIrRetQ,
           injuryType: effInj,
           wed: mergedWed,
           thu: mergedThu,
           fri: mergedFri,
+          estimatedSlots: oppEstimatedSlots,
           kickoffIso: nextGameKickoffIso,
           blurbDateIso: existing?.blurbDateIso || null,
           beatNote: existingOppBeat
@@ -12067,6 +12086,7 @@ export async function hydrateLiveOpponentWeeklyPracticeWire(
             name: row.name,
             position: row.position || 'ATH',
             snapPct: row.snapPct ?? null,
+            isStarter: Boolean(row.isStarter),
             gameStatus: stClean,
             rosterBucket: row.isIrReturnQuestionable ? 'ir' : 'active',
             isIrReturnQuestionable: Boolean(row.isIrReturnQuestionable),
@@ -12074,6 +12094,7 @@ export async function hydrateLiveOpponentWeeklyPracticeWire(
             wed: row.wed || '-',
             thu: row.thu || '-',
             fri: row.fri || '-',
+            estimatedSlots: row.estimatedSlots || null,
             kickoffIso: nextGameKickoffIso || um.kickoffIso || um.dateIso || '',
             blurbDateIso: row.blurbDateIso || null,
             beatNote: `${row.shortComment || ''} ${row.longComment || ''}`.trim()

@@ -2708,12 +2708,20 @@ async function buildTeamBundle(team, leagueCtx, { geminiApiKey = '', overflowApi
                 ? rawStatus
                 : '';
 
+      const playerWeeklyLog2026 = resolvePlayerWeeklyLog(nflCtx?.weeklyPlayerLogsIndex, {
+        gsisId,
+        pfrId,
+        name: fullName,
+        teamAbbr: team.abbr
+      });
+
       const prob = computePlayerPlayProbability({
         name: fullName,
         position: pos,
         experienceYears: Number(a.experience?.years) || 0,
         snapPct: primarySnapPct,
         gameStatus: effectiveGameStatus,
+        hasOfficialGameDesignations: Boolean(officialInj?.hasSfGameDesignations),
         priorWeekStatus: rawStatus,
         missedPriorGame:
           earlyRoll && !earlyRoll.skip && earlyRoll.missedPriorGameKnown ? earlyRoll.missedPriorGame : undefined,
@@ -2721,6 +2729,7 @@ async function buildTeamBundle(team, leagueCtx, { geminiApiKey = '', overflowApi
         sustainedInLastGame: earlySustainedInLastGame,
         exitedPriorGameWithoutReturn: earlyExitedWithoutReturn,
         weeklyHistory: weeklyHistory2026,
+        weeklyLog: playerWeeklyLog2026,
         earliestEligibleWeek: irClassification?.earliestEligibleWeek ?? null,
         currentWeek,
         byeWeek: byeWeek || null,
@@ -2850,12 +2859,7 @@ async function buildTeamBundle(team, leagueCtx, { geminiApiKey = '', overflowApi
         snapSummary,
         primarySnapPct,
         stats2026,
-        weeklyLog2026: resolvePlayerWeeklyLog(nflCtx?.weeklyPlayerLogsIndex, {
-          gsisId,
-          pfrId,
-          name: fullName,
-          teamAbbr: team.abbr
-        }),
+        weeklyLog2026: playerWeeklyLog2026,
         careerSeasons: dedupSeasons,
         nextGenStats: (gsisId && nflCtx?.ngsByGsis?.get(gsisId)) || null,
         pfrAdvStats: (pfrId && nflCtx?.pfrAdvById?.get(pfrId)) || null,

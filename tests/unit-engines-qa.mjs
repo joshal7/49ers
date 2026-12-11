@@ -33001,6 +33001,380 @@ await testAsync(
   }
 );
 
+await testAsync(
+  'Holistic Injury Projection & Agile News Superseding: Mike Evans Est DNP clearing, 32-team 2026 Empirical-Bayes Calibration & Same-Day Superseding',
+  async () => {
+    const {
+      derivePlayerInSeasonAvailabilityPrior,
+      resolvePracticeSlotFromReportTiming,
+      hasObservedPracticeReturnSignal
+    } = await import('../src/engine/injuryProbabilityModel.js');
+
+    const ko = '2026-12-13T21:25:00Z';
+    const friMorningMs = Date.parse('2026-12-11T17:15:00Z'); // 9:15 AM PT Fri
+    const friAfternoonMs = Date.parse('2026-12-11T21:50:00Z'); // 1:50 PM PT Fri
+
+    // 1. Future-tense Thursday blurb & undated Friday morning past-tense recap MUST NEVER fabricate Friday Est DNP!
+    assert.equal(
+      resolvePracticeSlotFromReportTiming({
+        text: "Evans (Achilles) did not participate in Thursday’s practice. He will have one more chance to practice Friday.",
+        publishedAtMs: friMorningMs,
+        kickoffIso: ko
+      }),
+      'thu',
+      'Future-tense Friday sentence must NOT hijack Thursday practice slot'
+    );
+    assert.equal(
+      resolvePracticeSlotFromReportTiming({
+        text: 'Evans (Achilles) missed a second straight practice.',
+        publishedAtMs: friMorningMs,
+        kickoffIso: ko
+      }),
+      null,
+      'Undated Friday morning past-tense recap must NOT fabricate Friday Est DNP before practice starts'
+    );
+
+    // 2. Observed practice presence phrases ("on hand for the start of practice", "is back at practice Friday") match cleanly
+    assert.equal(
+      hasObservedPracticeReturnSignal('Dom Puni, Deebo Samuel and Mike Evans are on hand for the start of practice.'),
+      true
+    );
+    assert.equal(
+      hasObservedPracticeReturnSignal('Evans (Achilles) is back at practice Friday.'),
+      true
+    );
+
+    // 3. Exact Mike Evans Week 14 screenshot regression:
+    //    Stale provisional Est DNP on Friday + Maiocco & Barrows reporting Evans IS back at practice Friday
+    //    -> clears Est DNP cleanly, corroborates both reporters, and produces calibrated GTD (>=60%), NEVER 1% Doubtful!
+    const sfRoster = JSON.parse(fs.readFileSync(path.join(rootDir, 'data/teams/49ers/roster.json'), 'utf8'));
+    const evansClone = structuredClone(sfRoster.players.find(p => p.name === 'Mike Evans'));
+    assert.ok(evansClone, 'Mike Evans present in 49ers roster.json');
+    evansClone.health.wed = 'DNP';
+    evansClone.health.thu = 'DNP';
+    evansClone.health.fri = 'DNP';
+    evansClone.health._officialSlots = { wed: true, thu: true, fri: false };
+    evansClone.health._estimatedSlots = { wed: false, thu: false, fri: true };
+    evansClone.health._slotPubMs = {
+      wed: Date.parse('2026-12-09T23:45:00Z'),
+      thu: Date.parse('2026-12-10T23:45:00Z'),
+      fri: friMorningMs
+    };
+    evansClone.health.status = 'Questionable';
+    evansClone.health.injuryType = 'Achilles';
+    evansClone.health.isOnPracticeReport = true;
+
+    const mockEvansApp = {
+      meta: { seasonYear: 2026, currentWeek: 14, teamAbbr: 'SF' },
+      roster: { players: [evansClone] },
+      health: { week: 14, byeWeek: 8, _officialCoveredSlots: { wed: true, thu: true, fri: false }, practiceReport: [], irAndReserveTracker: [] },
+      scheduleMatchup: {
+        upcomingMatchup: { week: 14, oppAbbr: 'LAR', oppName: 'Los Angeles Rams', kickoffIso: ko },
+        schedule: [
+          { week: 13, dateIso: '2026-12-06T18:00:00Z', completed: true },
+          { week: 14, dateIso: ko, completed: false }
+        ]
+      },
+      news: {
+        rawStream: [
+          {
+            id: 'thu_dnp_old',
+            author: 'Nick Wagoner',
+            trustTier: 1,
+            wireSource: 'espn_player_wire',
+            publishedAt: '2026-12-10T21:28:00Z',
+            title: "Evans (Achilles) isn’t practicing Thursday but was spotted working out off to the side.",
+            primaryPlayer: { id: evansClone.id, name: 'Mike Evans' }
+          },
+          {
+            id: 'fri_am_recap',
+            author: 'ESPN',
+            trustTier: 1,
+            wireSource: 'espn_player_wire',
+            publishedAt: '2026-12-11T17:15:00Z',
+            title: 'Evans (Achilles) missed a second straight practice.',
+            primaryPlayer: { id: evansClone.id, name: 'Mike Evans' }
+          },
+          {
+            id: 'barrows_fri_1h',
+            author: 'Matt Barrows',
+            trustTier: 1,
+            wireSource: 'bsky_mirror',
+            publishedAt: '2026-12-11T20:50:00Z',
+            title: "Dom Puni, Deebo Samuel and Mike Evans are on hand for the start of practice. Kyle Shanahan will say who's questionable, who's out in a little more than an hour."
+          },
+          {
+            id: 'maiocco_fri_41m',
+            author: 'Matt Maiocco',
+            trustTier: 1,
+            wireSource: 'bsky_mirror',
+            publishedAt: '2026-12-11T21:09:00Z',
+            title: 'Evans (Achilles) is back at practice Friday.'
+          }
+        ]
+      }
+    };
+
+    reconcileRosterAndHealthWithNews(mockEvansApp, { nowMs: friAfternoonMs });
+    assert.equal(evansClone.health.fri, '-', 'Newer Friday practice sightings must immediately clear contradicted provisional Est DNP');
+    assert.equal(evansClone.health._estimatedSlots.fri, false, 'Cleared provisional Friday Est flag must be false');
+    assert.ok(
+      evansClone.health.playProbabilityPct >= 60 && evansClone.health.playProbabilityPct <= 78,
+      `Mike Evans back at Friday practice with 6/6 Q record + 3-game Achilles streak must sit in 60–78% GTD, got ${evansClone.health.playProbabilityPct}% (${evansClone.health.playBadgeLabel})`
+    );
+    assert.match(evansClone.health.playBadgeLabel, /GTD/);
+
+    // 4. Official DNP/DNP/LP vs Official DNP/DNP/DNP Questionable vs Doubtful vs Out monotonic ordering (NEVER 1% Doubtful on Questionable!)
+    const evansOfficialLp = computePlayerPlayProbability({
+      name: 'Mike Evans',
+      position: 'WR',
+      experienceYears: 13,
+      snapPct: 56,
+      gameStatus: 'Questionable',
+      injuryType: 'Achilles',
+      wed: 'DNP',
+      thu: 'DNP',
+      fri: 'LP',
+      weeklyHistory: evansClone.health.weeklyHistory2026,
+      weeklyLog: evansClone.weeklyLog2026,
+      currentWeek: 14,
+      byeWeek: 8
+    });
+    const evansOfficialDnpQ = computePlayerPlayProbability({
+      name: 'Mike Evans',
+      position: 'WR',
+      experienceYears: 13,
+      snapPct: 56,
+      gameStatus: 'Questionable',
+      injuryType: 'Achilles',
+      wed: 'DNP',
+      thu: 'DNP',
+      fri: 'DNP',
+      weeklyHistory: evansClone.health.weeklyHistory2026,
+      weeklyLog: evansClone.weeklyLog2026,
+      currentWeek: 14,
+      byeWeek: 8
+    });
+    const evansDoubtful = computePlayerPlayProbability({
+      name: 'Mike Evans',
+      position: 'WR',
+      experienceYears: 13,
+      snapPct: 56,
+      gameStatus: 'Doubtful',
+      injuryType: 'Achilles',
+      wed: 'DNP',
+      thu: 'DNP',
+      fri: 'DNP',
+      weeklyHistory: evansClone.health.weeklyHistory2026,
+      weeklyLog: evansClone.weeklyLog2026,
+      currentWeek: 14,
+      byeWeek: 8
+    });
+    assert.ok(evansOfficialLp.probabilityPct >= 70, `Evans DNP/DNP/LP must be >=70%, got ${evansOfficialLp.probabilityPct}%`);
+    assert.ok(evansOfficialDnpQ.probabilityPct >= 40, `Evans Questionable + Fri DNP must be >=40% (never 1% Doubtful!), got ${evansOfficialDnpQ.probabilityPct}%`);
+    assert.ok(evansDoubtful.probabilityPct <= 14, `Official Doubtful must stay <=14%, got ${evansDoubtful.probabilityPct}%`);
+    assert.ok(
+      evansOfficialLp.probabilityPct > evansClone.health.playProbabilityPct &&
+        evansClone.health.playProbabilityPct > evansOfficialDnpQ.probabilityPct &&
+        evansOfficialDnpQ.probabilityPct > evansDoubtful.probabilityPct,
+      'Monotonic ordering violated across LP > Pre-Report Return > Official Fri DNP (Q) > Doubtful'
+    );
+
+    // 5. Agile same-day superseding (>2h earlier morning DNP superseded by afternoon on-field practice sighting)
+    const sameDaySuperseded = evaluateCorroboratedNewsInjurySignal({
+      playerName: 'Mike Evans',
+      playerId: '16737',
+      rosterBucket: 'active',
+      newsItems: [
+        {
+          id: 'am_dnp',
+          author: 'Nick Wagoner',
+          trustTier: 1,
+          publishedAt: '2026-12-11T17:15:00Z',
+          title: 'Mike Evans (Achilles) is not practicing today.'
+        },
+        {
+          id: 'pm_back_1',
+          author: 'Matt Barrows',
+          trustTier: 1,
+          publishedAt: '2026-12-11T20:50:00Z',
+          title: 'Mike Evans is on hand for the start of practice.'
+        },
+        {
+          id: 'pm_back_2',
+          author: 'Matt Maiocco',
+          trustTier: 1,
+          publishedAt: '2026-12-11T21:09:00Z',
+          title: 'Evans (Achilles) is back at practice Friday.'
+        }
+      ],
+      rosterPlayerNames: ['Mike Evans'],
+      lastCompletedGameKickoffMs: Date.parse('2026-12-06T18:00:00Z'),
+      nowMs: friAfternoonMs
+    });
+    assert.equal(sameDaySuperseded.signalType, 'OBSERVED_PRACTICE_RETURN');
+    assert.equal(sameDaySuperseded.corroboratingCount, 2);
+    assert.ok(
+      sameDaySuperseded.confidence >= 0.58,
+      `Afternoon corroborated practice sighting must supersede >3h older morning DNP (conf >=0.58, got ${sameDaySuperseded.confidence})`
+    );
+
+    // 6. All-32-team Empirical-Bayes per-player history generalizes to non-hardcoded players with zero future leakage
+    const genericWarrior = derivePlayerInSeasonAvailabilityPrior({
+      weeklyHistory: [
+        { week: 5, injury: 'Ankle', gameStatus: 'Questionable', practiceStatus: 'Limited Participation in Practice' },
+        { week: 6, injury: 'Ankle', gameStatus: 'Questionable', practiceStatus: 'Did Not Participate In Practice' },
+        { week: 9, injury: 'Ankle', gameStatus: 'Questionable', practiceStatus: 'Limited Participation in Practice' },
+        { week: 10, injury: 'Ankle', gameStatus: 'Questionable', practiceStatus: 'Limited Participation in Practice' },
+        { week: 11, injury: 'Ankle', gameStatus: 'Questionable', practiceStatus: 'Limited Participation in Practice' },
+        { week: 12, injury: 'Ankle', gameStatus: 'Out', practiceStatus: 'Did Not Participate In Practice' } // currentWeek: must NOT leak!
+      ],
+      weeklyLog: [
+        { wk: 5, oSn: 55 },
+        { wk: 6, oSn: 48 },
+        { wk: 9, oSn: 60 },
+        { wk: 10, oSn: 58 },
+        { wk: 11, oSn: 61 }
+      ],
+      injuryType: 'Ankle',
+      currentWeek: 12,
+      byeWeek: 8
+    });
+    assert.equal(genericWarrior.questionablePlayed, 5);
+    assert.equal(genericWarrior.questionableTotal, 5);
+    assert.equal(genericWarrior.dnpQuestionablePlayed, 1);
+    assert.equal(genericWarrior.sameInjuryConsecutivePlayed, 3);
+
+    const warriorProb = computePlayerPlayProbability({
+      name: 'Generic Starter',
+      position: 'WR',
+      snapPct: 72,
+      gameStatus: 'Questionable',
+      injuryType: 'Ankle',
+      wed: 'DNP',
+      thu: 'DNP',
+      fri: 'LP',
+      weeklyHistory: [
+        { week: 5, injury: 'Ankle', gameStatus: 'Questionable', practiceStatus: 'Limited Participation in Practice' },
+        { week: 6, injury: 'Ankle', gameStatus: 'Questionable', practiceStatus: 'Did Not Participate In Practice' },
+        { week: 9, injury: 'Ankle', gameStatus: 'Questionable', practiceStatus: 'Limited Participation in Practice' },
+        { week: 10, injury: 'Ankle', gameStatus: 'Questionable', practiceStatus: 'Limited Participation in Practice' },
+        { week: 11, injury: 'Ankle', gameStatus: 'Questionable', practiceStatus: 'Limited Participation in Practice' }
+      ],
+      weeklyLog: [
+        { wk: 5, oSn: 55 },
+        { wk: 6, oSn: 48 },
+        { wk: 9, oSn: 60 },
+        { wk: 10, oSn: 58 },
+        { wk: 11, oSn: 61 }
+      ],
+      currentWeek: 12,
+      byeWeek: 8
+    });
+    const cautiousProb = computePlayerPlayProbability({
+      name: 'Generic Starter',
+      position: 'WR',
+      snapPct: 72,
+      gameStatus: 'Questionable',
+      injuryType: 'Ankle',
+      wed: 'DNP',
+      thu: 'DNP',
+      fri: 'LP',
+      weeklyHistory: [
+        { week: 5, injury: 'Knee', gameStatus: 'Questionable', practiceStatus: 'Limited Participation in Practice' },
+        { week: 6, injury: 'Knee', gameStatus: 'Questionable', practiceStatus: 'Limited Participation in Practice' },
+        { week: 9, injury: 'Knee', gameStatus: 'Questionable', practiceStatus: 'Limited Participation in Practice' },
+        { week: 10, injury: 'Knee', gameStatus: 'Questionable', practiceStatus: 'Limited Participation in Practice' }
+      ],
+      weeklyLog: [{ wk: 5, oSn: 40 }],
+      currentWeek: 12,
+      byeWeek: 8
+    });
+    assert.ok(
+      warriorProb.probabilityPct >= cautiousProb.probabilityPct + 12,
+      `Empirical 5/5 Q + 3-game ankle warrior (${warriorProb.probabilityPct}%) must exceed 1/4 Q player (${cautiousProb.probabilityPct}%) by >=12 pts`
+    );
+
+    // 7. Full 32-team 2026 empirical backtest calibration invariant (Brier <= 0.105 overall, <= 0.132 non-Out, 0 contradictory Q->Doubtful underflows)
+    const teamsRoot = path.join(rootDir, 'data/teams');
+    const teamSlugs = fs.readdirSync(teamsRoot).filter(d => fs.existsSync(path.join(teamsRoot, d, 'roster.json')));
+    let nAll = 0;
+    let brierAll = 0;
+    let nNonOut = 0;
+    let brierNonOut = 0;
+    let qDoubtfulUnderflows = 0;
+    for (const slug of teamSlugs) {
+      const rJson = JSON.parse(fs.readFileSync(path.join(teamsRoot, slug, 'roster.json'), 'utf8'));
+      const sPath = path.join(teamsRoot, slug, 'schedule-matchup.json');
+      const sJson = fs.existsSync(sPath) ? JSON.parse(fs.readFileSync(sPath, 'utf8')) : null;
+      const completedWks = new Set((sJson?.schedule || []).filter(g => g.completed && !g.isByeWeek).map(g => Number(g.week)));
+      const bw = Number(sJson?.byeWeek || 8);
+      for (const pl of rJson.players || []) {
+        const hist = pl.health?.weeklyHistory2026 || [];
+        const logs = pl.weeklyLog2026 || [];
+        const playedSet = new Set(
+          logs
+            .filter(
+              l =>
+                Number(l.wk) > 0 &&
+                (Number(l.oSn || 0) + Number(l.dSn || 0) + Number(l.stSn || 0) > 0 ||
+                  Number(l.tgt || 0) > 0 ||
+                  Number(l.att || 0) > 0 ||
+                  Number(l.car || 0) > 0 ||
+                  Number(l.tkl || 0) > 0)
+            )
+            .map(l => Number(l.wk))
+        );
+        for (const h of hist) {
+          const wk = Number(h.week || 0);
+          if (!completedWks.has(wk)) continue;
+          const played = playedSet.has(wk);
+          const gs = (h.gameStatus || '').trim();
+          const ps = (h.practiceStatus || '').trim();
+          const friCode = /Full/i.test(ps) ? 'FP' : /Limited/i.test(ps) ? 'LP' : /Did Not/i.test(ps) ? 'DNP' : '-';
+          const prevWk = wk - 1 === bw ? wk - 2 : wk - 1;
+          const missedPrev = prevWk >= 1 && completedWks.has(prevWk) && !playedSet.has(prevWk);
+          const out = computePlayerPlayProbability({
+            name: pl.name,
+            position: pl.position,
+            experienceYears: pl.experienceYears ?? null,
+            snapPct: pl.primarySnapPct ?? null,
+            gameStatus: gs,
+            hasOfficialGameDesignations: true,
+            fridayOnlyReport: true,
+            rosterBucket: 'active',
+            injuryType: h.injury || '',
+            wed: '-',
+            thu: '-',
+            fri: friCode,
+            missedPriorGame: missedPrev,
+            weeklyHistory: hist.filter(x => Number(x.week) < wk),
+            weeklyLog: logs.filter(x => Number(x.wk) < wk),
+            currentWeek: wk,
+            byeWeek: bw
+          });
+          const e2 = Math.pow(out.probabilityPct / 100 - (played ? 1 : 0), 2);
+          brierAll += e2;
+          nAll += 1;
+          if (gs !== 'Out') {
+            brierNonOut += e2;
+            nNonOut += 1;
+          }
+          if (gs === 'Questionable' && !/concussion/i.test(h.injury || '') && out.probabilityPct < 20) {
+            qDoubtfulUnderflows += 1;
+          }
+        }
+      }
+    }
+    const overallBrier = brierAll / Math.max(1, nAll);
+    const nonOutBrier = brierNonOut / Math.max(1, nNonOut);
+    assert.ok(nAll >= 3000, `Expected >=3000 2026 player-weeks across 32 teams, got ${nAll}`);
+    assert.ok(overallBrier <= 0.105, `32-team 2026 Overall Brier must be <=0.105, got ${overallBrier.toFixed(4)}`);
+    assert.ok(nonOutBrier <= 0.132, `32-team 2026 Non-Out Brier must be <=0.132, got ${nonOutBrier.toFixed(4)}`);
+    assert.equal(qDoubtfulUnderflows, 0, `Zero non-concussion Questionable rows may underflow to <20% Doubtful, got ${qDoubtfulUnderflows}`);
+  }
+);
+
 console.log(`\n======================================================`);
 console.log(`UNIT & DATA QA SUMMARY: ${passed} Passed, ${failed} Failed`);
 console.log(`======================================================\n`);
