@@ -1768,8 +1768,8 @@ function renderUpcomingMatchup(appData, matchupStatsUnit = 'offense', userPrefs 
     <section class="card">
       <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px">
         <h3 class="card-title">Recent Meetings${um.franchiseHistory?.recentRecord ? ` (${esc(um.franchiseHistory.recentRecord)})` : ''}</h3>
-        <a href="${esc(um.franchiseHistory?.pfrQueryUrl || buildPfrHeadToHeadUrl(activeTeamMatchup.abbr, um.oppAbbr))}" target="_blank" rel="noopener noreferrer" class="source-chip-link">
-          <span>PFR Box Scores</span>${iconSvg('externalLink', 11)}
+        <a href="${esc(sanitizeExternalUrl(um.franchiseHistory?.pfrQueryUrl, buildPfrHeadToHeadUrl(activeTeamMatchup.abbr, um.oppAbbr)))}" target="_blank" rel="noopener noreferrer" class="source-chip-link">
+          <span>PFR Head-to-Head</span>${iconSvg('externalLink', 11)}
         </a>
       </div>
       ${

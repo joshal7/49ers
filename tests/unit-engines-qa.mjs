@@ -2190,7 +2190,17 @@ await testAsync('Dynamic season/draft year rollover (2027 season / 2028 draft) u
   // 2. Dynamic URL builders for future years & special franchise codes (WAS -> wsh, LV -> rai, SF -> sfo)
   assert.equal(buildPfrTeamSeasonUrl('SF', 2027), 'https://www.pro-football-reference.com/teams/sfo/2027.htm');
   assert.equal(buildPfrTeamDraftUrl('SF', 2027), 'https://www.pro-football-reference.com/teams/sfo/2027_draft.htm');
-  assert.equal(buildPfrHeadToHeadUrl('SF', 'LV'), 'https://www.pro-football-reference.com/boxscores/game_query.cgi?tm1=sfo&tm2=rai&yr=all');
+  assert.equal(buildPfrHeadToHeadUrl('SF', 'LV'), 'https://www.pro-football-reference.com/teams/sfo/head-to-head.htm');
+  assert.equal(
+    isPaywalledOrBlockedUrl('https://www.pro-football-reference.com/boxscores/game_query.cgi?tm1=sfo&tm2=rai&yr=all'),
+    true,
+    'Retired PFR game_query.cgi (Stathead paywall redirect) must be flagged as paywalled/blocked'
+  );
+  assert.equal(
+    isPaywalledOrBlockedUrl('https://www.pro-football-reference.com/teams/sfo/head-to-head.htm'),
+    false,
+    'Free PFR franchise head-to-head page must be allowed'
+  );
   assert.equal(buildEspnTeamInjuriesUrl('WAS'), 'https://www.espn.com/nfl/team/injuries/_/name/wsh');
   assert.equal(buildEspnTeamLogoUrl('WAS'), 'https://a.espncdn.com/i/teamlogos/nfl/500/wsh.png');
   assert.equal(buildMockDraftTeamUrl(2028), 'https://www.nflmockdraftdatabase.com/teams/2028/san-francisco-49ers');

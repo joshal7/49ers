@@ -602,7 +602,7 @@ export function buildFranchiseHeadToHeadHistory(
 
   const oppCfg = getTeamByAbbr(oppNorm);
   const resolvedOppShort = oppShortName || oppCfg?.nickname || oppNorm;
-  const pfrQueryUrl = `https://www.pro-football-reference.com/boxscores/game_query.cgi?tm1=${teamCfg?.pfrAbbr || teamNorm.toLowerCase()}&tm2=${oppCfg?.pfrAbbr || oppNorm.toLowerCase()}&yr=all`;
+  const pfrQueryUrl = `https://www.pro-football-reference.com/teams/${teamCfg?.pfrAbbr || teamNorm.toLowerCase()}/head-to-head.htm`;
 
   const teamCodes = getModernFranchiseCodeSet(teamNorm);
   const oppCodes = getModernFranchiseCodeSet(oppNorm);

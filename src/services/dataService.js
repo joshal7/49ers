@@ -8538,8 +8538,10 @@ export function resolveLiveFranchiseHistoryForOpponent(
       ? existingHistory.recentGames
       : [];
 
+  const fallbackPfrUrl = buildPfrHeadToHeadUrl(normTeam, normOpp);
   const resolvedPfrUrl =
-    pfrQueryUrl || cachedOpp?.pfrQueryUrl || existingHistory?.pfrQueryUrl || buildPfrHeadToHeadUrl(normTeam, normOpp);
+    sanitizeExternalUrl(pfrQueryUrl || cachedOpp?.pfrQueryUrl || existingHistory?.pfrQueryUrl, fallbackPfrUrl) ||
+    fallbackPfrUrl;
   const byDate = new Map();
   for (const g of baseGames) {
     if (!g || !g.date) continue;

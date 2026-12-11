@@ -42,6 +42,9 @@ const PAYWALLED_HOST_RULES = [
   { host: /(^|\.)espn\.com$/i, path: /^\/(nfl\/insider|espnplus|insider)(\/|$)/i },
   // NFL Mock Draft Database paid Mock+ tier
   { host: /(^|\.)nflmockdraftdatabase\.com$/i, path: /^\/mock-plus(\/|$)/i },
+  // Retired PFR game_query.cgi (now redirects to paid Stathead paywall) & Stathead subscription domain
+  { host: /(^|\.)pro-football-reference\.com$/i, path: /^\/boxscores\/game_query\.cgi(\/|$)/i },
+  { host: /(^|\.)stathead\.com$/i },
   // Cloudflare challenge-gated / clickbait aggregator domain (HTTP 403)
   { host: /(^|\.)heavy\.com$/i }
 ];
@@ -1485,8 +1488,8 @@ export function buildPfrTeamDraftUrl(teamAbbr = 'SF', draftYear = 2026) {
   return `https://www.pro-football-reference.com/teams/${toPfrFranchiseCode(teamAbbr)}/${yr}_draft.htm`;
 }
 
-export function buildPfrHeadToHeadUrl(team1Abbr = 'SF', team2Abbr = 'LV') {
-  return `https://www.pro-football-reference.com/boxscores/game_query.cgi?tm1=${toPfrFranchiseCode(team1Abbr)}&tm2=${toPfrFranchiseCode(team2Abbr)}&yr=all`;
+export function buildPfrHeadToHeadUrl(team1Abbr = 'SF', _team2Abbr = 'LV') {
+  return `https://www.pro-football-reference.com/teams/${toPfrFranchiseCode(team1Abbr)}/head-to-head.htm`;
 }
 
 export function buildOtcPositionUrl(positionSlug = 'wide-receiver', seasonYear = null) {

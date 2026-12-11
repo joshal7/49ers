@@ -91,17 +91,32 @@ jobs:
           '
 
       - name: Commit & Push Updated All-32-Team Data Feeds
+        id: commit_data
         run: |
           git config user.name "49ers-faithful-bot"
           git config user.email "49ers-faithful-bot@users.noreply.github.com"
           git add data/teams/*/*.json data/teams/*/podcasts/index.json data/league/*.json
           if git diff --cached --quiet; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
             echo "No data changes to commit."
             exit 0
           fi
+          echo "changed=true" >> "$GITHUB_OUTPUT"
           git commit -m "chore(data): auto-refresh live all-32-team NFL feeds & synced playoff seasonal data"
           git pull --rebase --autostash origin main
           git push origin HEAD:main
+
+      - name: Deploy Updated All-32-Team Static Bundle to Cloudflare Pages (nfl-teams & nfl-joshal)
+        if: steps.commit_data.outputs.changed == 'true' || github.event_name == 'workflow_dispatch'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
+            echo "::warning::Skipping automated Cloudflare Pages deploy: add CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID repository secrets in GitHub Settings -> Secrets and variables -> Actions to enable live cold-boot data sync across all 32 *.joshal.com sites."
+            exit 0
+          fi
+          node scripts/deploy-nfl-teams.mjs --skip-fetch --skip-secrets
 
       - name: Check GitHub Pages Build Mode
         id: check_pages

@@ -39,7 +39,8 @@ function run(cmd, args, opts = {}) {
 
 async function main() {
   const skipFetch = process.argv.includes('--skip-fetch');
-  const geminiKey = String(process.env.GEMINI_NFL_API_KEY || '').trim();
+  const skipSecrets = process.argv.includes('--skip-secrets');
+  const geminiKey = skipSecrets ? '' : String(process.env.GEMINI_NFL_API_KEY || '').trim();
 
   console.log('\n================================================================');
   console.log('  ALL-32-TEAM NFL DEPLOYMENT (100% CARD-FREE CLOUDFLARE PAGES)');

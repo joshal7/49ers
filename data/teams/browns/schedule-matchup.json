@@ -26099,7 +26099,7 @@
       "allTimeRecord": "Browns vs. Falcons",
       "recentRecord": "4-2 in last 6 meetings",
       "lastMeetingNote": "Most recent meeting (2022-10-02): ATL won CLE 20, ATL 23 (Away).",
-      "pfrQueryUrl": "https://www.pro-football-reference.com/boxscores/game_query.cgi?tm1=cle&tm2=atl&yr=all",
+      "pfrQueryUrl": "https://www.pro-football-reference.com/teams/cle/head-to-head.htm",
       "recentGames": [
         {
           "season": 2022,
@@ -26173,7 +26173,7 @@
           "allTimeRecord": "Browns vs. Bears",
           "recentRecord": "3-5 in last 8 meetings",
           "lastMeetingNote": "Most recent meeting (2025-12-14): CHI won CLE 3, CHI 31 (Away).",
-          "pfrQueryUrl": "https://www.pro-football-reference.com/boxscores/game_query.cgi?tm1=cle&tm2=chi&yr=all",
+          "pfrQueryUrl": "https://www.pro-football-reference.com/teams/cle/head-to-head.htm",
           "recentGames": [
             {
               "season": 2025,
@@ -26269,7 +26269,7 @@
           "allTimeRecord": "Browns vs. Bills",
           "recentRecord": "2-6 in last 8 meetings",
           "lastMeetingNote": "Most recent meeting (2025-12-21): BUF won CLE 20, BUF 23 (Home).",
-          "pfrQueryUrl": "https://www.pro-football-reference.com/boxscores/game_query.cgi?tm1=cle&tm2=buf&yr=all",
+          "pfrQueryUrl": "https://www.pro-football-reference.com/teams/cle/head-to-head.htm",
           "recentGames": [
             {
               "season": 2025,
@@ -26365,7 +26365,7 @@
           "allTimeRecord": "Browns vs. Patriots",
           "recentRecord": "1-7 in last 8 meetings",
           "lastMeetingNote": "Most recent meeting (2025-10-26): NE won CLE 13, NE 32 (Away).",
-          "pfrQueryUrl": "https://www.pro-football-reference.com/boxscores/game_query.cgi?tm1=cle&tm2=nwe&yr=all",
+          "pfrQueryUrl": "https://www.pro-football-reference.com/teams/cle/head-to-head.htm",
           "recentGames": [
             {
               "season": 2025,
@@ -26461,7 +26461,7 @@
           "allTimeRecord": "Browns vs. Jaguars",
           "recentRecord": "4-4 in last 8 meetings",
           "lastMeetingNote": "Most recent meeting (2026-09-13): JAX won CLE 10, JAX 34 (Away).",
-          "pfrQueryUrl": "https://www.pro-football-reference.com/boxscores/game_query.cgi?tm1=cle&tm2=jax&yr=all",
+          "pfrQueryUrl": "https://www.pro-football-reference.com/teams/cle/head-to-head.htm",
           "recentGames": [
             {
               "season": 2026,
@@ -26557,7 +26557,7 @@
           "allTimeRecord": "Browns vs. Buccaneers",
           "recentRecord": "3-4 in last 7 meetings",
           "lastMeetingNote": "Most recent meeting (2026-09-20): CLE won CLE 23, TB 19 (Away).",
-          "pfrQueryUrl": "https://www.pro-football-reference.com/boxscores/game_query.cgi?tm1=cle&tm2=tam&yr=all",
+          "pfrQueryUrl": "https://www.pro-football-reference.com/teams/cle/head-to-head.htm",
           "recentGames": [
             {
               "season": 2026,
@@ -26642,7 +26642,7 @@
           "allTimeRecord": "Browns vs. Panthers",
           "recentRecord": "4-4 in last 8 meetings",
           "lastMeetingNote": "Most recent meeting (2026-09-27): CLE won CLE 21, CAR 18 (Home).",
-          "pfrQueryUrl": "https://www.pro-football-reference.com/boxscores/game_query.cgi?tm1=cle&tm2=car&yr=all",
+          "pfrQueryUrl": "https://www.pro-football-reference.com/teams/cle/head-to-head.htm",
           "recentGames": [
             {
               "season": 2026,
@@ -26738,7 +26738,7 @@
           "allTimeRecord": "Browns vs. Steelers",
           "recentRecord": "5-3 in last 8 meetings",
           "lastMeetingNote": "Most recent meeting (2026-11-01): PIT won CLE 6, PIT 27 (Away).",
-          "pfrQueryUrl": "https://www.pro-football-reference.com/boxscores/game_query.cgi?tm1=cle&tm2=pit&yr=all",
+          "pfrQueryUrl": "https://www.pro-football-reference.com/teams/cle/head-to-head.htm",
           "recentGames": [
             {
               "season": 2026,
@@ -26834,7 +26834,7 @@
           "allTimeRecord": "Browns vs. Jets",
           "recentRecord": "3-5 in last 8 meetings",
           "lastMeetingNote": "Most recent meeting (2026-10-11): NYJ won CLE 12, NYJ 17 (Away).",
-          "pfrQueryUrl": "https://www.pro-football-reference.com/boxscores/game_query.cgi?tm1=cle&tm2=nyj&yr=all",
+          "pfrQueryUrl": "https://www.pro-football-reference.com/teams/cle/head-to-head.htm",
           "recentGames": [
             {
               "season": 2026,
@@ -26930,7 +26930,7 @@
           "allTimeRecord": "Browns vs. Ravens",
           "recentRecord": "4-4 in last 8 meetings",
           "lastMeetingNote": "Most recent meeting (2026-10-18): CLE won CLE 13, BAL 10 (Home).",
-          "pfrQueryUrl": "https://www.pro-football-reference.com/boxscores/game_query.cgi?tm1=cle&tm2=rav&yr=all",
+          "pfrQueryUrl": "https://www.pro-football-reference.com/teams/cle/head-to-head.htm",
           "recentGames": [
             {
               "season": 2026,
@@ -27026,7 +27026,7 @@
           "allTimeRecord": "Browns vs. Titans",
           "recentRecord": "4-4 in last 8 meetings",
           "lastMeetingNote": "Most recent meeting (2026-10-25): CLE won CLE 27, TEN 24 (Away).",
-          "pfrQueryUrl": "https://www.pro-football-reference.com/boxscores/game_query.cgi?tm1=cle&tm2=oti&yr=all",
+          "pfrQueryUrl": "https://www.pro-football-reference.com/teams/cle/head-to-head.htm",
           "recentGames": [
             {
               "season": 2026,
@@ -27122,7 +27122,7 @@
           "allTimeRecord": "Browns vs. Saints",
           "recentRecord": "3-5 in last 8 meetings",
           "lastMeetingNote": "Most recent meeting (2026-11-08): NO won CLE 22, NO 23 in OT (Away).",
-          "pfrQueryUrl": "https://www.pro-football-reference.com/boxscores/game_query.cgi?tm1=cle&tm2=nor&yr=all",
+          "pfrQueryUrl": "https://www.pro-football-reference.com/teams/cle/head-to-head.htm",
           "recentGames": [
             {
               "season": 2026,
@@ -27218,7 +27218,7 @@
           "allTimeRecord": "Browns vs. Texans",
           "recentRecord": "5-3 in last 8 meetings",
           "lastMeetingNote": "Most recent meeting (2026-11-15): CLE won CLE 27, HOU 24 (Home).",
-          "pfrQueryUrl": "https://www.pro-football-reference.com/boxscores/game_query.cgi?tm1=cle&tm2=htx&yr=all",
+          "pfrQueryUrl": "https://www.pro-football-reference.com/teams/cle/head-to-head.htm",
           "recentGames": [
             {
               "season": 2026,
@@ -27314,7 +27314,7 @@
           "allTimeRecord": "Browns vs. Raiders",
           "recentRecord": "1-7 in last 8 meetings",
           "lastMeetingNote": "Most recent meeting (2026-11-30): LV won CLE 13, LV 16 (Home).",
-          "pfrQueryUrl": "https://www.pro-football-reference.com/boxscores/game_query.cgi?tm1=cle&tm2=rai&yr=all",
+          "pfrQueryUrl": "https://www.pro-football-reference.com/teams/cle/head-to-head.htm",
           "recentGames": [
             {
               "season": 2026,
@@ -27410,7 +27410,7 @@
           "allTimeRecord": "Browns vs. Bengals",
           "recentRecord": "3-5 in last 8 meetings",
           "lastMeetingNote": "Most recent meeting (2026-12-06): CLE won CLE 27, CIN 10 (Home).",
-          "pfrQueryUrl": "https://www.pro-football-reference.com/boxscores/game_query.cgi?tm1=cle&tm2=cin&yr=all",
+          "pfrQueryUrl": "https://www.pro-football-reference.com/teams/cle/head-to-head.htm",
           "recentGames": [
             {
               "season": 2026,
@@ -27506,7 +27506,7 @@
           "allTimeRecord": "Browns vs. Falcons",
           "recentRecord": "4-2 in last 6 meetings",
           "lastMeetingNote": "Most recent meeting (2022-10-02): ATL won CLE 20, ATL 23 (Away).",
-          "pfrQueryUrl": "https://www.pro-football-reference.com/boxscores/game_query.cgi?tm1=cle&tm2=atl&yr=all",
+          "pfrQueryUrl": "https://www.pro-football-reference.com/teams/cle/head-to-head.htm",
           "recentGames": [
             {
               "season": 2022,
@@ -27580,7 +27580,7 @@
           "allTimeRecord": "Browns vs. Giants",
           "recentRecord": "2-5 in last 7 meetings",
           "lastMeetingNote": "Most recent meeting (2024-09-22): NYG won CLE 15, NYG 21 (Home).",
-          "pfrQueryUrl": "https://www.pro-football-reference.com/boxscores/game_query.cgi?tm1=cle&tm2=nyg&yr=all",
+          "pfrQueryUrl": "https://www.pro-football-reference.com/teams/cle/head-to-head.htm",
           "recentGames": [
             {
               "season": 2024,
@@ -27665,7 +27665,7 @@
           "allTimeRecord": "Browns vs. Colts",
           "recentRecord": "3-5 in last 8 meetings",
           "lastMeetingNote": "Most recent meeting (2023-10-22): CLE won CLE 39, IND 38 (Away).",
-          "pfrQueryUrl": "https://www.pro-football-reference.com/boxscores/game_query.cgi?tm1=cle&tm2=clt&yr=all",
+          "pfrQueryUrl": "https://www.pro-football-reference.com/teams/cle/head-to-head.htm",
           "recentGames": [
             {
               "season": 2023,

@@ -4494,7 +4494,7 @@ async function main() {
                 betting: { spread: 'SF -3.5', overUnder: '53.5', restAdvantage: 'Even Rest' },
                 coachingMatchup: { headline: 'Kyle Shanahan vs Brian Schottenheimer' },
                 opponentHealth: { summary: {}, injuryReport: [], keyStartersHealthy: [], irReserve: [] },
-                franchiseHistory: { recentRecord: '3-1', pfrQueryUrl: 'https://www.pro-football-reference.com/boxscores/game_query.cgi?tm1=sfo&tm2=dal&yr=all', recentGames: [] }
+                franchiseHistory: { recentRecord: '3-1', pfrQueryUrl: 'https://www.pro-football-reference.com/teams/sfo/head-to-head.htm', recentGames: [] }
               }
             }
           }
