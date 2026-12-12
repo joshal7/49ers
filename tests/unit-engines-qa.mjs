@@ -33375,6 +33375,380 @@ await testAsync(
   }
 );
 
+test(
+  'Cross-player coordinated clause scoping, single-player pwire isolation, hedged Doubtful prose, and Opponent Sheet Health Parity (all 32 teams)',
+  () => {
+    const oppNames = [
+      'Josh Wallace',
+      'Emmanuel Forbes Jr.',
+      'Trent McDuffie',
+      'Omar Speights',
+      'Myles Garrett',
+      'Coleman Shelton',
+      'Ethan Evans',
+      'Steve Avila'
+    ];
+    const wallaceFullText =
+      "Wallace (hamstring) is listed as doubtful for Sunday's game against the 49ers, Nate Atkins of The Athletic reports.";
+    const wallaceSummary =
+      "Wallace first showed up on Friday's practice report as a limited participant due to a hamstring injury and was initially listed as questionable, per Sarah Barshop of ESPN.com. However, it now looks like Wallace will not play in Sunday's NFC West tilt, and his likely absence would result in Emmanuel Forbes starting opposite Trent McDuffie at outside cornerback.";
+
+    // 1. Coordinated lowercase-subject clause splitting isolates Wallace from Forbes & McDuffie without breaking shared-subject lists
+    const scopedForbes = scopeBeatTextToPlayer(`${wallaceFullText} ${wallaceSummary}`, 'Emmanuel Forbes Jr.', oppNames);
+    const scopedMcDuffie = scopeBeatTextToPlayer(`${wallaceFullText} ${wallaceSummary}`, 'Trent McDuffie', oppNames);
+    const scopedWallace = scopeBeatTextToPlayer(`${wallaceFullText} ${wallaceSummary}`, 'Josh Wallace', oppNames);
+    assert.ok(
+      !scopedForbes.toLowerCase().includes('will not play'),
+      `Emmanuel Forbes scoped text must NOT inherit Wallace "will not play": ${scopedForbes}`
+    );
+    assert.ok(
+      !scopedMcDuffie.toLowerCase().includes('will not play'),
+      `Trent McDuffie scoped text must NOT inherit Wallace "will not play": ${scopedMcDuffie}`
+    );
+    assert.ok(
+      scopedWallace.toLowerCase().includes('doubtful') && !scopedWallace.includes('Emmanuel Forbes'),
+      `Josh Wallace scoped text should isolate Wallace clause cleanly: ${scopedWallace}`
+    );
+
+    const sharedSubjectList = 'Deebo Samuel, Trent Williams, and C.J. West will not play Sunday due to injuries.';
+    for (const nm of ['Deebo Samuel', 'Trent Williams', 'C.J. West']) {
+      const kept = scopeBeatTextToPlayer(sharedSubjectList, nm, ['Deebo Samuel', 'Trent Williams', 'C.J. West']);
+      assert.ok(
+        kept.toLowerCase().includes('will not play'),
+        `Shared-subject list must preserve shared predicate for ${nm}: ${kept}`
+      );
+    }
+
+    // 2. Both single-player `espn_pwire_*` and generic beat tweets must NOT fire RULED_OUT_WEEK on Forbes/McDuffie or override Doubtful Wallace to Out
+    const wallacePwire = {
+      id: 'espn_pwire_4572371_dec12',
+      type: 'tweet',
+      wireSource: 'espn_player_wire',
+      trustTier: 1,
+      author: 'Nate Atkins',
+      outletName: 'ESPN / X Beat Wire',
+      publishedAt: '2026-12-12T00:35:02Z',
+      primaryPlayer: { id: '4572371', name: 'Josh Wallace' },
+      title: wallaceFullText,
+      fullText: wallaceFullText,
+      summary: wallaceSummary
+    };
+    const wallaceGenericTweet = {
+      ...wallacePwire,
+      id: 'beat_tweet_lar_dec12',
+      wireSource: 'beat_x',
+      primaryPlayer: null
+    };
+    const nowMs = Date.parse('2026-12-12T16:00:00Z');
+    const windowStartMs = Date.parse('2026-12-07T00:00:00Z');
+
+    for (const item of [wallacePwire, wallaceGenericTweet]) {
+      const forbesSig = evaluateCorroboratedNewsInjurySignal({
+        playerName: 'Emmanuel Forbes Jr.',
+        playerId: '4429767',
+        rosterBucket: 'active',
+        newsItems: [item],
+        rosterPlayerNames: oppNames,
+        nowMs,
+        windowStartMs,
+        lastCompletedWeek: 13
+      });
+      const mcduffieSig = evaluateCorroboratedNewsInjurySignal({
+        playerName: 'Trent McDuffie',
+        playerId: '4426405',
+        rosterBucket: 'active',
+        newsItems: [item],
+        rosterPlayerNames: oppNames,
+        nowMs,
+        windowStartMs,
+        lastCompletedWeek: 13
+      });
+      const wallaceSig = evaluateCorroboratedNewsInjurySignal({
+        playerName: 'Josh Wallace',
+        playerId: '4572371',
+        rosterBucket: 'active',
+        newsItems: [item],
+        rosterPlayerNames: oppNames,
+        nowMs,
+        windowStartMs,
+        lastCompletedWeek: 13
+      });
+      assert.equal(forbesSig.hasSignal, false, `Emmanuel Forbes must receive 0 injury signal from ${item.id}`);
+      assert.equal(mcduffieSig.hasSignal, false, `Trent McDuffie must receive 0 injury signal from ${item.id}`);
+      assert.equal(
+        wallaceSig.signalType,
+        'UNLIKELY_THIS_WEEK',
+        `Hedged Doubtful prose ("looks like Wallace will not play") must classify as UNLIKELY_THIS_WEEK, not RULED_OUT_WEEK (${item.id})`
+      );
+    }
+
+    // Definitive unhedged "ruled out" / "will not play" must STILL classify as RULED_OUT_WEEK
+    const speightsOutItem = {
+      id: 'espn_pwire_4428550_dec12',
+      type: 'tweet',
+      wireSource: 'espn_player_wire',
+      trustTier: 1,
+      author: 'Sarah Barshop',
+      publishedAt: '2026-12-12T00:40:00Z',
+      primaryPlayer: { id: '4428550', name: 'Omar Speights' },
+      title: "Speights (knee) has been ruled out for Sunday's game against the 49ers, Sarah Barshop of ESPN.com reports.",
+      fullText: "Speights (knee) has been ruled out for Sunday's game against the 49ers, Sarah Barshop of ESPN.com reports.",
+      summary: ''
+    };
+    const speightsSig = evaluateCorroboratedNewsInjurySignal({
+      playerName: 'Omar Speights',
+      playerId: '4428550',
+      rosterBucket: 'active',
+      newsItems: [speightsOutItem],
+      rosterPlayerNames: oppNames,
+      nowMs,
+      windowStartMs,
+      lastCompletedWeek: 13
+    });
+    assert.equal(speightsSig.signalType, 'RULED_OUT_WEEK', 'Definitive "has been ruled out" must still fire RULED_OUT_WEEK');
+
+    // End-to-end reconcileHealthWithLiveNews on LAR opponentHealth must keep Forbes Cleared, Wallace Doubtful, Speights Out, and NOT promote McDuffie
+    const mockAppData = {
+      meta: { teamAbbr: 'SF', currentWeek: 14, seasonYear: 2026 },
+      roster: { players: [] },
+      health: { week: 14, practiceReport: [], irAndReserveTracker: [] },
+      news: { rawStream: [] },
+      _oppNewsWire: [wallacePwire, speightsOutItem],
+      scheduleMatchup: {
+        schedule: [
+          { week: 13, completed: true, dateIso: '2026-12-06T21:05:00Z' },
+          { week: 14, completed: false, dateIso: '2026-12-13T21:25:00Z', opponent: { abbr: 'LAR', name: 'Los Angeles Rams' } }
+        ],
+        upcomingMatchup: {
+          week: 14,
+          oppAbbr: 'LAR',
+          oppName: 'Los Angeles Rams',
+          kickoffIso: '2026-12-13T21:25:00Z',
+          opponentHealth: {
+            teamAbbr: 'LAR',
+            _hasLiveOfficialCurrentWeekReport: true,
+            _hasOfficialGameDesignations: true,
+            _liveHealthOverlayApplied: true,
+            _officialCoveredSlots: { wed: true, thu: true, fri: true },
+            injuryReport: [
+              {
+                id: '4428550',
+                playerId: '4428550',
+                name: 'Omar Speights',
+                position: 'LB',
+                wed: 'DNP',
+                thu: 'DNP',
+                fri: 'DNP',
+                injuryType: 'Knee',
+                gameStatus: 'Out',
+                playProbabilityPct: 0,
+                playBadgeLabel: '0% • Out',
+                isStarter: true
+              },
+              {
+                id: '4572371',
+                playerId: '4572371',
+                name: 'Josh Wallace',
+                position: 'CB',
+                wed: 'FP',
+                thu: 'FP',
+                fri: 'LP',
+                injuryType: 'Hamstring',
+                gameStatus: 'Doubtful',
+                playProbabilityPct: 12,
+                playBadgeLabel: '12% • Doubtful',
+                isStarter: true
+              },
+              {
+                id: '4429767',
+                playerId: '4429767',
+                name: 'Emmanuel Forbes Jr.',
+                position: 'CB',
+                wed: 'FP',
+                thu: 'LP',
+                fri: 'FP',
+                injuryType: 'Achilles',
+                gameStatus: 'No Designation (Cleared)',
+                playProbabilityPct: 95,
+                playBadgeLabel: '95% • Cleared',
+                isStarter: false
+              }
+            ],
+            irReserve: [
+              {
+                id: '5125875',
+                playerId: '5125875',
+                name: 'Ethan Evans',
+                position: 'P',
+                injuryType: 'Kneecap',
+                status: 'Injured Reserve',
+                playProbabilityPct: 0,
+                playBadgeLabel: '0% • IR'
+              }
+            ],
+            keyStartersHealthy: [
+              { id: '4426405', playerId: '4426405', name: 'Trent McDuffie', position: 'CB', isStarter: true, snapPct: 96 },
+              { id: '4360689', playerId: '4360689', name: 'Steve Avila', position: 'OG', isStarter: true, snapPct: 95 }
+            ],
+            activeRoster: [
+              { id: '4426405', playerId: '4426405', name: 'Trent McDuffie', position: 'CB', isStarter: true, snapPct: 96 },
+              { id: '4360689', playerId: '4360689', name: 'Steve Avila', position: 'OG', isStarter: true, snapPct: 95 },
+              { id: '4429767', playerId: '4429767', name: 'Emmanuel Forbes Jr.', position: 'CB', isStarter: false, snapPct: 40 }
+            ]
+          }
+        }
+      }
+    };
+
+    reconcileRosterAndHealthWithNews(mockAppData, { nowMs });
+    const reconciledOpp = mockAppData.scheduleMatchup.upcomingMatchup.opponentHealth.injuryReport;
+    const recForbes = reconciledOpp.find(r => /Forbes/i.test(r.name));
+    const recWallace = reconciledOpp.find(r => /Wallace/i.test(r.name));
+    const recSpeights = reconciledOpp.find(r => /Speights/i.test(r.name));
+    const recMcDuffie = reconciledOpp.find(r => /McDuffie/i.test(r.name));
+
+    assert.ok(recForbes && recForbes.playProbabilityPct >= 90 && /Cleared|Full Go/i.test(recForbes.playBadgeLabel), `Forbes must remain Cleared (got ${recForbes?.playBadgeLabel})`);
+    assert.ok(recWallace && recWallace.playProbabilityPct > 0 && /Doubtful/i.test(recWallace.playBadgeLabel) && recWallace.gameStatus === 'Doubtful', `Wallace must stay Doubtful, not 0% Out (got ${recWallace?.playBadgeLabel})`);
+    assert.ok(recSpeights && recSpeights.playProbabilityPct === 0 && recSpeights.gameStatus === 'Out', `Speights must stay 0% Out (got ${recSpeights?.playBadgeLabel})`);
+    assert.equal(recMcDuffie, undefined, 'Healthy starter Trent McDuffie must NEVER be promoted to injuryReport from Wallace blurb');
+
+    // 3. `reconcileRemoteTeamRosterWithHealth` must prefer fresher health.json rows over default 99% roster.json health
+    const reconciledRemoteRoster = reconcileRemoteTeamRosterWithHealth(
+      [
+        {
+          id: '4428550',
+          name: 'Omar Speights',
+          position: 'LB',
+          rosterBucket: 'active',
+          health: { status: 'Active', playProbabilityPct: 99, playBadgeLabel: '99% • Full Go', wed: '-', thu: '-', fri: '-' }
+        }
+      ],
+      {
+        week: 14,
+        practiceReport: [
+          {
+            playerId: '4428550',
+            name: 'Omar Speights',
+            gameStatus: 'Out',
+            injuryType: 'Knee',
+            wed: 'DNP',
+            thu: 'DNP',
+            fri: 'DNP',
+            playProbabilityPct: 0,
+            playBadgeLabel: '0% • Out'
+          }
+        ]
+      }
+    );
+    assert.equal(reconciledRemoteRoster[0].health.playProbabilityPct, 0, 'health.json practiceReport must override default 99% roster.json health');
+    assert.equal(reconciledRemoteRoster[0].health.playBadgeLabel, '0% • Out');
+
+    // 4. `mergeRemoteAndLocalOpponentPlayer` must preserve live same-week Matchup health parity over stale remote static roster.json
+    const larMeta = resolveNflTeamMeta('LAR');
+    const staleRemoteBundle = {
+      ok: true,
+      team: larMeta,
+      appData: {
+        meta: { teamAbbr: 'LAR', currentWeek: 14 },
+        health: { week: 14, practiceReport: [] },
+        roster: { players: [] },
+        news: { rawStream: [] }
+      },
+      reportersById: new Map()
+    };
+    const matchupData = mockAppData.scheduleMatchup.upcomingMatchup;
+
+    // 4a. Omar Speights: live 0% Out beats stale Tuesday 37% Long Shot
+    const speightsSeed = buildOpponentSeedPlayer({ teamMeta: larMeta, playerId: '4428550', playerName: 'Omar Speights', matchupData });
+    const speightsMerged = mergeRemoteAndLocalOpponentPlayer({
+      remotePlayer: {
+        id: '4428550',
+        name: 'Omar Speights',
+        position: 'LB',
+        rosterBucket: 'active',
+        health: { status: 'Questionable', injuryType: 'Knee - MCL', wed: '-', thu: '-', fri: '-', playProbabilityPct: 37, playBadgeLabel: '37% • Long Shot' }
+      },
+      remoteBundle: staleRemoteBundle,
+      seedPlayer: speightsSeed,
+      teamMeta: larMeta
+    });
+    assert.equal(speightsMerged.player.health.playProbabilityPct, 0, 'Live Matchup 0% Out must beat stale remote 37% Long Shot');
+    assert.equal(speightsMerged.player.health.playBadgeLabel, '0% • Out');
+    assert.equal(speightsMerged.player.health.fri, 'DNP');
+
+    // 4b. Emmanuel Forbes Jr.: live FP/LP/FP 95% Cleared (Achilles) beats stale remote 99% Full Go (Active, injuryType: '')
+    const forbesSeed = buildOpponentSeedPlayer({ teamMeta: larMeta, playerId: '4429767', playerName: 'Emmanuel Forbes', matchupData });
+    const forbesMerged = mergeRemoteAndLocalOpponentPlayer({
+      remotePlayer: {
+        id: '4429767',
+        name: 'Emmanuel Forbes Jr.',
+        position: 'CB',
+        rosterBucket: 'active',
+        health: { status: 'Active', injuryType: '', wed: '-', thu: '-', fri: '-', playProbabilityPct: 99, playBadgeLabel: '99% • Full Go' }
+      },
+      remoteBundle: staleRemoteBundle,
+      seedPlayer: forbesSeed,
+      teamMeta: larMeta
+    });
+    assert.equal(forbesMerged.player.health.playProbabilityPct, recForbes.playProbabilityPct, 'Forbes Player Sheet must match Matchup table playProbabilityPct exactly');
+    assert.equal(forbesMerged.player.health.playBadgeLabel, recForbes.playBadgeLabel, 'Forbes Player Sheet must match Matchup table playBadgeLabel exactly');
+    assert.equal(forbesMerged.player.health.injuryType, 'Achilles');
+    assert.equal(forbesMerged.player.health.thu, 'LP');
+
+    // 4c. Ethan Evans: live IR placement beats stale remote active Questionable
+    const evansSeed = buildOpponentSeedPlayer({ teamMeta: larMeta, playerId: '5125875', playerName: 'Ethan Evans', matchupData });
+    const evansMerged = mergeRemoteAndLocalOpponentPlayer({
+      remotePlayer: {
+        id: '5125875',
+        name: 'Ethan Evans',
+        position: 'P',
+        rosterBucket: 'active',
+        health: { status: 'Questionable', injuryType: 'Kneecap', wed: '-', thu: '-', fri: '-', playProbabilityPct: 44, playBadgeLabel: '44% • Long Shot' }
+      },
+      remoteBundle: staleRemoteBundle,
+      seedPlayer: evansSeed,
+      teamMeta: larMeta
+    });
+    assert.equal(evansMerged.player.rosterBucket, 'ir', 'Live Matchup IR placement must update merged rosterBucket to ir');
+    assert.equal(evansMerged.player.health.playProbabilityPct, 0);
+    assert.equal(evansMerged.player.health.playBadgeLabel, '0% • IR');
+
+    // 4d. Steve Avila: cleared & omitted from live official Friday report beats stale Tuesday remote Questionable
+    const avilaSeed = buildOpponentSeedPlayer({ teamMeta: larMeta, playerId: '4360689', playerName: 'Steve Avila', matchupData });
+    const avilaMerged = mergeRemoteAndLocalOpponentPlayer({
+      remotePlayer: {
+        id: '4360689',
+        name: 'Steve Avila',
+        position: 'OG',
+        rosterBucket: 'active',
+        health: { status: 'Questionable', injuryType: 'Hamstring', wed: '-', thu: '-', fri: '-', playProbabilityPct: 78, playBadgeLabel: '78% • GTD' }
+      },
+      remoteBundle: staleRemoteBundle,
+      seedPlayer: avilaSeed,
+      teamMeta: larMeta
+    });
+    assert.equal(avilaMerged.player.health.playProbabilityPct, 99, 'Player cleared off live official Friday report must NOT show stale Tuesday remote Questionable');
+    assert.equal(avilaMerged.player.health.status, 'Active');
+
+    // 4e. Non-matchup remote player lookup (matchupData: null) still uses remote team health
+    const nonMatchupSeed = buildOpponentSeedPlayer({ teamMeta: larMeta, playerId: '4428550', playerName: 'Omar Speights', matchupData: null });
+    const nonMatchupMerged = mergeRemoteAndLocalOpponentPlayer({
+      remotePlayer: {
+        id: '4428550',
+        name: 'Omar Speights',
+        position: 'LB',
+        rosterBucket: 'active',
+        health: { status: 'Questionable', injuryType: 'Knee - MCL', wed: 'DNP', thu: 'LP', fri: 'LP', playProbabilityPct: 55, playBadgeLabel: '55% • GTD' }
+      },
+      remoteBundle: staleRemoteBundle,
+      seedPlayer: nonMatchupSeed,
+      teamMeta: larMeta
+    });
+    assert.equal(nonMatchupMerged.player.health.playProbabilityPct, 55, 'Non-matchup remote lookup must preserve remote team health');
+    assert.equal(nonMatchupMerged.player.health.playBadgeLabel, '55% • GTD');
+  }
+);
+
 console.log(`\n======================================================`);
 console.log(`UNIT & DATA QA SUMMARY: ${passed} Passed, ${failed} Failed`);
 console.log(`======================================================\n`);

@@ -331,18 +331,18 @@ export function reconcileRemoteTeamRosterWithHealth(rosterPlayers = [], healthJs
     const fallbackBadge = defaultPlayBadgeForBucket(bucket, status);
 
     const pct =
-      curHealth.playProbabilityPct != null
-        ? Number(curHealth.playProbabilityPct)
-        : pr?.playProbabilityPct != null
-          ? Number(pr.playProbabilityPct)
-          : ir?.playProbabilityPct != null
-            ? Number(ir.playProbabilityPct)
+      pr?.playProbabilityPct != null
+        ? Number(pr.playProbabilityPct)
+        : ir?.playProbabilityPct != null
+          ? Number(ir.playProbabilityPct)
+          : curHealth.playProbabilityPct != null
+            ? Number(curHealth.playProbabilityPct)
             : fallbackBadge.pct;
 
     const badgeLabel =
-      curHealth.playBadgeLabel ||
       pr?.playBadgeLabel ||
       ir?.playBadgeLabel ||
+      curHealth.playBadgeLabel ||
       fallbackBadge.label;
 
     return {
@@ -364,6 +364,8 @@ export function reconcileRemoteTeamRosterWithHealth(rosterPlayers = [], healthJs
               ? curHealth.factors
               : ['Cleared without restrictive game-day designation'],
         archetypeNote: pr?.archetypeNote || curHealth.archetypeNote || '',
+        shortComment: pr?.shortComment || pr?.beatComment || curHealth.shortComment || '',
+        longComment: pr?.longComment || pr?.beatComment || curHealth.longComment || '',
         irBeatNote: ir?.beatNote || ir?.irBeatNote || curHealth.irBeatNote || '',
         isSeasonEnding: Boolean(ir?.isSeasonEnding ?? curHealth.isSeasonEnding),
         isPracticeWindowOpen: Boolean(ir?.isPracticeWindowOpen ?? curHealth.isPracticeWindowOpen),
@@ -507,6 +509,43 @@ export function buildOpponentSeedPlayer({
     healthStatus = 'Active (Game-Day)';
   }
 
+  const hasLiveOfficialReport = Boolean(oh._hasLiveOfficialCurrentWeekReport);
+  const hasOfficialGameDesignations = Boolean(oh._hasOfficialGameDesignations);
+  const hasLiveOverlay = Boolean(
+    oh._liveHealthOverlayApplied ||
+      hasLiveOfficialReport ||
+      hasOfficialGameDesignations ||
+      gdrActiveNow
+  );
+  const matchedSource = gdInact
+    ? 'gd_inactive'
+    : gdAct
+      ? 'gd_active'
+      : inj
+        ? 'injury'
+        : ir
+          ? 'ir'
+          : starter
+            ? 'starter'
+            : active
+              ? 'active'
+              : null;
+  const matchupHealthMeta = {
+    hasMatchupContext: Boolean(matchupData?.opponentHealth),
+    matchedSource,
+    hasLiveOfficialReport,
+    hasOfficialGameDesignations,
+    hasLiveOverlay,
+    isMatchedInjOrIr: Boolean(inj || ir || gdInact || gdAct),
+    isHealthyOnLiveReport: Boolean(
+      (hasLiveOfficialReport || oh._liveHealthOverlayApplied) &&
+        !inj &&
+        !ir &&
+        !gdInact &&
+        (starter || active)
+    )
+  };
+
   const snapPct = Number(
     inj?.snapPct ?? starter?.snapPct ?? active?.snapPct ?? ir?.snapPct ?? extraSeed?.snapPct ?? 0
   );
@@ -572,22 +611,30 @@ export function buildOpponentSeedPlayer({
       wed: inj?.wed ?? ir?.wed ?? '-',
       thu: inj?.thu ?? ir?.thu ?? '-',
       fri: inj?.fri ?? ir?.fri ?? '-',
+      ...(inj?.estimatedSlots ? { estimatedSlots: { ...inj.estimatedSlots } } : {}),
       playProbabilityPct: Number.isFinite(Number(playProbabilityPct)) ? Number(playProbabilityPct) : fallbackBadge.pct,
+      playTier: inj?.playTier || ir?.playTier || undefined,
       playBadgeLabel,
       factors,
       archetypeNote:
         inj?.archetypeNote || starter?.archetypeNote || 'Standard NFL positional availability prior.',
-      shortComment: inj?.shortComment || starter?.shortComment || '',
-      longComment: inj?.longComment || '',
+      shortComment: inj?.shortComment || inj?.beatComment || starter?.shortComment || '',
+      longComment: inj?.longComment || inj?.beatComment || '',
+      blurbDateIso: inj?.blurbDateIso || null,
       irBeatNote: ir?.beatNote || ir?.irBeatNote || '',
       isSeasonEnding: Boolean(ir?.isSeasonEnding),
-      isPracticeWindowOpen: Boolean(ir?.isPracticeWindowOpen),
+      isPracticeWindowOpen: Boolean(ir?.isPracticeWindowOpen || inj?.isIrReturnWindow),
+      isIrReturnWindow: Boolean(inj?.isIrReturnWindow || ir?.isPracticeWindowOpen),
+      isIrReturnQuestionable: Boolean(inj?.isIrReturnQuestionable),
+      isRecentIrPlacement: Boolean(inj?.isRecentIrPlacement || ir?.isRecentIrPlacement),
       earliestEligibleWeek: ir?.earliestEligibleWeek ?? null,
       projectedReturnWeek: ir?.projectedReturnWeek ?? null,
       isInGameInjury: Boolean(inj?.isInGameInjury),
       isInGameReturned: Boolean(inj?.isInGameReturned)
     },
     recentNews,
+    _matchupWeek: Number(matchupData?.week || 0) || null,
+    _matchupHealthMeta: matchupHealthMeta,
     _isMatchupSeedFallback: true
   };
 }
@@ -654,6 +701,7 @@ export function mergeRemoteAndLocalOpponentPlayer({
   if (remotePlayer) {
     const rh = remotePlayer.health || {};
     const sh = seedPlayer?.health || {};
+    const seedMeta = seedPlayer?._matchupHealthMeta || {};
     const localHasLiveGameDay =
       Boolean(sh.isInGameInjury || sh.isInGameReturned) ||
       /in \(active\)|out \(inactive\)/i.test(String(sh.playBadgeLabel || ''));
@@ -661,35 +709,59 @@ export function mergeRemoteAndLocalOpponentPlayer({
       (sh.wed && sh.wed !== '-') || (sh.thu && sh.thu !== '-') || (sh.fri && sh.fri !== '-');
     const remoteHasPracticeSignal =
       (rh.wed && rh.wed !== '-') || (rh.thu && rh.thu !== '-') || (rh.fri && rh.fri !== '-');
-    // If local matchup seed has rolled cleanly to blank W/T/F for a newer week while remote static JSON is behind,
-    // prefer the live-rolled local health telemetry over stale static remote practice tags!
+    // Compare week freshness between the active matchup's live-polled `opponentHealth` seed and the remote
+    // static `<team>.joshal.com` snapshot so the Player Dossier Sheet ALWAYS stays in parity with the
+    // Matchup Practice Participation table (never overwriting live Wed/Thu/Fri designations, live IR moves,
+    // or live cleared statuses with stale static remote roster defaults!).
     const remoteHealthWk = Number(remoteAppData?.health?.week || remoteAppData?.meta?.currentWeek || 0);
     const localSeedWeek = Number(seedPlayer?._matchupWeek || 0);
     const localIsNewerWeek = localSeedWeek > 0 && remoteHealthWk > 0 && localSeedWeek > remoteHealthWk;
-    const preferLocalPractice = localHasPracticeSignal || localIsNewerWeek;
+    const remoteIsNewerWeek = localSeedWeek > 0 && remoteHealthWk > 0 && remoteHealthWk > localSeedWeek;
+    const localHasMatchupHealthRow = Boolean(seedMeta.isMatchedInjOrIr);
+    const localClearedHealthyOnLiveReport = Boolean(seedMeta.isHealthyOnLiveReport);
+    const preferLocalHealth = Boolean(
+      localHasLiveGameDay ||
+        localIsNewerWeek ||
+        (!remoteIsNewerWeek &&
+          (localHasMatchupHealthRow
+            ? Boolean(seedMeta.hasLiveOverlay || localHasPracticeSignal || !remoteHasPracticeSignal)
+            : localClearedHealthyOnLiveReport || (localHasPracticeSignal && !remoteHasPracticeSignal)))
+    );
+    const preferLocalPractice = preferLocalHealth || localHasPracticeSignal || localIsNewerWeek;
+    const remoteInjEmpty = !rh.injuryType || rh.injuryType === 'Healthy';
+
+    const effectiveRosterBucket = preferLocalHealth
+      ? seedMeta.matchedSource === 'ir' || seedPlayer?.rosterBucket === 'ir'
+        ? 'ir'
+        : seedMeta.matchedSource === 'injury' || localClearedHealthyOnLiveReport || localHasLiveGameDay
+          ? seedPlayer?.rosterBucket || 'active'
+          : remotePlayer.rosterBucket || seedPlayer?.rosterBucket || 'active'
+      : remotePlayer.rosterBucket || seedPlayer?.rosterBucket || 'active';
 
     const effectiveHealth = {
       ...rh,
       wed: preferLocalPractice ? sh.wed || '-' : remoteHasPracticeSignal ? rh.wed : sh.wed || rh.wed || '-',
       thu: preferLocalPractice ? sh.thu || '-' : remoteHasPracticeSignal ? rh.thu : sh.thu || rh.thu || '-',
       fri: preferLocalPractice ? sh.fri || '-' : remoteHasPracticeSignal ? rh.fri : sh.fri || rh.fri || '-',
+      ...(preferLocalPractice && sh.estimatedSlots ? { estimatedSlots: { ...sh.estimatedSlots } } : {}),
       injuryType:
-        localHasLiveGameDay || localIsNewerWeek || (rh.injuryType === 'Healthy' && sh.injuryType && sh.injuryType !== 'Healthy')
-          ? sh.injuryType || rh.injuryType
+        preferLocalHealth || (remoteInjEmpty && sh.injuryType && sh.injuryType !== 'Healthy')
+          ? sh.injuryType || (remoteInjEmpty ? 'Healthy' : rh.injuryType)
           : rh.injuryType || sh.injuryType || 'Healthy',
-      status: localHasLiveGameDay || localIsNewerWeek ? sh.status || rh.status : rh.status || sh.status || 'Active',
+      status: preferLocalHealth ? sh.status || rh.status || 'Active' : rh.status || sh.status || 'Active',
       playProbabilityPct:
-        (localHasLiveGameDay || localIsNewerWeek) && sh.playProbabilityPct != null
+        preferLocalHealth && sh.playProbabilityPct != null
           ? sh.playProbabilityPct
           : rh.playProbabilityPct != null
             ? rh.playProbabilityPct
             : sh.playProbabilityPct ?? 99,
+      playTier: preferLocalHealth ? sh.playTier || rh.playTier : rh.playTier || sh.playTier,
       playBadgeLabel:
-        (localHasLiveGameDay || localIsNewerWeek) && sh.playBadgeLabel
+        preferLocalHealth && sh.playBadgeLabel
           ? sh.playBadgeLabel
           : rh.playBadgeLabel || sh.playBadgeLabel || '99% • Cleared',
       factors:
-        (localHasLiveGameDay || localIsNewerWeek) && Array.isArray(sh.factors) && sh.factors.length
+        preferLocalHealth && Array.isArray(sh.factors) && sh.factors.length
           ? sh.factors
           : Array.isArray(rh.factors) && rh.factors.length
             ? rh.factors
@@ -697,9 +769,28 @@ export function mergeRemoteAndLocalOpponentPlayer({
               ? sh.factors
               : ['Cleared without restrictive game-day designation'],
       archetypeNote: rh.archetypeNote || sh.archetypeNote || '',
-      shortComment: rh.shortComment || sh.shortComment || '',
-      longComment: rh.longComment || sh.longComment || '',
-      irBeatNote: rh.irBeatNote || sh.irBeatNote || ''
+      shortComment: preferLocalHealth ? sh.shortComment || rh.shortComment || '' : rh.shortComment || sh.shortComment || '',
+      longComment: preferLocalHealth ? sh.longComment || rh.longComment || '' : rh.longComment || sh.longComment || '',
+      blurbDateIso: preferLocalHealth ? sh.blurbDateIso || rh.blurbDateIso || null : rh.blurbDateIso || sh.blurbDateIso || null,
+      irBeatNote: preferLocalHealth ? sh.irBeatNote || rh.irBeatNote || '' : rh.irBeatNote || sh.irBeatNote || '',
+      isSeasonEnding: preferLocalHealth ? Boolean(sh.isSeasonEnding ?? rh.isSeasonEnding) : Boolean(rh.isSeasonEnding ?? sh.isSeasonEnding),
+      isPracticeWindowOpen: preferLocalHealth
+        ? Boolean(sh.isPracticeWindowOpen ?? rh.isPracticeWindowOpen)
+        : Boolean(rh.isPracticeWindowOpen ?? sh.isPracticeWindowOpen),
+      isIrReturnWindow: preferLocalHealth
+        ? Boolean(sh.isIrReturnWindow ?? rh.isIrReturnWindow)
+        : Boolean(rh.isIrReturnWindow ?? sh.isIrReturnWindow),
+      isIrReturnQuestionable: preferLocalHealth
+        ? Boolean(sh.isIrReturnQuestionable ?? rh.isIrReturnQuestionable)
+        : Boolean(rh.isIrReturnQuestionable ?? sh.isIrReturnQuestionable),
+      earliestEligibleWeek: preferLocalHealth
+        ? sh.earliestEligibleWeek ?? rh.earliestEligibleWeek ?? null
+        : rh.earliestEligibleWeek ?? sh.earliestEligibleWeek ?? null,
+      projectedReturnWeek: preferLocalHealth
+        ? sh.projectedReturnWeek ?? rh.projectedReturnWeek ?? null
+        : rh.projectedReturnWeek ?? sh.projectedReturnWeek ?? null,
+      isInGameInjury: Boolean(sh.isInGameInjury || rh.isInGameInjury),
+      isInGameReturned: Boolean(sh.isInGameReturned || rh.isInGameReturned)
     };
 
     const primarySnapPct =
@@ -710,6 +801,7 @@ export function mergeRemoteAndLocalOpponentPlayer({
 
     mergedPlayer = {
       ...remotePlayer,
+      rosterBucket: effectiveRosterBucket,
       jersey: remotePlayer.jersey ?? seedPlayer?.jersey ?? null,
       headshotUrl: remotePlayer.headshotUrl || seedPlayer?.headshotUrl || '',
       espnUrl: remotePlayer.espnUrl || seedPlayer?.espnUrl || '',

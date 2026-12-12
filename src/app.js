@@ -20,7 +20,7 @@ import {
   setCurrentNavigationContext
 } from './services/crossTeamLinkService.js';
 
-const RUNNING_APP_ASSET_VERSION = '222';
+const RUNNING_APP_ASSET_VERSION = '223';
 
 const ACTIVE_TEAM =
   typeof window !== 'undefined' && window.location
@@ -3387,13 +3387,29 @@ function renderSheet({ preserveScroll = false } = {}) {
     if (state.sheetMode === 'player' && state.sheetRemoteContext?.teamMeta) {
       const remoteCtx = state.sheetRemoteContext;
       applyRemoteTeamThemeToSheet(remoteCtx.teamMeta);
+      const liveMatchup = state.appData?.scheduleMatchup?.upcomingMatchup || null;
+      const isCurrentOppMatchup = Boolean(
+        liveMatchup && String(liveMatchup.oppAbbr || '').toUpperCase() === remoteCtx.teamMeta.abbr
+      );
+      const freshSeedPlayer = isCurrentOppMatchup
+        ? buildOpponentSeedPlayer({
+            teamMeta: remoteCtx.teamMeta,
+            playerId: remoteCtx.query?.playerId || remoteCtx.seedPlayer?.id || '',
+            playerName: remoteCtx.query?.name || remoteCtx.seedPlayer?.name || '',
+            matchupData: liveMatchup,
+            extraSeed: remoteCtx.query || remoteCtx.seedPlayer || null
+          })
+        : remoteCtx.seedPlayer;
+      const combinedLocalStream = isCurrentOppMatchup && Array.isArray(state.appData?._oppNewsWire)
+        ? [...state.appData._oppNewsWire, ...(state.appData?.news?.rawStream || [])]
+        : state.appData?.news?.rawStream || [];
       const merged = mergeRemoteAndLocalOpponentPlayer({
         remotePlayer: remoteCtx.remotePlayer,
         remoteBundle: remoteCtx.bundle,
-        seedPlayer: remoteCtx.seedPlayer,
+        seedPlayer: freshSeedPlayer,
         teamMeta: remoteCtx.teamMeta,
         activeTeamAbbr: ACTIVE_TEAM.abbr,
-        localNewsRawStream: state.appData?.news?.rawStream || []
+        localNewsRawStream: combinedLocalStream
       });
       const player = merged.player;
       if (eyebrow) {

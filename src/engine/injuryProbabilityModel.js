@@ -810,7 +810,7 @@ export function scopeBeatTextToPlayer(rawText = '', targetPlayerName = '', roste
   };
 
   const FINITE_CLAUSE_PREDICATE_RE =
-    /\b(?:is|was|are|were|has|had|left|exited|departed|suffered|sustained|missed|practiced|returned|played|ruled|rule|rules|remains|can['’]?t|cannot|won['’]?t|will|didn['’]?t|did\s+not|battled|dealing|sat\s+out|logged|upgraded|downgraded|aggravated|out|doubtful|questionable|inactive|active|dnp|limited|full\s+participant|cleared|sidelined|named|gets?|making|starting|expected|set\s+to|slated\s+to|likely\s+to|unlikely\s+to|to\s+(?:start|play|miss|sit|return|open|fill\s+in|step\s+in|replace)|clearing\s+the\s+way|paving\s+the\s+way|opening\s+the\s+door|meaning|taking\s+(?:over|first[- ]team|starting))\b/i;
+    /\b(?:is|was|are|were|has|had|left|exited|departed|suffered|sustained|missed|practiced|returned|played|ruled|rule|rules|remains|can['’]?t|cannot|won['’]?t|will|would|could|should|didn['’]?t|did\s+not|battled|dealing|sat\s+out|logged|upgraded|downgraded|aggravated|out|doubtful|questionable|inactive|active|dnp|limited|full\s+participant|cleared|sidelined|named|gets?|making|starting|expected|set\s+to|slated\s+to|likely\s+to|unlikely\s+to|to\s+(?:start|play|miss|sit|return|open|fill\s+in|step\s+in|replace)|clearing\s+the\s+way|paving\s+the\s+way|opening\s+the\s+door|meaning|means?|leaves?|leaving|opens?|puts?|putting|result(?:s|ed|ing)?|taking\s+(?:over|first[- ]team|starting))\b/i;
 
   const splitIndependentPlayerCommaClauses = segment => {
     // Only split comma-separated independent clauses when BOTH sides have their own finite verb or wire status/role predicate
@@ -940,6 +940,58 @@ export function scopeBeatTextToPlayer(rawText = '', targetPlayerName = '', roste
     return out.length > 0 ? out : [segStr];
   };
 
+  // Split comma-coordinated / result / replacement clauses with lowercase subjects or pronouns
+  // (e.g. "However, it now looks like Wallace will not play in Sunday's NFC West tilt, and his likely absence
+  // would result in Emmanuel Forbes starting opposite Trent McDuffie at outside cornerback.")
+  // ONLY when the left half already has a finite predicate (never splitting shared-subject lists like
+  // "Deebo Samuel, Trent Williams, and C.J. West will not play") AND left/right cleanly separate the target
+  // from a different named player.
+  const COORDINATED_MULTI_PLAYER_BOUNDARY_RE =
+    /(?:,\s+(?=(?:and|but|so|yet|while|whereas|though|although|which|leaving|meaning|forcing|allowing|giving|putting|thrusting|clearing|paving|opening|prompting|resulting)\b)|\s+and\s+(?=(?:(?:his|her|their)\s+(?:likely\s+|expected\s+|possible\s+|potential\s+)?(?:absence|injury|status|sidelining)|in\s+(?:his|her|their)\s+(?:place|absence|stead)|that\s+(?:leaves|means|opens|puts|would|could|should))\b))/gi;
+
+  const splitCoordinatedMultiPlayerClauses = segment => {
+    const segStr = String(segment || '');
+    if (!segStr) return [];
+    const segHasTarget =
+      doesClauseMentionPlayer(segStr, target) ||
+      (anyTargetMentioned && doesClauseMentionContextualTargetSurname(segStr));
+    if (!segHasTarget || !mentionsOtherNamedPlayer(segStr)) {
+      return [segStr];
+    }
+    const cuts = [0];
+    let m;
+    COORDINATED_MULTI_PLAYER_BOUNDARY_RE.lastIndex = 0;
+    while ((m = COORDINATED_MULTI_PLAYER_BOUNDARY_RE.exec(segStr)) !== null) {
+      const prevStart = cuts[cuts.length - 1];
+      const leftPart = segStr.slice(prevStart, m.index).trim();
+      const rightStart = m.index + m[0].length;
+      const rightPart = segStr.slice(rightStart).trim();
+      if (!leftPart || !rightPart) continue;
+      if (!FINITE_CLAUSE_PREDICATE_RE.test(leftPart) || !FINITE_CLAUSE_PREDICATE_RE.test(rightPart)) continue;
+      const leftHasTarget =
+        doesClauseMentionPlayer(leftPart, target) ||
+        (anyTargetMentioned && doesClauseMentionContextualTargetSurname(leftPart));
+      const rightHasTarget =
+        doesClauseMentionPlayer(rightPart, target) ||
+        (anyTargetMentioned && doesClauseMentionContextualTargetSurname(rightPart));
+      if (
+        (leftHasTarget && !rightHasTarget && mentionsOtherNamedPlayer(rightPart)) ||
+        (!leftHasTarget && rightHasTarget && mentionsOtherNamedPlayer(leftPart))
+      ) {
+        cuts.push(rightStart);
+      }
+    }
+    if (cuts.length === 1) return [segStr];
+    const out = [];
+    for (let i = 0; i < cuts.length; i++) {
+      const start = cuts[i];
+      const end = i + 1 < cuts.length ? cuts[i + 1] : segStr.length;
+      const piece = segStr.slice(start, end).replace(/,\s*$/, '').trim();
+      if (piece) out.push(piece);
+    }
+    return out.length > 0 ? out : [segStr];
+  };
+
   const CORRESPONDING_MOVE_PIVOT_RE =
     /^\s*(?:in\s+(?:a\s+)?corresponding\s+moves?|in\s+(?:other|related|separate)\s+(?:roster\s+)?moves?|correspondingly|to\s+(?:make|clear|create)\s+(?:room|a\s+roster\s+spot)|meanwhile)\b/i;
 
@@ -951,7 +1003,7 @@ export function scopeBeatTextToPlayer(rawText = '', targetPlayerName = '', roste
     // Also split compound contrast clauses, trailing participial impact/replacement clauses
     // ("..., boosting hopes for Brock Purdy's offense", "..., clearing the way for Mac Jones to start"),
     // teammate-reaction clauses ("Brock Purdy, Trent Williams, and George Kittle react to Mike Evans' return to practice"),
-    // dual-player transaction clauses, independent multi-player comma clauses, & subordinate multi-player clauses
+    // dual-player transaction clauses, independent multi-player comma clauses, subordinate & coordinated multi-player clauses
     const contrastParts = sent
       .split(
         /,\s*(?=(?:(?:[Ww]hile|[Ww]hereas|[Bb]ut|[Tt]hough|[Aa]lthough|[Ss]o)\s+(?:(?:fellow|WR|RB|CB|DT|DE|LB|TE|QB|OT|OL|DL|S)\s+)?[A-Z]|(?:boosting|helping|giving|opening|leaving|affecting|impacting|forcing|allowing|benefiting|hurting|creating|putting|keeping|clearing|paving|meaning|setting\s+up|prompting|leading)\b))/
@@ -966,6 +1018,7 @@ export function scopeBeatTextToPlayer(rawText = '', targetPlayerName = '', roste
     const parts = contrastParts
       .flatMap(splitDualPlayerTransactionClauses)
       .flatMap(splitIndependentPlayerCommaClauses)
+      .flatMap(splitCoordinatedMultiPlayerClauses)
       .flatMap(splitSubordinateMultiPlayerClauses);
 
     for (const clause of parts) {
@@ -1194,17 +1247,23 @@ function hasAffirmativeRuledOutSignal(
     ) {
       return true;
     }
+    const HEDGED_DOUBTFUL_WILL_NOT_PLAY_RE =
+      /\b(?:(?:it\s+(?:now\s+)?)?looks?\s+like|appears?(?:\s+that|\s+like)?|seems?\s+(?:like|that)|sounds?\s+like|likely\s+that|probably|trending\s+toward|in\s+danger\s+of|may|might|could)\b[^.;]{0,48}\b(?:will\s+not|won['’]?t)\s+play\b/i;
     if (
-      /\b(?:will not|won't)\s+play\b/i.test(scrubbedRemainder) &&
-      !/\b(?:if he|whether he)\s+(?:will not|won't)\s+play\b/i.test(scrubbedRemainder)
+      /\b(?:will not|won['’]?t)\s+play\b/i.test(scrubbedRemainder) &&
+      !/\b(?:if|whether)\s+(?:he|she|they|[a-z'.-]+)\s+(?:will not|won['’]?t)\s+play\b/i.test(scrubbedRemainder) &&
+      !HEDGED_DOUBTFUL_WILL_NOT_PLAY_RE.test(scrubbedRemainder)
     ) {
       return true;
     }
+    const HEDGED_WILL_MISS_RE =
+      /\b(?:(?:it\s+(?:now\s+)?)?looks?\s+like|appears?(?:\s+that|\s+like)?|seems?\s+(?:like|that)|sounds?\s+like|likely\s+that|probably)\b[^.;]{0,48}\bwill\s+miss\b/i;
     if (
       /\bwill miss\s+/i.test(scrubbedRemainder) &&
-      !/\b(?:neither\b[^.;]{0,50}\bwill miss|(?:unlikely|doubtful|not|never)\b[^.;]{0,28}\bwill miss|won't miss|will not miss)\b/i.test(
+      !/\b(?:neither\b[^.;]{0,50}\bwill miss|(?:unlikely|doubtful|not|never)\b[^.;]{0,28}\bwill miss|won['’]?t miss|will not miss)\b/i.test(
         scrubbedRemainder
-      )
+      ) &&
+      !HEDGED_WILL_MISS_RE.test(scrubbedRemainder)
     ) {
       return true;
     }
@@ -1784,7 +1843,7 @@ export function detectOpen21DayIrWindowFromHistory({
 
 function hasNegativePlayConsensusSignal(beatNote = '') {
   if (!beatNote) return false;
-  return /\b(?:long shot|unlikely to (?:play|suit up|be activated|be ready|go)|(?:not|n't|no longer|hardly)\s+(?:expected to (?:play|suit up|be ready|be activated)|expecting\b[^.;]{0,42}\b(?:this week|to play|to be ready|to suit up)|on track to (?:play|suit up)|likely to (?:play|be activated)|good to go)|(?:not\s+traveling|won['’]?t\s+travel|will\s+not\s+travel|not\s+making\s+the\s+trip|hospitalized|admitted\s+to\s+(?:a|the)\s+hospital))\b/i.test(
+  return /\b(?:long shot|unlikely to (?:play|suit up|be activated|be ready|go)|(?:not|n't|no longer|hardly)\s+(?:expected to (?:play|suit up|be ready|be activated)|expecting\b[^.;]{0,42}\b(?:this week|to play|to be ready|to suit up)|on track to (?:play|suit up)|likely to (?:play|be activated)|good to go)|(?:listed\s+as|designated\s+(?:as\s+)?|officially\s+|is\s+)doubtful\b|(?:(?:it\s+(?:now\s+)?)?looks?\s+like|appears?(?:\s+that|\s+like)?|seems?\s+(?:like|that)|sounds?\s+like|likely\s+that|probably)\b[^.;]{0,48}\b(?:(?:will\s+not|won['’]?t)\s+play|will\s+miss)\b|(?:not\s+traveling|won['’]?t\s+travel|will\s+not\s+travel|not\s+making\s+the\s+trip|hospitalized|admitted\s+to\s+(?:a|the)\s+hospital))\b/i.test(
     beatNote
   );
 }
@@ -2340,14 +2399,33 @@ export function evaluateCorroboratedNewsInjurySignal({
     if (!fullBody) continue;
 
     // Must actually mention this player (via structured mentionedPlayers or text match),
-    // while strictly isolating `espn_pwire_<ownerId>_*` single-player blurbs to their owning player unless full-named!
+    // while strictly isolating single-player ESPN/RotoWire blurbs (`espn_pwire_<ownerId>_*` /
+    // `<team>_pwire_<ownerId>_*` / `wireSource === 'espn_player_wire'`) to their owning player so
+    // replacement/depth-chart mentions of healthy teammates (e.g. "his likely absence would result in
+    // Emmanuel Forbes starting opposite Trent McDuffie") NEVER leak injury signals onto non-owners!
     const itemIdStr = String(item.id || '');
-    const pwireOwnerId = itemIdStr.startsWith('espn_pwire_')
-      ? itemIdStr.split('_')[2] || ''
-      : item.wireSource === 'espn_player_wire' && item.primaryPlayer?.id
+    const pwireIdMatch = itemIdStr.match(/^(?:espn|[a-z]{2,4})_pwire_(\d+)_/i);
+    const pwireOwnerId = pwireIdMatch
+      ? pwireIdMatch[1]
+      : item.wireSource === 'espn_player_wire' && item.primaryPlayer?.id && /^\d+$/.test(String(item.primaryPlayer.id))
         ? String(item.primaryPlayer.id)
         : '';
-    const isPwireOwner = Boolean(pwireOwnerId && playerId && pwireOwnerId === String(playerId));
+    const pwireOwnerNameKey =
+      (item.wireSource === 'espn_player_wire' || Boolean(pwireIdMatch)) && item.primaryPlayer?.name
+        ? canonicalInjuryPlayerKey(item.primaryPlayer.name)
+        : '';
+    const targetCanonKey = canonicalInjuryPlayerKey(playerName);
+    const hasNumericPlayerId = Boolean(playerId && /^\d+$/.test(String(playerId)));
+    const isPwireOwnerById = Boolean(pwireOwnerId && hasNumericPlayerId && pwireOwnerId === String(playerId));
+    const isPwireOwnerByName = Boolean(pwireOwnerNameKey && targetCanonKey && pwireOwnerNameKey === targetCanonKey);
+    const isForeignPwireOwner = Boolean(
+      (pwireOwnerId && hasNumericPlayerId && !isPwireOwnerById) ||
+        (pwireOwnerNameKey && targetCanonKey && !isPwireOwnerByName && !isPwireOwnerById)
+    );
+    if (isForeignPwireOwner) {
+      continue;
+    }
+    const isPwireOwner = isPwireOwnerById || isPwireOwnerByName;
     const allowSurnameForSignal = !pwireOwnerId || isPwireOwner || inMentionedList;
     if (
       !inMentionedList &&
@@ -4063,13 +4141,18 @@ export function extractLivePracticeParticipationFromWire({
     if (trustTier >= 3 && !hasInlineTier1 && !isOfficial && !isPlayerWire) continue;
 
     const itemIdStr = String(item.id || '');
-    const primaryOwnerId = itemIdStr.startsWith('espn_pwire_')
-      ? itemIdStr.split('_')[2] || ''
-      : item.wireSource === 'espn_player_wire' && item.primaryPlayer?.id
+    const pwireIdMatch = itemIdStr.match(/^(?:espn|[a-z]{2,4})_pwire_(\d+)_/i);
+    const primaryOwnerId = pwireIdMatch
+      ? pwireIdMatch[1]
+      : item.wireSource === 'espn_player_wire' && item.primaryPlayer?.id && /^\d+$/.test(String(item.primaryPlayer.id))
         ? String(item.primaryPlayer.id)
         : '';
+    const primaryOwnerNameKey =
+      (item.wireSource === 'espn_player_wire' || Boolean(pwireIdMatch)) && item.primaryPlayer?.name
+        ? canonicalInjuryPlayerKey(item.primaryPlayer.name)
+        : '';
 
-    eligibleItems.push({ item, pubMs, fullBody, isOfficial, primaryOwnerId, priorityRank: isOfficial ? 2 : 1 });
+    eligibleItems.push({ item, pubMs, fullBody, isOfficial, primaryOwnerId, primaryOwnerNameKey, priorityRank: isOfficial ? 2 : 1 });
   }
 
   // Chronological order (oldest -> newest) so official ~3-4pm report overwrites ~1pm pre-practice media viewing if changed
@@ -4136,12 +4219,23 @@ export function extractLivePracticeParticipationFromWire({
     }
   };
 
-  const matchPlayersInSegment = (segmentText, { allowSurname = true, primaryOwnerId = '' } = {}) => {
+  const matchPlayersInSegment = (segmentText, { allowSurname = true, primaryOwnerId = '', primaryOwnerNameKey = '' } = {}) => {
     const matched = [];
     for (const p of rosterPlayers) {
       const pidStr = String(p.id || '');
-      const isPrimaryOwner = Boolean(primaryOwnerId && pidStr === primaryOwnerId);
-      // For single-player `espn_pwire_<ownerId>_*` blurbs, only the owning player may match via surname!
+      const hasNumericPid = /^\d+$/.test(pidStr);
+      const isPrimaryOwnerById = Boolean(primaryOwnerId && hasNumericPid && pidStr === primaryOwnerId);
+      const isPrimaryOwnerByName = Boolean(
+        primaryOwnerNameKey && canonicalInjuryPlayerKey(p.name) === primaryOwnerNameKey
+      );
+      // Strictly isolate single-player ESPN/RotoWire blurbs (`espn_pwire_<ownerId>_*`) to their owning player
+      if (
+        (primaryOwnerId && hasNumericPid && !isPrimaryOwnerById) ||
+        (primaryOwnerNameKey && !isPrimaryOwnerByName && !isPrimaryOwnerById)
+      ) {
+        continue;
+      }
+      const isPrimaryOwner = isPrimaryOwnerById || isPrimaryOwnerByName;
       const effectiveAllowSurname = primaryOwnerId ? isPrimaryOwner && allowSurname : allowSurname;
       if (
         doesClauseMentionPlayer(segmentText, p.name, {
@@ -4164,7 +4258,7 @@ export function extractLivePracticeParticipationFromWire({
     'gi'
   );
 
-  for (const { fullBody, pubMs, primaryOwnerId } of eligibleItems) {
+  for (const { fullBody, pubMs, primaryOwnerId, primaryOwnerNameKey } of eligibleItems) {
     const slot = resolvePracticeSlotFromReportTiming({
       text: fullBody,
       publishedAtMs: pubMs,
@@ -4177,7 +4271,7 @@ export function extractLivePracticeParticipationFromWire({
       const winSentences = fullBody.split(/(?<=[.!?])\s+|\s*;\s*/);
       for (const ws of winSentences) {
         if (hasConfirmedOpen21DayIrWindowSignal(ws, { currentWeek })) {
-          for (const p of matchPlayersInSegment(ws, { primaryOwnerId })) {
+          for (const p of matchPlayersInSegment(ws, { primaryOwnerId, primaryOwnerNameKey })) {
             const rec = ensureEntry(p);
             rec.openedPracticeWindow = true;
             const inj = extractParentheticalInjuryForPlayer(ws, p.name, sharedRosterSurnames);
@@ -4236,7 +4330,7 @@ export function extractLivePracticeParticipationFromWire({
         else if (/^(?:limited|lp)/.test(hdrRaw)) segCode = 'LP';
         else segCode = 'DNP';
 
-        for (const p of matchPlayersInSegment(segBody, { primaryOwnerId })) {
+        for (const p of matchPlayersInSegment(segBody, { primaryOwnerId, primaryOwnerNameKey })) {
           const inj = extractParentheticalInjuryForPlayer(segBody, p.name, sharedRosterSurnames);
           pendingStructuredRecords.push({ p, slot, segCode, inj });
         }
@@ -4290,7 +4384,7 @@ export function extractLivePracticeParticipationFromWire({
     const NO_PLAYER_ROLLCALL_RE = /^\s*(?:[Aa]lso\s+)?[Nn]o\s+(?:[Ss]ign\s+[Oo]f\s+)?[A-Z]/;
 
     for (const sent of sentences) {
-      const sentPlayers = matchPlayersInSegment(sent, { primaryOwnerId });
+      const sentPlayers = matchPlayersInSegment(sent, { primaryOwnerId, primaryOwnerNameKey });
       const subClauses = sent
         .split(/,\s*(?=(?:while|whereas|but|though|although)\s+)/i)
         .map(c => c.trim())
@@ -4301,7 +4395,7 @@ export function extractLivePracticeParticipationFromWire({
       for (const clause of subClauses) {
         if (FUTURE_PRACTICE_EXPECTATION_GUARD_RE.test(clause)) continue;
 
-        let clausePlayers = matchPlayersInSegment(clause, { primaryOwnerId });
+        let clausePlayers = matchPlayersInSegment(clause, { primaryOwnerId, primaryOwnerNameKey });
         if (
           prevSolePlayer &&
           /^(?:he|the (?:rookie|veteran|wideout|receiver|cornerback|defender|lineman|linebacker|tight end|running back))\b/i.test(

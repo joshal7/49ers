@@ -1204,6 +1204,7 @@ export function hydrateLiveBootSnapshotOnBoot(appData, nowMs = Date.now()) {
         um.opponentHealth._hasLiveOfficialCurrentWeekReport = false;
         um.opponentHealth._officialCoveredSlots = {};
         um.opponentHealth._hasOfficialGameDesignations = false;
+        um.opponentHealth._liveHealthOverlayApplied = false;
         delete um.opponentHealth._preGameInjuryReport;
         delete um.opponentHealth._preGameKeyStartersHealthy;
         um.opponentHealth.injuryReport = [];
@@ -9369,6 +9370,7 @@ export async function hydrateLiveEspnOverlay(appData, { skipPostReconcile = fals
             um.opponentHealth._hasLiveOfficialCurrentWeekReport = false;
             um.opponentHealth._officialCoveredSlots = {};
             um.opponentHealth._hasOfficialGameDesignations = false;
+            um.opponentHealth._liveHealthOverlayApplied = false;
             delete um.opponentHealth._preGameInjuryReport;
             delete um.opponentHealth._preGameKeyStartersHealthy;
             delete um.opponentHealth._needsHydrationForOpp;
@@ -11003,8 +11005,14 @@ export async function hydrateLiveEspnOverlay(appData, { skipPostReconcile = fals
           beatNote: oppEarlyRoll ? oppEarlyRoll.beatNoteForModel : `${shortC} ${longC}`
         });
 
+        const resolvedOppRowId =
+          espnId || existingRep?.id || existingRep?.playerId || prevEntry?.id || prevEntry?.playerId || undefined;
         mergedByKey.set(nKey, {
-          name: existingRep?.name || nm,
+          ...(resolvedOppRowId ? { id: String(resolvedOppRowId), playerId: String(resolvedOppRowId) } : {}),
+          name:
+            prevEntry?.name && existingRep?.name && prevEntry.name.length > existingRep.name.length
+              ? prevEntry.name
+              : existingRep?.name || prevEntry?.name || nm,
           position: ath.position?.abbreviation || prevEntry?.position || 'ATH',
           unit: prevEntry?.unit || classifyRosterUnit(ath.position?.abbreviation || prevEntry?.position || '', ''),
           jersey: prevEntry?.jersey ?? null,
@@ -11068,6 +11076,7 @@ export async function hydrateLiveEspnOverlay(appData, { skipPostReconcile = fals
           irReserve: oh.irReserve || [],
           totalStarters: oh.summary?.totalStarters || 22
         });
+        oh._liveHealthOverlayApplied = true;
         mutated = true;
       }
     }
@@ -11484,9 +11493,15 @@ export async function hydrateLiveEspnOverlay(appData, { skipPostReconcile = fals
           beatNote: existingOppBeat
         });
 
+        const resolvedOffOppId =
+          existing?.id || existing?.playerId || meta.id || meta.playerId || undefined;
+        const resolvedOffOppName =
+          meta.name && existing?.name && meta.name.length > existing.name.length
+            ? meta.name
+            : existing?.name || meta.name || offOppRec.name;
         const nextOppRow = {
-          id: existing?.id || meta.id || undefined,
-          name: existing?.name || meta.name || offOppRec.name,
+          ...(resolvedOffOppId ? { id: String(resolvedOffOppId), playerId: String(resolvedOffOppId) } : {}),
+          name: resolvedOffOppName,
           position: existing?.position || meta.position || offOppRec.position || 'ATH',
           unit: existing?.unit || meta.unit || classifyRosterUnit(offOppRec.position || '', ''),
           jersey: existing?.jersey ?? meta.jersey ?? null,
@@ -11579,6 +11594,7 @@ export async function hydrateLiveEspnOverlay(appData, { skipPostReconcile = fals
         irReserve: oh.irReserve || [],
         totalStarters: oh.summary?.totalStarters || 22
       });
+      oh._liveHealthOverlayApplied = true;
       mutated = true;
     }
   }
@@ -12126,6 +12142,7 @@ export async function hydrateLiveOpponentWeeklyPracticeWire(
       irReserve: oh.irReserve || [],
       totalStarters: oh.summary?.totalStarters || 22
     });
+    oh._liveHealthOverlayApplied = true;
   }
   return updatedAny;
 }
