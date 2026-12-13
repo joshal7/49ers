@@ -136,7 +136,12 @@ export function classifyAnalysisQuestionIntent(rawQuestion = '', appData = null)
     );
 
   const isHealth =
-    /\b(injur(?:y|ies|ed)|health|ir\b|injured\s+reserve|practice\s+report|questionable|doubtful|ruled\s+out|inactive|active\s+status|return\s+timeline|21[-\s]?day|acl|mcl|pcl|hamstring|ankle|knee|shoulder|concussion|achilles|surgery|play\s+(?:odds|likelihood|status)|gtd|vet\s+rest)\b/i.test(
+    /\b(injur(?:y|ies|ed)|health|ir\b|injured\s+reserve|practice(?:\s+report|\s+schedule)?|full\s+participants?|load\s+management|rest(?:ing)?\s+(?:day|days|player|players|veterans?)|vet(?:eran)?\s+rest|tapering|ramping|soft[-\s]?tissue|questionable|doubtful|ruled\s+out|inactive|active\s+status|return\s+timeline|21[-\s]?day|acl|mcl|pcl|hamstring|ankle|knee|shoulder|concussion|achilles|surgery|play\s+(?:odds|likelihood|status)|gtd)\b/i.test(
+      qLower
+    );
+
+  const isHistoricalOrLeagueWide =
+    /\b(historical(?:ly)?|longer[-\s]?term|around\s+the\s+league|other\s+teams?|league[-\s]?wide|across\s+the\s+nfl|sports\s+science|stud(?:y|ies)|correlat(?:e|ed|es|ion)|past\s+\d+\s+years?|over\s+the\s+(?:last|past)\s+\d+|adjusted\s+games\s+lost|agl\b)\b/i.test(
       qLower
     );
 
@@ -181,6 +186,7 @@ export function classifyAnalysisQuestionIntent(rawQuestion = '', appData = null)
     isTrade,
     isDraft,
     isHealth,
+    isHistoricalOrLeagueWide,
     isMatchup,
     isRosterOrFilm,
     isRecencyOrBreaking,

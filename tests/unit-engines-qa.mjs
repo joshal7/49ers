@@ -3810,9 +3810,9 @@ await testAsync('Direct Browser 3-Stage Gemini Pipeline enforces GEMINI_KEY_REQU
     assert.equal(directReport.verifiedPasses, 1);
     assert.ok(directReport.markdown.includes('Jordan Watkins'));
 
-    // Verify Gemini 3+ Fast analysis payload sent thinkingLevel: 'MEDIUM' and NEVER thinkingBudget
+    // Verify Gemini 3+ Fast analysis payload sent thinkingLevel: 'LOW' and NEVER thinkingBudget
     const g3Call = capturedPayloads.find(c => /gemini-3\.1-pro-preview:(?:streamGenerateContent|generateContent)/.test(c.url));
-    assert.deepEqual(g3Call?.body?.generationConfig?.thinkingConfig, { thinkingLevel: 'MEDIUM' });
+    assert.deepEqual(g3Call?.body?.generationConfig?.thinkingConfig, { thinkingLevel: 'LOW' });
 
     // Also test Worker 3-stage deepResearchPass=true + solo format voiceConfig ('Charon')
     const env = createMockWorkerEnv({ GEMINI_API_KEY: 'mock-worker-3pass-key' });
@@ -7737,7 +7737,10 @@ await testAsync('Cross-surface Gemini 4 Hydrogen thinking-level split audit: XHI
       if (u.includes('/models?')) {
         return new Response(
           JSON.stringify({
-            models: [{ name: 'models/gemini-4-hydrogen', supportedGenerationMethods: ['generateContent'] }]
+            models: [
+              { name: 'models/gemini-4-hydrogen', supportedGenerationMethods: ['generateContent'] },
+              { name: 'models/gemini-3.8-flash', supportedGenerationMethods: ['generateContent'] }
+            ]
           }),
           { status: 200, headers: { 'Content-Type': 'application/json' } }
         );
@@ -7829,7 +7832,7 @@ await testAsync('Cross-surface Gemini 4 Hydrogen thinking-level split audit: XHI
     const briefGenCall = captured.find(c => c.url.includes('models/gemini-4-hydrogen:generateContent'));
     assert.deepEqual(briefGenCall?.body?.generationConfig?.thinkingConfig, { thinkingLevel: 'XHIGH' });
 
-    // 4A. Verify live interactive runOnDemandDeepAnalysis defaults to Fast mode (Gemini 4 Hydrogen `MEDIUM`, deduplicated prompt, smart conditional search) & Deep mode uses `HIGH` + forced Google Search
+    // 4A. Verify live interactive runOnDemandDeepAnalysis defaults to Fast mode (newest full Flash `LOW`, deduplicated prompt, smart conditional search) & Deep mode uses `gemini-4-hydrogen` `MEDIUM` + Google Search
     const { shouldUseGoogleSearchForAnalysis } = await import('../src/services/aiWorkerClient.js');
     assert.equal(
       shouldUseGoogleSearchForAnalysis('Brock Purdy EPA live interactive', fullAppData, 'fast'),
@@ -7844,7 +7847,7 @@ await testAsync('Cross-surface Gemini 4 Hydrogen thinking-level split audit: XHI
     assert.equal(
       shouldUseGoogleSearchForAnalysis('How do the Chiefs compare to the 49ers defense?', fullAppData, 'fast'),
       true,
-      'External NFL team comparison must trigger Google Search in Fast mode'
+      'External NFL team comparison must trigger Google Search in Fast mode when external bundles are not preconditioned'
     );
     assert.equal(
       shouldUseGoogleSearchForAnalysis('Brock Purdy EPA live interactive', fullAppData, 'deep'),
@@ -7858,21 +7861,21 @@ await testAsync('Cross-surface Gemini 4 Hydrogen thinking-level split audit: XHI
       appData: fullAppData,
       prefs: { geminiApiKey: 'AIzaHydrogenLiveHighKey', geminiApiBaseUrl: 'https://mock-h2-live.local/v1beta' }
     });
-    assert.equal(liveDefaultReport.modelUsed, 'gemini-4-hydrogen');
+    assert.equal(liveDefaultReport.modelUsed, 'gemini-3.8-flash', 'Fast mode must prioritize newest full Flash model for 5-14s speed');
     assert.equal(liveDefaultReport.analysisMode, 'fast');
-    assert.equal(liveDefaultReport.thinkingLevel, 'MEDIUM');
+    assert.equal(liveDefaultReport.thinkingLevel, 'LOW');
     assert.equal(liveDefaultReport.useGoogleSearch, false);
-    const liveH2Calls = captured.filter(c => /models\/gemini-4-hydrogen:(?:streamGenerateContent|generateContent)/.test(c.url));
-    assert.equal(liveH2Calls.length, 1);
-    assert.deepEqual(liveH2Calls[0]?.body?.generationConfig?.thinkingConfig, { thinkingLevel: 'MEDIUM' });
-    assert.equal(liveH2Calls[0]?.body?.tools, undefined, 'Fast in-snapshot query must omit google_search tool');
+    const liveFastCalls = captured.filter(c => /models\/gemini-3\.8-flash:(?:streamGenerateContent|generateContent)/.test(c.url));
+    assert.equal(liveFastCalls.length, 1);
+    assert.deepEqual(liveFastCalls[0]?.body?.generationConfig?.thinkingConfig, { thinkingLevel: 'LOW' });
+    assert.equal(liveFastCalls[0]?.body?.tools, undefined, 'Fast in-snapshot query must omit google_search tool');
     assert.ok(
       !captured.some(c => c.url.includes('bsky.app') || c.url.includes('espn.com')),
       'Fast mode must NOT block on pre-flight Bluesky/ESPN network fetches'
     );
-    const fastSysText = String(liveH2Calls[0]?.body?.systemInstruction?.parts?.[0]?.text || '');
+    const fastSysText = String(liveFastCalls[0]?.body?.systemInstruction?.parts?.[0]?.text || '');
     const fastSysLen = fastSysText.length;
-    const fastUsrLen = String(liveH2Calls[0]?.body?.contents?.[0]?.parts?.[0]?.text || '').length;
+    const fastUsrLen = String(liveFastCalls[0]?.body?.contents?.[0]?.parts?.[0]?.text || '').length;
     assert.ok(
       fastSysText.includes('~250–450 words'),
       'Fast analysis system prompt must target ~250–450 words'
@@ -7882,7 +7885,7 @@ await testAsync('Cross-surface Gemini 4 Hydrogen thinking-level split audit: XHI
       `Deduplicated Fast analysis prompt must stay compact (<16k chars), got ${fastSysLen + fastUsrLen}`
     );
 
-    // 4A-deep. Verify Deep mode switches to `HIGH` thinking + forced `google_search`
+    // 4A-deep. Verify Deep mode switches back to flagship `gemini-4-hydrogen` `MEDIUM` + `google_search` (Fast mode did NOT clobber primary cascade!)
     captured.length = 0;
     const liveDeepReport = await runOnDemandDeepAnalysis({
       prompt: 'Brock Purdy EPA live interactive',
@@ -7892,21 +7895,26 @@ await testAsync('Cross-surface Gemini 4 Hydrogen thinking-level split audit: XHI
     });
     assert.equal(liveDeepReport.modelUsed, 'gemini-4-hydrogen');
     assert.equal(liveDeepReport.analysisMode, 'deep');
-    assert.equal(liveDeepReport.thinkingLevel, 'HIGH');
+    assert.equal(liveDeepReport.thinkingLevel, 'MEDIUM');
     assert.equal(liveDeepReport.useGoogleSearch, true);
     const liveDeepCall = captured.find(c => /models\/gemini-4-hydrogen:(?:streamGenerateContent|generateContent)/.test(c.url));
-    assert.deepEqual(liveDeepCall?.body?.generationConfig?.thinkingConfig, { thinkingLevel: 'HIGH' });
+    assert.deepEqual(liveDeepCall?.body?.generationConfig?.thinkingConfig, { thinkingLevel: 'MEDIUM' });
+    assert.ok(
+      !captured.some(c => c.url.includes('bsky.app')),
+      'Deep mode must NOT stall on 403 Bluesky searchPosts pre-flight'
+    );
     assert.ok(
       String(liveDeepCall?.body?.systemInstruction?.parts?.[0]?.text || '').includes('~450–650 words'),
       'Deep analysis system prompt must target ~450–650 words'
     );
     assert.ok(Array.isArray(liveDeepCall?.body?.tools) && liveDeepCall.body.tools.length === 1, 'Deep mode must attach google_search tool');
 
-    // 4B. Verify XHIGH -> HIGH retry resilience on same model when XHIGH is requested and endpoint returns 400 INVALID_ARGUMENT
+    // 4B. Verify XHIGH -> HIGH retry resilience on same model when XHIGH is requested in Deep mode and endpoint returns 400 INVALID_ARGUMENT
     captured.length = 0;
     simulateXhigh400Once = true;
     const retryReport = await runOnDemandDeepAnalysis({
       prompt: 'Brock Purdy EPA',
+      mode: 'deep',
       appData: fullAppData,
       prefs: { geminiApiKey: 'AIzaHydrogenRetryKey', geminiApiBaseUrl: 'https://mock-h2-retry.local/v1beta' },
       thinkingLevel: 'XHIGH'
@@ -8012,32 +8020,32 @@ await testAsync('Cross-surface Gemini 4 Hydrogen thinking-level split audit: XHI
       verifiedGeminiModel: 'gemini-4-hydrogen'
     };
 
-    // Call 1: Hydrogen hits temporary 60s RPM limit -> falls back to 3.8 MEDIUM (Fast mode) for this call, WITHOUT permanently demoting Hydrogen!
-    const run1 = await runOnDemandDeepAnalysis({ prompt: 'Nick Bosa Wide-9', appData: fullAppData, prefs: cascadePrefs });
+    // Call 1 (Deep mode): Hydrogen hits temporary 60s RPM limit -> falls back to 3.8 MEDIUM for this call, WITHOUT permanently demoting Hydrogen!
+    const run1 = await runOnDemandDeepAnalysis({ prompt: 'Nick Bosa Wide-9', mode: 'deep', appData: fullAppData, prefs: cascadePrefs });
     assert.equal(run1.modelUsed, 'gemini-3.8-flash');
     assert.equal(run1.thinkingLevel, 'MEDIUM');
     assert.equal(cascadePrefs.verifiedGeminiModel, 'gemini-4-hydrogen', 'Transient 60s RPM blip must NOT demote default model away from Hydrogen');
 
-    // Call 2: 60s RPM window cleared -> MUST automatically use Gemini 4 Hydrogen (MEDIUM in Fast mode) again!
+    // Call 2 (Deep mode): 60s RPM window cleared -> MUST automatically use Gemini 4 Hydrogen (MEDIUM in Deep mode) again!
     h2Mode = 'ok';
-    const run2 = await runOnDemandDeepAnalysis({ prompt: 'Fred Warner Quarters', appData: fullAppData, prefs: cascadePrefs });
+    const run2 = await runOnDemandDeepAnalysis({ prompt: 'Fred Warner Quarters', mode: 'deep', appData: fullAppData, prefs: cascadePrefs });
     assert.equal(run2.modelUsed, 'gemini-4-hydrogen', 'Must return to Gemini 4 Hydrogen while daily tokens remain');
     assert.equal(run2.thinkingLevel, 'MEDIUM');
 
-    // Call 3: Hydrogen daily tokens run out -> falls back cleanly to 3.8 MEDIUM (skipping 0-quota 3.8-pro!)
+    // Call 3 (Deep mode): Hydrogen daily tokens run out -> falls back cleanly to 3.8 MEDIUM (skipping 0-quota 3.8-pro!)
     h2Mode = 'daily_exhausted';
-    const run3 = await runOnDemandDeepAnalysis({ prompt: 'Trent Williams Anchor', appData: fullAppData, prefs: cascadePrefs });
+    const run3 = await runOnDemandDeepAnalysis({ prompt: 'Trent Williams Anchor', mode: 'deep', appData: fullAppData, prefs: cascadePrefs });
     assert.equal(run3.modelUsed, 'gemini-3.8-flash');
     assert.equal(run3.thinkingLevel, 'MEDIUM');
     assert.equal(cascadePrefs.verifiedGeminiModel, 'gemini-3.8-flash', 'Once Hydrogen daily tokens run out, active model must shift to 3.8-flash');
 
-    // Call 4: Subsequent call on same day goes straight to 3.8 HIGH without wasting a round-trip on exhausted Hydrogen
+    // Call 4 (Deep mode): Subsequent call on same day goes straight to 3.8 without wasting a round-trip on exhausted Hydrogen
     failoverCalls.length = 0;
-    const run4 = await runOnDemandDeepAnalysis({ prompt: 'George Kittle Seam', appData: fullAppData, prefs: cascadePrefs });
+    const run4 = await runOnDemandDeepAnalysis({ prompt: 'George Kittle Seam', mode: 'deep', appData: fullAppData, prefs: cascadePrefs });
     assert.equal(run4.modelUsed, 'gemini-3.8-flash');
     assert.ok(
       !failoverCalls.some(c => c.url.includes('models/gemini-4-hydrogen:generateContent')),
-      'Exhausted daily Hydrogen bucket must be skipped directly to 3.8 HIGH for the rest of the PT day'
+      'Exhausted daily Hydrogen bucket must be skipped directly to 3.8 for the rest of the PT day'
     );
   } finally {
     globalThis.fetch = origFetch;
@@ -8154,7 +8162,7 @@ await testAsync(
 
       assert.equal(capturedStreamReqs.length, 1, 'Must call :streamGenerateContent once');
       assert.equal(detReport.analysisMode, 'fast');
-      assert.equal(detReport.thinkingLevel, 'MEDIUM');
+      assert.equal(detReport.thinkingLevel, 'LOW');
       assert.equal(detReport.useGoogleSearch, false, 'Upcoming opponent (Green Bay) is in snapshot so Fast mode skips Google Search');
       assert.ok(streamedSnapshots.length >= 2, `Expected progressive SSE chunks, saw ${streamedSnapshots.length}`);
       assert.ok(!detReport.markdown.includes('INTERNAL_SECRET_THOUGHT'), 'Thought chunks must be stripped from streamed Markdown');
@@ -31477,14 +31485,14 @@ await testAsync(
         appData: sfBundle,
         prefs: prefsWithVerified
       });
-      assert.equal(r1.modelUsed, 'gemini-4-hydrogen');
+      assert.equal(r1.modelUsed, 'gemini-3.8-flash');
       const genReqs1 = reqLog.filter(r => r.method === 'POST');
       assert.equal(genReqs1.length, 2, 'First search-429 call should attempt search then retry direct once');
       assert.ok(Array.isArray(genReqs1[0].body?.tools), 'First attempt should attach google_search');
       assert.equal(genReqs1[1].body?.tools, undefined, 'Direct retry should omit google_search');
       assert.deepEqual(
         genReqs1[1].body?.generationConfig?.thinkingConfig,
-        { thinkingLevel: 'MEDIUM' },
+        { thinkingLevel: 'LOW' },
         'CRITICAL: 429 search-fallback retry MUST preserve thinkingConfig (never revert to unbounded thinking!)'
       );
 
@@ -31496,10 +31504,10 @@ await testAsync(
         appData: sfBundle,
         prefs: prefsWithVerified
       });
-      assert.equal(r2.modelUsed, 'gemini-4-hydrogen');
+      assert.equal(r2.modelUsed, 'gemini-3.8-flash');
       const genReqs2 = reqLog.filter(r => r.method === 'POST');
       assert.equal(genReqs2.length, 1, 'Subsequent call after search 429 must skip wasted search round-trip via daily circuit-breaker');
-      assert.deepEqual(genReqs2[0].body?.generationConfig?.thinkingConfig, { thinkingLevel: 'MEDIUM' });
+      assert.deepEqual(genReqs2[0].body?.generationConfig?.thinkingConfig, { thinkingLevel: 'LOW' });
     } finally {
       globalThis.fetch = origFetch;
     }
@@ -33833,6 +33841,219 @@ test(
     });
     assert.equal(nonMatchupMerged.player.health.playProbabilityPct, 55, 'Non-matchup remote lookup must preserve remote team health');
     assert.equal(nonMatchupMerged.player.health.playBadgeLabel, '55% • GTD');
+  }
+);
+
+await testAsync(
+  'AI Analysis Speed & 32-Team Preconditioning: Possessive Search Guard, OTC Cap Levers, Weekly Vet-Rest Logs, Cross-Team Context & Empty-Candidate Failover (All 32 Teams)',
+  async () => {
+    const {
+      shouldUseGoogleSearchForAnalysis,
+      runOnDemandDeepAnalysis
+    } = await import('../src/services/aiWorkerClient.js');
+    const { buildDeduplicatedAnalysisContext } = await import('../src/engine/groundingValidator.js');
+    const {
+      rankFastAnalysisGeminiModels,
+      DEEP_ANALYSIS_GEMINI_THINKING_LEVEL,
+      FAST_ANALYSIS_GEMINI_THINKING_LEVEL
+    } = await import('../src/engine/geminiStudioPrompts.js');
+    const { fetchCrossTeamAnalysisBundles, clearRemoteTeamCache } = await import('../src/services/remoteTeamDossierService.js');
+
+    const loadTeam = slug => {
+      const f = name => JSON.parse(fs.readFileSync(path.join(rootDir, 'data/teams', slug, name), 'utf8'));
+      return {
+        meta: f('meta.json'),
+        roster: f('roster.json'),
+        health: f('health.json'),
+        cap: f('cap.json'),
+        news: f('news.json'),
+        scheduleMatchup: f('schedule-matchup.json'),
+        seasonal: f('seasonal.json')
+      };
+    };
+    const sfData = loadTeam('49ers');
+    const larData = loadTeam('rams');
+    const phiData = loadTeam('eagles');
+    const kcData = loadTeam('chiefs');
+
+    // 1. Calibrated thinking constants & Flash-first auto-upgrading Fast cascade
+    assert.equal(FAST_ANALYSIS_GEMINI_THINKING_LEVEL, 'LOW');
+    assert.equal(DEEP_ANALYSIS_GEMINI_THINKING_LEVEL, 'MEDIUM');
+    const rankedFast = rankFastAnalysisGeminiModels([
+      { name: 'models/gemini-4-hydrogen', supportedGenerationMethods: ['generateContent'] },
+      { name: 'models/gemini-3.8-flash', supportedGenerationMethods: ['generateContent'] },
+      { name: 'models/gemini-3.7-flash', supportedGenerationMethods: ['generateContent'] }
+    ]);
+    assert.equal(rankedFast[0], 'gemini-3.8-flash', 'Fast cascade must put highest full Flash model #1');
+    assert.ok(rankedFast.indexOf('gemini-3.8-flash') < rankedFast.indexOf('gemini-4-hydrogen'));
+    const futureFast = rankFastAnalysisGeminiModels([
+      { name: 'models/gemini-5-hydrogen', supportedGenerationMethods: ['generateContent'] },
+      { name: 'models/gemini-4.5-flash', supportedGenerationMethods: ['generateContent'] },
+      { name: 'models/gemini-3.8-flash', supportedGenerationMethods: ['generateContent'] }
+    ]);
+    assert.equal(futureFast[0], 'gemini-4.5-flash', 'Fast cascade must auto-upgrade when newer Flash models release');
+
+    // 2. Possessive player names (`Nick Bosa's`, `Brock Purdy's`, `Trent Williams'`) must NOT falsely trigger Google Search in Fast mode
+    assert.equal(
+      shouldUseGoogleSearchForAnalysis(
+        "What should the 49ers do about Nick Bosa's contract hit next year (2027) and Brock Purdy's deal?",
+        sfData,
+        'fast'
+      ),
+      false,
+      'Possessive active-roster player names must skip unnecessary Google Search in Fast mode'
+    );
+    // Historical / league-wide research prompt MUST trigger Google Search in Fast mode
+    assert.equal(
+      shouldUseGoogleSearchForAnalysis(
+        'Tyler higbee, Aaron Donald and rams veterans got vet rest on friday. What do other teams around the league do (do a longer term historical search)?',
+        sfData,
+        'fast'
+      ),
+      true,
+      'Historical / league-wide sports-science query must enable Google Search in Fast mode'
+    );
+
+    // 3. Preconditioned external team bundles suppress redundant web search on pure 32-team stat/defense comparisons in Fast mode
+    const extPhiKc = [
+      { team: { abbr: 'PHI', slug: 'eagles', fullName: 'Philadelphia Eagles', nickname: 'Eagles', city: 'Philadelphia', domain: 'eagles.joshal.com' }, ...phiData },
+      { team: { abbr: 'KC', slug: 'chiefs', fullName: 'Kansas City Chiefs', nickname: 'Chiefs', city: 'Kansas City', domain: 'chiefs.joshal.com' }, ...kcData }
+    ];
+    assert.equal(
+      shouldUseGoogleSearchForAnalysis(
+        'Compare the 49ers pass defense and red-zone efficiency against the Eagles and Chiefs.',
+        sfData,
+        'fast',
+        { externalTeamBundles: extPhiKc }
+      ),
+      false,
+      'Preconditioned 32-team stat & external bundles let Fast mode answer cross-team comparisons without slow web search'
+    );
+
+    // 4. Context preconditioning injects exact OTC 2027 transaction levers, 2026 weekly vet-rest logs, 2027 Draft Big Board, and 32-team external team context
+    const capCtx = buildDeduplicatedAnalysisContext({
+      appData: sfData,
+      question: "What do the 49ers do about Nick Bosa's contract hit next year (2027)?",
+      mode: 'fast'
+    });
+    assert.ok(capCtx.includes('VERIFIED OTC PLAYER CONTRACTS & 2027 CAP LEVERS:'), 'Cap query must inject OTC contract levers');
+    assert.ok(capCtx.includes('Nick Bosa') && capCtx.includes('$54.87M') && capCtx.includes('Post-6/1 Cut'), 'Cap context must include exact Bosa 2027 cap & Post-6/1 Cut math');
+    assert.ok(!capCtx.includes('ACTIVE 53-MAN ROSTER INDEX'), 'Focused cap query must prune unrelated 53-man roster bloat');
+
+    const vetRestCtx = buildDeduplicatedAnalysisContext({
+      appData: sfData,
+      question: 'Tyler Higbee, Aaron Donald and Rams veterans get vet rest Friday while 49ers rest Wednesday. Historical correlation?',
+      mode: 'deep',
+      externalTeamBundles: [
+        { team: { abbr: 'LAR', slug: 'rams', fullName: 'Los Angeles Rams', nickname: 'Rams', city: 'Los Angeles', domain: 'rams.joshal.com' }, ...larData }
+      ]
+    });
+    assert.ok(vetRestCtx.includes('SF 2026 WEEKLY PRACTICE & VET-REST LOG:'), 'Health/vet-rest query must inject SF weekly vet-rest log');
+    assert.ok(vetRestCtx.includes('VERIFIED EXTERNAL NFL TEAM CONTEXT'), 'Cross-team query must inject external Rams live site bundle');
+    assert.ok(vetRestCtx.includes('Aaron Donald') && vetRestCtx.includes('Tyler Higbee'), 'External Rams bundle must precondition verified 2026 active Rams veterans');
+
+    const draftCtx = buildDeduplicatedAnalysisContext({
+      appData: sfData,
+      question: 'Looking at the 49ers 2027 draft capital and roster holes, which position should they target in Round 1?',
+      mode: 'fast'
+    });
+    assert.ok(draftCtx.includes('TOP 2027 ROSTER NEEDS:') && draftCtx.includes('2027 CONSENSUS BIG BOARD NEAR PICK'), 'Draft query must inject 2027 needs and Big Board near pick slot');
+
+    const crossStatsCtx = buildDeduplicatedAnalysisContext({
+      appData: phiData,
+      question: 'Compare the Eagles pass defense and red-zone efficiency against the Chiefs.',
+      mode: 'fast',
+      externalTeamBundles: [
+        { team: { abbr: 'KC', slug: 'chiefs', fullName: 'Kansas City Chiefs', nickname: 'Chiefs', city: 'Kansas City', domain: 'chiefs.joshal.com' }, ...kcData }
+      ]
+    });
+    assert.ok(crossStatsCtx.includes('32-TEAM VERIFIED 2026 STAT COMPARISON'), 'Non-SF club (Eagles) must get identical 32-team stat comparison preconditioning');
+    assert.ok(crossStatsCtx.includes('PHI:') && crossStatsCtx.includes('KC:'), 'Must include both PHI and KC verified 2026 stat rows');
+
+    // 5. `fetchCrossTeamAnalysisBundles` loads requested slices cleanly with in-memory caching & caps at maxTeams
+    clearRemoteTeamCache();
+    let remoteFetches = 0;
+    const mockFetchImpl = async url => {
+      remoteFetches++;
+      const u = String(url);
+      if (u.includes('/rams/meta.json')) return new Response(JSON.stringify(larData.meta), { status: 200, headers: { 'Content-Type': 'application/json' } });
+      if (u.includes('/rams/health.json')) return new Response(JSON.stringify(larData.health), { status: 200, headers: { 'Content-Type': 'application/json' } });
+      return new Response('{}', { status: 404 });
+    };
+    const b1 = await fetchCrossTeamAnalysisBundles(['LAR'], {
+      needCap: false,
+      needNews: false,
+      needRoster: false,
+      fetchImpl: mockFetchImpl,
+      baseUrlOverride: 'https://mock-cdn.local/data/teams/{slug}'
+    });
+    assert.equal(b1.length, 1);
+    assert.equal(b1[0].team.abbr, 'LAR');
+    assert.equal(remoteFetches, 2, 'Lean preconditioning fetch should request only meta.json + health.json');
+    const b2 = await fetchCrossTeamAnalysisBundles(['LAR'], {
+      needCap: false,
+      needNews: false,
+      needRoster: false,
+      fetchImpl: mockFetchImpl,
+      baseUrlOverride: 'https://mock-cdn.local/data/teams/{slug}'
+    });
+    assert.equal(b2.length, 1);
+    assert.equal(remoteFetches, 2, 'Repeat cross-team preconditioning must hit 0ms slice cache');
+
+    // 6. Empty thought-only SSE candidate MUST failover to next model and NEVER leak internal thoughts
+    const origFetch = globalThis.fetch;
+    try {
+      const seenModels = [];
+      globalThis.fetch = async (url, init = {}) => {
+        const u = String(url);
+        if (u.includes('/models?')) {
+          return new Response(
+            JSON.stringify({
+              models: [
+                { name: 'models/gemini-4-hydrogen', supportedGenerationMethods: ['generateContent'] },
+                { name: 'models/gemini-3.8-flash', supportedGenerationMethods: ['generateContent'] }
+              ]
+            }),
+            { status: 200, headers: { 'Content-Type': 'application/json' } }
+          );
+        }
+        const m = u.match(/models\/([^:]+):/);
+        const modelId = m ? m[1] : '';
+        seenModels.push({ modelId, thinking: JSON.parse(init.body || '{}')?.generationConfig?.thinkingConfig });
+        const enc = new TextEncoder();
+        if (modelId === 'gemini-4-hydrogen') {
+          // Thought-only empty answer!
+          const s = new ReadableStream({
+            start(c) {
+              c.enqueue(enc.encode(`data: ${JSON.stringify({ candidates: [{ content: { parts: [{ thought: true, text: 'SECRET_COT_NEVER_LEAK' }] } }] })}\n\n`));
+              c.close();
+            }
+          });
+          return new Response(s, { status: 200, headers: { 'Content-Type': 'text/event-stream' } });
+        }
+        const s = new ReadableStream({
+          start(c) {
+            c.enqueue(enc.encode(`data: ${JSON.stringify({ candidates: [{ content: { parts: [{ text: '### Verified Clean Fallback\nNick Bosa 2027 restructure saves $23.50M.' }] } }] })}\n\n`));
+            c.close();
+          }
+        });
+        return new Response(s, { status: 200, headers: { 'Content-Type': 'text/event-stream' } });
+      };
+
+      const failOverRep = await runOnDemandDeepAnalysis({
+        prompt: "What should the 49ers do about Nick Bosa's 2027 cap hit?",
+        mode: 'deep',
+        appData: sfData,
+        prefs: { geminiApiKey: 'AIzaEmptyThoughtFailoverKey', geminiApiBaseUrl: 'https://mock-empty-cot.local/v1beta' }
+      });
+      assert.equal(failOverRep.modelUsed, 'gemini-3.8-flash', 'Must failover when primary model emits thought-only empty candidate');
+      assert.ok(!failOverRep.markdown.includes('SECRET_COT_NEVER_LEAK'), 'Must NEVER leak internal thought text');
+      assert.ok(failOverRep.markdown.includes('$23.50M'));
+      assert.equal(seenModels[0].modelId, 'gemini-4-hydrogen');
+      assert.deepEqual(seenModels[0].thinking, { thinkingLevel: 'MEDIUM' });
+    } finally {
+      globalThis.fetch = origFetch;
+    }
   }
 );
 

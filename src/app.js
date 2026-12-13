@@ -20,7 +20,7 @@ import {
   setCurrentNavigationContext
 } from './services/crossTeamLinkService.js';
 
-const RUNNING_APP_ASSET_VERSION = '224';
+const RUNNING_APP_ASSET_VERSION = '225';
 
 const ACTIVE_TEAM =
   typeof window !== 'undefined' && window.location
@@ -6197,6 +6197,15 @@ function bindEvents() {
               }
             }
           });
+          const prevStreamOut =
+            state.activeNavTab === 'audio' && state.studioSubTab === 'analysis'
+              ? document.querySelector('[data-analysis-stream-output]')
+              : null;
+          const prevStreamTop =
+            prevStreamOut && !prevStreamOut.hidden && prevStreamOut.textContent?.trim()
+              ? prevStreamOut.getBoundingClientRect().top
+              : null;
+
           state.prefs.deletedAnalysisIds = (state.prefs.deletedAnalysisIds || []).filter(
             id => id !== report.id
           );
@@ -6207,8 +6216,23 @@ function bindEvents() {
           saveUserPrefs(state.prefs);
           state.jobStatus = null;
           state.analysisPromptDraft = '';
-          if (state.activeNavTab === 'audio') renderMain();
-          else requestBackgroundRender({ main: true });
+          if (state.activeNavTab === 'audio') {
+            renderMain();
+            // Seamless reading-position handoff: keep the exact paragraph the user was reading
+            // anchored at the same screen Y-offset when the live stream transitions into Saved Reports.
+            if (prevStreamTop != null && typeof window !== 'undefined' && typeof window.scrollBy === 'function') {
+              const newCardBody = document.querySelector(`[data-analysis-card-body="${CSS?.escape ? CSS.escape(report.id) : report.id}"]`);
+              if (newCardBody) {
+                const newTop = newCardBody.getBoundingClientRect().top;
+                const deltaY = newTop - prevStreamTop;
+                if (Number.isFinite(deltaY) && Math.abs(deltaY) > 2) {
+                  window.scrollBy({ top: deltaY, behavior: 'instant' });
+                }
+              }
+            }
+          } else {
+            requestBackgroundRender({ main: true });
+          }
         } catch (err) {
           state.jobStatus = {
             active: false,
@@ -7305,6 +7329,46 @@ function syncSharedAudioPrepDomInPlace(prep) {
   return true;
 }
 
+function patchStreamingMarkdownDom(outEl, renderedHtml) {
+  if (!outEl) return;
+  if (typeof document === 'undefined' || typeof document.createElement !== 'function') {
+    outEl.innerHTML = renderedHtml;
+    return;
+  }
+  const tpl = document.createElement('template');
+  tpl.innerHTML = renderedHtml;
+  const nextNodes = Array.from(tpl.content.childNodes);
+  const prevNodes = Array.from(outEl.childNodes);
+
+  // Preserve unchanged leading blocks in place so streaming NEVER causes DOM teardown,
+  // scroll jumps, or lost text selection while the user reads from the top at their own pace.
+  let idx = 0;
+  const commonLen = Math.min(prevNodes.length, nextNodes.length);
+  while (idx < commonLen) {
+    const prevNode = prevNodes[idx];
+    const nextNode = nextNodes[idx];
+    const sameElement =
+      prevNode.nodeType === 1 &&
+      nextNode.nodeType === 1 &&
+      prevNode.tagName === nextNode.tagName &&
+      prevNode.outerHTML === nextNode.outerHTML;
+    const sameText =
+      prevNode.nodeType === 3 &&
+      nextNode.nodeType === 3 &&
+      prevNode.textContent === nextNode.textContent;
+    if (!sameElement && !sameText) break;
+    idx++;
+  }
+
+  // Update the actively-streaming trailing block in place or replace divergent tail nodes
+  for (let i = prevNodes.length - 1; i >= idx; i--) {
+    outEl.removeChild(prevNodes[i]);
+  }
+  for (let i = idx; i < nextNodes.length; i++) {
+    outEl.appendChild(nextNodes[i]);
+  }
+}
+
 function syncActiveJobBannerDomInPlace(jobStatus) {
   if (!jobStatus?.active) return false;
   const banner = document.querySelector('[data-job-progress="active"]');
@@ -7322,10 +7386,29 @@ function syncActiveJobBannerDomInPlace(jobStatus) {
     if (shimmerEl) shimmerEl.hidden = hasText;
     const outEl = banner.querySelector('[data-analysis-stream-output]');
     if (outEl) {
+      const wasHidden = outEl.hidden;
       outEl.hidden = !hasText;
       if (hasText) {
-        outEl.innerHTML = renderMarkdownSafe(streamed);
-        outEl.scrollTop = outEl.scrollHeight;
+        const prevWinY = typeof window !== 'undefined' ? window.scrollY : 0;
+        const prevOutScrollTop = outEl.scrollTop;
+        patchStreamingMarkdownDom(outEl, renderMarkdownSafe(streamed));
+        // Never jump to the bottom! Keep top anchored on first token, and strictly follow
+        // the user's own scroll position as additional text populates below.
+        if (wasHidden && !outEl.dataset.streamAnchoredTop) {
+          outEl.dataset.streamAnchoredTop = '1';
+          const rect = banner.getBoundingClientRect?.();
+          const vh = typeof window !== 'undefined' ? window.innerHeight || 800 : 800;
+          if (rect && (rect.top < 0 || rect.top > vh - 120)) {
+            banner.scrollIntoView?.({ block: 'start', behavior: 'smooth' });
+          }
+        } else {
+          if (outEl.scrollTop !== prevOutScrollTop) {
+            outEl.scrollTop = prevOutScrollTop;
+          }
+          if (typeof window !== 'undefined' && Math.abs(window.scrollY - prevWinY) > 4) {
+            window.scrollTo({ top: prevWinY, behavior: 'instant' });
+          }
+        }
       }
     }
     return true;

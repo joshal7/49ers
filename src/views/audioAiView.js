@@ -1344,7 +1344,7 @@ function renderDeepAnalysisRunner({
                         </div>
                       </div>
                       <h4 style="margin:2px 0;font-size:14.5px">${esc(rep.title)}</h4>
-                      ${renderMarkdownSafe(rep.markdown)}
+                      <div class="analysis-report-body" data-analysis-card-body="${esc(rep.id)}">${renderMarkdownSafe(rep.markdown)}</div>
                       <div style="border-top:1px solid var(--border-subtle);padding-top:6px;display:flex;align-items:center;gap:6px;flex-wrap:wrap">
                         <span style="font-size:11px;color:var(--text-muted)">Sources:</span>
                         ${renderSourceChips(rep.sourcesCited || [])}

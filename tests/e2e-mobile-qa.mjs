@@ -4164,12 +4164,36 @@ async function main() {
         const stageBarsCount = banner?.querySelectorAll('[data-stage-bar]')?.length || 0;
         const isStreamBox = Boolean(banner?.hasAttribute('data-analysis-stream-box'));
         let sawStreamedPreview = false;
+        let streamStayedAtTop = true;
+        let firstBlockPreservedDuringStream = false;
+        let userScrollFollowed = true;
+        let firstChildRef = null;
+        let didTestUserScroll = false;
+        let expectedUserScrollY = null;
         const t0 = Date.now();
-        while (Date.now() - t0 < 2500) {
+        while (Date.now() - t0 < 2800) {
           const outEl = document.querySelector('[data-analysis-stream-output]');
           if (outEl && !outEl.hidden && outEl.textContent.trim().length > 20) {
             sawStreamedPreview = true;
-            break;
+            if (outEl.scrollTop > 2) streamStayedAtTop = false;
+            if (!firstChildRef && outEl.firstElementChild) {
+              firstChildRef = outEl.firstElementChild;
+            } else if (firstChildRef && outEl.firstElementChild === firstChildRef) {
+              firstBlockPreservedDuringStream = true;
+            }
+            if (!didTestUserScroll && outEl.textContent.trim().length > 60) {
+              didTestUserScroll = true;
+              const beforeY = window.scrollY;
+              window.scrollTo({ top: beforeY + 45, behavior: 'instant' });
+              expectedUserScrollY = window.scrollY;
+            } else if (didTestUserScroll && expectedUserScrollY != null) {
+              if (Math.abs(window.scrollY - expectedUserScrollY) > 12) {
+                userScrollFollowed = false;
+              }
+            }
+            if (firstBlockPreservedDuringStream && didTestUserScroll && outEl.textContent.trim().length > 100) {
+              break;
+            }
           }
           if (!document.querySelector('[data-job-progress="active"]')) break;
           await new Promise(r => setTimeout(r, 60));
@@ -4184,6 +4208,8 @@ async function main() {
           isStreamBox,
           stageBarsCount,
           sawStreamedPreview,
+          streamStayedAtTop,
+          userScrollFollowed,
           bannerText: banner?.textContent || '',
           hasSpinner: Boolean(banner?.querySelector('.job-spinner-ring'))
         };
@@ -4199,9 +4225,11 @@ async function main() {
           analysisProgress.hasSpinner &&
           analysisProgress.stageBarsCount === 0 &&
           analysisProgress.sawStreamedPreview &&
+          analysisProgress.streamStayedAtTop &&
+          analysisProgress.userScrollFollowed &&
           !analysisProgress.bannerText.includes('Gemini 3.8') &&
           !analysisProgress.bannerText.includes('Gemini 4'),
-        `Analysis Fast/Deep single-row pill & streaming box check failed: ${JSON.stringify(analysisProgress)}`
+        `Analysis Fast/Deep single-row pill & top-anchored streaming box check failed: ${JSON.stringify(analysisProgress)}`
       );
 
       await cdp.waitFor(
@@ -4211,16 +4239,16 @@ async function main() {
       );
       const latestAnalysisReq = mockGeminiRequests
         .filter(r => {
-          if (!/gemini-4-hydrogen:(?:streamGenerateContent|generateContent)/.test(r.urlPath)) return false;
+          if (!/gemini-3\.8-flash:(?:streamGenerateContent|generateContent)/.test(r.urlPath)) return false;
           const txt = String(r.body?.contents?.[0]?.parts?.[0]?.text || '');
           return !/DAILY_TOP_NEWS_BRIEF_JSON|coachingMatchup|keyMatchupsMatrix/i.test(txt);
         })
         .at(-1);
       assert(
         latestAnalysisReq?.urlPath?.includes(':streamGenerateContent') &&
-          latestAnalysisReq?.body?.generationConfig?.thinkingConfig?.thinkingLevel === 'MEDIUM' &&
+          latestAnalysisReq?.body?.generationConfig?.thinkingConfig?.thinkingLevel === 'LOW' &&
           !latestAnalysisReq?.body?.tools,
-        `Fast AI Analysis must stream on Gemini 4 Hydrogen with thinkingLevel: "MEDIUM" & smart-off google_search for in-snapshot WR query, got: ${JSON.stringify({ urlPath: latestAnalysisReq?.urlPath, thinkingConfig: latestAnalysisReq?.body?.generationConfig?.thinkingConfig, tools: latestAnalysisReq?.body?.tools })}`
+        `Fast AI Analysis must stream on newest full Flash (gemini-3.8-flash) with thinkingLevel: "LOW" & smart-off google_search for in-snapshot WR query, got: ${JSON.stringify({ urlPath: latestAnalysisReq?.urlPath, thinkingConfig: latestAnalysisReq?.body?.generationConfig?.thinkingConfig, tools: latestAnalysisReq?.body?.tools })}`
       );
 
       // Verify Share icon + Delete-only lifecycle on AI Analysis report card (zero Archive controls)

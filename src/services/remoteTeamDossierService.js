@@ -909,10 +909,12 @@ export function mergeRemoteAndLocalOpponentPlayer({
 
 const teamBundleCache = new Map();
 const teamBundleInFlight = new Map();
+const crossTeamSliceCache = new Map();
 
 export function clearRemoteTeamCache() {
   teamBundleCache.clear();
   teamBundleInFlight.clear();
+  crossTeamSliceCache.clear();
 }
 
 export function getCachedRemoteTeamBundle(teamInput, nowMs = Date.now()) {
@@ -1098,4 +1100,101 @@ export async function fetchRemoteTeamBundle(
       teamBundleInFlight.delete(team.abbr);
     }
   }
+}
+
+/**
+ * Ultra-fast, intent-scoped 32-team preconditioning loader for On-Demand AI Analysis.
+ * Loads only the requested JSON slices (`meta.json`, `health.json`, and optionally `cap.json`,
+ * `news.json`, `roster.json`) from same-origin `/data/teams/<slug>/` (or cached bundles) in
+ * parallel with a strict latency budget so interactive Fast/Deep analysis gets verified 2026
+ * data for ANY mentioned NFL team across all 32 clubs without slowing down time-to-first-token.
+ */
+export async function fetchCrossTeamAnalysisBundles(
+  teamInputs = [],
+  {
+    needCap = false,
+    needNews = false,
+    needRoster = false,
+    maxTeams = 3,
+    timeoutMs = 1500,
+    fetchImpl = null,
+    baseUrlOverride = null,
+    browserOrigin = null
+  } = {}
+) {
+  const uniqueTeams = [];
+  const seen = new Set();
+  for (const inp of Array.isArray(teamInputs) ? teamInputs : []) {
+    const meta = resolveNflTeamMeta(inp);
+    if (meta && !seen.has(meta.abbr)) {
+      seen.add(meta.abbr);
+      uniqueTeams.push(meta);
+      if (uniqueTeams.length >= Math.max(1, Math.min(4, Number(maxTeams) || 3))) break;
+    }
+  }
+  if (uniqueTeams.length === 0) return [];
+
+  const nowMs = Date.now();
+  const fetchSlice = async (team, sliceName, baseUrl) => {
+    const cKey = `${team.abbr}:${sliceName}`;
+    const hit = crossTeamSliceCache.get(cKey);
+    if (hit && nowMs - hit.cachedAtMs <= REMOTE_TEAM_CACHE_TTL_MS) {
+      return hit.value;
+    }
+    // Reuse full teamBundleCache when already hydrated (0ms)
+    const fullCached = getCachedRemoteTeamBundle(team, nowMs);
+    if (fullCached?.ok && fullCached.appData) {
+      if (sliceName === 'meta' && fullCached.appData.meta) return fullCached.appData.meta;
+      if (sliceName === 'health' && fullCached.appData.health) return fullCached.appData.health;
+      if (sliceName === 'news' && fullCached.appData.news) return fullCached.appData.news;
+      if (sliceName === 'roster' && fullCached.appData.roster) return fullCached.appData.roster;
+    }
+    try {
+      const val = await fetchJsonStrict(`${baseUrl}/${sliceName}.json`, { fetchImpl, timeoutMs });
+      crossTeamSliceCache.set(cKey, { value: val, cachedAtMs: Date.now() });
+      return val;
+    } catch {
+      return null;
+    }
+  };
+
+  const results = await Promise.all(
+    uniqueTeams.map(async team => {
+      const baseUrls = buildTeamDataBaseUrls(team, { baseUrlOverride, browserOrigin });
+      const primaryBase = baseUrls[0];
+      if (!primaryBase) return null;
+
+      const wantedSlices = ['meta', 'health'];
+      if (needCap) wantedSlices.push('cap');
+      if (needNews) wantedSlices.push('news');
+      if (needRoster) wantedSlices.push('roster');
+
+      const settled = await Promise.all(
+        wantedSlices.map(s => fetchSlice(team, s, primaryBase))
+      );
+      const bySlice = {};
+      wantedSlices.forEach((s, i) => {
+        if (settled[i]) bySlice[s] = settled[i];
+      });
+      if (!bySlice.meta && !bySlice.health && !bySlice.cap && !bySlice.roster && !bySlice.news) {
+        return null;
+      }
+      if (bySlice.roster?.players && bySlice.health) {
+        bySlice.roster = {
+          ...bySlice.roster,
+          players: reconcileRemoteTeamRosterWithHealth(bySlice.roster.players, bySlice.health)
+        };
+      }
+      return {
+        team,
+        meta: bySlice.meta || {},
+        health: bySlice.health || null,
+        cap: bySlice.cap || null,
+        news: bySlice.news || null,
+        roster: bySlice.roster || null
+      };
+    })
+  );
+
+  return results.filter(Boolean);
 }

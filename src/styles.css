@@ -2817,8 +2817,7 @@ span.raw-item-thumb.salient-thumb.is-lightbox-trigger:hover {
   color: var(--text-primary);
   border-top: 1px solid var(--border-subtle);
   padding-top: 8px;
-  max-height: 340px;
-  overflow-y: auto;
+  overflow-anchor: auto;
 }
 
 /* Markdown Rendered Output */
