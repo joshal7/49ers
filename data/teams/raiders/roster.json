@@ -55906,9 +55906,9 @@
     },
     {
       "date": "2026-11-28",
-      "cat": "ps",
-      "tag": "Signed PS",
-      "tone": "neutral",
+      "cat": "signing",
+      "tag": "Signed 53",
+      "tone": "blue",
       "player": "Carter Runyon",
       "pos": "TE",
       "playerId": "5155825",
@@ -55916,9 +55916,9 @@
     },
     {
       "date": "2026-11-28",
-      "cat": "ps",
-      "tag": "Signed PS",
-      "tone": "neutral",
+      "cat": "signing",
+      "tag": "Signed 53",
+      "tone": "blue",
       "player": "Chris Williams",
       "pos": "DT",
       "playerId": "4034530",
@@ -55936,23 +55936,25 @@
     },
     {
       "date": "2026-11-28",
-      "cat": "signing",
-      "tag": "Move",
-      "tone": "neutral",
+      "cat": "ps",
+      "tag": "PS Elev (1/3)",
+      "tone": "gold",
       "player": "Brandon Cleveland",
       "pos": "DT",
       "playerId": "4685305",
-      "isElevation": false
+      "isElevation": true,
+      "elevationNum": 1
     },
     {
       "date": "2026-11-28",
-      "cat": "signing",
-      "tag": "Move",
-      "tone": "neutral",
+      "cat": "ps",
+      "tag": "PS Elev (1/3)",
+      "tone": "gold",
       "player": "Anthony Goodlow",
       "pos": "DE",
       "playerId": "4372378",
-      "isElevation": false
+      "isElevation": true,
+      "elevationNum": 1
     },
     {
       "date": "2026-11-25",
@@ -55966,9 +55968,9 @@
     },
     {
       "date": "2026-11-24",
-      "cat": "signing",
-      "tag": "Signed 53",
-      "tone": "blue",
+      "cat": "ps",
+      "tag": "Signed PS",
+      "tone": "neutral",
       "player": "David Blay",
       "pos": "DT",
       "playerId": null,
@@ -55976,22 +55978,12 @@
     },
     {
       "date": "2026-11-24",
-      "cat": "signing",
-      "tag": "Signed 53",
-      "tone": "blue",
-      "player": "A.J",
-      "pos": "DB",
-      "playerId": null,
-      "isElevation": false
-    },
-    {
-      "date": "2026-11-24",
-      "cat": "signing",
-      "tag": "Move",
+      "cat": "ps",
+      "tag": "Signed PS",
       "tone": "neutral",
-      "player": "Woods",
-      "pos": "",
-      "playerId": null,
+      "player": "A.J. Woods",
+      "pos": "CB",
+      "playerId": "4428932",
       "isElevation": false
     },
     {
@@ -55999,9 +55991,9 @@
       "cat": "ps",
       "tag": "Cut PS",
       "tone": "neutral",
-      "player": "T Amari Kight",
-      "pos": "",
-      "playerId": null,
+      "player": "Amari Kight",
+      "pos": "OT",
+      "playerId": "4567135",
       "isElevation": false
     },
     {
@@ -56069,9 +56061,9 @@
     },
     {
       "date": "2026-11-11",
-      "cat": "ps",
-      "tag": "Signed PS",
-      "tone": "neutral",
+      "cat": "signing",
+      "tag": "Signed 53",
+      "tone": "blue",
       "player": "Tim Keenan III",
       "pos": "DT",
       "playerId": "4431414",
@@ -56092,8 +56084,8 @@
       "cat": "signing",
       "tag": "Trade",
       "tone": "gold",
-      "player": "a 2027 third-round draft pick",
-      "pos": "",
+      "player": "Kirk Cousins",
+      "pos": "QB",
       "playerId": null,
       "isElevation": false
     },
@@ -56203,8 +56195,8 @@
       "cat": "ps",
       "tag": "Cut PS",
       "tone": "neutral",
-      "player": "T Darian Kinnard",
-      "pos": "",
+      "player": "Darian Kinnard",
+      "pos": "T",
       "playerId": null,
       "isElevation": false
     },
@@ -56273,9 +56265,9 @@
       "cat": "ps",
       "tag": "Signed PS",
       "tone": "neutral",
-      "player": "T Amari Kight",
-      "pos": "",
-      "playerId": null,
+      "player": "Amari Kight",
+      "pos": "OT",
+      "playerId": "4567135",
       "isElevation": false
     },
     {
@@ -56283,8 +56275,8 @@
       "cat": "ps",
       "tag": "Signed PS",
       "tone": "neutral",
-      "player": "T Darian Kinnard",
-      "pos": "",
+      "player": "Darian Kinnard",
+      "pos": "T",
       "playerId": null,
       "isElevation": false
     },
@@ -56330,9 +56322,9 @@
     },
     {
       "date": "2026-10-12",
-      "cat": "signing",
-      "tag": "Move",
-      "tone": "neutral",
+      "cat": "ps",
+      "tag": "PS IR",
+      "tone": "amber",
       "player": "Tyler Scott",
       "pos": "WR",
       "playerId": null,
@@ -56442,16 +56434,39 @@
     },
     {
       "date": "2026-09-26",
-      "cat": "signing",
-      "tag": "Move",
-      "tone": "neutral",
-      "player": "Elevate WR Cody White",
-      "pos": "",
+      "cat": "ps",
+      "tag": "PS Elev (3/3)",
+      "tone": "gold",
+      "player": "Cody White",
+      "pos": "WR",
       "playerId": null,
-      "isElevation": false
+      "isElevation": true,
+      "elevationNum": 3
     },
     {
       "date": "2026-09-19",
+      "cat": "ps",
+      "tag": "PS Elev (2/3)",
+      "tone": "gold",
+      "player": "Chris Myarick",
+      "pos": "TE",
+      "playerId": null,
+      "isElevation": true,
+      "elevationNum": 2
+    },
+    {
+      "date": "2026-09-19",
+      "cat": "ps",
+      "tag": "PS Elev (2/3)",
+      "tone": "gold",
+      "player": "Cody White",
+      "pos": "WR",
+      "playerId": null,
+      "isElevation": true,
+      "elevationNum": 2
+    },
+    {
+      "date": "2026-09-12",
       "cat": "ps",
       "tag": "PS Elev (1/3)",
       "tone": "gold",
@@ -56462,7 +56477,7 @@
       "elevationNum": 1
     },
     {
-      "date": "2026-09-19",
+      "date": "2026-09-12",
       "cat": "ps",
       "tag": "PS Elev (1/3)",
       "tone": "gold",
@@ -56471,26 +56486,6 @@
       "playerId": null,
       "isElevation": true,
       "elevationNum": 1
-    },
-    {
-      "date": "2026-09-12",
-      "cat": "signing",
-      "tag": "Move",
-      "tone": "neutral",
-      "player": "Elevating TE Chris Myarick",
-      "pos": "",
-      "playerId": null,
-      "isElevation": false
-    },
-    {
-      "date": "2026-09-12",
-      "cat": "signing",
-      "tag": "Move",
-      "tone": "neutral",
-      "player": "Cody White",
-      "pos": "WR",
-      "playerId": null,
-      "isElevation": false
     },
     {
       "date": "2026-09-07",
@@ -56574,9 +56569,9 @@
     },
     {
       "date": "2026-09-05",
-      "cat": "signing",
-      "tag": "Released",
-      "tone": "crimson",
+      "cat": "ps",
+      "tag": "Cut PS",
+      "tone": "neutral",
       "player": "Jahfari Harvey",
       "pos": "LB",
       "playerId": null,
@@ -56584,19 +56579,19 @@
     },
     {
       "date": "2026-09-05",
-      "cat": "signing",
-      "tag": "Released",
-      "tone": "crimson",
-      "player": "T Kamar Missouri",
-      "pos": "LB",
+      "cat": "ps",
+      "tag": "Cut PS",
+      "tone": "neutral",
+      "player": "Kamar Missouri",
+      "pos": "T",
       "playerId": null,
       "isElevation": false
     },
     {
       "date": "2026-09-05",
-      "cat": "signing",
-      "tag": "Released",
-      "tone": "crimson",
+      "cat": "ps",
+      "tag": "Cut PS",
+      "tone": "neutral",
       "player": "Albert Okwuegbunam",
       "pos": "TE",
       "playerId": null,
@@ -56744,11 +56739,11 @@
     },
     {
       "date": "2026-08-02",
-      "cat": "signing",
-      "tag": "Move",
-      "tone": "neutral",
-      "player": "Reverted RB Chris Collier",
-      "pos": "",
+      "cat": "ir",
+      "tag": "Placed IR",
+      "tone": "crimson",
+      "player": "Chris Collier",
+      "pos": "RB",
       "playerId": null,
       "isElevation": false
     },
@@ -56775,10 +56770,10 @@
     {
       "date": "2026-07-31",
       "cat": "signing",
-      "tag": "Waived",
+      "tag": "Waived/Inj",
       "tone": "crimson",
-      "player": "Waived/injured RB Chris Collier",
-      "pos": "",
+      "player": "Chris Collier",
+      "pos": "RB",
       "playerId": null,
       "isElevation": false
     },
@@ -56975,10 +56970,10 @@
     {
       "date": "2026-05-14",
       "cat": "signing",
-      "tag": "Waived",
+      "tag": "Waived/Inj",
       "tone": "crimson",
-      "player": "Waived/injured DT Brodric Martin",
-      "pos": "",
+      "player": "Brodric Martin",
+      "pos": "DT",
       "playerId": null,
       "isElevation": false
     },
@@ -57058,8 +57053,18 @@
       "tag": "Signed 53",
       "tone": "blue",
       "player": "Devyn Perkins",
-      "pos": "",
+      "pos": "S",
       "playerId": null,
+      "isElevation": false
+    },
+    {
+      "date": "2026-05-03",
+      "cat": "signing",
+      "tag": "Signed 53",
+      "tone": "blue",
+      "player": "Niklas Henning",
+      "pos": "OT",
+      "playerId": "5348412",
       "isElevation": false
     }
   ],
@@ -57073,6 +57078,26 @@
       "remaining": 1,
       "rosterBucket": "active",
       "lastDate": "2026-11-21"
+    },
+    {
+      "player": "Anthony Goodlow",
+      "pos": "DE",
+      "playerId": "4372378",
+      "used": 1,
+      "max": 3,
+      "remaining": 2,
+      "rosterBucket": "practice_squad",
+      "lastDate": "2026-11-28"
+    },
+    {
+      "player": "Brandon Cleveland",
+      "pos": "DT",
+      "playerId": "4685305",
+      "used": 1,
+      "max": 3,
+      "remaining": 2,
+      "rosterBucket": "practice_squad",
+      "lastDate": "2026-11-28"
     },
     {
       "player": "Chris Williams",
@@ -57105,6 +57130,26 @@
       "lastDate": "2026-10-10"
     },
     {
+      "player": "Cody White",
+      "pos": "WR",
+      "playerId": null,
+      "used": 3,
+      "max": 3,
+      "remaining": 0,
+      "rosterBucket": "other",
+      "lastDate": "2026-09-26"
+    },
+    {
+      "player": "Chris Myarick",
+      "pos": "TE",
+      "playerId": null,
+      "used": 2,
+      "max": 3,
+      "remaining": 1,
+      "rosterBucket": "other",
+      "lastDate": "2026-09-19"
+    },
+    {
       "player": "Tim Keenan III",
       "pos": "DT",
       "playerId": "4431414",
@@ -57113,26 +57158,6 @@
       "remaining": 2,
       "rosterBucket": "ir",
       "lastDate": "2026-11-07"
-    },
-    {
-      "player": "Chris Myarick",
-      "pos": "TE",
-      "playerId": null,
-      "used": 1,
-      "max": 3,
-      "remaining": 2,
-      "rosterBucket": "other",
-      "lastDate": "2026-09-19"
-    },
-    {
-      "player": "Cody White",
-      "pos": "WR",
-      "playerId": null,
-      "used": 1,
-      "max": 3,
-      "remaining": 2,
-      "rosterBucket": "other",
-      "lastDate": "2026-09-19"
     }
   ],
   "players": [

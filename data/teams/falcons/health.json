@@ -4,8 +4,8 @@
   "byeWeek": 11,
   "sourceUrl": "https://www.atlantafalcons.com/team/injury-report/",
   "espnInjuryUrl": "https://www.espn.com/nfl/team/injuries/_/name/atl/atlanta-falcons",
-  "usedIrDesignations": 4,
-  "remainingIrDesignations": 4,
+  "usedIrDesignations": 5,
+  "remainingIrDesignations": 3,
   "maxRegularSeasonIrDesignations": 8,
   "gameDayRoster": null,
   "practiceReport": [
@@ -454,11 +454,11 @@
       "beatNote": "ir"
     }
   ],
-  "usedRegularSeasonIrDesignations": 4,
+  "usedRegularSeasonIrDesignations": 5,
   "usedPostseasonIrDesignations": 0,
-  "usedTotalIrDesignations": 4,
-  "remainingRegularSeasonIrDesignations": 4,
-  "remainingCombinedIrDesignations": 6,
+  "usedTotalIrDesignations": 5,
+  "remainingRegularSeasonIrDesignations": 3,
+  "remainingCombinedIrDesignations": 5,
   "maxPostseasonIrDesignations": 2,
   "maxTotalIrDesignations": 10,
   "irReturnHistory": [
@@ -501,6 +501,16 @@
       "phase": "regular",
       "list": "IR",
       "status": "activated"
+    },
+    {
+      "player": "Samson Ebukam",
+      "playerId": "3045527",
+      "pos": "DE",
+      "date": "2026-12-09",
+      "activatedDate": null,
+      "phase": "regular",
+      "list": "IR",
+      "status": "window_open"
     }
   ]
 }

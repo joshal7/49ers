@@ -20,7 +20,7 @@ import {
   setCurrentNavigationContext
 } from './services/crossTeamLinkService.js';
 
-const RUNNING_APP_ASSET_VERSION = '223';
+const RUNNING_APP_ASSET_VERSION = '224';
 
 const ACTIVE_TEAM =
   typeof window !== 'undefined' && window.location
@@ -6666,6 +6666,23 @@ function mergeRuntimeStateIntoUpstreamBundle(prevData, nextData) {
       );
     }
   }
+  // Preserve live-hydrated Roster Moves ledger when an older static upstream bundle reloads
+  const prevTxSyncMs = Number(prevData.roster?._liveTxSyncedAtMs || 0);
+  const nextRosterUpdatedMs = Date.parse(nextData.roster?.updatedAt || '') || 0;
+  if (
+    prevTxSyncMs > 0 &&
+    prevTxSyncMs > nextRosterUpdatedMs &&
+    Array.isArray(prevData.roster?.transactions) &&
+    prevData.roster.transactions.length > 0 &&
+    nextData.roster
+  ) {
+    nextData.roster.transactions = prevData.roster.transactions;
+    if (Array.isArray(prevData.roster.psElevations)) {
+      nextData.roster.psElevations = prevData.roster.psElevations;
+    }
+    nextData.roster._liveTxSyncedAtMs = prevTxSyncMs;
+  }
+
   // Preserve a newer/non-stale live or KV Daily Brief whenever an older-cycle or non-canonical upstream JSON bundle reloads
   const prevBrief = prevData.news?.dailyTopNewsBrief;
   const nextBrief = nextData.news?.dailyTopNewsBrief;

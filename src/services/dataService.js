@@ -5143,13 +5143,24 @@ export async function hydrateLiveTeamTransactionsWire(appData, { maxAgeDays = 7,
     const rosterPlayers = appData.roster?.players || [];
     const txSeasonYear = Number(appData.meta?.seasonYear) || 2026;
     // Synchronize the chronological Roster Moves ledger & Practice Squad elevation counter live
+    let ledgerChanged = false;
     if (appData.roster) {
+      const prevTxSig = JSON.stringify((appData.roster.transactions || []).slice(0, 40));
+      const prevPsSig = JSON.stringify(appData.roster.psElevations || []);
       const mergedLedger = mergeTransactionsLedgers(appData.roster.transactions || [], txList, {
         teamRoster: rosterPlayers,
-        seasonYear: txSeasonYear
+        seasonYear: txSeasonYear,
+        replaceCoveredRange: txList.length >= 10
       });
       appData.roster.transactions = mergedLedger.transactions;
       appData.roster.psElevations = mergedLedger.psElevations;
+      appData.roster._liveTxSyncedAtMs = Date.now();
+      const nextTxSig = JSON.stringify((mergedLedger.transactions || []).slice(0, 40));
+      const nextPsSig = JSON.stringify(mergedLedger.psElevations || []);
+      ledgerChanged = prevTxSig !== nextTxSig || prevPsSig !== nextPsSig;
+      if (ledgerChanged) {
+        appData.roster._liveTxLedgerChanged = true;
+      }
     }
     // Synchronize regular-season + postseason IR/NFI return designations live without losing earlier-season history
     if (appData.health) {
@@ -6693,11 +6704,18 @@ export async function hydrateLiveMultiSourceBeatWire(
   // and sync the 24-hour Post-Game Injury Report immediately after Final
   const gameDayChanged = await hydrateLiveGameDayRosters(appData).catch(() => false);
   const postGameInjuryChanged = syncPostGameInjuryReport(appData);
+  const rosterLedgerChanged = Boolean(appData.roster?._liveTxLedgerChanged);
+  if (appData.roster && appData.roster._liveTxLedgerChanged) {
+    appData.roster._liveTxLedgerChanged = false;
+  }
 
   return {
-    totalAdded: totalAdded + ((healthAligned || gameDayChanged || postGameInjuryChanged) && totalAdded === 0 ? 1 : 0),
+    totalAdded:
+      totalAdded +
+      ((healthAligned || gameDayChanged || postGameInjuryChanged || rosterLedgerChanged) && totalAdded === 0 ? 1 : 0),
     bySource,
     healthAligned,
+    rosterLedgerChanged,
     gameDayChanged: Boolean(gameDayChanged || postGameInjuryChanged),
     postGameInjuryChanged: Boolean(postGameInjuryChanged)
   };

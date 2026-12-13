@@ -55948,23 +55948,23 @@
   },
   "transactions": [
     {
-      "date": "2026-12-07",
-      "cat": "signing",
-      "tag": "Signed 53",
-      "tone": "blue",
-      "player": "J.R",
-      "pos": "DT",
-      "playerId": null,
+      "date": "2026-12-08",
+      "cat": "ir",
+      "tag": "21d Window",
+      "tone": "emerald",
+      "player": "L'Jarius Sneed",
+      "pos": "CB",
+      "playerId": "4040432",
       "isElevation": false
     },
     {
       "date": "2026-12-07",
-      "cat": "signing",
-      "tag": "Move",
+      "cat": "ps",
+      "tag": "Signed PS",
       "tone": "neutral",
-      "player": "Singleton",
-      "pos": "",
-      "playerId": null,
+      "player": "J.R. Singleton",
+      "pos": "DT",
+      "playerId": "4686447",
       "isElevation": false
     },
     {
@@ -55979,9 +55979,9 @@
     },
     {
       "date": "2026-12-02",
-      "cat": "ps",
-      "tag": "Signed PS",
-      "tone": "neutral",
+      "cat": "signing",
+      "tag": "Signed 53",
+      "tone": "blue",
       "player": "John FitzPatrick",
       "pos": "TE",
       "playerId": "4379401",
@@ -56031,9 +56031,9 @@
     },
     {
       "date": "2026-11-24",
-      "cat": "ps",
-      "tag": "Signed PS",
-      "tone": "neutral",
+      "cat": "signing",
+      "tag": "Signed 53",
+      "tone": "blue",
       "player": "Fred Johnson",
       "pos": "OT",
       "playerId": "3915106",
@@ -56106,9 +56106,9 @@
       "cat": "ps",
       "tag": "Signed PS",
       "tone": "neutral",
-      "player": "T Fred Johnson",
-      "pos": "",
-      "playerId": null,
+      "player": "Fred Johnson",
+      "pos": "OT",
+      "playerId": "3915106",
       "isElevation": false
     },
     {
@@ -56123,9 +56123,9 @@
     },
     {
       "date": "2026-11-17",
-      "cat": "signing",
-      "tag": "Signed 53",
-      "tone": "blue",
+      "cat": "ps",
+      "tag": "Signed PS",
+      "tone": "neutral",
       "player": "John FitzPatrick",
       "pos": "TE",
       "playerId": "4379401",
@@ -56133,21 +56133,11 @@
     },
     {
       "date": "2026-11-17",
-      "cat": "signing",
-      "tag": "Signed 53",
-      "tone": "blue",
-      "player": "E.J",
-      "pos": "RB",
-      "playerId": null,
-      "isElevation": false
-    },
-    {
-      "date": "2026-11-17",
-      "cat": "signing",
-      "tag": "Move",
+      "cat": "ps",
+      "tag": "Signed PS",
       "tone": "neutral",
-      "player": "Smith",
-      "pos": "",
+      "player": "E.J. Smith",
+      "pos": "RB",
       "playerId": null,
       "isElevation": false
     },
@@ -56356,9 +56346,9 @@
     },
     {
       "date": "2026-10-24",
-      "cat": "ps",
-      "tag": "Signed PS",
-      "tone": "neutral",
+      "cat": "signing",
+      "tag": "Signed 53",
+      "tone": "blue",
       "player": "Jaydn Ott",
       "pos": "RB",
       "playerId": "4685489",
@@ -56366,9 +56356,9 @@
     },
     {
       "date": "2026-10-23",
-      "cat": "ps",
-      "tag": "Signed PS",
-      "tone": "neutral",
+      "cat": "signing",
+      "tag": "Signed 53",
+      "tone": "blue",
       "player": "Andrew Armstrong",
       "pos": "WR",
       "playerId": "5093923",
@@ -56565,8 +56555,8 @@
       "cat": "signing",
       "tag": "Released",
       "tone": "crimson",
-      "player": "RD EJ Smith",
-      "pos": "",
+      "player": "EJ Smith",
+      "pos": "RB",
       "playerId": null,
       "isElevation": false
     },
@@ -56585,18 +56575,8 @@
       "cat": "signing",
       "tag": "Released",
       "tone": "crimson",
-      "player": "C.J",
+      "player": "C.J. Hanson",
       "pos": "G",
-      "playerId": null,
-      "isElevation": false
-    },
-    {
-      "date": "2026-09-05",
-      "cat": "signing",
-      "tag": "Move",
-      "tone": "neutral",
-      "player": "Hanson",
-      "pos": "",
       "playerId": null,
       "isElevation": false
     },
@@ -56631,6 +56611,16 @@
       "isElevation": false
     },
     {
+      "date": "2026-08-31",
+      "cat": "signing",
+      "tag": "Claimed",
+      "tone": "blue",
+      "player": "Jack Pyburn",
+      "pos": "LB",
+      "playerId": "4837252",
+      "isElevation": false
+    },
+    {
       "date": "2026-08-26",
       "cat": "signing",
       "tag": "Trade",
@@ -56645,8 +56635,8 @@
       "cat": "signing",
       "tag": "Waived",
       "tone": "crimson",
-      "player": "T Kellen Diesch",
-      "pos": "",
+      "player": "Kellen Diesch",
+      "pos": "T",
       "playerId": null,
       "isElevation": false
     },
@@ -56673,11 +56663,11 @@
     {
       "date": "2026-08-20",
       "cat": "signing",
-      "tag": "Waived",
+      "tag": "Waived/Inj",
       "tone": "crimson",
-      "player": "Waived/injured T Matt Waletzko",
-      "pos": "",
-      "playerId": null,
+      "player": "Matt Waletzko",
+      "pos": "OT",
+      "playerId": "4370876",
       "isElevation": false
     },
     {
@@ -56695,8 +56685,8 @@
       "cat": "signing",
       "tag": "Signed 53",
       "tone": "blue",
-      "player": "T Kellen Diesch",
-      "pos": "",
+      "player": "Kellen Diesch",
+      "pos": "T",
       "playerId": null,
       "isElevation": false
     },
@@ -56805,8 +56795,8 @@
       "cat": "signing",
       "tag": "Trade",
       "tone": "gold",
-      "player": "a 2027 sixth-round pick",
-      "pos": "",
+      "player": "Wanya Morris",
+      "pos": "T",
       "playerId": null,
       "isElevation": false
     },
@@ -56885,9 +56875,9 @@
       "cat": "signing",
       "tag": "Signed 53",
       "tone": "blue",
-      "player": "T Kahlil Benson",
-      "pos": "DB",
-      "playerId": null,
+      "player": "Kahlil Benson",
+      "pos": "OT",
+      "playerId": "4566190",
       "isElevation": false
     },
     {
@@ -57158,6 +57148,16 @@
       "player": "Matt Araiza",
       "pos": "P",
       "playerId": "4361496",
+      "isElevation": false
+    },
+    {
+      "date": "2026-04-20",
+      "cat": "signing",
+      "tag": "Signed 53",
+      "tone": "blue",
+      "player": "Nikko Remigio",
+      "pos": "WR",
+      "playerId": null,
       "isElevation": false
     }
   ],

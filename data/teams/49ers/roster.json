@@ -56022,6 +56022,86 @@
   },
   "transactions": [
     {
+      "date": "2026-12-09",
+      "cat": "signing",
+      "tag": "Signed 53",
+      "tone": "blue",
+      "player": "Brandin Cooks",
+      "pos": "WR",
+      "playerId": "16731",
+      "isElevation": false
+    },
+    {
+      "date": "2026-12-09",
+      "cat": "ps",
+      "tag": "Signed PS",
+      "tone": "neutral",
+      "player": "Milo Eifler",
+      "pos": "LB",
+      "playerId": null,
+      "isElevation": false
+    },
+    {
+      "date": "2026-12-09",
+      "cat": "ps",
+      "tag": "Signed PS",
+      "tone": "neutral",
+      "player": "Timmy Horne",
+      "pos": "DL",
+      "playerId": null,
+      "isElevation": false
+    },
+    {
+      "date": "2026-12-09",
+      "cat": "ps",
+      "tag": "Cut PS",
+      "tone": "neutral",
+      "player": "Brandon Codrington",
+      "pos": "CB",
+      "playerId": "4576069",
+      "isElevation": false
+    },
+    {
+      "date": "2026-12-09",
+      "cat": "ir",
+      "tag": "Placed IR",
+      "tone": "crimson",
+      "player": "C.J. West",
+      "pos": "DT",
+      "playerId": "4686308",
+      "isElevation": false
+    },
+    {
+      "date": "2026-12-08",
+      "cat": "ir",
+      "tag": "Placed IR",
+      "tone": "crimson",
+      "player": "Malik Mustapha",
+      "pos": "S",
+      "playerId": "4696211",
+      "isElevation": false
+    },
+    {
+      "date": "2026-12-08",
+      "cat": "signing",
+      "tag": "Signed 53",
+      "tone": "blue",
+      "player": "McKinnley Jackson",
+      "pos": "DT",
+      "playerId": "4692680",
+      "isElevation": false
+    },
+    {
+      "date": "2026-12-08",
+      "cat": "ps",
+      "tag": "Signed PS",
+      "tone": "neutral",
+      "player": "Art Green",
+      "pos": "CB",
+      "playerId": null,
+      "isElevation": false
+    },
+    {
       "date": "2026-11-30",
       "cat": "ps",
       "tag": "Signed PS",
@@ -56046,9 +56126,9 @@
       "cat": "ir",
       "tag": "Activated",
       "tone": "emerald",
-      "player": "T Austen Pleasants",
-      "pos": "",
-      "playerId": null,
+      "player": "Austen Pleasants",
+      "pos": "OT",
+      "playerId": "3920814",
       "isElevation": false
     },
     {
@@ -56076,9 +56156,9 @@
       "cat": "ir",
       "tag": "Placed IR",
       "tone": "crimson",
-      "player": "RT Colton McKivitz",
-      "pos": "",
-      "playerId": null,
+      "player": "Colton McKivitz",
+      "pos": "OT",
+      "playerId": "3916075",
       "isElevation": false
     },
     {
@@ -56385,16 +56465,6 @@
       "elevationNum": 2
     },
     {
-      "date": "2026-10-19",
-      "cat": "signing",
-      "tag": "Released",
-      "tone": "crimson",
-      "player": "Brett Toth",
-      "pos": "G",
-      "playerId": null,
-      "isElevation": false
-    },
-    {
       "date": "2026-10-15",
       "cat": "signing",
       "tag": "Signed 53",
@@ -56488,9 +56558,9 @@
     },
     {
       "date": "2026-10-07",
-      "cat": "signing",
-      "tag": "Move",
-      "tone": "neutral",
+      "cat": "ps",
+      "tag": "PS IR",
+      "tone": "amber",
       "player": "Dante Pettis",
       "pos": "WR",
       "playerId": null,
@@ -56652,9 +56722,9 @@
     },
     {
       "date": "2026-09-23",
-      "cat": "ps",
-      "tag": "Signed PS",
-      "tone": "neutral",
+      "cat": "signing",
+      "tag": "Signed 53",
+      "tone": "blue",
       "player": "Naquan Jones",
       "pos": "DT",
       "playerId": null,
@@ -56662,22 +56732,12 @@
     },
     {
       "date": "2026-09-23",
-      "cat": "signing",
-      "tag": "Move",
-      "tone": "neutral",
-      "player": "C.J",
+      "cat": "ir",
+      "tag": "Placed IR",
+      "tone": "crimson",
+      "player": "C.J. West",
       "pos": "DT",
-      "playerId": null,
-      "isElevation": false
-    },
-    {
-      "date": "2026-09-23",
-      "cat": "signing",
-      "tag": "Move",
-      "tone": "neutral",
-      "player": "West",
-      "pos": "",
-      "playerId": null,
+      "playerId": "4686308",
       "isElevation": false
     },
     {
@@ -56733,9 +56793,9 @@
     },
     {
       "date": "2026-09-16",
-      "cat": "ps",
-      "tag": "Signed PS",
-      "tone": "neutral",
+      "cat": "signing",
+      "tag": "Signed 53",
+      "tone": "blue",
       "player": "KhaDarel Hodge",
       "pos": "WR",
       "playerId": "3047876",
@@ -56752,20 +56812,10 @@
       "isElevation": false
     },
     {
-      "date": "2026-09-16",
-      "cat": "ir",
-      "tag": "Placed IR",
-      "tone": "crimson",
-      "player": "Jake Tonges",
-      "pos": "TE",
-      "playerId": "4259147",
-      "isElevation": false
-    },
-    {
       "date": "2026-09-15",
-      "cat": "ps",
-      "tag": "Signed PS",
-      "tone": "neutral",
+      "cat": "signing",
+      "tag": "Signed 53",
+      "tone": "blue",
       "player": "Brayden Willis",
       "pos": "TE",
       "playerId": "4360290",
@@ -56835,9 +56885,9 @@
     },
     {
       "date": "2026-09-06",
-      "cat": "ps",
-      "tag": "Signed PS",
-      "tone": "neutral",
+      "cat": "signing",
+      "tag": "Signed 53",
+      "tone": "blue",
       "player": "Jon Weeks",
       "pos": "LS",
       "playerId": "13729",
@@ -56855,9 +56905,9 @@
     },
     {
       "date": "2026-09-05",
-      "cat": "ps",
-      "tag": "Signed PS",
-      "tone": "neutral",
+      "cat": "signing",
+      "tag": "Signed 53",
+      "tone": "blue",
       "player": "Khalid Kareem",
       "pos": "DE",
       "playerId": "4039029",
@@ -56965,11 +57015,11 @@
     },
     {
       "date": "2026-08-24",
-      "cat": "signing",
-      "tag": "Move",
-      "tone": "neutral",
-      "player": "Reverted LB Xavier Thomas",
-      "pos": "",
+      "cat": "ir",
+      "tag": "Placed IR",
+      "tone": "crimson",
+      "player": "Xavier Thomas",
+      "pos": "LB",
       "playerId": null,
       "isElevation": false
     },
@@ -57015,11 +57065,11 @@
     },
     {
       "date": "2026-08-18",
-      "cat": "signing",
-      "tag": "Move",
-      "tone": "neutral",
-      "player": "Reverted DL Titus Leo",
-      "pos": "",
+      "cat": "ir",
+      "tag": "Placed IR",
+      "tone": "crimson",
+      "player": "Titus Leo",
+      "pos": "DL",
       "playerId": null,
       "isElevation": false
     },
@@ -57128,18 +57178,8 @@
       "cat": "signing",
       "tag": "Waived",
       "tone": "crimson",
-      "player": "K.J",
+      "player": "K.J. Henry",
       "pos": "DE",
-      "playerId": null,
-      "isElevation": false
-    },
-    {
-      "date": "2026-08-12",
-      "cat": "signing",
-      "tag": "Move",
-      "tone": "neutral",
-      "player": "Henry",
-      "pos": "",
       "playerId": null,
       "isElevation": false
     },
@@ -57148,9 +57188,19 @@
       "cat": "signing",
       "tag": "Signed 53",
       "tone": "blue",
-      "player": "Doug Kramer Jr. Released OL Nick Zakelj",
+      "player": "Doug Kramer Jr",
       "pos": "OL",
       "playerId": null,
+      "isElevation": false
+    },
+    {
+      "date": "2026-08-10",
+      "cat": "signing",
+      "tag": "Released",
+      "tone": "crimson",
+      "player": "Nick Zakelj",
+      "pos": "OT",
+      "playerId": "4247590",
       "isElevation": false
     },
     {
@@ -57181,56 +57231,6 @@
       "player": "KhaDarel Hodge",
       "pos": "WR",
       "playerId": "3047876",
-      "isElevation": false
-    },
-    {
-      "date": "2026-08-05",
-      "cat": "signing",
-      "tag": "Signed 53",
-      "tone": "blue",
-      "player": "Ogbo Okoronkwo",
-      "pos": "LB",
-      "playerId": "3052667",
-      "isElevation": false
-    },
-    {
-      "date": "2026-08-05",
-      "cat": "signing",
-      "tag": "Released",
-      "tone": "crimson",
-      "player": "Kevin Givens",
-      "pos": "DT",
-      "playerId": null,
-      "isElevation": false
-    },
-    {
-      "date": "2026-08-05",
-      "cat": "signing",
-      "tag": "Released",
-      "tone": "crimson",
-      "player": "Cameron Sample",
-      "pos": "DE",
-      "playerId": null,
-      "isElevation": false
-    },
-    {
-      "date": "2026-08-03",
-      "cat": "signing",
-      "tag": "Move",
-      "tone": "neutral",
-      "player": "Reverted DE Mikail Kamara",
-      "pos": "",
-      "playerId": null,
-      "isElevation": false
-    },
-    {
-      "date": "2026-08-02",
-      "cat": "signing",
-      "tag": "Signed 53",
-      "tone": "blue",
-      "player": "Khalil Herbert",
-      "pos": "RB",
-      "playerId": null,
       "isElevation": false
     }
   ],

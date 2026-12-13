@@ -56143,6 +56143,36 @@
   },
   "transactions": [
     {
+      "date": "2026-12-09",
+      "cat": "ir",
+      "tag": "21d Window",
+      "tone": "emerald",
+      "player": "Tyler Loop",
+      "pos": "PK",
+      "playerId": "4697745",
+      "isElevation": false
+    },
+    {
+      "date": "2026-12-09",
+      "cat": "ir",
+      "tag": "On IR",
+      "tone": "crimson",
+      "player": "Bilhal Kone",
+      "pos": "CB",
+      "playerId": "5083656",
+      "isElevation": false
+    },
+    {
+      "date": "2026-12-08",
+      "cat": "ps",
+      "tag": "Signed PS",
+      "tone": "neutral",
+      "player": "Ihmir Smith-Marsette",
+      "pos": "WR",
+      "playerId": null,
+      "isElevation": false
+    },
+    {
       "date": "2026-12-07",
       "cat": "ps",
       "tag": "Signed PS",
@@ -56184,23 +56214,25 @@
     },
     {
       "date": "2026-11-28",
-      "cat": "signing",
-      "tag": "Move",
-      "tone": "neutral",
+      "cat": "ps",
+      "tag": "PS Elev (1/3)",
+      "tone": "gold",
       "player": "Rayshawn Jenkins",
       "pos": "S",
       "playerId": "2969961",
-      "isElevation": false
+      "isElevation": true,
+      "elevationNum": 1
     },
     {
       "date": "2026-11-28",
-      "cat": "signing",
-      "tag": "Move",
-      "tone": "neutral",
+      "cat": "ps",
+      "tag": "PS Elev (2/3)",
+      "tone": "gold",
       "player": "David Olajiga",
       "pos": "DT",
       "playerId": "5211114",
-      "isElevation": false
+      "isElevation": true,
+      "elevationNum": 2
     },
     {
       "date": "2026-11-24",
@@ -56224,23 +56256,25 @@
     },
     {
       "date": "2026-11-21",
-      "cat": "signing",
-      "tag": "Move",
-      "tone": "neutral",
+      "cat": "ps",
+      "tag": "PS Elev (2/3)",
+      "tone": "gold",
       "player": "Nick Vannett",
       "pos": "TE",
       "playerId": "2576399",
-      "isElevation": false
+      "isElevation": true,
+      "elevationNum": 2
     },
     {
       "date": "2026-11-21",
-      "cat": "signing",
-      "tag": "Move",
-      "tone": "neutral",
+      "cat": "ps",
+      "tag": "PS Elev (1/3)",
+      "tone": "gold",
       "player": "David Olajiga",
       "pos": "DT",
       "playerId": "5211114",
-      "isElevation": false
+      "isElevation": true,
+      "elevationNum": 1
     },
     {
       "date": "2026-11-18",
@@ -56274,9 +56308,9 @@
     },
     {
       "date": "2026-11-16",
-      "cat": "ps",
-      "tag": "Signed PS",
-      "tone": "neutral",
+      "cat": "signing",
+      "tag": "Signed 53",
+      "tone": "blue",
       "player": "Chuma Edoga",
       "pos": "OT",
       "playerId": "3701582",
@@ -56336,9 +56370,9 @@
     },
     {
       "date": "2026-11-12",
-      "cat": "ir",
-      "tag": "Placed IR",
-      "tone": "crimson",
+      "cat": "ps",
+      "tag": "PS IR",
+      "tone": "amber",
       "player": "Gerad Christian-Lichtenhan",
       "pos": "OT",
       "playerId": null,
@@ -56405,16 +56439,6 @@
       "isElevation": false
     },
     {
-      "date": "2026-11-06",
-      "cat": "signing",
-      "tag": "Trade",
-      "tone": "gold",
-      "player": "a 2027 fifth-round pick",
-      "pos": "QB",
-      "playerId": null,
-      "isElevation": false
-    },
-    {
       "date": "2026-11-05",
       "cat": "ir",
       "tag": "Placed IR",
@@ -56446,9 +56470,9 @@
     },
     {
       "date": "2026-11-03",
-      "cat": "ps",
-      "tag": "Signed PS",
-      "tone": "neutral",
+      "cat": "signing",
+      "tag": "Signed 53",
+      "tone": "blue",
       "player": "Kedon Slovis",
       "pos": "QB",
       "playerId": null,
@@ -56486,22 +56510,12 @@
     },
     {
       "date": "2026-10-31",
-      "cat": "signing",
-      "tag": "Move",
-      "tone": "neutral",
-      "player": "T.J",
+      "cat": "ir",
+      "tag": "Activated",
+      "tone": "emerald",
+      "player": "T.J. Tampa",
       "pos": "CB",
-      "playerId": null,
-      "isElevation": false
-    },
-    {
-      "date": "2026-10-31",
-      "cat": "signing",
-      "tag": "Move",
-      "tone": "neutral",
-      "player": "Tampa Jr",
-      "pos": "",
-      "playerId": null,
+      "playerId": "4575483",
       "isElevation": false
     },
     {
@@ -56556,9 +56570,9 @@
     },
     {
       "date": "2026-10-24",
-      "cat": "ps",
-      "tag": "Signed PS",
-      "tone": "neutral",
+      "cat": "signing",
+      "tag": "Signed 53",
+      "tone": "blue",
       "player": "Kyle Hergel",
       "pos": "G",
       "playerId": null,
@@ -56566,11 +56580,21 @@
     },
     {
       "date": "2026-10-20",
+      "cat": "signing",
+      "tag": "Waived",
+      "tone": "crimson",
+      "player": "Carl Jones",
+      "pos": "LB",
+      "playerId": "4569428",
+      "isElevation": false
+    },
+    {
+      "date": "2026-10-20",
       "cat": "ps",
       "tag": "Signed PS",
       "tone": "neutral",
-      "player": "Carl Jones Jr. Signed K Jake Moody",
-      "pos": "LB",
+      "player": "Jake Moody",
+      "pos": "K",
       "playerId": null,
       "isElevation": false
     },
@@ -56586,9 +56610,9 @@
     },
     {
       "date": "2026-10-17",
-      "cat": "ps",
-      "tag": "Signed PS",
-      "tone": "neutral",
+      "cat": "signing",
+      "tag": "Signed 53",
+      "tone": "blue",
       "player": "Carl Jones",
       "pos": "LB",
       "playerId": "4569428",
@@ -56639,8 +56663,8 @@
       "cat": "ps",
       "tag": "PS Elev (1/3)",
       "tone": "gold",
-      "player": "T Chuma Edoga dn G Kyle Hergel",
-      "pos": "",
+      "player": "Chuma Edoga dn G Kyle Hergel",
+      "pos": "T",
       "playerId": null,
       "isElevation": true,
       "elevationNum": 1
@@ -56650,19 +56674,9 @@
       "cat": "signing",
       "tag": "Trade",
       "tone": "gold",
-      "player": "a 2027 fifth-round pick",
-      "pos": "",
-      "playerId": null,
-      "isElevation": false
-    },
-    {
-      "date": "2026-10-07",
-      "cat": "signing",
-      "tag": "Trade",
-      "tone": "gold",
-      "player": "a 2028 second-round pick",
-      "pos": "",
-      "playerId": null,
+      "player": "Cam Jurgens",
+      "pos": "C",
+      "playerId": "4361178",
       "isElevation": false
     },
     {
@@ -56707,9 +56721,9 @@
     },
     {
       "date": "2026-09-30",
-      "cat": "ps",
-      "tag": "Signed PS",
-      "tone": "neutral",
+      "cat": "signing",
+      "tag": "Signed 53",
+      "tone": "blue",
       "player": "K'Von Wallace",
       "pos": "CB",
       "playerId": "4035463",
@@ -56737,11 +56751,21 @@
     },
     {
       "date": "2026-09-29",
+      "cat": "signing",
+      "tag": "Waived",
+      "tone": "crimson",
+      "player": "Carl Jones",
+      "pos": "LB",
+      "playerId": "4569428",
+      "isElevation": false
+    },
+    {
+      "date": "2026-09-29",
       "cat": "ps",
       "tag": "Cut PS",
       "tone": "neutral",
-      "player": "Carl Jones Jr. Released WR Shedrick Jackson",
-      "pos": "LB",
+      "player": "Shedrick Jackson",
+      "pos": "WR",
       "playerId": null,
       "isElevation": false
     },
@@ -56771,17 +56795,17 @@
       "cat": "ps",
       "tag": "PS Elev (1/3)",
       "tone": "gold",
-      "player": "T Gerad Christian-Lichtenhan",
-      "pos": "",
+      "player": "Gerad Christian-Lichtenhan",
+      "pos": "T",
       "playerId": null,
       "isElevation": true,
       "elevationNum": 1
     },
     {
       "date": "2026-09-19",
-      "cat": "ps",
-      "tag": "Signed PS",
-      "tone": "neutral",
+      "cat": "signing",
+      "tag": "Signed 53",
+      "tone": "blue",
       "player": "Carl Jones",
       "pos": "LB",
       "playerId": "4569428",
@@ -56789,22 +56813,12 @@
     },
     {
       "date": "2026-09-19",
-      "cat": "signing",
-      "tag": "Move",
-      "tone": "neutral",
-      "player": "T.J",
-      "pos": "DB",
-      "playerId": null,
-      "isElevation": false
-    },
-    {
-      "date": "2026-09-19",
-      "cat": "signing",
-      "tag": "Move",
-      "tone": "neutral",
-      "player": "Tampa",
-      "pos": "",
-      "playerId": null,
+      "cat": "ir",
+      "tag": "Placed IR",
+      "tone": "crimson",
+      "player": "T.J. Tampa",
+      "pos": "CB",
+      "playerId": "4575483",
       "isElevation": false
     },
     {
@@ -56952,10 +56966,10 @@
     {
       "date": "2026-08-29",
       "cat": "signing",
-      "tag": "Move",
-      "tone": "neutral",
-      "player": "Waiving QB Austin Reid",
-      "pos": "",
+      "tag": "Waived",
+      "tone": "crimson",
+      "player": "Austin Reid",
+      "pos": "QB",
       "playerId": null,
       "isElevation": false
     },
@@ -57011,12 +57025,12 @@
     },
     {
       "date": "2026-08-18",
-      "cat": "signing",
-      "tag": "Move",
-      "tone": "neutral",
-      "player": "Reverted RB Jahquez Robinson",
-      "pos": "",
-      "playerId": null,
+      "cat": "ir",
+      "tag": "Placed IR",
+      "tone": "crimson",
+      "player": "Jahquez Robinson",
+      "pos": "S",
+      "playerId": "4433887",
       "isElevation": false
     },
     {
@@ -57104,8 +57118,8 @@
       "cat": "signing",
       "tag": "Signed 53",
       "tone": "blue",
-      "player": "T Kendal Lamm",
-      "pos": "",
+      "player": "Kendal Lamm",
+      "pos": "T",
       "playerId": null,
       "isElevation": false
     },
@@ -57122,8 +57136,8 @@
     {
       "date": "2026-08-02",
       "cat": "ir",
-      "tag": "Reserve",
-      "tone": "amber",
+      "tag": "Retired",
+      "tone": "neutral",
       "player": "Hakeem Adeniji",
       "pos": "OL",
       "playerId": null,
@@ -57338,19 +57352,29 @@
       "pos": "DT",
       "playerId": null,
       "isElevation": false
-    },
-    {
-      "date": "2026-05-01",
-      "cat": "signing",
-      "tag": "Signed 53",
-      "tone": "blue",
-      "player": "Matthew McDoom",
-      "pos": "CB",
-      "playerId": null,
-      "isElevation": false
     }
   ],
   "psElevations": [
+    {
+      "player": "David Olajiga",
+      "pos": "DT",
+      "playerId": "5211114",
+      "used": 2,
+      "max": 3,
+      "remaining": 1,
+      "rosterBucket": "practice_squad",
+      "lastDate": "2026-11-28"
+    },
+    {
+      "player": "Nick Vannett",
+      "pos": "TE",
+      "playerId": "2576399",
+      "used": 2,
+      "max": 3,
+      "remaining": 1,
+      "rosterBucket": "practice_squad",
+      "lastDate": "2026-11-21"
+    },
     {
       "player": "Chris Moore",
       "pos": "WR",
@@ -57362,14 +57386,14 @@
       "lastDate": "2026-11-16"
     },
     {
-      "player": "Nick Vannett",
-      "pos": "TE",
-      "playerId": "2576399",
+      "player": "Rayshawn Jenkins",
+      "pos": "S",
+      "playerId": "2969961",
       "used": 1,
       "max": 3,
       "remaining": 2,
       "rosterBucket": "practice_squad",
-      "lastDate": "2026-11-16"
+      "lastDate": "2026-11-28"
     },
     {
       "player": "K'Von Wallace",
@@ -57392,8 +57416,8 @@
       "lastDate": "2026-09-12"
     },
     {
-      "player": "T Chuma Edoga dn G Kyle Hergel",
-      "pos": "",
+      "player": "Chuma Edoga dn G Kyle Hergel",
+      "pos": "T",
       "playerId": null,
       "used": 1,
       "max": 3,
@@ -57402,8 +57426,8 @@
       "lastDate": "2026-10-10"
     },
     {
-      "player": "T Gerad Christian-Lichtenhan",
-      "pos": "",
+      "player": "Gerad Christian-Lichtenhan",
+      "pos": "T",
       "playerId": null,
       "used": 1,
       "max": 3,

@@ -10490,10 +10490,11 @@ export function extractPlayerNamesFromTxClause(rawClause = '') {
 
 function splitTxDescriptionSentences(description = '') {
   return String(description || '')
+    .replace(/\b(Jr|Sr)\.(?=\s+(?:Re-?signed|Signed|Waived|Released|Placed|Activated|Elevated|Designated|Reinstated|Acquired|Traded|Claimed|Restored|Restructured|Terminated|Promoted|Reverted|Agreed|Exercised|Tendered|Announced|Assigned|Opened|Suspended)\b)/gi, '$1__SENT_BREAK__')
     .replace(/\b([A-Za-z])\.([A-Za-z])\./g, '$1$2')
     .replace(/\b(Jr|Sr)\./gi, '$1')
-    .split(/(?<![\s.][A-Za-z])\.\s+|\.$/)
-    .map(s => s.trim())
+    .split(/__SENT_BREAK__\s*|(?<![\s.][A-Za-z])\.\s+|\.$/)
+    .map(s => s.replace(/__SENT_BREAK__/g, '').trim())
     .filter(Boolean);
 }
 

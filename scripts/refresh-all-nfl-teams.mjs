@@ -33,6 +33,7 @@ import {
   fetchLivePowerRankings
 } from './lib/powerRankingsFetcher.mjs';
 import { analyzeIrReturnTransactions } from '../src/engine/injuryProbabilityModel.js';
+import { parseEspnTransactionsToLedger } from '../src/engine/teamDeepDiveEngine.js';
 
 const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
 
@@ -165,10 +166,13 @@ async function syncIrReturnsAll32(teams, seasonYear = 2026) {
           ? new Date(lastRegMs + 86_400_000).toISOString()
           : null;
 
+        const teamSeasonYear = Number(meta.seasonYear) || seasonYear;
+        const teamRosterPlayers = Array.isArray(roster.players) ? roster.players : [];
+
         const irSummary = analyzeIrReturnTransactions(txList, {
-          seasonYear: Number(meta.seasonYear) || seasonYear,
+          seasonYear: teamSeasonYear,
           postseasonStartIso,
-          teamRoster: Array.isArray(roster.players) ? roster.players : []
+          teamRoster: teamRosterPlayers
         });
 
         const nextHealth = {
@@ -187,6 +191,19 @@ async function syncIrReturnsAll32(teams, seasonYear = 2026) {
         };
 
         fs.writeFileSync(healthPath, `${JSON.stringify(nextHealth, null, 2)}\n`, 'utf8');
+
+        if (fs.existsSync(rosterPath) && txList.length > 0) {
+          const teamTxLedger = parseEspnTransactionsToLedger(txList, {
+            teamRoster: teamRosterPlayers,
+            seasonYear: teamSeasonYear
+          });
+          const nextRoster = {
+            ...roster,
+            transactions: teamTxLedger.transactions,
+            psElevations: teamTxLedger.psElevations
+          };
+          fs.writeFileSync(rosterPath, `${JSON.stringify(nextRoster, null, 2)}\n`, 'utf8');
+        }
         updated += 1;
       })
     );
@@ -200,7 +217,7 @@ async function main() {
   const seasonalOnly = args.includes('--seasonal-only');
   const sfFast = args.includes('--sf-fast');
   const powerRankingsOnly = args.includes('--power-rankings-only');
-  const irReturnsOnly = args.includes('--ir-returns-only');
+  const irReturnsOnly = args.includes('--ir-returns-only') || args.includes('--transactions-only');
   const forceBrief = args.includes('--force-brief');
   const missingOnly = args.includes('--missing-only');
   const concArg = args.find(a => a.startsWith('--concurrency='));

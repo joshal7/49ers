@@ -55965,6 +55965,16 @@
   },
   "transactions": [
     {
+      "date": "2026-12-08",
+      "cat": "ps",
+      "tag": "Signed PS",
+      "tone": "neutral",
+      "player": "Ricky Barber",
+      "pos": "DT",
+      "playerId": null,
+      "isElevation": false
+    },
+    {
       "date": "2026-12-02",
       "cat": "ir",
       "tag": "21d Window",
@@ -56031,28 +56041,18 @@
       "cat": "signing",
       "tag": "Signed 53",
       "tone": "blue",
-      "player": "T Esa Pole",
-      "pos": "",
-      "playerId": null,
+      "player": "Esa Pole",
+      "pos": "OT",
+      "playerId": "5153070",
       "isElevation": false
     },
     {
       "date": "2026-11-28",
-      "cat": "signing",
-      "tag": "Waived",
-      "tone": "crimson",
-      "player": "D.J",
-      "pos": "DT",
-      "playerId": null,
-      "isElevation": false
-    },
-    {
-      "date": "2026-11-28",
-      "cat": "signing",
-      "tag": "Move",
+      "cat": "ir",
+      "tag": "Retired",
       "tone": "neutral",
-      "player": "Davidson",
-      "pos": "",
+      "player": "D.J. Davidson",
+      "pos": "DT",
       "playerId": null,
       "isElevation": false
     },
@@ -56088,12 +56088,12 @@
     },
     {
       "date": "2026-11-25",
-      "cat": "signing",
-      "tag": "Move",
+      "cat": "ps",
+      "tag": "Signed PS",
       "tone": "neutral",
-      "player": "Agreed",
-      "pos": "",
-      "playerId": null,
+      "player": "Brandon Aiyuk",
+      "pos": "WR",
+      "playerId": "4360438",
       "isElevation": false
     },
     {
@@ -56200,9 +56200,9 @@
     },
     {
       "date": "2026-11-04",
-      "cat": "ps",
-      "tag": "Signed PS",
-      "tone": "neutral",
+      "cat": "signing",
+      "tag": "Signed 53",
+      "tone": "blue",
       "player": "Ricky Barber",
       "pos": "DT",
       "playerId": null,
@@ -56230,9 +56230,9 @@
     },
     {
       "date": "2026-11-03",
-      "cat": "signing",
-      "tag": "Move",
-      "tone": "neutral",
+      "cat": "ir",
+      "tag": "Placed IR",
+      "tone": "crimson",
       "player": "Javon Kinlaw",
       "pos": "DT",
       "playerId": "4259491",
@@ -56240,9 +56240,9 @@
     },
     {
       "date": "2026-11-03",
-      "cat": "signing",
-      "tag": "Move",
-      "tone": "neutral",
+      "cat": "ir",
+      "tag": "Placed IR",
+      "tone": "crimson",
       "player": "Daron Payne",
       "pos": "DT",
       "playerId": "3925354",
@@ -56250,9 +56250,9 @@
     },
     {
       "date": "2026-11-03",
-      "cat": "signing",
-      "tag": "Move",
-      "tone": "neutral",
+      "cat": "ir",
+      "tag": "Placed IR",
+      "tone": "crimson",
       "player": "Jeremy McNichols",
       "pos": "RB",
       "playerId": "3127586",
@@ -56260,9 +56260,9 @@
     },
     {
       "date": "2026-10-28",
-      "cat": "ps",
-      "tag": "Signed PS",
-      "tone": "neutral",
+      "cat": "signing",
+      "tag": "Signed 53",
+      "tone": "blue",
       "player": "Van Jefferson",
       "pos": "WR",
       "playerId": "3930066",
@@ -56324,7 +56324,7 @@
       "tag": "Cut PS",
       "tone": "neutral",
       "player": "Darren Hall",
-      "pos": "",
+      "pos": "S",
       "playerId": null,
       "isElevation": false
     },
@@ -56360,23 +56360,14 @@
     },
     {
       "date": "2026-10-19",
-      "cat": "signing",
-      "tag": "Move",
-      "tone": "neutral",
-      "player": "T.J",
-      "pos": "LB",
-      "playerId": null,
-      "isElevation": false
-    },
-    {
-      "date": "2026-10-19",
-      "cat": "signing",
-      "tag": "Move",
-      "tone": "neutral",
-      "player": "Maguranyanga",
-      "pos": "",
-      "playerId": null,
-      "isElevation": false
+      "cat": "ps",
+      "tag": "PS Elev (1/3)",
+      "tone": "gold",
+      "player": "T.J. Maguranyanga",
+      "pos": "DE",
+      "playerId": "5278092",
+      "isElevation": true,
+      "elevationNum": 1
     },
     {
       "date": "2026-10-19",
@@ -56430,9 +56421,9 @@
     },
     {
       "date": "2026-10-10",
-      "cat": "ps",
-      "tag": "Signed PS",
-      "tone": "neutral",
+      "cat": "signing",
+      "tag": "Signed 53",
+      "tone": "blue",
       "player": "Austin Keys",
       "pos": "LB",
       "playerId": "4429185",
@@ -56512,9 +56503,9 @@
     },
     {
       "date": "2026-10-07",
-      "cat": "signing",
-      "tag": "Signed 53",
-      "tone": "blue",
+      "cat": "ps",
+      "tag": "Signed PS",
+      "tone": "neutral",
       "player": "Nick DeGennaro",
       "pos": "WR",
       "playerId": "4692796",
@@ -56522,9 +56513,9 @@
     },
     {
       "date": "2026-10-07",
-      "cat": "signing",
-      "tag": "Signed 53",
-      "tone": "blue",
+      "cat": "ps",
+      "tag": "Signed PS",
+      "tone": "neutral",
       "player": "Darren Hall",
       "pos": "DB",
       "playerId": null,
@@ -56532,43 +56523,35 @@
     },
     {
       "date": "2026-10-07",
-      "cat": "signing",
-      "tag": "Signed 53",
-      "tone": "blue",
-      "player": "T.J",
-      "pos": "LB",
-      "playerId": null,
-      "isElevation": false
-    },
-    {
-      "date": "2026-10-07",
-      "cat": "signing",
-      "tag": "Move",
+      "cat": "ps",
+      "tag": "Signed PS",
       "tone": "neutral",
-      "player": "Maguranyanga",
-      "pos": "",
-      "playerId": null,
+      "player": "T.J. Maguranyanga",
+      "pos": "DE",
+      "playerId": "5278092",
       "isElevation": false
     },
     {
       "date": "2026-10-03",
-      "cat": "signing",
-      "tag": "Move",
-      "tone": "neutral",
+      "cat": "ps",
+      "tag": "PS Elev (1/3)",
+      "tone": "gold",
       "player": "Craig Reynolds",
       "pos": "RB",
       "playerId": null,
-      "isElevation": false
+      "isElevation": true,
+      "elevationNum": 1
     },
     {
       "date": "2026-10-03",
-      "cat": "signing",
-      "tag": "Move",
-      "tone": "neutral",
+      "cat": "ps",
+      "tag": "PS Elev (3/3)",
+      "tone": "gold",
       "player": "Ale Kaho",
       "pos": "LB",
       "playerId": "4361090",
-      "isElevation": false
+      "isElevation": true,
+      "elevationNum": 3
     },
     {
       "date": "2026-10-01",
@@ -56608,6 +56591,16 @@
       "player": "Leo Chenal",
       "pos": "LB",
       "playerId": "4426901",
+      "isElevation": false
+    },
+    {
+      "date": "2026-09-29",
+      "cat": "ps",
+      "tag": "PS IR",
+      "tone": "amber",
+      "player": "Marvin Jones",
+      "pos": "LB",
+      "playerId": null,
       "isElevation": false
     },
     {
@@ -56714,39 +56707,19 @@
       "isElevation": false
     },
     {
-      "date": "2026-09-16",
-      "cat": "signing",
-      "tag": "Move",
-      "tone": "neutral",
-      "player": "HOCKEY",
-      "pos": "",
-      "playerId": null,
-      "isElevation": false
-    },
-    {
       "date": "2026-09-15",
-      "cat": "signing",
-      "tag": "Released",
-      "tone": "crimson",
-      "player": "D.J",
+      "cat": "ps",
+      "tag": "Cut PS",
+      "tone": "neutral",
+      "player": "D.J. Johnson",
       "pos": "LB",
       "playerId": null,
       "isElevation": false
     },
     {
       "date": "2026-09-15",
-      "cat": "signing",
-      "tag": "Move",
-      "tone": "neutral",
-      "player": "Johnson",
-      "pos": "",
-      "playerId": null,
-      "isElevation": false
-    },
-    {
-      "date": "2026-09-15",
-      "cat": "signing",
-      "tag": "Move",
+      "cat": "ps",
+      "tag": "Cut PS",
       "tone": "neutral",
       "player": "Darius Rush",
       "pos": "DB",
@@ -56769,18 +56742,8 @@
       "cat": "signing",
       "tag": "Released",
       "tone": "crimson",
-      "player": "D.J",
+      "player": "D.J. Humphries",
       "pos": "OT",
-      "playerId": null,
-      "isElevation": false
-    },
-    {
-      "date": "2026-09-11",
-      "cat": "signing",
-      "tag": "Move",
-      "tone": "neutral",
-      "player": "Humphries",
-      "pos": "",
       "playerId": null,
       "isElevation": false
     },
@@ -56839,19 +56802,9 @@
       "cat": "signing",
       "tag": "Released",
       "tone": "crimson",
-      "player": "T.J",
+      "player": "T.J. Maguranyanga",
       "pos": "DE",
-      "playerId": null,
-      "isElevation": false
-    },
-    {
-      "date": "2026-09-05",
-      "cat": "signing",
-      "tag": "Move",
-      "tone": "neutral",
-      "player": "Maguranyanga",
-      "pos": "",
-      "playerId": null,
+      "playerId": "5278092",
       "isElevation": false
     },
     {
@@ -56876,19 +56829,19 @@
     },
     {
       "date": "2026-09-01",
-      "cat": "signing",
-      "tag": "Signed 53",
-      "tone": "blue",
-      "player": "T Esa Pole",
-      "pos": "",
-      "playerId": null,
+      "cat": "ps",
+      "tag": "Signed PS",
+      "tone": "neutral",
+      "player": "Esa Pole",
+      "pos": "OT",
+      "playerId": "5153070",
       "isElevation": false
     },
     {
       "date": "2026-09-01",
-      "cat": "signing",
-      "tag": "Signed 53",
-      "tone": "blue",
+      "cat": "ps",
+      "tag": "Signed PS",
+      "tone": "neutral",
       "player": "Joshua Simon",
       "pos": "TE",
       "playerId": null,
@@ -56896,9 +56849,9 @@
     },
     {
       "date": "2026-09-01",
-      "cat": "signing",
-      "tag": "Signed 53",
-      "tone": "blue",
+      "cat": "ps",
+      "tag": "Signed PS",
+      "tone": "neutral",
       "player": "Jack Westover",
       "pos": "TE",
       "playerId": "4361100",
@@ -56906,9 +56859,9 @@
     },
     {
       "date": "2026-09-01",
-      "cat": "signing",
-      "tag": "Signed 53",
-      "tone": "blue",
+      "cat": "ps",
+      "tag": "Signed PS",
+      "tone": "neutral",
       "player": "Isaac Yiadom",
       "pos": "CB",
       "playerId": null,
@@ -56919,28 +56872,18 @@
       "cat": "signing",
       "tag": "Signed 53",
       "tone": "blue",
-      "player": "T D.J",
-      "pos": "",
+      "player": "D.J. Humphries",
+      "pos": "T",
       "playerId": null,
       "isElevation": false
     },
     {
       "date": "2026-08-26",
-      "cat": "signing",
-      "tag": "Move",
-      "tone": "neutral",
-      "player": "Humphries",
-      "pos": "",
-      "playerId": null,
-      "isElevation": false
-    },
-    {
-      "date": "2026-08-26",
-      "cat": "signing",
-      "tag": "Move",
-      "tone": "neutral",
-      "player": "Reverted DB Malik Spencer",
-      "pos": "",
+      "cat": "ir",
+      "tag": "Placed IR",
+      "tone": "crimson",
+      "player": "Malik Spencer",
+      "pos": "DB",
       "playerId": null,
       "isElevation": false
     },
@@ -56960,7 +56903,7 @@
       "tag": "Signed 53",
       "tone": "blue",
       "player": "Joshuah Bledsoe",
-      "pos": "S",
+      "pos": "SS",
       "playerId": null,
       "isElevation": false
     },
@@ -56970,7 +56913,7 @@
       "tag": "Signed 53",
       "tone": "blue",
       "player": "Quindell Johnson",
-      "pos": "S",
+      "pos": "SS",
       "playerId": null,
       "isElevation": false
     },
@@ -56980,7 +56923,7 @@
       "tag": "Released",
       "tone": "crimson",
       "player": "Will Harris",
-      "pos": "S",
+      "pos": "SS",
       "playerId": null,
       "isElevation": false
     },
@@ -56990,7 +56933,7 @@
       "tag": "Released",
       "tone": "crimson",
       "player": "Malik Spencer",
-      "pos": "S",
+      "pos": "SS",
       "playerId": null,
       "isElevation": false
     },
@@ -57085,16 +57028,6 @@
       "isElevation": false
     },
     {
-      "date": "2026-08-18",
-      "cat": "ir",
-      "tag": "Placed IR",
-      "tone": "crimson",
-      "player": "Jerome Ford",
-      "pos": "RB",
-      "playerId": null,
-      "isElevation": false
-    },
-    {
       "date": "2026-08-12",
       "cat": "signing",
       "tag": "Waived",
@@ -57110,7 +57043,7 @@
       "tag": "Waived",
       "tone": "crimson",
       "player": "Rob McDaniel",
-      "pos": "G",
+      "pos": "S",
       "playerId": null,
       "isElevation": false
     },
@@ -57140,7 +57073,7 @@
       "tag": "Released",
       "tone": "crimson",
       "player": "Rob McDaniel",
-      "pos": "G",
+      "pos": "S",
       "playerId": null,
       "isElevation": false
     },
@@ -57169,9 +57102,79 @@
       "cat": "signing",
       "tag": "Move",
       "tone": "neutral",
-      "player": "D.J",
+      "player": "D.J. Davidson",
       "pos": "DT",
       "playerId": null,
+      "isElevation": false
+    },
+    {
+      "date": "2026-08-08",
+      "cat": "signing",
+      "tag": "Signed 53",
+      "tone": "blue",
+      "player": "Daniel Brunskill",
+      "pos": "C",
+      "playerId": null,
+      "isElevation": false
+    },
+    {
+      "date": "2026-08-08",
+      "cat": "signing",
+      "tag": "Signed 53",
+      "tone": "blue",
+      "player": "Nicholas Petit-Frere",
+      "pos": "T",
+      "playerId": null,
+      "isElevation": false
+    },
+    {
+      "date": "2026-08-08",
+      "cat": "signing",
+      "tag": "Signed 53",
+      "tone": "blue",
+      "player": "Max Scharping",
+      "pos": "G",
+      "playerId": null,
+      "isElevation": false
+    },
+    {
+      "date": "2026-08-08",
+      "cat": "signing",
+      "tag": "Waived",
+      "tone": "crimson",
+      "player": "Chris Hilton",
+      "pos": "WR",
+      "playerId": null,
+      "isElevation": false
+    },
+    {
+      "date": "2026-08-08",
+      "cat": "signing",
+      "tag": "Waived",
+      "tone": "crimson",
+      "player": "Timothy McKay",
+      "pos": "T",
+      "playerId": null,
+      "isElevation": false
+    },
+    {
+      "date": "2026-08-07",
+      "cat": "signing",
+      "tag": "Signed 53",
+      "tone": "blue",
+      "player": "Stefon Diggs",
+      "pos": "WR",
+      "playerId": "2976212",
+      "isElevation": false
+    },
+    {
+      "date": "2026-08-07",
+      "cat": "ir",
+      "tag": "Activated",
+      "tone": "emerald",
+      "player": "Trey Amos",
+      "pos": "CB",
+      "playerId": "4574689",
       "isElevation": false
     }
   ],
@@ -57217,6 +57220,16 @@
       "lastDate": "2026-11-07"
     },
     {
+      "player": "T.J. Maguranyanga",
+      "pos": "DE",
+      "playerId": "5278092",
+      "used": 1,
+      "max": 3,
+      "remaining": 2,
+      "rosterBucket": "practice_squad",
+      "lastDate": "2026-10-19"
+    },
+    {
       "player": "Van Jefferson",
       "pos": "WR",
       "playerId": "3930066",
@@ -57230,11 +57243,11 @@
       "player": "Ale Kaho",
       "pos": "LB",
       "playerId": "4361090",
-      "used": 2,
+      "used": 3,
       "max": 3,
-      "remaining": 1,
+      "remaining": 0,
       "rosterBucket": "ir",
-      "lastDate": "2026-09-26"
+      "lastDate": "2026-10-03"
     },
     {
       "player": "Darren Hall",
@@ -57245,6 +57258,16 @@
       "remaining": 2,
       "rosterBucket": "other",
       "lastDate": "2026-10-10"
+    },
+    {
+      "player": "Craig Reynolds",
+      "pos": "RB",
+      "playerId": null,
+      "used": 1,
+      "max": 3,
+      "remaining": 2,
+      "rosterBucket": "other",
+      "lastDate": "2026-10-03"
     },
     {
       "player": "Ricky Barber",

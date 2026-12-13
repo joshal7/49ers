@@ -55844,6 +55844,47 @@
   },
   "transactions": [
     {
+      "date": "2026-12-12",
+      "cat": "ps",
+      "tag": "PS Elev (2/3)",
+      "tone": "gold",
+      "player": "Qadir Ismail",
+      "pos": "TE",
+      "playerId": "4379769",
+      "isElevation": true,
+      "elevationNum": 2
+    },
+    {
+      "date": "2026-12-11",
+      "cat": "ir",
+      "tag": "Placed IR",
+      "tone": "crimson",
+      "player": "Josh Blackwell",
+      "pos": "CB",
+      "playerId": "4240459",
+      "isElevation": false
+    },
+    {
+      "date": "2026-12-08",
+      "cat": "signing",
+      "tag": "Signed 53",
+      "tone": "blue",
+      "player": "Isaac Yiadom",
+      "pos": "CB",
+      "playerId": "3122797",
+      "isElevation": false
+    },
+    {
+      "date": "2026-12-08",
+      "cat": "ps",
+      "tag": "Signed PS",
+      "tone": "neutral",
+      "player": "Jamree Kromah",
+      "pos": "DE",
+      "playerId": null,
+      "isElevation": false
+    },
+    {
       "date": "2026-12-03",
       "cat": "ps",
       "tag": "Signed PS",
@@ -55855,9 +55896,9 @@
     },
     {
       "date": "2026-12-03",
-      "cat": "signing",
-      "tag": "Move",
-      "tone": "neutral",
+      "cat": "ps",
+      "tag": "PS IR",
+      "tone": "amber",
       "player": "Caden Barnett",
       "pos": "G",
       "playerId": "4709983",
@@ -55865,9 +55906,9 @@
     },
     {
       "date": "2026-12-02",
-      "cat": "ps",
-      "tag": "Signed PS",
-      "tone": "neutral",
+      "cat": "signing",
+      "tag": "Signed 53",
+      "tone": "blue",
       "player": "Salvon Ahmed",
       "pos": "RB",
       "playerId": "4243315",
@@ -55875,22 +55916,12 @@
     },
     {
       "date": "2026-12-02",
-      "cat": "signing",
-      "tag": "Signed 53",
-      "tone": "blue",
-      "player": "C.J",
-      "pos": "OL",
-      "playerId": null,
-      "isElevation": false
-    },
-    {
-      "date": "2026-12-02",
-      "cat": "signing",
-      "tag": "Move",
+      "cat": "ps",
+      "tag": "Signed PS",
       "tone": "neutral",
-      "player": "Hanson",
-      "pos": "",
-      "playerId": null,
+      "player": "C.J. Hanson",
+      "pos": "G",
+      "playerId": "4571810",
       "isElevation": false
     },
     {
@@ -56030,9 +56061,9 @@
     },
     {
       "date": "2026-11-04",
-      "cat": "ps",
-      "tag": "Signed PS",
-      "tone": "neutral",
+      "cat": "signing",
+      "tag": "Signed 53",
+      "tone": "blue",
       "player": "Stephen Carlson",
       "pos": "TE",
       "playerId": "3948283",
@@ -56071,16 +56102,6 @@
     {
       "date": "2026-10-29",
       "cat": "signing",
-      "tag": "Trade",
-      "tone": "gold",
-      "player": "a 2028 fifth-round draft pick",
-      "pos": "DT",
-      "playerId": null,
-      "isElevation": false
-    },
-    {
-      "date": "2026-10-29",
-      "cat": "signing",
       "tag": "Released",
       "tone": "crimson",
       "player": "Jamree Kromah",
@@ -56090,9 +56111,9 @@
     },
     {
       "date": "2026-10-27",
-      "cat": "ps",
-      "tag": "Signed PS",
-      "tone": "neutral",
+      "cat": "signing",
+      "tag": "Signed 53",
+      "tone": "blue",
       "player": "Zavier Scott",
       "pos": "RB",
       "playerId": "4257364",
@@ -56110,18 +56131,18 @@
     },
     {
       "date": "2026-10-23",
-      "cat": "signing",
-      "tag": "Move",
+      "cat": "ps",
+      "tag": "Signed PS",
       "tone": "neutral",
-      "player": "Assigned LB Buddy Johnson",
-      "pos": "",
-      "playerId": null,
+      "player": "Buddy Johnson",
+      "pos": "LB",
+      "playerId": "4240900",
       "isElevation": false
     },
     {
       "date": "2026-10-23",
-      "cat": "signing",
-      "tag": "Move",
+      "cat": "ps",
+      "tag": "Signed PS",
       "tone": "neutral",
       "player": "Zavier Scott",
       "pos": "RB",
@@ -56140,22 +56161,12 @@
     },
     {
       "date": "2026-10-19",
-      "cat": "signing",
-      "tag": "Signed 53",
-      "tone": "blue",
-      "player": "K.C",
-      "pos": "DB",
-      "playerId": null,
-      "isElevation": false
-    },
-    {
-      "date": "2026-10-19",
-      "cat": "signing",
-      "tag": "Move",
+      "cat": "ps",
+      "tag": "Signed PS",
       "tone": "neutral",
-      "player": "Eziomume",
-      "pos": "",
-      "playerId": null,
+      "player": "KC Eziomume",
+      "pos": "CB",
+      "playerId": "4769880",
       "isElevation": false
     },
     {
@@ -56273,9 +56284,9 @@
       "cat": "ir",
       "tag": "Placed IR",
       "tone": "crimson",
-      "player": "LT Braxton Jones",
-      "pos": "",
-      "playerId": null,
+      "player": "Braxton Jones",
+      "pos": "OT",
+      "playerId": "4251007",
       "isElevation": false
     },
     {
@@ -56352,9 +56363,9 @@
     },
     {
       "date": "2026-09-22",
-      "cat": "ps",
-      "tag": "Signed PS",
-      "tone": "neutral",
+      "cat": "signing",
+      "tag": "Signed 53",
+      "tone": "blue",
       "player": "Scott Daly",
       "pos": "LS",
       "playerId": "2980138",
@@ -56402,9 +56413,9 @@
     },
     {
       "date": "2026-09-18",
-      "cat": "signing",
-      "tag": "Move",
-      "tone": "neutral",
+      "cat": "ps",
+      "tag": "PS IR",
+      "tone": "amber",
       "player": "Anthony Johnson",
       "pos": "DB",
       "playerId": null,
@@ -56474,9 +56485,9 @@
     },
     {
       "date": "2026-09-09",
-      "cat": "signing",
-      "tag": "Released",
-      "tone": "crimson",
+      "cat": "ir",
+      "tag": "Reserve",
+      "tone": "amber",
       "player": "Beanie Bishop",
       "pos": "DB",
       "playerId": null,
@@ -56564,12 +56575,12 @@
     },
     {
       "date": "2026-08-18",
-      "cat": "signing",
-      "tag": "Move",
-      "tone": "neutral",
-      "player": "Reverted TE Nikola Kalinic",
-      "pos": "",
-      "playerId": null,
+      "cat": "ir",
+      "tag": "Placed IR",
+      "tone": "crimson",
+      "player": "Nikola Kalinic",
+      "pos": "TE",
+      "playerId": "4916349",
       "isElevation": false
     },
     {
@@ -56605,11 +56616,11 @@
     {
       "date": "2026-08-17",
       "cat": "signing",
-      "tag": "Waived",
+      "tag": "Waived/Inj",
       "tone": "crimson",
-      "player": "Waived/injured TE Nikola Kalinic",
-      "pos": "",
-      "playerId": null,
+      "player": "Nikola Kalinic",
+      "pos": "TE",
+      "playerId": "4916349",
       "isElevation": false
     },
     {
@@ -56617,8 +56628,28 @@
       "cat": "ir",
       "tag": "Reinstated",
       "tone": "emerald",
-      "player": "LT Ozzy Trapilo",
-      "pos": "",
+      "player": "Ozzy Trapilo",
+      "pos": "OT",
+      "playerId": "4432595",
+      "isElevation": false
+    },
+    {
+      "date": "2026-08-16",
+      "cat": "signing",
+      "tag": "Waived",
+      "tone": "crimson",
+      "player": "KC Eziomume",
+      "pos": "CB",
+      "playerId": "4769880",
+      "isElevation": false
+    },
+    {
+      "date": "2026-08-16",
+      "cat": "signing",
+      "tag": "Waived",
+      "tone": "crimson",
+      "player": "Gervarrius Owens",
+      "pos": "DB",
       "playerId": null,
       "isElevation": false
     },
@@ -56627,36 +56658,6 @@
       "cat": "signing",
       "tag": "Waived",
       "tone": "crimson",
-      "player": "K.C",
-      "pos": "DB",
-      "playerId": null,
-      "isElevation": false
-    },
-    {
-      "date": "2026-08-16",
-      "cat": "signing",
-      "tag": "Move",
-      "tone": "neutral",
-      "player": "Eziomume",
-      "pos": "",
-      "playerId": null,
-      "isElevation": false
-    },
-    {
-      "date": "2026-08-16",
-      "cat": "signing",
-      "tag": "Move",
-      "tone": "neutral",
-      "player": "Gervarrius Owens",
-      "pos": "",
-      "playerId": null,
-      "isElevation": false
-    },
-    {
-      "date": "2026-08-16",
-      "cat": "signing",
-      "tag": "Move",
-      "tone": "neutral",
       "player": "Kyron Hudson",
       "pos": "WR",
       "playerId": null,
@@ -56668,7 +56669,7 @@
       "tag": "Waived",
       "tone": "crimson",
       "player": "Brandon Hill",
-      "pos": "",
+      "pos": "S",
       "playerId": null,
       "isElevation": false
     },
@@ -56705,10 +56706,10 @@
     {
       "date": "2026-08-10",
       "cat": "signing",
-      "tag": "Waived",
+      "tag": "Waived/Inj",
       "tone": "crimson",
-      "player": "Waived/injured WR Kyron Hudson",
-      "pos": "",
+      "player": "Kyron Hudson",
+      "pos": "WR",
       "playerId": null,
       "isElevation": false
     },
@@ -56718,7 +56719,7 @@
       "tag": "Waived",
       "tone": "crimson",
       "player": "Luke Elkin",
-      "pos": "L",
+      "pos": "LS",
       "playerId": null,
       "isElevation": false
     },
@@ -56738,7 +56739,7 @@
       "tag": "Placed IR",
       "tone": "crimson",
       "player": "Gervarrius Owens",
-      "pos": "RB",
+      "pos": "S",
       "playerId": null,
       "isElevation": false
     },
@@ -56777,28 +56778,18 @@
       "cat": "signing",
       "tag": "Waived",
       "tone": "crimson",
-      "player": "K.C",
-      "pos": "DB",
-      "playerId": null,
+      "player": "KC Eziomume",
+      "pos": "CB",
+      "playerId": "4769880",
       "isElevation": false
     },
     {
       "date": "2026-08-08",
       "cat": "signing",
-      "tag": "Move",
-      "tone": "neutral",
-      "player": "Eziomume",
-      "pos": "",
-      "playerId": null,
-      "isElevation": false
-    },
-    {
-      "date": "2026-08-08",
-      "cat": "signing",
-      "tag": "Move",
-      "tone": "neutral",
+      "tag": "Waived",
+      "tone": "crimson",
       "player": "Gervarrius Owens",
-      "pos": "",
+      "pos": "DB",
       "playerId": null,
       "isElevation": false
     },
@@ -56827,19 +56818,9 @@
       "cat": "ir",
       "tag": "Reinstated",
       "tone": "emerald",
-      "player": "T.J",
+      "player": "T.J. Edwards",
       "pos": "LB",
-      "playerId": null,
-      "isElevation": false
-    },
-    {
-      "date": "2026-08-05",
-      "cat": "signing",
-      "tag": "Move",
-      "tone": "neutral",
-      "player": "Edwards",
-      "pos": "",
-      "playerId": null,
+      "playerId": "3121544",
       "isElevation": false
     },
     {
@@ -56884,9 +56865,9 @@
     },
     {
       "date": "2026-07-28",
-      "cat": "signing",
-      "tag": "Move",
-      "tone": "neutral",
+      "cat": "ir",
+      "tag": "Reserve",
+      "tone": "amber",
       "player": "Montez Sweat",
       "pos": "DE",
       "playerId": "3134690",
@@ -56910,16 +56891,6 @@
       "player": "Kaden Davis",
       "pos": "WR",
       "playerId": "5065495",
-      "isElevation": false
-    },
-    {
-      "date": "2026-06-16",
-      "cat": "signing",
-      "tag": "Signed 53",
-      "tone": "blue",
-      "player": "Tony Fields II",
-      "pos": "LB",
-      "playerId": "4245655",
       "isElevation": false
     },
     {
@@ -56983,16 +56954,6 @@
       "isElevation": false
     },
     {
-      "date": "2026-05-21",
-      "cat": "ir",
-      "tag": "Reserve",
-      "tone": "amber",
-      "player": "Tory Taylor",
-      "pos": "P",
-      "playerId": "4686889",
-      "isElevation": false
-    },
-    {
       "date": "2026-05-11",
       "cat": "signing",
       "tag": "Signed 53",
@@ -57045,11 +57006,51 @@
     {
       "date": "2026-05-11",
       "cat": "ir",
-      "tag": "Reserve",
-      "tone": "amber",
+      "tag": "Retired",
+      "tone": "neutral",
       "player": "Squirrel White",
       "pos": "WR",
       "playerId": null,
+      "isElevation": false
+    },
+    {
+      "date": "2026-05-08",
+      "cat": "signing",
+      "tag": "Signed 53",
+      "tone": "blue",
+      "player": "Zavion Thomas",
+      "pos": "WR",
+      "playerId": "4869748",
+      "isElevation": false
+    },
+    {
+      "date": "2026-05-08",
+      "cat": "signing",
+      "tag": "Signed 53",
+      "tone": "blue",
+      "player": "Malik Muhammad II",
+      "pos": "CB",
+      "playerId": "4870953",
+      "isElevation": false
+    },
+    {
+      "date": "2026-05-08",
+      "cat": "signing",
+      "tag": "Signed 53",
+      "tone": "blue",
+      "player": "Keyshaun Elliot",
+      "pos": "LB",
+      "playerId": null,
+      "isElevation": false
+    },
+    {
+      "date": "2026-05-08",
+      "cat": "signing",
+      "tag": "Signed 53",
+      "tone": "blue",
+      "player": "Jordan van den Berg",
+      "pos": "DT",
+      "playerId": "4875381",
       "isElevation": false
     }
   ],
@@ -57068,11 +57069,11 @@
       "player": "Qadir Ismail",
       "pos": "TE",
       "playerId": "4379769",
-      "used": 1,
+      "used": 2,
       "max": 3,
-      "remaining": 2,
+      "remaining": 1,
       "rosterBucket": "practice_squad",
-      "lastDate": "2026-11-29"
+      "lastDate": "2026-12-12"
     },
     {
       "player": "Elijah Jones",

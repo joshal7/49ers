@@ -1589,8 +1589,10 @@ await test('12. All-32-team link scrub & SF parity: officialXHandle, player X sc
   assert.ok(!workerSrc.includes('sfExtraRssFeeds'), 'worker/nfl-teams-worker.js must not gate live-wire beat RSS behind sfExtraRssFeeds');
   assert.ok(workerSrc.includes('resolveTeamBeatRssFeeds'), 'worker/nfl-teams-worker.js must use resolveTeamBeatRssFeeds uniformly for all 32 teams');
 
-  // 2. Verify all 32 teams have authentic officialXHandle & clean seasonal playoff sources
+  // 2. Verify all 32 teams have authentic officialXHandle, clean seasonal playoff sources & clean Roster Moves ledger
   const expectedHandles = { SF: '49ers', CHI: 'ChicagoBears', LAR: 'RamsNFL', BUF: 'BuffaloBills', ARI: 'AZCardinals', NYJ: 'nyjets', WAS: 'Commanders' };
+  const unstrippedTxPosRe = /^(?:QB|RB|FB|WR|TE|OL|OT|OG|OC|RT|LG|RG|T|G|C|DL|DE|DT|NT|EDGE|LB|ILB|OLB|MLB|CB|DB|S|FS|SS|SAF|K|PK|P|LS|OLD|LN|RN|RD|UDFA)\s+/i;
+  const leakedTxVerbRe = /\b(?:signed|waived|released|placed|activated|elevated|designated|acquired|traded|re-signed|claimed|promoted|reverted|terminated|practice squad|active roster|injured reserve)\b/i;
   for (const t of ALL_NFL_TEAMS) {
     assert.ok(t.officialXHandle && /^[A-Za-z0-9_]{2,25}$/.test(t.officialXHandle), `${t.abbr}: missing valid officialXHandle`);
     if (expectedHandles[t.abbr]) {
@@ -1604,6 +1606,24 @@ await test('12. All-32-team link scrub & SF parity: officialXHandle, player X sc
       `https://${t.domain}/?tab=season&sub=playoffs`,
       `${t.abbr}: Monte Carlo source URL must point to https://${t.domain}/?tab=season&sub=playoffs (not ESPN)`
     );
+
+    const rosterJson = JSON.parse(fs.readFileSync(path.join(ROOT, 'data/teams', t.slug, 'roster.json'), 'utf8'));
+    const txMoves = Array.isArray(rosterJson.transactions) ? rosterJson.transactions : [];
+    assert.ok(txMoves.length >= 10, `${t.abbr}: expected >=10 parsed 2026 Roster Moves (got ${txMoves.length})`);
+    for (const mv of txMoves) {
+      assert.ok(
+        typeof mv.player === 'string' && mv.player.trim().includes(' '),
+        `${t.abbr}: broken single-word Roster Move player fragment: ${JSON.stringify(mv)}`
+      );
+      assert.ok(
+        !unstrippedTxPosRe.test(mv.player),
+        `${t.abbr}: unstripped position prefix in Roster Move player: ${JSON.stringify(mv)}`
+      );
+      assert.ok(
+        !leakedTxVerbRe.test(mv.player),
+        `${t.abbr}: leaked transaction verb/prose in Roster Move player: ${JSON.stringify(mv)}`
+      );
+    }
   }
 
   // 3. Non-SF team parity (Bears + Lions): X author fallback, player scoop beat handles, Mock Draft DB URL & stadium metadata

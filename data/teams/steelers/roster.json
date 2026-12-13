@@ -54724,6 +54724,46 @@
   },
   "transactions": [
     {
+      "date": "2026-12-10",
+      "cat": "signing",
+      "tag": "Signed 53",
+      "tone": "blue",
+      "player": "Sebastian Castro",
+      "pos": "S",
+      "playerId": "4426882",
+      "isElevation": false
+    },
+    {
+      "date": "2026-12-10",
+      "cat": "ps",
+      "tag": "Signed PS",
+      "tone": "neutral",
+      "player": "KJ Henry",
+      "pos": "LB",
+      "playerId": "4360308",
+      "isElevation": false
+    },
+    {
+      "date": "2026-12-10",
+      "cat": "ir",
+      "tag": "21d Window",
+      "tone": "emerald",
+      "player": "Donte Kent",
+      "pos": "CB",
+      "playerId": "4608004",
+      "isElevation": false
+    },
+    {
+      "date": "2026-12-08",
+      "cat": "signing",
+      "tag": "Waived",
+      "tone": "crimson",
+      "player": "KJ Henry",
+      "pos": "LB",
+      "playerId": "4360308",
+      "isElevation": false
+    },
+    {
       "date": "2026-12-03",
       "cat": "ir",
       "tag": "Placed IR",
@@ -54755,9 +54795,9 @@
     },
     {
       "date": "2026-12-01",
-      "cat": "ps",
-      "tag": "Signed PS",
-      "tone": "neutral",
+      "cat": "signing",
+      "tag": "Signed 53",
+      "tone": "blue",
       "player": "Esezi Otomewo",
       "pos": "DT",
       "playerId": "4240759",
@@ -54846,9 +54886,9 @@
     },
     {
       "date": "2026-11-26",
-      "cat": "ps",
-      "tag": "Signed PS",
-      "tone": "neutral",
+      "cat": "signing",
+      "tag": "Signed 53",
+      "tone": "blue",
       "player": "Max Hurleman",
       "pos": "WR",
       "playerId": "4694237",
@@ -54911,19 +54951,9 @@
       "cat": "signing",
       "tag": "Signed 53",
       "tone": "blue",
-      "player": "K.J",
+      "player": "KJ Henry",
       "pos": "LB",
-      "playerId": null,
-      "isElevation": false
-    },
-    {
-      "date": "2026-11-21",
-      "cat": "signing",
-      "tag": "Move",
-      "tone": "neutral",
-      "player": "Henry",
-      "pos": "",
-      "playerId": null,
+      "playerId": "4360308",
       "isElevation": false
     },
     {
@@ -54970,8 +55000,8 @@
     },
     {
       "date": "2026-11-18",
-      "cat": "ir",
-      "tag": "Reinstated",
+      "cat": "ps",
+      "tag": "PS Active",
       "tone": "emerald",
       "player": "Max Hurleman",
       "pos": "WR",
@@ -54980,9 +55010,9 @@
     },
     {
       "date": "2026-11-18",
-      "cat": "signing",
-      "tag": "Move",
-      "tone": "neutral",
+      "cat": "ir",
+      "tag": "21d Window",
+      "tone": "emerald",
       "player": "Gennings Dunker",
       "pos": "G",
       "playerId": "4431258",
@@ -54990,9 +55020,9 @@
     },
     {
       "date": "2026-11-18",
-      "cat": "signing",
-      "tag": "Move",
-      "tone": "neutral",
+      "cat": "ir",
+      "tag": "21d Window",
+      "tone": "emerald",
       "player": "Michael Pittman Jr.",
       "pos": "WR",
       "playerId": "4035687",
@@ -55000,9 +55030,9 @@
     },
     {
       "date": "2026-11-18",
-      "cat": "signing",
-      "tag": "Move",
-      "tone": "neutral",
+      "cat": "ir",
+      "tag": "21d Window",
+      "tone": "emerald",
       "player": "Roman Wilson",
       "pos": "WR",
       "playerId": "4431492",
@@ -55094,7 +55124,7 @@
       "tag": "Released",
       "tone": "crimson",
       "player": "Rayshawn Jenkins",
-      "pos": "",
+      "pos": "S",
       "playerId": null,
       "isElevation": false
     },
@@ -55140,9 +55170,9 @@
     },
     {
       "date": "2026-10-10",
-      "cat": "ps",
-      "tag": "Signed PS",
-      "tone": "neutral",
+      "cat": "signing",
+      "tag": "Signed 53",
+      "tone": "blue",
       "player": "Doneiko Slaughter",
       "pos": "CB",
       "playerId": "4692628",
@@ -55212,9 +55242,9 @@
     },
     {
       "date": "2026-10-06",
-      "cat": "ps",
-      "tag": "Signed PS",
-      "tone": "neutral",
+      "cat": "signing",
+      "tag": "Signed 53",
+      "tone": "blue",
       "player": "Terell Smith",
       "pos": "CB",
       "playerId": null,
@@ -55222,22 +55252,12 @@
     },
     {
       "date": "2026-10-06",
-      "cat": "signing",
-      "tag": "Signed 53",
-      "tone": "blue",
-      "player": "K.J",
-      "pos": "LB",
-      "playerId": null,
-      "isElevation": false
-    },
-    {
-      "date": "2026-10-06",
-      "cat": "signing",
-      "tag": "Move",
+      "cat": "ps",
+      "tag": "Signed PS",
       "tone": "neutral",
-      "player": "Henry",
-      "pos": "",
-      "playerId": null,
+      "player": "KJ Henry",
+      "pos": "LB",
+      "playerId": "4360308",
       "isElevation": false
     },
     {
@@ -55386,9 +55406,9 @@
     },
     {
       "date": "2026-09-19",
-      "cat": "signing",
-      "tag": "Move",
-      "tone": "neutral",
+      "cat": "ps",
+      "tag": "PS IR",
+      "tone": "amber",
       "player": "Max Hurleman",
       "pos": "WR",
       "playerId": "4694237",
@@ -55718,11 +55738,11 @@
     {
       "date": "2026-08-15",
       "cat": "signing",
-      "tag": "Move",
-      "tone": "neutral",
-      "player": "Agreed",
-      "pos": "",
-      "playerId": null,
+      "tag": "Extended",
+      "tone": "emerald",
+      "player": "Keeanu Benton",
+      "pos": "DT",
+      "playerId": "4426694",
       "isElevation": false
     },
     {
@@ -55770,8 +55790,8 @@
       "cat": "signing",
       "tag": "Waived",
       "tone": "crimson",
-      "player": "T Lorenzo Thompson",
-      "pos": "",
+      "player": "Lorenzo Thompson",
+      "pos": "T",
       "playerId": null,
       "isElevation": false
     },
@@ -55788,8 +55808,8 @@
     {
       "date": "2026-08-07",
       "cat": "signing",
-      "tag": "Move",
-      "tone": "neutral",
+      "tag": "Claimed",
+      "tone": "blue",
       "player": "Colton Dowell",
       "pos": "WR",
       "playerId": null,
@@ -55798,9 +55818,9 @@
     {
       "date": "2026-08-07",
       "cat": "signing",
-      "tag": "Waived",
-      "tone": "crimson",
-      "player": "J.J",
+      "tag": "Claimed",
+      "tone": "blue",
+      "player": "Lance Mason",
       "pos": "TE",
       "playerId": null,
       "isElevation": false
@@ -55808,30 +55828,20 @@
     {
       "date": "2026-08-07",
       "cat": "signing",
-      "tag": "Move",
-      "tone": "neutral",
-      "player": "Galbreath",
-      "pos": "",
+      "tag": "Waived",
+      "tone": "crimson",
+      "player": "J.J. Galbreath",
+      "pos": "TE",
       "playerId": null,
       "isElevation": false
     },
     {
       "date": "2026-08-07",
       "cat": "signing",
-      "tag": "Move",
-      "tone": "neutral",
-      "player": "A.T",
+      "tag": "Waived",
+      "tone": "crimson",
+      "player": "A.T. Perry",
       "pos": "WR",
-      "playerId": null,
-      "isElevation": false
-    },
-    {
-      "date": "2026-08-07",
-      "cat": "signing",
-      "tag": "Move",
-      "tone": "neutral",
-      "player": "Perry",
-      "pos": "",
       "playerId": null,
       "isElevation": false
     },
@@ -55857,12 +55867,12 @@
     },
     {
       "date": "2026-08-05",
-      "cat": "signing",
-      "tag": "Move",
-      "tone": "neutral",
-      "player": "Reverted WR Cole Burgess",
-      "pos": "",
-      "playerId": null,
+      "cat": "ir",
+      "tag": "Placed IR",
+      "tone": "crimson",
+      "player": "Cole Burgess",
+      "pos": "WR",
+      "playerId": "5192448",
       "isElevation": false
     },
     {
@@ -55878,11 +55888,11 @@
     {
       "date": "2026-08-04",
       "cat": "signing",
-      "tag": "Waived",
+      "tag": "Waived/Inj",
       "tone": "crimson",
-      "player": "Waived/injured WR Cole Burgess",
-      "pos": "",
-      "playerId": null,
+      "player": "Cole Burgess",
+      "pos": "WR",
+      "playerId": "5192448",
       "isElevation": false
     },
     {
@@ -55891,7 +55901,7 @@
       "tag": "Signed 53",
       "tone": "blue",
       "player": "Rayshawn Jenkins",
-      "pos": "",
+      "pos": "S",
       "playerId": null,
       "isElevation": false
     },
@@ -55901,7 +55911,7 @@
       "tag": "Released",
       "tone": "crimson",
       "player": "Darnell Savage",
-      "pos": "",
+      "pos": "S",
       "playerId": null,
       "isElevation": false
     },
@@ -55911,28 +55921,18 @@
       "tag": "Signed 53",
       "tone": "blue",
       "player": "Rayshawn Jenkins",
-      "pos": "",
+      "pos": "S",
       "playerId": null,
       "isElevation": false
     },
     {
       "date": "2026-07-28",
-      "cat": "signing",
-      "tag": "Move",
-      "tone": "neutral",
+      "cat": "ir",
+      "tag": "Reserve",
+      "tone": "amber",
       "player": "Donte Kent",
       "pos": "CB",
       "playerId": "4608004",
-      "isElevation": false
-    },
-    {
-      "date": "2026-07-28",
-      "cat": "signing",
-      "tag": "Move",
-      "tone": "neutral",
-      "player": "Joey Porter Jr",
-      "pos": "DB",
-      "playerId": null,
       "isElevation": false
     }
   ],

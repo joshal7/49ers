@@ -55812,13 +55812,13 @@
     {
       "date": "2026-11-26",
       "cat": "ps",
-      "tag": "PS Elev (1/3)",
+      "tag": "PS Elev (2/3)",
       "tone": "gold",
       "player": "Kani Walker",
       "pos": "CB",
       "playerId": "4682749",
       "isElevation": true,
-      "elevationNum": 1
+      "elevationNum": 2
     },
     {
       "date": "2026-11-24",
@@ -55832,23 +55832,25 @@
     },
     {
       "date": "2026-11-21",
-      "cat": "signing",
-      "tag": "Move",
-      "tone": "neutral",
+      "cat": "ps",
+      "tag": "PS Elev (1/3)",
+      "tone": "gold",
       "player": "Shaq Thompson",
       "pos": "LB",
       "playerId": "2978313",
-      "isElevation": false
+      "isElevation": true,
+      "elevationNum": 1
     },
     {
       "date": "2026-11-21",
-      "cat": "signing",
-      "tag": "Move",
-      "tone": "neutral",
+      "cat": "ps",
+      "tag": "PS Elev (1/3)",
+      "tone": "gold",
       "player": "Tre'Davious White",
       "pos": "CB",
       "playerId": "3042717",
-      "isElevation": false
+      "isElevation": true,
+      "elevationNum": 1
     },
     {
       "date": "2026-11-18",
@@ -55933,21 +55935,11 @@
     },
     {
       "date": "2026-11-11",
-      "cat": "signing",
-      "tag": "Released",
-      "tone": "crimson",
-      "player": "A.J",
-      "pos": "CB",
-      "playerId": null,
-      "isElevation": false
-    },
-    {
-      "date": "2026-11-11",
-      "cat": "signing",
-      "tag": "Move",
+      "cat": "ps",
+      "tag": "Cut PS",
       "tone": "neutral",
-      "player": "Woods",
-      "pos": "",
+      "player": "A.J. Woods",
+      "pos": "CB",
       "playerId": null,
       "isElevation": false
     },
@@ -55963,31 +55955,11 @@
     },
     {
       "date": "2026-11-10",
-      "cat": "signing",
-      "tag": "Trade",
-      "tone": "gold",
-      "player": "a 2027 fifth-round draft pick",
-      "pos": "DB",
-      "playerId": null,
-      "isElevation": false
-    },
-    {
-      "date": "2026-11-10",
-      "cat": "signing",
-      "tag": "Released",
-      "tone": "crimson",
-      "player": "A.J",
-      "pos": "DB",
-      "playerId": null,
-      "isElevation": false
-    },
-    {
-      "date": "2026-11-10",
-      "cat": "signing",
-      "tag": "Move",
+      "cat": "ps",
+      "tag": "Cut PS",
       "tone": "neutral",
-      "player": "Woods",
-      "pos": "",
+      "player": "A.J. Woods",
+      "pos": "DB",
       "playerId": null,
       "isElevation": false
     },
@@ -56048,26 +56020,16 @@
       "cat": "signing",
       "tag": "Released",
       "tone": "crimson",
-      "player": "C.J",
-      "pos": "",
-      "playerId": null,
-      "isElevation": false
-    },
-    {
-      "date": "2026-11-03",
-      "cat": "signing",
-      "tag": "Move",
-      "tone": "neutral",
-      "player": "Gardner-Johnson",
-      "pos": "",
+      "player": "C.J. Gardner-Johnson",
+      "pos": "S",
       "playerId": null,
       "isElevation": false
     },
     {
       "date": "2026-10-31",
-      "cat": "ps",
-      "tag": "Signed PS",
-      "tone": "neutral",
+      "cat": "signing",
+      "tag": "Signed 53",
+      "tone": "blue",
       "player": "Te'Cory Couch",
       "pos": "CB",
       "playerId": "4427348",
@@ -56085,9 +56047,9 @@
     },
     {
       "date": "2026-10-27",
-      "cat": "signing",
-      "tag": "Signed 53",
-      "tone": "blue",
+      "cat": "ps",
+      "tag": "Signed PS",
+      "tone": "neutral",
       "player": "Andre Jones Jr",
       "pos": "OLB",
       "playerId": null,
@@ -56095,21 +56057,11 @@
     },
     {
       "date": "2026-10-27",
-      "cat": "signing",
-      "tag": "Signed 53",
-      "tone": "blue",
-      "player": "A.J",
-      "pos": "CB",
-      "playerId": null,
-      "isElevation": false
-    },
-    {
-      "date": "2026-10-27",
-      "cat": "signing",
-      "tag": "Move",
+      "cat": "ps",
+      "tag": "Signed PS",
       "tone": "neutral",
-      "player": "Woods",
-      "pos": "",
+      "player": "A.J. Woods",
+      "pos": "CB",
       "playerId": null,
       "isElevation": false
     },
@@ -56155,21 +56107,11 @@
     },
     {
       "date": "2026-10-20",
-      "cat": "signing",
-      "tag": "Released",
-      "tone": "crimson",
-      "player": "A.J",
-      "pos": "CB",
-      "playerId": null,
-      "isElevation": false
-    },
-    {
-      "date": "2026-10-20",
-      "cat": "signing",
-      "tag": "Move",
+      "cat": "ps",
+      "tag": "Cut PS",
       "tone": "neutral",
-      "player": "Woods",
-      "pos": "",
+      "player": "A.J. Woods",
+      "pos": "CB",
       "playerId": null,
       "isElevation": false
     },
@@ -56215,9 +56157,9 @@
     },
     {
       "date": "2026-10-12",
-      "cat": "ps",
-      "tag": "Signed PS",
-      "tone": "neutral",
+      "cat": "signing",
+      "tag": "Signed 53",
+      "tone": "blue",
       "player": "Anthony Kendall",
       "pos": "CB",
       "playerId": null,
@@ -56257,43 +56199,35 @@
     },
     {
       "date": "2026-10-06",
-      "cat": "signing",
-      "tag": "Signed 53",
-      "tone": "blue",
-      "player": "A.J",
+      "cat": "ps",
+      "tag": "Signed PS",
+      "tone": "neutral",
+      "player": "A.J. Woods",
       "pos": "CB",
       "playerId": null,
       "isElevation": false
     },
     {
-      "date": "2026-10-06",
-      "cat": "signing",
-      "tag": "Move",
-      "tone": "neutral",
-      "player": "Woods",
-      "pos": "",
-      "playerId": null,
-      "isElevation": false
-    },
-    {
       "date": "2026-10-03",
-      "cat": "signing",
-      "tag": "Move",
-      "tone": "neutral",
+      "cat": "ps",
+      "tag": "PS Elev (2/3)",
+      "tone": "gold",
       "player": "Te'Cory Couch",
       "pos": "CB",
       "playerId": "4427348",
-      "isElevation": false
+      "isElevation": true,
+      "elevationNum": 2
     },
     {
       "date": "2026-10-03",
-      "cat": "signing",
-      "tag": "Move",
-      "tone": "neutral",
+      "cat": "ps",
+      "tag": "PS Elev (1/3)",
+      "tone": "gold",
       "player": "Kani Walker",
       "pos": "CB",
       "playerId": "4682749",
-      "isElevation": false
+      "isElevation": true,
+      "elevationNum": 1
     },
     {
       "date": "2026-09-30",
@@ -56318,9 +56252,9 @@
     },
     {
       "date": "2026-09-25",
-      "cat": "ps",
-      "tag": "Signed PS",
-      "tone": "neutral",
+      "cat": "signing",
+      "tag": "Signed 53",
+      "tone": "blue",
       "player": "Greg Dortch",
       "pos": "WR",
       "playerId": "4037235",
@@ -56403,8 +56337,8 @@
       "cat": "signing",
       "tag": "Released",
       "tone": "crimson",
-      "player": "OLD Cade Denhoff",
-      "pos": "",
+      "player": "Cade Denhoff",
+      "pos": "OLB",
       "playerId": null,
       "isElevation": false
     },
@@ -56463,7 +56397,7 @@
       "cat": "signing",
       "tag": "Released",
       "tone": "crimson",
-      "player": "D.J",
+      "player": "D.J. Miller",
       "pos": "CB",
       "playerId": null,
       "isElevation": false
@@ -56471,28 +56405,18 @@
     {
       "date": "2026-08-29",
       "cat": "signing",
-      "tag": "Move",
-      "tone": "neutral",
-      "player": "Miller",
-      "pos": "",
-      "playerId": null,
-      "isElevation": false
-    },
-    {
-      "date": "2026-08-29",
-      "cat": "signing",
-      "tag": "Move",
-      "tone": "neutral",
+      "tag": "Released",
+      "tone": "crimson",
       "player": "Wande Owens",
-      "pos": "",
+      "pos": "S",
       "playerId": null,
       "isElevation": false
     },
     {
       "date": "2026-08-29",
       "cat": "signing",
-      "tag": "Move",
-      "tone": "neutral",
+      "tag": "Released",
+      "tone": "crimson",
       "player": "Otis Reese",
       "pos": "LB",
       "playerId": null,
@@ -56501,8 +56425,8 @@
     {
       "date": "2026-08-29",
       "cat": "signing",
-      "tag": "Move",
-      "tone": "neutral",
+      "tag": "Released",
+      "tone": "crimson",
       "player": "Quentin Skinner",
       "pos": "WR",
       "playerId": null,
@@ -56559,16 +56483,6 @@
       "isElevation": false
     },
     {
-      "date": "2026-08-20",
-      "cat": "signing",
-      "tag": "Waived",
-      "tone": "crimson",
-      "player": "Tommy Akingbesote",
-      "pos": "DT",
-      "playerId": null,
-      "isElevation": false
-    },
-    {
       "date": "2026-08-18",
       "cat": "signing",
       "tag": "Signed 53",
@@ -56576,16 +56490,6 @@
       "player": "Greg Gaines",
       "pos": "DT",
       "playerId": "3127294",
-      "isElevation": false
-    },
-    {
-      "date": "2026-08-18",
-      "cat": "signing",
-      "tag": "Waived",
-      "tone": "crimson",
-      "player": "Tommy Akingbesote",
-      "pos": "DT",
-      "playerId": null,
       "isElevation": false
     },
     {
@@ -56673,18 +56577,8 @@
       "cat": "signing",
       "tag": "Signed 53",
       "tone": "blue",
-      "player": "D.J",
+      "player": "D.J. Miller",
       "pos": "CB",
-      "playerId": null,
-      "isElevation": false
-    },
-    {
-      "date": "2026-07-31",
-      "cat": "signing",
-      "tag": "Move",
-      "tone": "neutral",
-      "player": "Miller",
-      "pos": "",
       "playerId": null,
       "isElevation": false
     },
@@ -56694,17 +56588,17 @@
       "tag": "Released",
       "tone": "crimson",
       "player": "Wande Owens",
-      "pos": "",
+      "pos": "S",
       "playerId": null,
       "isElevation": false
     },
     {
       "date": "2026-07-30",
       "cat": "signing",
-      "tag": "Waived",
+      "tag": "Waived/Inj",
       "tone": "crimson",
-      "player": "Waived/injured WR Jalen Virgil",
-      "pos": "",
+      "player": "Jalen Virgil",
+      "pos": "WR",
       "playerId": null,
       "isElevation": false
     },
@@ -56735,16 +56629,6 @@
       "tone": "blue",
       "player": "Quentin Skinner",
       "pos": "WR",
-      "playerId": null,
-      "isElevation": false
-    },
-    {
-      "date": "2026-07-14",
-      "cat": "signing",
-      "tag": "Move",
-      "tone": "neutral",
-      "player": "Jets",
-      "pos": "",
       "playerId": null,
       "isElevation": false
     },
@@ -56783,9 +56667,9 @@
       "cat": "signing",
       "tag": "Signed 53",
       "tone": "blue",
-      "player": "T/G Jude Bowry",
-      "pos": "",
-      "playerId": null,
+      "player": "Jude Bowry",
+      "pos": "OT",
+      "playerId": "4869533",
       "isElevation": false
     },
     {
@@ -56793,9 +56677,9 @@
       "cat": "signing",
       "tag": "Signed 53",
       "tone": "blue",
-      "player": "T/G Jude Bowry",
-      "pos": "",
-      "playerId": null,
+      "player": "Jude Bowry",
+      "pos": "OT",
+      "playerId": "4869533",
       "isElevation": false
     },
     {
@@ -56831,16 +56715,6 @@
     {
       "date": "2026-06-11",
       "cat": "signing",
-      "tag": "Signed 53",
-      "tone": "blue",
-      "player": "Max Tomczak",
-      "pos": "WR",
-      "playerId": null,
-      "isElevation": false
-    },
-    {
-      "date": "2026-06-11",
-      "cat": "signing",
       "tag": "Waived",
       "tone": "crimson",
       "player": "Gabriel Benyard",
@@ -56851,10 +56725,20 @@
     {
       "date": "2026-06-01",
       "cat": "signing",
+      "tag": "Waived",
+      "tone": "crimson",
+      "player": "Daryl Porter Jr",
+      "pos": "CB",
+      "playerId": null,
+      "isElevation": false
+    },
+    {
+      "date": "2026-06-01",
+      "cat": "signing",
       "tag": "Signed 53",
       "tone": "blue",
-      "player": "Daryl Porter Jr. Signed WR Mac Dalena",
-      "pos": "CB",
+      "player": "Mac Dalena",
+      "pos": "WR",
       "playerId": null,
       "isElevation": false
     },
@@ -56865,16 +56749,6 @@
       "tone": "blue",
       "player": "Demetrius Flannigan-Fowles",
       "pos": "LB",
-      "playerId": null,
-      "isElevation": false
-    },
-    {
-      "date": "2026-05-27",
-      "cat": "signing",
-      "tag": "Released",
-      "tone": "crimson",
-      "player": "Max Tomczak",
-      "pos": "WR",
       "playerId": null,
       "isElevation": false
     },
@@ -56973,43 +56847,183 @@
       "cat": "signing",
       "tag": "Signed 53",
       "tone": "blue",
-      "player": "Max Tomczak",
+      "player": "Davison Igbinosum",
+      "pos": "CB",
+      "playerId": null,
+      "isElevation": false
+    },
+    {
+      "date": "2026-05-07",
+      "cat": "signing",
+      "tag": "Signed 53",
+      "tone": "blue",
+      "player": "TJ Parker",
+      "pos": "LB",
+      "playerId": "4870886",
+      "isElevation": false
+    },
+    {
+      "date": "2026-05-07",
+      "cat": "signing",
+      "tag": "Signed 53",
+      "tone": "blue",
+      "player": "Jalon Kilgore",
+      "pos": "S",
+      "playerId": "5076951",
+      "isElevation": false
+    },
+    {
+      "date": "2026-05-07",
+      "cat": "signing",
+      "tag": "Signed 53",
+      "tone": "blue",
+      "player": "Zane Durant",
+      "pos": "DT",
+      "playerId": "4685347",
+      "isElevation": false
+    },
+    {
+      "date": "2026-04-30",
+      "cat": "signing",
+      "tag": "Signed 53",
+      "tone": "blue",
+      "player": "Ben VanSumeren",
+      "pos": "RB",
+      "playerId": null,
+      "isElevation": false
+    },
+    {
+      "date": "2026-03-27",
+      "cat": "signing",
+      "tag": "Signed 53",
+      "tone": "blue",
+      "player": "Damar Hamlin",
+      "pos": "S",
+      "playerId": "4036060",
+      "isElevation": false
+    },
+    {
+      "date": "2026-03-27",
+      "cat": "signing",
+      "tag": "Signed 53",
+      "tone": "blue",
+      "player": "Trent Sherfield",
+      "pos": "WR",
+      "playerId": "3122168",
+      "isElevation": false
+    },
+    {
+      "date": "2026-03-26",
+      "cat": "signing",
+      "tag": "Signed 53",
+      "tone": "blue",
+      "player": "Lloyd Cushenberry III",
+      "pos": "C",
+      "playerId": "4035448",
+      "isElevation": false
+    },
+    {
+      "date": "2026-03-26",
+      "cat": "signing",
+      "tag": "Signed 53",
+      "tone": "blue",
+      "player": "Austin Corbett",
+      "pos": "C",
+      "playerId": "3056608",
+      "isElevation": false
+    },
+    {
+      "date": "2026-03-16",
+      "cat": "signing",
+      "tag": "Signed 53",
+      "tone": "blue",
+      "player": "Geno Stone",
+      "pos": "S",
+      "playerId": "4240575",
+      "isElevation": false
+    },
+    {
+      "date": "2026-03-13",
+      "cat": "signing",
+      "tag": "Signed 53",
+      "tone": "blue",
+      "player": "Mitch Wishnowsky",
+      "pos": "P",
+      "playerId": null,
+      "isElevation": false
+    },
+    {
+      "date": "2026-03-12",
+      "cat": "signing",
+      "tag": "Signed 53",
+      "tone": "blue",
+      "player": "Bradley Chubb",
+      "pos": "LB",
+      "playerId": "3116733",
+      "isElevation": false
+    },
+    {
+      "date": "2026-03-12",
+      "cat": "signing",
+      "tag": "Signed 53",
+      "tone": "blue",
+      "player": "Dee Alford",
+      "pos": "CB",
+      "playerId": "4401823",
+      "isElevation": false
+    },
+    {
+      "date": "2026-03-12",
+      "cat": "signing",
+      "tag": "Signed 53",
+      "tone": "blue",
+      "player": "Kyle Allen",
+      "pos": "QB",
+      "playerId": "3115293",
+      "isElevation": false
+    },
+    {
+      "date": "2026-03-09",
+      "cat": "signing",
+      "tag": "Released",
+      "tone": "crimson",
+      "player": "Dane Jackson",
+      "pos": "CB",
+      "playerId": null,
+      "isElevation": false
+    },
+    {
+      "date": "2026-03-09",
+      "cat": "signing",
+      "tag": "Released",
+      "tone": "crimson",
+      "player": "Curtis Samuel",
       "pos": "WR",
       "playerId": null,
       "isElevation": false
     },
     {
-      "date": "2026-05-08",
+      "date": "2026-03-06",
       "cat": "signing",
-      "tag": "Signed 53",
-      "tone": "blue",
-      "player": "Cade Denhoff",
-      "pos": "OLB",
-      "playerId": null,
-      "isElevation": false
-    },
-    {
-      "date": "2026-05-08",
-      "cat": "signing",
-      "tag": "Signed 53",
-      "tone": "blue",
-      "player": "Bruno Fina",
-      "pos": "G",
-      "playerId": null,
-      "isElevation": false
-    },
-    {
-      "date": "2026-05-08",
-      "cat": "signing",
-      "tag": "Signed 53",
-      "tone": "blue",
-      "player": "De'Metrius Weatherspoon",
-      "pos": "G",
+      "tag": "Released",
+      "tone": "crimson",
+      "player": "Taron Johnson",
+      "pos": "CB",
       "playerId": null,
       "isElevation": false
     }
   ],
   "psElevations": [
+    {
+      "player": "Kani Walker",
+      "pos": "CB",
+      "playerId": "4682749",
+      "used": 2,
+      "max": 3,
+      "remaining": 1,
+      "rosterBucket": "practice_squad",
+      "lastDate": "2026-11-26"
+    },
     {
       "player": "Trent Sherfield",
       "pos": "WR",
@@ -57021,14 +57035,34 @@
       "lastDate": "2026-11-09"
     },
     {
-      "player": "Kani Walker",
+      "player": "Te'Cory Couch",
       "pos": "CB",
-      "playerId": "4682749",
+      "playerId": "4427348",
+      "used": 2,
+      "max": 3,
+      "remaining": 1,
+      "rosterBucket": "practice_squad",
+      "lastDate": "2026-10-03"
+    },
+    {
+      "player": "Shaq Thompson",
+      "pos": "LB",
+      "playerId": "2978313",
       "used": 1,
       "max": 3,
       "remaining": 2,
       "rosterBucket": "practice_squad",
-      "lastDate": "2026-11-26"
+      "lastDate": "2026-11-21"
+    },
+    {
+      "player": "Tre'Davious White",
+      "pos": "CB",
+      "playerId": "3042717",
+      "used": 1,
+      "max": 3,
+      "remaining": 2,
+      "rosterBucket": "practice_squad",
+      "lastDate": "2026-11-21"
     },
     {
       "player": "Geno Stone",
@@ -57049,16 +57083,6 @@
       "remaining": 2,
       "rosterBucket": "practice_squad",
       "lastDate": "2026-10-12"
-    },
-    {
-      "player": "Te'Cory Couch",
-      "pos": "CB",
-      "playerId": "4427348",
-      "used": 1,
-      "max": 3,
-      "remaining": 2,
-      "rosterBucket": "practice_squad",
-      "lastDate": "2026-09-26"
     },
     {
       "player": "Frank Gore Jr.",

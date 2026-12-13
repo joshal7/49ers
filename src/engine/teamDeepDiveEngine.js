@@ -818,32 +818,214 @@ export function buildWeeklySnapMatrixModel(
 // 4. CHRONOLOGICAL 1-LINE TRANSACTIONS LEDGER & PS ELEVATION COUNTER (Wave 2A)
 // =============================================================================
 
-const POS_PREFIX_RE = /^(?:QBs?|RBs?|FBs?|WRs?|TEs?|OLs?|OTs?|OGs?|Gs?|Cs?|DLs?|DEs?|DTs?|NTs?|EDGEs?|LBs?|ILBs?|OLBs?|MLBs?|CBs?|DBs?|Ss?|FSs?|SSs?|Ks?|Ps?|LSs?)\s+/i;
+const TX_POS_CORE =
+  '(?:QBs?|RBs?|FBs?|HBs?|WRs?|TEs?|OLs?|OTs?|OGs?|OCs?|LTs?|RTs?|LGs?|RGs?|Ts?|Gs?|Cs?|DLs?|DEs?|DTs?|NTs?|EDGEs?|EDs?|LDEs?|RDEs?|LDTs?|RDTs?|LBs?|ILBs?|OLBs?|MLBs?|WLBs?|SLBs?|CBs?|DBs?|Ss?|FSs?|SSs?|SAFs?|Ks?|PKs?|Ps?|LSs?|KRs?|PRs?)';
+const TX_POS_TYPO_MAP = {
+  OLD: 'OLB',
+  LN: 'LB',
+  RN: 'RB',
+  RD: 'RB'
+};
+const POS_PREFIX_RE = new RegExp(
+  `^(?:${TX_POS_CORE}(?:\\/${TX_POS_CORE})?|OLD|LN|RN|RD)\\s+`,
+  'i'
+);
+
+const TX_SENTENCE_START_VERB_RE_SRC =
+  '(?:Re-?signed|Re-?sign|SIgned|Signed|Waived\\/injured|Waived|Waiving|Released|Terminated|Cut|Activated|Activating|Placed|PLaced|Placing|Place|Paced|Elevated|Elevating|Elevate|Elevation|Designated|Reinstated|Acquired|Acquire|Traded|Claimed|Restored|Restructured|Promoted|Reverted|Agreed|Exercised|Declined|Tendered|Announced|Assigned|Hired|Fired|Named|Opened|Cleared|Received|Suspended)';
+
+const TX_NON_PLAYER_STAFF_RE =
+  /^(?:Hired|Fired|Named)\b|^Promoted\s+[^.]+\s+to\s+(?:senior\s+|executive\s+|vice\s+president|president|director|coordinator|general\s+manager|head\s+coach|assistant|chief\s+of\s+staff|scout|analyst)/i;
+
+const TX_DRAFT_PICK_ONLY_RE =
+  /^(?:a\s+|an\s+|their\s+|the\s+)?(?:conditional\s+)?(?:20\d{2}\s+)?(?:first|second|third|fourth|fifth|sixth|seventh|1st|2nd|3rd|[4-7]th)[- ]round(?:\s+draft)?\s+(?:pick|selection)s?\b/i;
+
+const TX_LEADING_VERB_RE = new RegExp(
+  `^(?:${TX_SENTENCE_START_VERB_RE_SRC})\\s+`,
+  'i'
+);
+
+/**
+ * Splits a multi-sentence ESPN transaction description into clean individual sentences.
+ * Preserves dotted initials (C.J., A.J., D.K., N.Y.) and suffixes (Jr., Sr., St.) inside sentences,
+ * while splitting properly when Jr./Sr. ends a sentence before the next transaction verb,
+ * and avoiding splits on ESPN typos before lowercase words ("contract. extension.").
+ */
+export function splitEspnTransactionSentences(description = '') {
+  const normalized = String(description || '')
+    .replace(/[\u2018\u2019]/g, "'")
+    .replace(/\.\s+(Jr|Sr)\.{1,2}/gi, ' $1.')
+    .replace(/\.\.(?=\s+[A-Z])/g, '.')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (!normalized) return [];
+
+  const suffixBeforeVerb = new RegExp(
+    `\\b(Jr|Sr|St|II|III|IV|V)\\.(?=\\s+${TX_SENTENCE_START_VERB_RE_SRC}\\b)`,
+    'gi'
+  );
+  const singleInitialNotBeforeVerb = new RegExp(
+    `(^|\\s)([A-Z])\\.(?=\\s+(?!${TX_SENTENCE_START_VERB_RE_SRC}\\b)[A-Z][a-z])`,
+    'g'
+  );
+  // Also repair occasional ESPN missing-period run-on sentences ("... Wesley Brown Released LB Benton Whitley")
+  const missingPeriodBeforeVerbPos = new RegExp(
+    `(?<=[a-z])\\s+(?=(?:Re-?signed|Signed|Waived\\/injured|Waived|Released|Placed|Activated|Elevated|Designated|Reinstated|Acquired|Traded|Claimed)\\s+${TX_POS_CORE}\\s+[A-Z])`,
+    'g'
+  );
+
+  return normalized
+    // 1. Mark genuine sentence boundaries right after Jr./Sr./St./V. when followed by a new action verb
+    .replace(suffixBeforeVerb, '$1__DOT____SENT_BREAK__')
+    // 2. Protect dotted initial pairs (C.J., A.J., T.J., N.Y., L.A., etc.)
+    .replace(/\b([A-Za-z])\.([A-Za-z])\./g, '$1__DOT__$2__DOT__')
+    // 3. Protect single-letter initials followed by a space & capitalized non-verb name (e.g. "T. Higgins")
+    .replace(singleInitialNotBeforeVerb, '$1$2__DOT__')
+    // 4. Protect remaining Jr./Sr./St./Mr./Dr. inside a sentence
+    .replace(/\b(Jr|Sr|St|Mr|Dr)\./gi, '$1__DOT__')
+    // 5. Repair ESPN mid-sentence period typo before lowercase word ("contract. extension.")
+    .replace(/\.\s+(?=[a-z])/g, ' ')
+    // 6. Repair occasional missing period before "<Verb> <POS> <Name>"
+    .replace(missingPeriodBeforeVerbPos, '__SENT_BREAK__')
+    // 7. Split on explicit sentence breaks or period followed by whitespace + uppercase letter / end
+    .split(/__SENT_BREAK__\s*|\.\s+(?=[A-Z])|\.(?=$)/)
+    .map(s =>
+      s
+        .replace(/__DOT__/g, '.')
+        .replace(/__SENT_BREAK__/g, '')
+        .replace(/^[.,;\s]+|[.,;\s]+$/g, '')
+        .trim()
+    )
+    .filter(s => s.length >= 6 && /\s/.test(s));
+}
+
+/**
+ * Splits compound sentences that combine two distinct destinations/actions under one verb, e.g.:
+ * - "Placed TE Erick All Jr. on injured reserve and TE Josh Kattus on practice squad injured reserve"
+ * - "Released OL Albert Reese IV from the active roster and WR James Proche II from the practice squad"
+ * - "Signed LB Gabe Jacas to a rookie contract and placed him on the non-football injury list"
+ * - "Released WR Bo Melton and signed him to the practice squad"
+ * - "Signed CB Brandon Johnson and waived TE Harrison Bryant"
+ */
+function splitCompoundTransactionClause(sentence = '') {
+  const s = String(sentence || '').trim();
+  if (!s) return [];
+
+  // Pattern A1: "<Verb> <Player> <optional prep...> and placed/designated/reverted/signed/re-signed him/them <rest>"
+  const samePlayerFollowUp = s.match(
+    /^((?:Signed|Re-?signed|Claimed|Acquired|Released|Waived)\s+(.+?)(?:\s+(?:to|from|off)\s+[^,]+?)?)\s+and\s+(placed|designated|reverted|re-?signed|signed)\s+(?:him|them)\s+(.+)$/i
+  );
+  if (samePlayerFollowUp) {
+    return [
+      samePlayerFollowUp[1].trim(),
+      `${samePlayerFollowUp[3]} ${samePlayerFollowUp[2].trim()} ${samePlayerFollowUp[4].trim()}`
+    ];
+  }
+
+  // Pattern A2: "<Verb1> <Player1> and <Verb2> <POS> <Player2...>" (e.g. "Signed CB X and waived TE Y")
+  const twoActionVerbs = s.match(
+    new RegExp(
+      `^(.+?)\\s+and\\s+((?:re-?signed|signed|waived\\/injured|waived|released|placed|activated|elevated|designated|reinstated)\\s+${TX_POS_CORE}\\s+.+)$`,
+      'i'
+    )
+  );
+  if (twoActionVerbs) {
+    return [twoActionVerbs[1].trim(), twoActionVerbs[2].trim()];
+  }
+
+  // Pattern B: "Placed <A> on <List1> and <B> on <List2>" (e.g. IR + NFI, or IR + PS IR)
+  const dualPlaced = s.match(
+    /^(Placed|PLaced|Placing|Place|Paced)\s+(.+?)\s+(?:on|in)\s+([^,]+?)\s+and\s+(.+?)\s+(?:on|in)\s+(.+)$/i
+  );
+  if (dualPlaced) {
+    return [
+      `${dualPlaced[1]} ${dualPlaced[2].trim()} on ${dualPlaced[3].trim()}`,
+      `${dualPlaced[1]} ${dualPlaced[4].trim()} on ${dualPlaced[5].trim()}`
+    ];
+  }
+
+  // Pattern C: "Released/Waived <A> from <List1> and <B> from <List2>" (e.g. active roster + practice squad)
+  const dualFrom = s.match(
+    /^(Released|Waived|Activated|Reinstated)\s+(.+?)\s+(?:from|off)\s+(.+?)\s+and\s+(.+?)\s+(?:from|off)\s+(.+)$/i
+  );
+  if (dualFrom && !/\bwaivers?\b/i.test(dualFrom[3])) {
+    return [
+      `${dualFrom[1]} ${dualFrom[2].trim()} from ${dualFrom[3].trim()}`,
+      `${dualFrom[1]} ${dualFrom[4].trim()} from ${dualFrom[5].trim()}`
+    ];
+  }
+
+  // Pattern D: "Signed <A> to <contract1> and <B> to <contract2>" (different destinations/deals)
+  const dualSignedTo = s.match(
+    /^(Signed|Re-?signed)\s+(.+?)\s+to\s+(a\s+[^,]+?contract[^,]*|the\s+practice\s+squad|the\s+active\s+roster)\s+and\s+(.+?)\s+to\s+(a\s+[^,]+?contract[^,]*|the\s+practice\s+squad|the\s+active\s+roster)$/i
+  );
+  if (dualSignedTo) {
+    return [
+      `${dualSignedTo[1]} ${dualSignedTo[2].trim()} to ${dualSignedTo[3].trim()}`,
+      `${dualSignedTo[1]} ${dualSignedTo[4].trim()} to ${dualSignedTo[5].trim()}`
+    ];
+  }
+
+  return [s];
+}
+
+function normalizePosToken(rawPos = '') {
+  const cleaned = String(rawPos || '').trim().toUpperCase();
+  if (!cleaned) return '';
+  if (TX_POS_TYPO_MAP[cleaned]) return TX_POS_TYPO_MAP[cleaned];
+  if (cleaned.includes('/')) {
+    return cleaned
+      .split('/')
+      .map(p => p.replace(/S$/i, ''))
+      .map(p => (p === '' ? 'S' : p))
+      .join('/');
+  }
+  // Preserve "S" (Safety) and "LS" (Long Snapper), strip plural trailing "s" from WRs, DLs, Ts, Ss, etc.
+  if (cleaned === 'S' || cleaned === 'LS' || cleaned === 'FS' || cleaned === 'SS') return cleaned;
+  if (cleaned === 'SS' || cleaned === 'SSS') return 'S';
+  if (/^[A-Z]+S$/.test(cleaned) && cleaned.length >= 2) {
+    const singular = cleaned.slice(0, -1);
+    if (singular === 'L') return 'LS';
+    return singular;
+  }
+  return cleaned;
+}
 
 function extractPosAndPlayerName(rawChunk = '') {
   const cleaned = String(rawChunk || '')
-    .replace(/^(?:and|with|for|the)\s+/i, '')
+    .replace(/^(?:and|with|for|the|undrafted\s+free\s+agents?|UDFAs?)\s+/i, '')
+    .replace(/^(?:undrafted\s+free\s+agents?|UDFAs?)\s+/i, '')
     .replace(/[.,;]+$/g, '')
     .trim();
   if (!cleaned) return { pos: '', player: '' };
 
   let pos = '';
   let rest = cleaned;
-  // Handle occasional doubled pos typos in ESPN feed ("DL DL Viliami Fehoko")
-  for (let i = 0; i < 2; i += 1) {
+  // Strip leading UDFA qualifier + position prefix; only strip a doubled position typo when identical (e.g. "DL DL Viliami Fehoko"),
+  // so players whose first name resembles a different position token (e.g. "DT LT Overton") are never truncated!
+  for (let i = 0; i < 3; i += 1) {
+    if (/^(?:undrafted\s+free\s+agents?|UDFAs?)\s+/i.test(rest)) {
+      rest = rest.replace(/^(?:undrafted\s+free\s+agents?|UDFAs?)\s+/i, '').trim();
+      continue;
+    }
     const m = rest.match(POS_PREFIX_RE);
     if (!m) break;
-    pos = m[0].trim().replace(/s$/i, '').toUpperCase();
+    const candidatePos = normalizePosToken(m[0].trim());
+    if (pos && candidatePos !== pos) break;
+    pos = candidatePos;
     rest = rest.slice(m[0].length).trim();
   }
 
-  // Stop before trailing qualifiers ("from the practice squad", "off injured reserve", "to a ...", "with an injury ...")
+  // Stop before trailing qualifiers ("from the practice squad", "off injured reserve", "in injured reserve", "active/non-football injury", "to a ...", "as a restricted free agent", "remains on ...")
   const player = rest
+    .replace(/to\s+a\s+(?:one|two|three|four|five|six|seven|\d+)-year\b[\s\S]*$/i, '')
     .replace(
-      /\s+(?:from|off|to|on|for|with|via|after|out of|by|in exchange|pending|following)\b[\s\S]*$/i,
+      /\s+(?:from|off|to|on|for|with|via|after|out of|by|in\s+(?:exchange|injured|the\s+reserve|reserve|pup|nfi)|active\/(?:pup|nfi|non-football)|pending|following|as an?\b|as\s+(?:restricted|exclusive|unrestricted)\b|remains?\s+on\b|will\s+remain\b|announced\s+his\b|one\s+game\b|\d+\s+games?\b)[\s\S]*$/i,
       ''
     )
+    .replace(/['’]s\s+contract\b[\s\S]*$/i, '')
     .replace(/\s*\([^)]*\)\s*$/g, '')
+    .replace(/\s+\.\s*$/g, '')
     .trim();
 
   return { pos, player };
@@ -852,74 +1034,240 @@ function extractPosAndPlayerName(rawChunk = '') {
 function classifyTransactionClause(clause = '') {
   const low = String(clause || '').toLowerCase();
 
-  if (/\belevated\b/.test(low) && /\bpractice squad\b|\bactive roster\b/.test(low)) {
+  // 0. Ignore front-office / coaching hires, firings, and stray non-player feed noise
+  if (TX_NON_PLAYER_STAFF_RE.test(clause)) {
+    return { cat: 'ignore', tag: 'Ignore', tone: 'neutral', isElevation: false };
+  }
+
+  // 1. Standard Practice Squad Elevations (including ESPN typos "Elevating"/"Elevate"/"Elevation" & club "standard elevation")
+  if (
+    /\b(?:elevated|elevating|elevate|elevation)\b/.test(low) ||
+    /\bstandard\s+elevation\b/.test(low)
+  ) {
     return { cat: 'ps', tag: 'PS Elev', tone: 'gold', isElevation: true };
   }
-  if (/\bdesignated\b[\s\S]{0,60}\breturn\b|\b21-day\b|\bopened\b[\s\S]{0,30}\bpractice window\b/.test(low)) {
+
+  // 2. Practice Squad Injured List / Exception List (must precede generic IR/Reserve checks!)
+  if (/\b(?:placed|placing|place|paced)\b[\s\S]*\bpractice\s+squad[\s/]+injured\b/.test(low)) {
+    return { cat: 'ps', tag: 'PS IR', tone: 'amber', isElevation: false };
+  }
+  if (/\b(?:placed|placing|place|paced)\b[\s\S]*\bpractice\s+squad\s+exception\b/.test(low)) {
+    return { cat: 'ps', tag: 'PS Exmpt', tone: 'neutral', isElevation: false };
+  }
+  if (/\b(?:reinstated|activated|activating)\b[\s\S]*\bpractice\s+squad[\s/]+injured\b/.test(low)) {
+    return { cat: 'ps', tag: 'PS Active', tone: 'emerald', isElevation: false };
+  }
+
+  // 3. Remaining on IR / 21-Day Practice Window
+  if (/\b(?:remains|will\s+remain)\s+on\s+injured\s+reserve\b/.test(low)) {
+    return { cat: 'ir', tag: 'On IR', tone: 'crimson', isElevation: false };
+  }
+  if (/\bdesignated\b[\s\S]*\breturn\b|\b21-day\b|\bopened\b[\s\S]*\bpractice\s+window\b/.test(low)) {
     return { cat: 'ir', tag: '21d Window', tone: 'emerald', isElevation: false };
   }
-  if (/\bactivated\b[\s\S]{0,60}\b(?:injured reserve|ir|pup|nfi|physically unable)\b/.test(low)) {
+
+  // 4. Active-53 IR / PUP / NFI / Suspended / Exempt / Reserve Activations & Reinstatements (including standalone "Activated <Player>.")
+  if (/\b(?:activated|activating)\b/.test(low)) {
     return { cat: 'ir', tag: 'Activated', tone: 'emerald', isElevation: false };
-  }
-  if (/\bplaced\b[\s\S]{0,60}\b(?:injured reserve|ir)\b/.test(low)) {
-    return { cat: 'ir', tag: 'Placed IR', tone: 'crimson', isElevation: false };
-  }
-  if (/\bplaced\b[\s\S]{0,60}\b(?:pup|nfi|reserve|suspended|exempt|left squad)\b/.test(low)) {
-    return { cat: 'ir', tag: 'Reserve', tone: 'amber', isElevation: false };
   }
   if (/\breinstated\b/.test(low)) {
     return { cat: 'ir', tag: 'Reinstated', tone: 'emerald', isElevation: false };
   }
-  if (/\b(?:signed|re-signed|restored)\b[\s\S]{0,60}\bpractice squad\b/.test(low)) {
-    return { cat: 'ps', tag: 'Signed PS', tone: 'neutral', isElevation: false };
+
+  // 5. Retirements
+  if (/\breserve\/retired\b|\bretirement\b/.test(low)) {
+    return { cat: 'ir', tag: 'Retired', tone: 'neutral', isElevation: false };
   }
-  if (/\b(?:released|terminated|cut)\b[\s\S]{0,60}\bpractice squad\b/.test(low)) {
+
+  // 6. Placed on waivers -> Waived (before general Placed Reserve check)
+  if (/\b(?:placed|placing|place|paced)\b[\s\S]*\bon\s+waivers?\b/.test(low)) {
+    return { cat: 'signing', tag: 'Waived', tone: 'crimson', isElevation: false };
+  }
+
+  // 7. Active-53 IR Placements & Reversions (incl. ESPN typos "Paced"/"Place"/"Placing")
+  if (
+    /\b(?:placed|placing|place|paced)\b[\s\S]*\b(?:injured\s+reserve|ir)\b/.test(low) ||
+    /\breverted\b[\s\S]*\b(?:injured\s+reserve|ir)\b/.test(low)
+  ) {
+    return { cat: 'ir', tag: 'Placed IR', tone: 'crimson', isElevation: false };
+  }
+  if (
+    /\b(?:placed|placing|place|paced)\b[\s\S]*\b(?:pup|physically\s+unable|nfi|non-football|reserve|suspended|exempt|left\s+squad)\b/.test(
+      low
+    ) ||
+    /\bsuspended\b/.test(low)
+  ) {
+    return { cat: 'ir', tag: 'Reserve', tone: 'amber', isElevation: false };
+  }
+  if (/\breceived\s+practice\s+exemption\b|\binternational\s+(?:player\s+)?(?:pathway\s+)?(?:roster\s+)?exemption\b/.test(low)) {
+    return { cat: 'ir', tag: 'Exempt', tone: 'neutral', isElevation: false };
+  }
+  if (/\bcleared\b[\s\S]*\bprotocol\b/.test(low)) {
+    return { cat: 'ir', tag: 'Cleared', tone: 'emerald', isElevation: false };
+  }
+
+  // 8. Practice Squad Releases / Cuts (direction: FROM practice squad)
+  if (
+    /\b(?:released|terminated|cut|waived)\b[\s\S]*\b(?:from|off)\s+(?:the\s+)?practice\s+squad\b/.test(
+      low
+    ) ||
+    /\breleased\b[\s\S]*\bto\s+the\s+practice\s+squad\b/.test(low)
+  ) {
     return { cat: 'ps', tag: 'Cut PS', tone: 'neutral', isElevation: false };
   }
-  if (/\bacquired\b|\btraded\b/.test(low)) {
+
+  // 9. Signed / Promoted FROM Practice Squad TO Active 53 (must precede Signed PS!)
+  //    Covers:
+  //    - "Signed WR Brandin Cooks from the practice squad to the active roster"
+  //    - "Signed DT Naquan Jones from Minnesota's practice squad"
+  //    - "Signed ... to the active roster from the practice squad"
+  //    - "Signed ... off Buffalo's practice squad"
+  //    - "Promoted FB Adam Prentice to the active roster"
+  const signedOrPromotedFromPsToActive =
+    (/\b(?:signed|re-?signed|re-?sign|promoted|agreed)\b/.test(low) &&
+      (/\bto\s+the\s+active\s+roster\b/.test(low) ||
+        /\b(?:from|off)\s+(?:the\s+|[a-z0-9.'’\s-]{2,36}\s+)?practice\s+squad\b/.test(low))) &&
+    !/\bto\s+(?:the\s+)?practice\s+squad\b/.test(low);
+  if (signedOrPromotedFromPsToActive) {
+    return { cat: 'signing', tag: 'Signed 53', tone: 'blue', isElevation: false };
+  }
+
+  // 10. Signed / Re-signed / Assigned TO Practice Squad (direction: TO practice squad or ON PS contract)
+  if (
+    /\b(?:signed|re-?signed|re-?sign|restored|assigned|agreed)\b/.test(low) &&
+    (/\bto\s+(?:the\s+)?practice\s+squad\b/.test(low) ||
+      /\bon\s+a\s+practice\s+squad\s+contract\b/.test(low))
+  ) {
+    return { cat: 'ps', tag: 'Signed PS', tone: 'neutral', isElevation: false };
+  }
+
+  // 11. Trades
+  if (/\b(?:acquired|acquire|traded)\b/.test(low)) {
     return { cat: 'signing', tag: 'Trade', tone: 'gold', isElevation: false };
   }
-  if (/\bclaimed\b[\s\S]{0,40}\bwaivers?\b/.test(low)) {
+
+  // 12. Waiver Claims (handles ESPN typo "off waives" & standalone "Claimed <Player> from <Team>")
+  if (/\bclaimed\b/.test(low)) {
     return { cat: 'signing', tag: 'Claimed', tone: 'blue', isElevation: false };
   }
-  if (/\bsigned\b[\s\S]{0,50}\b(?:extension|contract extension)\b|\bagreed to (?:a )?[\d-]+-year/.test(low)) {
+
+  // 13. Extensions, Fifth-Year Options, Tenders, Restructures
+  if (
+    /\b(?:signed|re-?signed|re-?sign|agreed)\b[\s\S]*\b(?:extension|contract\s+extension)\b|\bagreed\s+to\s+(?:a\s+)?[\d-]+-year/.test(
+      low
+    )
+  ) {
     return { cat: 'signing', tag: 'Extended', tone: 'emerald', isElevation: false };
+  }
+  if (/\bexercised\b[\s\S]*\b(?:fifth-year|5th[\s-]?year)\s+options?\b/.test(low)) {
+    return { cat: 'signing', tag: '5th-Yr Opt', tone: 'emerald', isElevation: false };
+  }
+  if (/\btendered\b/.test(low)) {
+    return { cat: 'signing', tag: 'Tendered', tone: 'blue', isElevation: false };
   }
   if (/\brestructured\b/.test(low)) {
     return { cat: 'signing', tag: 'Restructure', tone: 'gold', isElevation: false };
   }
-  if (/\b(?:signed|re-signed)\b/.test(low)) {
+
+  // 14. Active-Roster Signings / Agreed to Terms
+  if (
+    /\b(?:signed|re-?signed|re-?sign)\b|\bagreed\s+to\s+terms?\b|\bto\s+(?:udfa\s+|rookie\s+)?contracts?\b/.test(
+      low
+    )
+  ) {
     return { cat: 'signing', tag: 'Signed 53', tone: 'blue', isElevation: false };
   }
-  if (/\bwaived\b/.test(low)) {
+
+  // 15. Waived / Waived-Injured / Released / Terminated
+  if (/\bwaived\/injured\b/.test(low)) {
+    return { cat: 'signing', tag: 'Waived/Inj', tone: 'crimson', isElevation: false };
+  }
+  if (/\b(?:waived|waiving)\b/.test(low)) {
     return { cat: 'signing', tag: 'Waived', tone: 'crimson', isElevation: false };
   }
-  if (/\breleased\b|\bcut\b|\bterminated\b/.test(low)) {
+  if (/\b(?:released|cut|terminated)\b/.test(low)) {
     return { cat: 'signing', tag: 'Released', tone: 'crimson', isElevation: false };
   }
+
   return { cat: 'signing', tag: 'Move', tone: 'neutral', isElevation: false };
 }
 
 function splitClauseIntoPlayers(clause = '') {
-  // Strip leading action verb phrase ("Elevated ", "Activated ", "Placed ", "Signed ", "Waived ", "Released ", "Re-signed ", "Designated ", "Acquired ", "Reinstated ", "Claimed ", "Restructured ")
-  const stripped = String(clause || '')
+  let working = String(clause || '').trim();
+  if (!working) return [];
+
+  // Special phrasing: "T Lane Johnson announced his retirement"
+  const subjRetired = working.match(/^(.+?)\s+announced\s+(?:his|their)\s+retirement\b/i);
+  if (subjRetired) {
+    working = subjRetired[1].trim();
+  } else {
+    // Strip leading action verb + known filler preambles
+    working = working
+      .replace(TX_LEADING_VERB_RE, '')
+      .replace(/^to\s+terms?\s+with\s+/i, '')
+      .replace(/^the\s+contracts?\s+of\s+/i, '')
+      .replace(/^all\s+contracts\s+with\s+/i, '')
+      .replace(/^the\s+retirement\s+of\s+/i, '')
+      .replace(/^the\s+(?:fifth-year|5th[\s-]?year)\s+options?\s+(?:on|for)\s+/i, '')
+      .replace(/^practice\s+exemption\s+for\s+/i, '')
+      .replace(/^that\s+/i, '')
+      .trim();
+  }
+  if (!working) return [];
+
+  // Handle pick-for-player trades ("Traded a first-round pick... to Miami Dolphins for WR Jaylen Waddle...")
+  if (/^(?:acquired|acquire|traded)\b/i.test(clause)) {
+    const beforeExchange = working
+      .replace(/\s+(?:from|to|in exchange|for)\b[\s\S]*$/i, '')
+      .trim();
+    if (TX_DRAFT_PICK_ONLY_RE.test(beforeExchange)) {
+      const forMatch = working.match(/\b(?:in\s+exchange\s+)?for\s+(.+)$/i);
+      if (forMatch && forMatch[1]) {
+        working = forMatch[1].trim();
+      } else {
+        return [];
+      }
+    }
+  }
+
+  // Strip embedded per-player qualifiers inside multi-player lists BEFORE splitting on `,` / `and`:
+  // e.g. "LB Yasir Abdullah off waivers from Jacksonville, OLB Jared Ivey from Seattle and T Cameron Williams from Philadelphia"
+  // e.g. "TE Tanner Hudson from the practice squad and WR Mitchell Tinsley from Houston's practice squad to the active roster"
+  // e.g. "TE Brenden Bates from injured reserve and DE Benton Whitley"
+  const normalizedMulti = working
     .replace(
-      /^(?:re-?signed|signed|waived|released|terminated|cut|activated|placed|elevated|designated|reinstated|acquired|traded|claimed|restored|restructured|exercised|tendered)\s+/i,
+      /\s+off\s+(?:waivers?|waives?)(?:\s+from\s+(?:the\s+)?[A-Z][a-zA-Z.'\s]+?)?(?=\s*,\s*|\s+and\s+|$)/gi,
       ''
     )
-    .trim();
-  if (!stripped) return [];
+    .replace(
+      /\s+(?:from|off)\s+(?:the\s+|[A-Z][a-zA-Z.'\s]+?\s+)?practice\s+squad(?:\s+to\s+the\s+active\s+roster)?(?=\s*,\s*|\s+and\s+|$)/gi,
+      ''
+    )
+    .replace(
+      /\s+(?:from|off)\s+(?:the\s+)?(?:reserve\/)?(?:injured\s+reserve|physically\s+unable\s+to\s+perform|non-football\s+(?:injury|illness)|pup|nfi)(?:\s+list)?(?=\s*,\s*|\s+and\s+|$)/gi,
+      ''
+    )
+    .replace(
+      /\s+from\s+(?:the\s+)?(?:New\s+York\s+(?:Jets|Giants)|Los\s+Angeles\s+(?:Rams|Chargers)|Kansas\s+City|Green\s+Bay|New\s+England|New\s+Orleans|San\s+Francisco|Tampa\s+Bay|Las\s+Vegas|N\.Y\.\s+(?:Jets|Giants)|L\.A\.\s+(?:Rams|Chargers)|[A-Z][a-z]+)(?=\s*,\s*|\s+and\s+|$)/g,
+      ''
+    )
+    .replace(/\s+to\s+(?:a\s+)?(?:rookie|UDFA|[\w-]+-year)?\s*contracts?(?=\s*,\s*|\s+and\s+|$)/gi, '');
 
   // Extract subject portion before trailing prepositional target
-  const subjectPart = stripped
+  const subjectPart = normalizedMulti
     .replace(
-      /\s+(?:from|off|to|on|for|with|via|after|in exchange|pending|following)\b[\s\S]*$/i,
+      /\s+(?:from|off|to|on|for|with|via|after|in\s+(?:exchange|injured|the\s+reserve|reserve|pup|nfi)|active\/(?:pup|nfi|non-football)|pending|following|as an?\b|as\s+(?:restricted|exclusive|unrestricted)\b|remains?\s+on\b|will\s+remain\b|one\s+game\b|\d+\s+games?\b)[\s\S]*$/i,
       ''
     )
     .trim();
 
-  // Split multi-player lists ("LB Jalen Graham and WR Malik Turner", "DLs Kevin Givens and Sebastian Valdez", "A, B and C")
-  const rawParts = subjectPart
+  // Split multi-player lists ("LB Jalen Graham and WR Malik Turner", "DLs Kevin Givens and Sebastian Valdez", "A, B, and C")
+  // Repair occasional ESPN typo ", P and Ryan Wright" -> ", P Ryan Wright"
+  const repairedSubject = subjectPart.replace(
+    new RegExp(`(,\\s*${TX_POS_CORE})\\s+and\\s+([A-Z])`, 'g'),
+    '$1 $2'
+  );
+  const rawParts = repairedSubject
     .split(/\s*,\s*and\s+|\s+and\s+|\s*,\s*/i)
     .map(s => s.trim())
     .filter(Boolean);
@@ -927,10 +1275,15 @@ function splitClauseIntoPlayers(clause = '') {
   let inheritedPos = '';
   const results = [];
   for (const part of rawParts) {
+    if (TX_DRAFT_PICK_ONLY_RE.test(part) || /\b(?:draft\s+)?picks?\b|\bselection\b/i.test(part)) {
+      continue;
+    }
     const parsed = extractPosAndPlayerName(part);
     if (parsed.pos) inheritedPos = parsed.pos;
     const playerName = parsed.player;
     if (!playerName || playerName.length < 3 || /^\d+$/.test(playerName)) continue;
+    // Skip non-player prose fragments (single words without a space when no roster match can exist)
+    if (!playerName.includes(' ')) continue;
     results.push({
       player: playerName,
       pos: parsed.pos || inheritedPos
@@ -965,52 +1318,42 @@ export function parseEspnTransactionsToLedger(
     const desc = String(tx.description || '').trim();
     if (!desc) continue;
 
-    // Split multi-sentence transaction notes into individual sentences, preserving Jr./Sr./St.
-    const sentences = desc
-      .replace(/\b(Jr|Sr|St)\./gi, '$1__DOT__')
-      .split(/\.\s+|\.(?=$)/)
-      .map(s => s.replace(/__DOT__/g, '.').trim())
-      .filter(Boolean);
+    const sentences = splitEspnTransactionSentences(desc);
 
     for (const sentence of sentences) {
-      const cls = classifyTransactionClause(sentence);
-      const subjects = splitClauseIntoPlayers(sentence);
-      if (subjects.length === 0) {
-        const key = `${rawDate}|${cls.tag}|${normNameKey(sentence.slice(0, 40))}`;
-        if (seenKeys.has(key)) continue;
-        seenKeys.add(key);
-        atomicMoves.push({
-          date: rawDate,
-          cat: cls.cat,
-          tag: cls.tag,
-          tone: cls.tone,
-          player: sentence.slice(0, 56),
-          pos: '',
-          playerId: null,
-          isElevation: false
-        });
-        continue;
-      }
+      const subClauses = splitCompoundTransactionClause(sentence);
+      for (const clause of subClauses) {
+        const cls = classifyTransactionClause(clause);
+        if (cls.cat === 'ignore') continue;
 
-      for (const subj of subjects) {
-        const nk = normNameKey(subj.player);
-        const rosterMatch = rosterByNorm.get(nk) || null;
-        const resolvedName = rosterMatch?.name || subj.player;
-        const resolvedPos = rosterMatch?.position || subj.pos || '';
-        const dedupeKey = `${rawDate}|${cls.tag}|${nk}`;
-        if (seenKeys.has(dedupeKey)) continue;
-        seenKeys.add(dedupeKey);
+        const subjects = splitClauseIntoPlayers(clause);
+        if (subjects.length === 0) {
+          // Skip pick-only trades or non-player sentences cleanly rather than emitting broken prose fragments
+          if (cls.tag === 'Trade' || cls.tag === 'Move') continue;
+          continue;
+        }
 
-        atomicMoves.push({
-          date: rawDate,
-          cat: cls.cat,
-          tag: cls.tag,
-          tone: cls.tone,
-          player: resolvedName,
-          pos: resolvedPos,
-          playerId: rosterMatch?.id || null,
-          isElevation: Boolean(cls.isElevation && rawDate >= regSeasonElevationStartIso)
-        });
+        for (const subj of subjects) {
+          const nk = normNameKey(subj.player);
+          if (!nk) continue;
+          const rosterMatch = rosterByNorm.get(nk) || null;
+          const resolvedName = rosterMatch?.name || subj.player;
+          const resolvedPos = rosterMatch?.position || subj.pos || '';
+          const dedupeKey = `${rawDate}|${cls.tag}|${nk}`;
+          if (seenKeys.has(dedupeKey)) continue;
+          seenKeys.add(dedupeKey);
+
+          atomicMoves.push({
+            date: rawDate,
+            cat: cls.cat,
+            tag: cls.tag,
+            tone: cls.tone,
+            player: resolvedName,
+            pos: resolvedPos,
+            playerId: rosterMatch?.id || null,
+            isElevation: Boolean(cls.isElevation && rawDate >= regSeasonElevationStartIso)
+          });
+        }
       }
     }
   }
@@ -1068,7 +1411,7 @@ export function parseEspnTransactionsToLedger(
 export function mergeTransactionsLedgers(
   existingMoves = [],
   incomingRawTransactions = [],
-  { teamRoster = [], seasonYear = 2026, maxItems = 120 } = {}
+  { teamRoster = [], seasonYear = 2026, maxItems = 120, replaceCoveredRange = null } = {}
 ) {
   const incoming = parseEspnTransactionsToLedger(incomingRawTransactions, {
     teamRoster,
@@ -1082,9 +1425,35 @@ export function mergeTransactionsLedgers(
     if (nk && !rosterByNorm.has(nk)) rosterByNorm.set(nk, p);
   }
 
+  // Full live ESPN team feeds (typically 40–100+ raw entries covering the entire season) are authoritative
+  // for all dates >= oldestIncomingDate, so stale or previously misparsed rows from static JSON never linger.
+  const incomingDates = incoming.transactions.map(m => m.date).filter(Boolean).sort();
+  const oldestIncomingDate = incomingDates[0] || '';
+  const shouldReplaceRange =
+    replaceCoveredRange === true ||
+    (replaceCoveredRange !== false && Array.isArray(incomingRawTransactions) && incomingRawTransactions.length >= 10 && Boolean(oldestIncomingDate));
+
+  // Track (date|player) pairs present in incoming so incremental merges also supersede stale tags on the same player/date
+  const incomingDatePlayerSet = new Set();
+  for (const m of incoming.transactions) {
+    const nk = normNameKey(m.player);
+    if (m.date && nk) incomingDatePlayerSet.add(`${m.date}|${nk}`);
+  }
+
+  const filteredExisting = (existingMoves || []).filter(m => {
+    if (!m || !m.date || !m.player) return false;
+    const pName = String(m.player).trim();
+    // Always prune malformed single-word fragment rows (e.g. legacy "C.J" / "West" / "extension" artifacts)
+    if (!pName.includes(' ')) return false;
+    if (shouldReplaceRange && m.date >= oldestIncomingDate) return false;
+    const nk = normNameKey(pName);
+    if (incomingDatePlayerSet.has(`${m.date}|${nk}`)) return false;
+    return true;
+  });
+
   const merged = [];
   const seen = new Set();
-  for (const m of [...incoming.transactions, ...(existingMoves || [])]) {
+  for (const m of [...incoming.transactions, ...filteredExisting]) {
     if (!m || !m.date || !m.player) continue;
     const baseTag = String(m.tag || 'Move').replace(/\s*\(\d+\/3\)$/, '');
     const nk = normNameKey(m.player);

@@ -21711,6 +21711,93 @@ await testAsync('Wave 1 & Wave 2 Deep-Dive Engines (Game Logs, Players, Snap Mat
   );
   assert.equal(reMerged.psElevations.find(e => /malik turner/i.test(e.player))?.used, 2, 'Live transaction merge must deduplicate without double-counting elevations');
 
+  // 4b. Direction-aware PS->53 promotions, dotted initials (C.J. West), Jr. boundaries, T/RT prefixes, compound clauses & stale-row eviction
+  const hardenedTx = parseEspnTransactionsToLedger(
+    [
+      {
+        date: '2026-12-09T08:00Z',
+        description:
+          'Signed WR Brandin Cooks from the practice squad to the active roster. Signed LB Milo Eifler and DL Timmy Horne to the practice squad. Released CB Brandon Codrington from the practice squad. Placed DL C.J. West on injured reserve.'
+      },
+      {
+        date: '2026-12-08T08:00Z',
+        description:
+          'Placed S Malik Mustapha on injured reserve. Signed DL McKinnley Jackson from the practice squad to the active roster. Signed CB Art Green to the practice squad.'
+      },
+      {
+        date: '2026-11-28T08:00Z',
+        description:
+          'Activated T Austen Pleasants from injured reserve. Placed RT Colton McKivitz on injured reserve. Signed DT Naquan Jones from Minnesota\'s practice squad.'
+      },
+      {
+        date: '2026-11-15T08:00Z',
+        description:
+          'Waived CB Daryl Porter Jr. Signed WR Mac Dalena to a contract. Placed TE Erick All Jr. on injured reserve and TE Josh Kattus on practice squad injured reserve. Released WR Bo Melton and signed him to the practice squad. Signed DT LT Overton to a rookie contract. Hired John Doe as assistant coach. HOCKEY'
+      }
+    ],
+    { teamRoster: rosterData.players, seasonYear: 2026 }
+  );
+  const cooksDec9 = hardenedTx.transactions.find(m => m.date === '2026-12-09' && /brandin cooks/i.test(m.player));
+  assert.equal(cooksDec9?.tag, 'Signed 53', `Brandin Cooks signed FROM PS to active roster must be Signed 53 (got ${cooksDec9?.tag})`);
+  assert.equal(cooksDec9?.cat, 'signing', 'Brandin Cooks active-roster promotion must be in signing (53-Man) category');
+  const mckinnleyDec8 = hardenedTx.transactions.find(m => m.date === '2026-12-08' && /mckinnley jackson/i.test(m.player));
+  assert.equal(mckinnleyDec8?.tag, 'Signed 53', `McKinnley Jackson signed FROM PS to active roster must be Signed 53 (got ${mckinnleyDec8?.tag})`);
+  const naquanPoach = hardenedTx.transactions.find(m => /naquan jones/i.test(m.player));
+  assert.equal(naquanPoach?.tag, 'Signed 53', `Signing from another club's practice squad must be Signed 53 (got ${naquanPoach?.tag})`);
+  const miloPs = hardenedTx.transactions.find(m => m.date === '2026-12-09' && /milo eifler/i.test(m.player));
+  assert.equal(miloPs?.tag, 'Signed PS', 'Signing TO the practice squad must remain Signed PS');
+  const cjWestIr = hardenedTx.transactions.find(m => m.date === '2026-12-09' && /c\.?j\.?\s+west/i.test(m.player));
+  assert.equal(cjWestIr?.tag, 'Placed IR', `C.J. West must remain intact as Placed IR (got ${JSON.stringify(cjWestIr)})`);
+  assert.ok(!hardenedTx.transactions.some(m => m.player === 'C.J' || m.player === 'West'), 'Dotted initials must never split into single-word fragments');
+  const austenAct = hardenedTx.transactions.find(m => /austen pleasants/i.test(m.player));
+  assert.equal(austenAct?.player, 'Austen Pleasants', `T prefix must be stripped from Austen Pleasants (got ${austenAct?.player})`);
+  const mckivitzIr = hardenedTx.transactions.find(m => /colton mckivitz/i.test(m.player));
+  assert.equal(mckivitzIr?.player, 'Colton McKivitz', `RT prefix must be stripped from Colton McKivitz (got ${mckivitzIr?.player})`);
+  const darylPorter = hardenedTx.transactions.find(m => /daryl porter/i.test(m.player));
+  const macDalena = hardenedTx.transactions.find(m => /mac dalena/i.test(m.player));
+  assert.equal(darylPorter?.tag, 'Waived', 'Sentence-ending Jr. before Signed must split cleanly');
+  assert.equal(macDalena?.tag, 'Signed 53', 'Sentence following Jr. must parse as Signed 53');
+  const erickAllIr = hardenedTx.transactions.find(m => /erick all/i.test(m.player));
+  const joshKattusPsIr = hardenedTx.transactions.find(m => /josh kattus/i.test(m.player));
+  assert.equal(erickAllIr?.tag, 'Placed IR', 'Compound Placed X on IR and Y on PS IR must classify X as Placed IR');
+  assert.equal(joshKattusPsIr?.tag, 'PS IR', 'Compound Placed X on IR and Y on PS IR must classify Y as PS IR');
+  const boMeltonRel = hardenedTx.transactions.find(m => /bo melton/i.test(m.player) && m.tag === 'Released');
+  const boMeltonPs = hardenedTx.transactions.find(m => /bo melton/i.test(m.player) && m.tag === 'Signed PS');
+  assert.ok(boMeltonRel && boMeltonPs, 'Released X and signed him to PS must emit both Released and Signed PS');
+  const ltOverton = hardenedTx.transactions.find(m => /lt overton/i.test(m.player));
+  assert.equal(ltOverton?.player, 'LT Overton', 'Distinct second token like DT LT Overton must never truncate player first name');
+  assert.ok(!hardenedTx.transactions.some(m => /john doe|hockey/i.test(m.player)), 'Staff hires and stray feed noise must be filtered out');
+
+  // Legacy corrupted moves (Brandin Cooks = Signed PS, C.J / West = Move) must be evicted cleanly on merge
+  const staleMerged = mergeTransactionsLedgers(
+    [
+      { date: '2026-12-09', cat: 'ps', tag: 'Signed PS', tone: 'neutral', player: 'Brandin Cooks', pos: 'WR' },
+      { date: '2026-12-09', cat: 'signing', tag: 'Move', tone: 'neutral', player: 'C.J', pos: 'DL' },
+      { date: '2026-12-09', cat: 'signing', tag: 'Move', tone: 'neutral', player: 'West', pos: '' }
+    ],
+    [
+      {
+        date: '2026-12-09T08:00Z',
+        description: 'Signed WR Brandin Cooks from the practice squad to the active roster. Placed DL C.J. West on injured reserve.'
+      }
+    ],
+    { teamRoster: rosterData.players, seasonYear: 2026 }
+  );
+  assert.equal(
+    staleMerged.transactions.filter(m => m.date === '2026-12-09' && /brandin cooks/i.test(m.player)).length,
+    1,
+    'Merge must supersede stale Brandin Cooks Signed PS row with Signed 53 (zero duplicates)'
+  );
+  assert.equal(
+    staleMerged.transactions.find(m => m.date === '2026-12-09' && /brandin cooks/i.test(m.player))?.tag,
+    'Signed 53',
+    'Merged Brandin Cooks row must be Signed 53'
+  );
+  assert.ok(
+    !staleMerged.transactions.some(m => m.player === 'C.J' || m.player === 'West'),
+    'Merge must evict malformed single-word fragments like C.J and West'
+  );
+
   // 5. Upcoming Free Agents (UFA/RFA/ERFA + Void-Year flags) & Positional Cap Spend
   assert.ok(faModel.targetFaYear === 2027 && faModel.counts.ALL >= 10 && faModel.counts.UFA >= 5, `Expected 2027 expiring FA contracts, got ${JSON.stringify(faModel.counts)}`);
   assert.ok(faModel.players.some(p => p.hasVoidYears), 'Must flag expiring contracts carrying void-year dead cap acceleration');

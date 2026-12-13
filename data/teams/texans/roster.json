@@ -55786,6 +55786,137 @@
   },
   "transactions": [
     {
+      "date": "2026-12-12",
+      "cat": "ps",
+      "tag": "PS Elev (2/3)",
+      "tone": "gold",
+      "player": "Josh Kelly",
+      "pos": "WR",
+      "playerId": "4575558",
+      "isElevation": true,
+      "elevationNum": 2
+    },
+    {
+      "date": "2026-12-09",
+      "cat": "ir",
+      "tag": "Placed IR",
+      "tone": "crimson",
+      "player": "David Montgomery",
+      "pos": "RB",
+      "playerId": "4035538",
+      "isElevation": false
+    },
+    {
+      "date": "2026-12-09",
+      "cat": "signing",
+      "tag": "Signed 53",
+      "tone": "blue",
+      "player": "Caleb Johnson",
+      "pos": "LB",
+      "playerId": "4051069",
+      "isElevation": false
+    },
+    {
+      "date": "2026-12-09",
+      "cat": "ps",
+      "tag": "PS Active",
+      "tone": "emerald",
+      "player": "Jawhar Jordan",
+      "pos": "RB",
+      "playerId": "4429939",
+      "isElevation": false
+    },
+    {
+      "date": "2026-12-09",
+      "cat": "ps",
+      "tag": "Cut PS",
+      "tone": "neutral",
+      "player": "Junior Tafuna",
+      "pos": "DT",
+      "playerId": "4695607",
+      "isElevation": false
+    },
+    {
+      "date": "2026-12-09",
+      "cat": "ps",
+      "tag": "Signed PS",
+      "tone": "neutral",
+      "player": "Evan Beerntsen",
+      "pos": "G",
+      "playerId": null,
+      "isElevation": false
+    },
+    {
+      "date": "2026-12-09",
+      "cat": "ps",
+      "tag": "Signed PS",
+      "tone": "neutral",
+      "player": "Austin Deculus",
+      "pos": "OT",
+      "playerId": null,
+      "isElevation": false
+    },
+    {
+      "date": "2026-12-08",
+      "cat": "ir",
+      "tag": "Placed IR",
+      "tone": "crimson",
+      "player": "David Montgomery",
+      "pos": "RB",
+      "playerId": "4035538",
+      "isElevation": false
+    },
+    {
+      "date": "2026-12-08",
+      "cat": "signing",
+      "tag": "Signed 53",
+      "tone": "blue",
+      "player": "Caleb Johnson",
+      "pos": "LB",
+      "playerId": "4051069",
+      "isElevation": false
+    },
+    {
+      "date": "2026-12-08",
+      "cat": "ir",
+      "tag": "Reinstated",
+      "tone": "emerald",
+      "player": "Jawhar Jordan",
+      "pos": "RB",
+      "playerId": "4429939",
+      "isElevation": false
+    },
+    {
+      "date": "2026-12-08",
+      "cat": "signing",
+      "tag": "Released",
+      "tone": "crimson",
+      "player": "Junior Tafuna",
+      "pos": "DT",
+      "playerId": "4695607",
+      "isElevation": false
+    },
+    {
+      "date": "2026-12-08",
+      "cat": "ps",
+      "tag": "Signed PS",
+      "tone": "neutral",
+      "player": "Evan Beerntsen",
+      "pos": "G",
+      "playerId": null,
+      "isElevation": false
+    },
+    {
+      "date": "2026-12-08",
+      "cat": "ps",
+      "tag": "Signed PS",
+      "tone": "neutral",
+      "player": "Austin Deculus",
+      "pos": "OT",
+      "playerId": null,
+      "isElevation": false
+    },
+    {
       "date": "2026-12-03",
       "cat": "ps",
       "tag": "Signed PS",
@@ -55797,9 +55928,9 @@
     },
     {
       "date": "2026-12-02",
-      "cat": "ps",
-      "tag": "Signed PS",
-      "tone": "neutral",
+      "cat": "signing",
+      "tag": "Signed 53",
+      "tone": "blue",
       "player": "Kenneth Murray Jr.",
       "pos": "LB",
       "playerId": "4241394",
@@ -55847,12 +55978,12 @@
     },
     {
       "date": "2026-11-30",
-      "cat": "signing",
-      "tag": "Move",
-      "tone": "neutral",
-      "player": "T James Neal",
-      "pos": "",
-      "playerId": null,
+      "cat": "ps",
+      "tag": "PS IR",
+      "tone": "amber",
+      "player": "James Neal III",
+      "pos": "OT",
+      "playerId": "5081880",
       "isElevation": false
     },
     {
@@ -55878,13 +56009,13 @@
     {
       "date": "2026-11-29",
       "cat": "ps",
-      "tag": "PS Elev (1/3)",
+      "tag": "PS Elev (2/3)",
       "tone": "gold",
       "player": "Caleb Johnson",
       "pos": "LB",
       "playerId": "4051069",
       "isElevation": true,
-      "elevationNum": 1
+      "elevationNum": 2
     },
     {
       "date": "2026-11-29",
@@ -55899,13 +56030,14 @@
     },
     {
       "date": "2026-11-28",
-      "cat": "signing",
-      "tag": "Move",
-      "tone": "neutral",
+      "cat": "ps",
+      "tag": "PS Elev (1/3)",
+      "tone": "gold",
       "player": "Caleb Johnson",
       "pos": "LB",
       "playerId": "4051069",
-      "isElevation": false
+      "isElevation": true,
+      "elevationNum": 1
     },
     {
       "date": "2026-11-25",
@@ -55939,9 +56071,9 @@
     },
     {
       "date": "2026-11-23",
-      "cat": "signing",
-      "tag": "Move",
-      "tone": "neutral",
+      "cat": "ps",
+      "tag": "PS IR",
+      "tone": "amber",
       "player": "Chris Braswell",
       "pos": "DE",
       "playerId": "4428989",
@@ -56184,21 +56316,11 @@
     },
     {
       "date": "2026-11-02",
-      "cat": "signing",
-      "tag": "Released",
-      "tone": "crimson",
+      "cat": "ps",
+      "tag": "Cut PS",
+      "tone": "neutral",
       "player": "Deuce Vaughn",
       "pos": "RB",
-      "playerId": null,
-      "isElevation": false
-    },
-    {
-      "date": "2026-11-02",
-      "cat": "signing",
-      "tag": "Move",
-      "tone": "neutral",
-      "player": "squad",
-      "pos": "",
       "playerId": null,
       "isElevation": false
     },
@@ -56295,16 +56417,6 @@
     {
       "date": "2026-10-17",
       "cat": "signing",
-      "tag": "Move",
-      "tone": "neutral",
-      "player": "Henry",
-      "pos": "LB",
-      "playerId": null,
-      "isElevation": false
-    },
-    {
-      "date": "2026-10-17",
-      "cat": "signing",
       "tag": "Waived",
       "tone": "crimson",
       "player": "Aiden Fisher",
@@ -56347,9 +56459,9 @@
       "cat": "ir",
       "tag": "Reinstated",
       "tone": "emerald",
-      "player": "RT Braden Smith",
-      "pos": "",
-      "playerId": null,
+      "player": "Braden Smith",
+      "pos": "OT",
+      "playerId": "3121595",
       "isElevation": false
     },
     {
@@ -56370,16 +56482,6 @@
       "player": "Bryce Oliver",
       "pos": "WR",
       "playerId": "4362617",
-      "isElevation": false
-    },
-    {
-      "date": "2026-10-14",
-      "cat": "ir",
-      "tag": "21d Window",
-      "tone": "emerald",
-      "player": "Henry",
-      "pos": "LB",
-      "playerId": null,
       "isElevation": false
     },
     {
@@ -56469,19 +56571,9 @@
       "cat": "ir",
       "tag": "Reinstated",
       "tone": "emerald",
-      "player": "M.J",
-      "pos": "DB",
-      "playerId": null,
-      "isElevation": false
-    },
-    {
-      "date": "2026-10-10",
-      "cat": "signing",
-      "tag": "Move",
-      "tone": "neutral",
-      "player": "Stewart",
-      "pos": "",
-      "playerId": null,
+      "player": "M.J. Stewart",
+      "pos": "S",
+      "playerId": "3116679",
       "isElevation": false
     },
     {
@@ -56566,9 +56658,9 @@
     },
     {
       "date": "2026-10-01",
-      "cat": "signing",
-      "tag": "Move",
-      "tone": "neutral",
+      "cat": "ps",
+      "tag": "PS IR",
+      "tone": "amber",
       "player": "Noah Whittingham",
       "pos": "RB",
       "playerId": null,
@@ -56576,9 +56668,9 @@
     },
     {
       "date": "2026-09-30",
-      "cat": "ps",
-      "tag": "Signed PS",
-      "tone": "neutral",
+      "cat": "signing",
+      "tag": "Signed 53",
+      "tone": "blue",
       "player": "Chris Braswell",
       "pos": "DE",
       "playerId": "4428989",
@@ -56596,9 +56688,9 @@
     },
     {
       "date": "2026-09-30",
-      "cat": "signing",
-      "tag": "Signed 53",
-      "tone": "blue",
+      "cat": "ps",
+      "tag": "Signed PS",
+      "tone": "neutral",
       "player": "Aaron Graves",
       "pos": "DT",
       "playerId": null,
@@ -56606,9 +56698,9 @@
     },
     {
       "date": "2026-09-30",
-      "cat": "signing",
-      "tag": "Signed 53",
-      "tone": "blue",
+      "cat": "ps",
+      "tag": "Signed PS",
+      "tone": "neutral",
       "player": "Caleb Johnson",
       "pos": "LB",
       "playerId": "4051069",
@@ -56616,9 +56708,9 @@
     },
     {
       "date": "2026-09-30",
-      "cat": "signing",
-      "tag": "Signed 53",
-      "tone": "blue",
+      "cat": "ps",
+      "tag": "Signed PS",
+      "tone": "neutral",
       "player": "Treyvhon Saunders",
       "pos": "WR",
       "playerId": "5085942",
@@ -56668,22 +56760,12 @@
     },
     {
       "date": "2026-09-23",
-      "cat": "signing",
-      "tag": "Move",
-      "tone": "neutral",
-      "player": "M.J",
-      "pos": "DB",
-      "playerId": null,
-      "isElevation": false
-    },
-    {
-      "date": "2026-09-23",
-      "cat": "signing",
-      "tag": "Move",
-      "tone": "neutral",
-      "player": "Stewart",
-      "pos": "",
-      "playerId": null,
+      "cat": "ir",
+      "tag": "21d Window",
+      "tone": "emerald",
+      "player": "M.J. Stewart",
+      "pos": "S",
+      "playerId": "3116679",
       "isElevation": false
     },
     {
@@ -56725,16 +56807,6 @@
       "tone": "neutral",
       "player": "Mark Gronowski",
       "pos": "QB",
-      "playerId": null,
-      "isElevation": false
-    },
-    {
-      "date": "2026-09-15",
-      "cat": "ir",
-      "tag": "Placed IR",
-      "tone": "crimson",
-      "player": "Henry",
-      "pos": "LB",
       "playerId": null,
       "isElevation": false
     },
@@ -56928,76 +57000,6 @@
       "pos": "WR",
       "playerId": "4429022",
       "isElevation": false
-    },
-    {
-      "date": "2026-08-24",
-      "cat": "signing",
-      "tag": "Signed 53",
-      "tone": "blue",
-      "player": "Deuce Vaughn",
-      "pos": "RB",
-      "playerId": null,
-      "isElevation": false
-    },
-    {
-      "date": "2026-08-24",
-      "cat": "signing",
-      "tag": "Signed 53",
-      "tone": "blue",
-      "player": "Caleb Johnson",
-      "pos": "LB",
-      "playerId": "4051069",
-      "isElevation": false
-    },
-    {
-      "date": "2026-08-24",
-      "cat": "signing",
-      "tag": "Signed 53",
-      "tone": "blue",
-      "player": "George Odum",
-      "pos": "S",
-      "playerId": "3050199",
-      "isElevation": false
-    },
-    {
-      "date": "2026-08-24",
-      "cat": "signing",
-      "tag": "Released",
-      "tone": "crimson",
-      "player": "Juwann Winfree",
-      "pos": "WR",
-      "playerId": null,
-      "isElevation": false
-    },
-    {
-      "date": "2026-08-24",
-      "cat": "signing",
-      "tag": "Waived",
-      "tone": "crimson",
-      "player": "Jha'Quan Jackson",
-      "pos": "WR",
-      "playerId": null,
-      "isElevation": false
-    },
-    {
-      "date": "2026-08-24",
-      "cat": "signing",
-      "tag": "Waived",
-      "tone": "crimson",
-      "player": "Josh Pitsenberger",
-      "pos": "RB",
-      "playerId": null,
-      "isElevation": false
-    },
-    {
-      "date": "2026-08-24",
-      "cat": "signing",
-      "tag": "Waived",
-      "tone": "crimson",
-      "player": "Waived/injured LB Marte Mapu",
-      "pos": "",
-      "playerId": null,
-      "isElevation": false
     }
   ],
   "psElevations": [
@@ -57022,6 +57024,26 @@
       "lastDate": "2026-09-26"
     },
     {
+      "player": "Josh Kelly",
+      "pos": "WR",
+      "playerId": "4575558",
+      "used": 2,
+      "max": 3,
+      "remaining": 1,
+      "rosterBucket": "practice_squad",
+      "lastDate": "2026-12-12"
+    },
+    {
+      "player": "Caleb Johnson",
+      "pos": "LB",
+      "playerId": "4051069",
+      "used": 2,
+      "max": 3,
+      "remaining": 1,
+      "rosterBucket": "practice_squad",
+      "lastDate": "2026-11-29"
+    },
+    {
       "player": "Lewis Bond",
       "pos": "WR",
       "playerId": "4683159",
@@ -57030,26 +57052,6 @@
       "remaining": 1,
       "rosterBucket": "practice_squad",
       "lastDate": "2026-09-26"
-    },
-    {
-      "player": "Caleb Johnson",
-      "pos": "LB",
-      "playerId": "4051069",
-      "used": 1,
-      "max": 3,
-      "remaining": 2,
-      "rosterBucket": "practice_squad",
-      "lastDate": "2026-11-29"
-    },
-    {
-      "player": "Josh Kelly",
-      "pos": "WR",
-      "playerId": "4575558",
-      "used": 1,
-      "max": 3,
-      "remaining": 2,
-      "rosterBucket": "practice_squad",
-      "lastDate": "2026-11-29"
     },
     {
       "player": "Chris Braswell",

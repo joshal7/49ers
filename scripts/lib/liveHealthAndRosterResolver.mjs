@@ -261,10 +261,11 @@ export function analyzeTeamTransactions(transactions = [], seasonYear = 2026, op
     const dateIso = tx.date;
     const dateMs = Date.parse(dateIso);
     const sentences = String(tx.description || '')
+      .replace(/\b(Jr|Sr)\.(?=\s+(?:Re-?signed|Signed|Waived|Released|Placed|Activated|Elevated|Designated|Reinstated|Acquired|Traded|Claimed|Restored|Restructured|Terminated|Promoted|Reverted|Agreed|Exercised|Tendered|Announced|Assigned|Opened|Suspended)\b)/gi, '$1__SENT_BREAK__')
       .replace(/\b([A-Za-z])\.([A-Za-z])\./g, '$1$2')
       .replace(/\b(Jr|Sr)\./gi, '$1')
-      .split(/(?<![\s.][A-Za-z])\.\s+|\.$/)
-      .map(s => s.trim())
+      .split(/__SENT_BREAK__\s*|(?<![\s.][A-Za-z])\.\s+|\.$/)
+      .map(s => s.replace(/__SENT_BREAK__/g, '').trim())
       .filter(Boolean);
 
     for (const sent of sentences) {
@@ -373,11 +374,11 @@ export function analyzeTeamTransactions(transactions = [], seasonYear = 2026, op
         continue;
       }
 
-      // 7. Signed / Promoted to active roster, Acquired via trade, or Claimed off waivers
+      // 7. Signed / Promoted to active roster (including "Signed X from the practice squad" / from another club's PS)
       if (
         (m =
-          sent.match(/^(?:Signed|Promoted)\s+(.+?)\s+(?:from\s+the\s+practice\s+squad\s+)?to\s+the\s+active\s+roster/i) ||
-          sent.match(/^Signed\s+(.+?)\s+from\s+[A-Z][a-zA-Z.'\s]+practice squad/i))
+          sent.match(/^(?:Signed|Promoted)\s+(.+?)\s+(?:from\s+(?:the\s+|[A-Za-z.'\s]+?\s+)?practice\s+squad\s+)?to\s+the\s+active\s+roster/i) ||
+          sent.match(/^(?:Signed|Promoted)\s+(.+?)\s+(?:from|off)\s+(?:the\s+|[A-Za-z.'\s]+?\s+)?practice\s+squad\b/i))
       ) {
         for (const nm of extractNamesFromClause(m[1])) {
           const st = ensurePlayer(nm, canonicalPlayerKey(nm));

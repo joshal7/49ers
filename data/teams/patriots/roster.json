@@ -56065,6 +56065,66 @@
   },
   "transactions": [
     {
+      "date": "2026-12-08",
+      "cat": "ps",
+      "tag": "Signed PS",
+      "tone": "neutral",
+      "player": "Brandon Allen",
+      "pos": "QB",
+      "playerId": null,
+      "isElevation": false
+    },
+    {
+      "date": "2026-12-08",
+      "cat": "ps",
+      "tag": "Signed PS",
+      "tone": "neutral",
+      "player": "Greg Van Roten",
+      "pos": "OL",
+      "playerId": null,
+      "isElevation": false
+    },
+    {
+      "date": "2026-12-08",
+      "cat": "ps",
+      "tag": "Signed PS",
+      "tone": "neutral",
+      "player": "Arron Mosby",
+      "pos": "LB",
+      "playerId": null,
+      "isElevation": false
+    },
+    {
+      "date": "2026-12-08",
+      "cat": "ps",
+      "tag": "Cut PS",
+      "tone": "neutral",
+      "player": "Xavier Holmes",
+      "pos": "LB",
+      "playerId": "4877877",
+      "isElevation": false
+    },
+    {
+      "date": "2026-12-08",
+      "cat": "ps",
+      "tag": "Cut PS",
+      "tone": "neutral",
+      "player": "Xavier Newman-Johnson",
+      "pos": "G",
+      "playerId": "4259186",
+      "isElevation": false
+    },
+    {
+      "date": "2026-12-08",
+      "cat": "ps",
+      "tag": "PS IR",
+      "tone": "amber",
+      "player": "Tanner Conner",
+      "pos": "TE",
+      "playerId": "4047422",
+      "isElevation": false
+    },
+    {
       "date": "2026-11-30",
       "cat": "ps",
       "tag": "Signed PS",
@@ -56089,9 +56149,9 @@
       "cat": "ir",
       "tag": "Activated",
       "tone": "emerald",
-      "player": "Romeo Doubs form injured reserve",
+      "player": "Romeo Doubs",
       "pos": "WR",
-      "playerId": null,
+      "playerId": "4361432",
       "isElevation": false
     },
     {
@@ -56127,33 +56187,24 @@
     },
     {
       "date": "2026-11-28",
-      "cat": "signing",
-      "tag": "Move",
-      "tone": "neutral",
-      "player": "A.J",
+      "cat": "ir",
+      "tag": "Placed IR",
+      "tone": "crimson",
+      "player": "A.J. Brown",
       "pos": "WR",
-      "playerId": null,
+      "playerId": "4047646",
       "isElevation": false
     },
     {
       "date": "2026-11-28",
-      "cat": "signing",
-      "tag": "Move",
-      "tone": "neutral",
-      "player": "Brown",
-      "pos": "",
-      "playerId": null,
-      "isElevation": false
-    },
-    {
-      "date": "2026-11-28",
-      "cat": "signing",
-      "tag": "Move",
-      "tone": "neutral",
+      "cat": "ps",
+      "tag": "PS Elev (1/3)",
+      "tone": "gold",
       "player": "Eric Gregory",
       "pos": "DT",
       "playerId": "4567171",
-      "isElevation": false
+      "isElevation": true,
+      "elevationNum": 1
     },
     {
       "date": "2026-11-25",
@@ -56311,9 +56362,9 @@
       "cat": "ir",
       "tag": "Reinstated",
       "tone": "emerald",
-      "player": "T Marcus Bryant",
-      "pos": "",
-      "playerId": null,
+      "player": "Marcus Bryant",
+      "pos": "OT",
+      "playerId": "4565293",
       "isElevation": false
     },
     {
@@ -56418,18 +56469,18 @@
     },
     {
       "date": "2026-10-23",
-      "cat": "signing",
-      "tag": "Move",
+      "cat": "ps",
+      "tag": "Signed PS",
       "tone": "neutral",
-      "player": "Assigned LB Benton Whitley",
-      "pos": "",
-      "playerId": null,
+      "player": "Benton Whitley",
+      "pos": "LB",
+      "playerId": "4247722",
       "isElevation": false
     },
     {
       "date": "2026-10-23",
-      "cat": "signing",
-      "tag": "Move",
+      "cat": "ps",
+      "tag": "Signed PS",
       "tone": "neutral",
       "player": "Xavier Newman-Johnson",
       "pos": "G",
@@ -56468,9 +56519,9 @@
     },
     {
       "date": "2026-10-19",
-      "cat": "ps",
-      "tag": "Signed PS",
-      "tone": "neutral",
+      "cat": "signing",
+      "tag": "Signed 53",
+      "tone": "blue",
       "player": "Elliott Davison",
       "pos": "S",
       "playerId": "4688366",
@@ -56518,22 +56569,12 @@
     },
     {
       "date": "2026-10-17",
-      "cat": "signing",
-      "tag": "Move",
-      "tone": "neutral",
-      "player": "A.J",
+      "cat": "ir",
+      "tag": "Activated",
+      "tone": "emerald",
+      "player": "A.J. Brown",
       "pos": "WR",
-      "playerId": null,
-      "isElevation": false
-    },
-    {
-      "date": "2026-10-17",
-      "cat": "signing",
-      "tag": "Move",
-      "tone": "neutral",
-      "player": "Brown",
-      "pos": "",
-      "playerId": null,
+      "playerId": "4047646",
       "isElevation": false
     },
     {
@@ -56548,29 +56589,19 @@
     },
     {
       "date": "2026-10-14",
-      "cat": "signing",
-      "tag": "Move",
-      "tone": "neutral",
-      "player": "A.J",
+      "cat": "ir",
+      "tag": "21d Window",
+      "tone": "emerald",
+      "player": "A.J. Brown",
       "pos": "WR",
-      "playerId": null,
+      "playerId": "4047646",
       "isElevation": false
     },
     {
       "date": "2026-10-14",
-      "cat": "signing",
-      "tag": "Move",
-      "tone": "neutral",
-      "player": "Brown",
-      "pos": "",
-      "playerId": null,
-      "isElevation": false
-    },
-    {
-      "date": "2026-10-14",
-      "cat": "signing",
-      "tag": "Move",
-      "tone": "neutral",
+      "cat": "ir",
+      "tag": "21d Window",
+      "tone": "emerald",
       "player": "Marcus Bryant",
       "pos": "OT",
       "playerId": "4565293",
@@ -56648,33 +56679,25 @@
     },
     {
       "date": "2026-10-10",
-      "cat": "signing",
-      "tag": "Move",
-      "tone": "neutral",
-      "player": "K.J",
+      "cat": "ps",
+      "tag": "PS Elev (1/3)",
+      "tone": "gold",
+      "player": "K.J. Britt",
       "pos": "LB",
       "playerId": null,
-      "isElevation": false
+      "isElevation": true,
+      "elevationNum": 1
     },
     {
       "date": "2026-10-10",
-      "cat": "signing",
-      "tag": "Move",
-      "tone": "neutral",
-      "player": "Britt",
-      "pos": "",
-      "playerId": null,
-      "isElevation": false
-    },
-    {
-      "date": "2026-10-10",
-      "cat": "signing",
-      "tag": "Move",
-      "tone": "neutral",
+      "cat": "ps",
+      "tag": "PS Elev (1/3)",
+      "tone": "gold",
       "player": "Elliott Davison",
       "pos": "S",
       "playerId": "4688366",
-      "isElevation": false
+      "isElevation": true,
+      "elevationNum": 1
     },
     {
       "date": "2026-10-09",
@@ -56692,7 +56715,7 @@
       "tag": "Signed 53",
       "tone": "blue",
       "player": "Mike Scott",
-      "pos": "",
+      "pos": "S",
       "playerId": null,
       "isElevation": false
     },
@@ -56761,8 +56784,8 @@
       "cat": "ps",
       "tag": "Signed PS",
       "tone": "neutral",
-      "player": "T Da'Metrius Weatherspoon",
-      "pos": "",
+      "player": "Da'Metrius Weatherspoon",
+      "pos": "T",
       "playerId": null,
       "isElevation": false
     },
@@ -56820,9 +56843,9 @@
     },
     {
       "date": "2026-09-23",
-      "cat": "ps",
-      "tag": "Signed PS",
-      "tone": "neutral",
+      "cat": "signing",
+      "tag": "Signed 53",
+      "tone": "blue",
       "player": "Jose Ramirez",
       "pos": "LB",
       "playerId": null,
@@ -56860,19 +56883,9 @@
     },
     {
       "date": "2026-09-22",
-      "cat": "ir",
-      "tag": "Placed IR",
-      "tone": "crimson",
-      "player": "Michael Onwenu",
-      "pos": "OL",
-      "playerId": null,
-      "isElevation": false
-    },
-    {
-      "date": "2026-09-22",
-      "cat": "ps",
-      "tag": "Signed PS",
-      "tone": "neutral",
+      "cat": "signing",
+      "tag": "Signed 53",
+      "tone": "blue",
       "player": "Mitch Wishnowsky",
       "pos": "P",
       "playerId": "4035685",
@@ -56991,22 +57004,12 @@
     },
     {
       "date": "2026-09-12",
-      "cat": "signing",
-      "tag": "Move",
-      "tone": "neutral",
-      "player": "A.J",
+      "cat": "ir",
+      "tag": "Placed IR",
+      "tone": "crimson",
+      "player": "A.J. Brown",
       "pos": "WR",
-      "playerId": null,
-      "isElevation": false
-    },
-    {
-      "date": "2026-09-12",
-      "cat": "signing",
-      "tag": "Move",
-      "tone": "neutral",
-      "player": "Brown",
-      "pos": "",
-      "playerId": null,
+      "playerId": "4047646",
       "isElevation": false
     },
     {
@@ -57067,7 +57070,7 @@
       "tag": "Waived",
       "tone": "crimson",
       "player": "Eric Butler",
-      "pos": "",
+      "pos": "S",
       "playerId": null,
       "isElevation": false
     },
@@ -57103,38 +57106,28 @@
     },
     {
       "date": "2026-09-01",
-      "cat": "signing",
-      "tag": "Signed 53",
-      "tone": "blue",
-      "player": "K.J",
+      "cat": "ps",
+      "tag": "Signed PS",
+      "tone": "neutral",
+      "player": "K.J. Britt",
       "pos": "LB",
       "playerId": null,
       "isElevation": false
     },
     {
       "date": "2026-09-01",
-      "cat": "signing",
-      "tag": "Move",
-      "tone": "neutral",
-      "player": "Britt",
-      "pos": "",
-      "playerId": null,
-      "isElevation": false
-    },
-    {
-      "date": "2026-09-01",
-      "cat": "signing",
-      "tag": "Move",
+      "cat": "ps",
+      "tag": "Signed PS",
       "tone": "neutral",
       "player": "Jose Ramirez",
-      "pos": "",
+      "pos": "LB",
       "playerId": null,
       "isElevation": false
     },
     {
       "date": "2026-09-01",
-      "cat": "signing",
-      "tag": "Move",
+      "cat": "ps",
+      "tag": "Signed PS",
       "tone": "neutral",
       "player": "Jalen Hunt",
       "pos": "DT",
@@ -57143,8 +57136,8 @@
     },
     {
       "date": "2026-09-01",
-      "cat": "signing",
-      "tag": "Move",
+      "cat": "ps",
+      "tag": "Signed PS",
       "tone": "neutral",
       "player": "Jake Kubas",
       "pos": "OL",
@@ -57162,13 +57155,13 @@
       "isElevation": false
     },
     {
-      "date": "2026-08-30",
+      "date": "2026-08-31",
       "cat": "signing",
-      "tag": "Trade",
-      "tone": "gold",
-      "player": "T Walter Rouse",
-      "pos": "",
-      "playerId": null,
+      "tag": "Claimed",
+      "tone": "blue",
+      "player": "Cameron Latu",
+      "pos": "TE",
+      "playerId": "4372026",
       "isElevation": false
     },
     {
@@ -57176,9 +57169,9 @@
       "cat": "signing",
       "tag": "Trade",
       "tone": "gold",
-      "player": "a 2027 seventh-round draft pick",
-      "pos": "",
-      "playerId": null,
+      "player": "Walter Rouse",
+      "pos": "OL",
+      "playerId": "4428394",
       "isElevation": false
     },
     {
@@ -57199,16 +57192,6 @@
       "player": "Jaylen Reed",
       "pos": "S",
       "playerId": "4432758",
-      "isElevation": false
-    },
-    {
-      "date": "2026-08-25",
-      "cat": "signing",
-      "tag": "Trade",
-      "tone": "gold",
-      "player": "a 2028 seventh-round draft pick",
-      "pos": "",
-      "playerId": null,
       "isElevation": false
     },
     {
@@ -57266,8 +57249,28 @@
       "cat": "signing",
       "tag": "Waived",
       "tone": "crimson",
-      "player": "T Andrew Rupcich",
-      "pos": "",
+      "player": "Andrew Rupcich",
+      "pos": "G",
+      "playerId": "4916597",
+      "isElevation": false
+    },
+    {
+      "date": "2026-08-18",
+      "cat": "signing",
+      "tag": "Signed 53",
+      "tone": "blue",
+      "player": "Greg Van Roten",
+      "pos": "OL",
+      "playerId": null,
+      "isElevation": false
+    },
+    {
+      "date": "2026-08-18",
+      "cat": "signing",
+      "tag": "Waived",
+      "tone": "crimson",
+      "player": "Mitch Van Vooren",
+      "pos": "TE",
       "playerId": null,
       "isElevation": false
     }
@@ -57294,6 +57297,16 @@
       "lastDate": "2026-11-29"
     },
     {
+      "player": "Eric Gregory",
+      "pos": "DT",
+      "playerId": "4567171",
+      "used": 1,
+      "max": 3,
+      "remaining": 2,
+      "rosterBucket": "practice_squad",
+      "lastDate": "2026-11-28"
+    },
+    {
       "player": "Andrew Rupcich",
       "pos": "G",
       "playerId": "4916597",
@@ -57302,6 +57315,16 @@
       "remaining": 2,
       "rosterBucket": "practice_squad",
       "lastDate": "2026-11-14"
+    },
+    {
+      "player": "Elliott Davison",
+      "pos": "S",
+      "playerId": "4688366",
+      "used": 1,
+      "max": 3,
+      "remaining": 2,
+      "rosterBucket": "practice_squad",
+      "lastDate": "2026-10-10"
     },
     {
       "player": "Jeremiah Pharms Jr.",
@@ -57332,6 +57355,16 @@
       "remaining": 2,
       "rosterBucket": "active",
       "lastDate": "2026-09-09"
+    },
+    {
+      "player": "K.J. Britt",
+      "pos": "LB",
+      "playerId": null,
+      "used": 1,
+      "max": 3,
+      "remaining": 2,
+      "rosterBucket": "other",
+      "lastDate": "2026-10-10"
     }
   ],
   "players": [

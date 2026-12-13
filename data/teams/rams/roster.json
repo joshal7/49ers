@@ -55884,6 +55884,16 @@
   },
   "transactions": [
     {
+      "date": "2026-12-08",
+      "cat": "signing",
+      "tag": "Signed 53",
+      "tone": "blue",
+      "player": "Bryce Baringer",
+      "pos": "P",
+      "playerId": null,
+      "isElevation": false
+    },
+    {
       "date": "2026-11-28",
       "cat": "ir",
       "tag": "Placed IR",
@@ -55915,9 +55925,9 @@
     },
     {
       "date": "2026-11-28",
-      "cat": "ps",
-      "tag": "Signed PS",
-      "tone": "neutral",
+      "cat": "signing",
+      "tag": "Signed 53",
+      "tone": "blue",
       "player": "Jack Stoll",
       "pos": "TE",
       "playerId": "4034862",
@@ -55990,18 +56000,18 @@
       "tag": "Cut PS",
       "tone": "neutral",
       "player": "Jake McQuaide",
-      "pos": "",
+      "pos": "S",
       "playerId": null,
       "isElevation": false
     },
     {
       "date": "2026-11-21",
-      "cat": "signing",
-      "tag": "Move",
+      "cat": "ir",
+      "tag": "Exempt",
       "tone": "neutral",
-      "player": "Received practice exemption",
-      "pos": "",
-      "playerId": null,
+      "player": "Michael Niese",
+      "pos": "C",
+      "playerId": "4051353",
       "isElevation": false
     },
     {
@@ -56071,7 +56081,7 @@
       "tag": "PS Elev (2/3)",
       "tone": "gold",
       "player": "Jake McQuaide",
-      "pos": "CB",
+      "pos": "S",
       "playerId": null,
       "isElevation": true,
       "elevationNum": 2
@@ -56098,9 +56108,9 @@
     },
     {
       "date": "2026-11-10",
-      "cat": "ps",
-      "tag": "Signed PS",
-      "tone": "neutral",
+      "cat": "signing",
+      "tag": "Signed 53",
+      "tone": "blue",
       "player": "Xavier Smith",
       "pos": "WR",
       "playerId": "4386544",
@@ -56152,7 +56162,7 @@
       "tag": "PS Elev (1/3)",
       "tone": "gold",
       "player": "Jake McQuaide",
-      "pos": "L",
+      "pos": "LS",
       "playerId": null,
       "isElevation": true,
       "elevationNum": 1
@@ -56190,9 +56200,9 @@
     },
     {
       "date": "2026-11-04",
-      "cat": "signing",
-      "tag": "Move",
-      "tone": "neutral",
+      "cat": "ir",
+      "tag": "21d Window",
+      "tone": "emerald",
       "player": "Terrance Ferguson",
       "pos": "TE",
       "playerId": "4570037",
@@ -56200,9 +56210,9 @@
     },
     {
       "date": "2026-11-04",
-      "cat": "signing",
-      "tag": "Move",
-      "tone": "neutral",
+      "cat": "ir",
+      "tag": "21d Window",
+      "tone": "emerald",
       "player": "Myles Garrett",
       "pos": "DE",
       "playerId": "3122132",
@@ -56210,9 +56220,9 @@
     },
     {
       "date": "2026-11-04",
-      "cat": "signing",
-      "tag": "Move",
-      "tone": "neutral",
+      "cat": "ir",
+      "tag": "21d Window",
+      "tone": "emerald",
       "player": "Ronnie Rivers",
       "pos": "RB",
       "playerId": "4243003",
@@ -56230,9 +56240,9 @@
     },
     {
       "date": "2026-11-03",
-      "cat": "ps",
-      "tag": "Signed PS",
-      "tone": "neutral",
+      "cat": "signing",
+      "tag": "Signed 53",
+      "tone": "blue",
       "player": "Cam Lampkin",
       "pos": "CB",
       "playerId": "4427752",
@@ -56280,9 +56290,9 @@
     },
     {
       "date": "2026-10-28",
-      "cat": "signing",
-      "tag": "Signed 53",
-      "tone": "blue",
+      "cat": "ps",
+      "tag": "Signed PS",
+      "tone": "neutral",
       "player": "Joshua Karty",
       "pos": "PK",
       "playerId": "4566192",
@@ -56290,19 +56300,19 @@
     },
     {
       "date": "2026-10-28",
-      "cat": "signing",
-      "tag": "Signed 53",
-      "tone": "blue",
+      "cat": "ps",
+      "tag": "Signed PS",
+      "tone": "neutral",
       "player": "Jake McQuaide",
-      "pos": "L",
+      "pos": "LS",
       "playerId": null,
       "isElevation": false
     },
     {
       "date": "2026-10-28",
-      "cat": "signing",
-      "tag": "Signed 53",
-      "tone": "blue",
+      "cat": "ps",
+      "tag": "Signed PS",
+      "tone": "neutral",
       "player": "Jon Rhattigan",
       "pos": "LB",
       "playerId": "4258485",
@@ -56310,9 +56320,9 @@
     },
     {
       "date": "2026-10-28",
-      "cat": "signing",
-      "tag": "Released",
-      "tone": "crimson",
+      "cat": "ps",
+      "tag": "Cut PS",
+      "tone": "neutral",
       "player": "Austin Blaske",
       "pos": "OL",
       "playerId": null,
@@ -56320,9 +56330,9 @@
     },
     {
       "date": "2026-10-28",
-      "cat": "signing",
-      "tag": "Released",
-      "tone": "crimson",
+      "cat": "ps",
+      "tag": "Cut PS",
+      "tone": "neutral",
       "player": "Nyzier Fourqurean",
       "pos": "CB",
       "playerId": "5160648",
@@ -56330,9 +56340,9 @@
     },
     {
       "date": "2026-10-28",
-      "cat": "signing",
-      "tag": "Released",
-      "tone": "crimson",
+      "cat": "ps",
+      "tag": "Cut PS",
+      "tone": "neutral",
       "player": "Elias Neal",
       "pos": "ILB",
       "playerId": null,
@@ -56370,9 +56380,9 @@
     },
     {
       "date": "2026-10-21",
-      "cat": "ps",
-      "tag": "Signed PS",
-      "tone": "neutral",
+      "cat": "signing",
+      "tag": "Signed 53",
+      "tone": "blue",
       "player": "Darryl Peterson III",
       "pos": "LB",
       "playerId": "4598574",
@@ -56419,16 +56429,6 @@
       "isElevation": false
     },
     {
-      "date": "2026-10-20",
-      "cat": "ir",
-      "tag": "Placed IR",
-      "tone": "crimson",
-      "player": "Poona Ford",
-      "pos": "DT",
-      "playerId": "3125114",
-      "isElevation": false
-    },
-    {
       "date": "2026-10-19",
       "cat": "ir",
       "tag": "Placed IR",
@@ -56440,9 +56440,9 @@
     },
     {
       "date": "2026-10-17",
-      "cat": "signing",
-      "tag": "Move",
-      "tone": "neutral",
+      "cat": "ir",
+      "tag": "Activated",
+      "tone": "emerald",
       "player": "Keagen Trost",
       "pos": "OT",
       "playerId": "4575003",
@@ -56480,8 +56480,8 @@
     },
     {
       "date": "2026-10-14",
-      "cat": "signing",
-      "tag": "Move",
+      "cat": "ps",
+      "tag": "PS Exmpt",
       "tone": "neutral",
       "player": "Damarion Williams",
       "pos": "CB",
@@ -56540,23 +56540,25 @@
     },
     {
       "date": "2026-10-03",
-      "cat": "signing",
-      "tag": "Move",
-      "tone": "neutral",
-      "player": "OLD Barryl Peterson III",
-      "pos": "",
+      "cat": "ps",
+      "tag": "PS Elev (1/3)",
+      "tone": "gold",
+      "player": "Barryl Peterson III",
+      "pos": "OLB",
       "playerId": null,
-      "isElevation": false
+      "isElevation": true,
+      "elevationNum": 1
     },
     {
       "date": "2026-10-03",
-      "cat": "signing",
-      "tag": "Move",
-      "tone": "neutral",
+      "cat": "ps",
+      "tag": "PS Elev (1/3)",
+      "tone": "gold",
       "player": "Cam Lampkin",
       "pos": "CB",
       "playerId": "4427752",
-      "isElevation": false
+      "isElevation": true,
+      "elevationNum": 1
     },
     {
       "date": "2026-10-02",
@@ -56610,9 +56612,9 @@
     },
     {
       "date": "2026-09-30",
-      "cat": "ps",
-      "tag": "Signed PS",
-      "tone": "neutral",
+      "cat": "signing",
+      "tag": "Signed 53",
+      "tone": "blue",
       "player": "Dean Connors",
       "pos": "RB",
       "playerId": "5082269",
@@ -56652,9 +56654,9 @@
     },
     {
       "date": "2026-09-23",
-      "cat": "ps",
-      "tag": "Signed PS",
-      "tone": "neutral",
+      "cat": "signing",
+      "tag": "Signed 53",
+      "tone": "blue",
       "player": "Maximus Pulley",
       "pos": "S",
       "playerId": "5082391",
@@ -56763,306 +56765,6 @@
       "isElevation": false
     },
     {
-      "date": "2026-08-30",
-      "cat": "signing",
-      "tag": "Waived",
-      "tone": "crimson",
-      "player": "Tomon Fox",
-      "pos": "LB",
-      "playerId": null,
-      "isElevation": false
-    },
-    {
-      "date": "2026-08-30",
-      "cat": "signing",
-      "tag": "Waived",
-      "tone": "crimson",
-      "player": "Nikhai Hill-Green",
-      "pos": "LB",
-      "playerId": null,
-      "isElevation": false
-    },
-    {
-      "date": "2026-08-30",
-      "cat": "signing",
-      "tag": "Waived",
-      "tone": "crimson",
-      "player": "Elias Neal",
-      "pos": "LB",
-      "playerId": null,
-      "isElevation": false
-    },
-    {
-      "date": "2026-08-30",
-      "cat": "signing",
-      "tag": "Waived",
-      "tone": "crimson",
-      "player": "Monty Rice",
-      "pos": "LB",
-      "playerId": null,
-      "isElevation": false
-    },
-    {
-      "date": "2026-08-30",
-      "cat": "signing",
-      "tag": "Waived",
-      "tone": "crimson",
-      "player": "Ts A.J",
-      "pos": "LB",
-      "playerId": null,
-      "isElevation": false
-    },
-    {
-      "date": "2026-08-30",
-      "cat": "signing",
-      "tag": "Move",
-      "tone": "neutral",
-      "player": "Arcuri",
-      "pos": "",
-      "playerId": null,
-      "isElevation": false
-    },
-    {
-      "date": "2026-08-30",
-      "cat": "signing",
-      "tag": "Move",
-      "tone": "neutral",
-      "player": "Blake Hance",
-      "pos": "G",
-      "playerId": "3116135",
-      "isElevation": false
-    },
-    {
-      "date": "2026-08-30",
-      "cat": "signing",
-      "tag": "Move",
-      "tone": "neutral",
-      "player": "Bryce Henderson",
-      "pos": "",
-      "playerId": null,
-      "isElevation": false
-    },
-    {
-      "date": "2026-08-30",
-      "cat": "signing",
-      "tag": "Move",
-      "tone": "neutral",
-      "player": "Alex Bachman",
-      "pos": "WR",
-      "playerId": "3919510",
-      "isElevation": false
-    },
-    {
-      "date": "2026-08-30",
-      "cat": "signing",
-      "tag": "Move",
-      "tone": "neutral",
-      "player": "Tru Edwards",
-      "pos": "WR",
-      "playerId": null,
-      "isElevation": false
-    },
-    {
-      "date": "2026-08-30",
-      "cat": "signing",
-      "tag": "Move",
-      "tone": "neutral",
-      "player": "Brennan Presley",
-      "pos": "WR",
-      "playerId": "4431342",
-      "isElevation": false
-    },
-    {
-      "date": "2026-08-30",
-      "cat": "signing",
-      "tag": "Move",
-      "tone": "neutral",
-      "player": "Tyler Scott",
-      "pos": "WR",
-      "playerId": "4565908",
-      "isElevation": false
-    },
-    {
-      "date": "2026-08-30",
-      "cat": "signing",
-      "tag": "Move",
-      "tone": "neutral",
-      "player": "Austin Blaske",
-      "pos": "G",
-      "playerId": null,
-      "isElevation": false
-    },
-    {
-      "date": "2026-08-30",
-      "cat": "signing",
-      "tag": "Move",
-      "tone": "neutral",
-      "player": "Wyatt Bowles",
-      "pos": "G",
-      "playerId": "4374196",
-      "isElevation": false
-    },
-    {
-      "date": "2026-08-30",
-      "cat": "signing",
-      "tag": "Move",
-      "tone": "neutral",
-      "player": "Jack Bouwmeester",
-      "pos": "P",
-      "playerId": "4426752",
-      "isElevation": false
-    },
-    {
-      "date": "2026-08-30",
-      "cat": "signing",
-      "tag": "Move",
-      "tone": "neutral",
-      "player": "Dean Connors",
-      "pos": "RB",
-      "playerId": "5082269",
-      "isElevation": false
-    },
-    {
-      "date": "2026-08-30",
-      "cat": "signing",
-      "tag": "Move",
-      "tone": "neutral",
-      "player": "Alex Cook",
-      "pos": "DB",
-      "playerId": null,
-      "isElevation": false
-    },
-    {
-      "date": "2026-08-30",
-      "cat": "signing",
-      "tag": "Move",
-      "tone": "neutral",
-      "player": "Nyzier Fourqurean",
-      "pos": "CB",
-      "playerId": "5160648",
-      "isElevation": false
-    },
-    {
-      "date": "2026-08-30",
-      "cat": "signing",
-      "tag": "Move",
-      "tone": "neutral",
-      "player": "Steven Gilmore",
-      "pos": "DB",
-      "playerId": null,
-      "isElevation": false
-    },
-    {
-      "date": "2026-08-30",
-      "cat": "signing",
-      "tag": "Move",
-      "tone": "neutral",
-      "player": "Al'zillion “AZ” Hamilton",
-      "pos": "DB",
-      "playerId": null,
-      "isElevation": false
-    },
-    {
-      "date": "2026-08-30",
-      "cat": "signing",
-      "tag": "Move",
-      "tone": "neutral",
-      "player": "Tanner Ingle",
-      "pos": "S",
-      "playerId": "4361651",
-      "isElevation": false
-    },
-    {
-      "date": "2026-08-30",
-      "cat": "signing",
-      "tag": "Move",
-      "tone": "neutral",
-      "player": "Alex Johnson",
-      "pos": "DB",
-      "playerId": null,
-      "isElevation": false
-    },
-    {
-      "date": "2026-08-30",
-      "cat": "signing",
-      "tag": "Move",
-      "tone": "neutral",
-      "player": "Cam Lampkin",
-      "pos": "CB",
-      "playerId": "4427752",
-      "isElevation": false
-    },
-    {
-      "date": "2026-08-30",
-      "cat": "signing",
-      "tag": "Move",
-      "tone": "neutral",
-      "player": "Nate Valcarcel",
-      "pos": "DB",
-      "playerId": null,
-      "isElevation": false
-    },
-    {
-      "date": "2026-08-30",
-      "cat": "signing",
-      "tag": "Move",
-      "tone": "neutral",
-      "player": "Rohan Jones",
-      "pos": "TE",
-      "playerId": null,
-      "isElevation": false
-    },
-    {
-      "date": "2026-08-30",
-      "cat": "signing",
-      "tag": "Move",
-      "tone": "neutral",
-      "player": "Tim Keenan III",
-      "pos": "DT",
-      "playerId": null,
-      "isElevation": false
-    },
-    {
-      "date": "2026-08-30",
-      "cat": "signing",
-      "tag": "Move",
-      "tone": "neutral",
-      "player": "Jaxson Moi",
-      "pos": "DT",
-      "playerId": "4791223",
-      "isElevation": false
-    },
-    {
-      "date": "2026-08-30",
-      "cat": "signing",
-      "tag": "Move",
-      "tone": "neutral",
-      "player": "Larrell Murchison",
-      "pos": "DE",
-      "playerId": "4240123",
-      "isElevation": false
-    },
-    {
-      "date": "2026-08-30",
-      "cat": "signing",
-      "tag": "Move",
-      "tone": "neutral",
-      "player": "Bill Norton",
-      "pos": "DT",
-      "playerId": "4426401",
-      "isElevation": false
-    },
-    {
-      "date": "2026-08-30",
-      "cat": "signing",
-      "tag": "Move",
-      "tone": "neutral",
-      "player": "Darryl Peterson III",
-      "pos": "LB",
-      "playerId": "4598574",
-      "isElevation": false
-    },
-    {
       "date": "2026-08-29",
       "cat": "signing",
       "tag": "Waived",
@@ -57091,6 +56793,306 @@
       "pos": "DB",
       "playerId": null,
       "isElevation": false
+    },
+    {
+      "date": "2026-08-29",
+      "cat": "signing",
+      "tag": "Waived",
+      "tone": "crimson",
+      "player": "Steven Gilmore",
+      "pos": "DB",
+      "playerId": null,
+      "isElevation": false
+    },
+    {
+      "date": "2026-08-29",
+      "cat": "signing",
+      "tag": "Waived",
+      "tone": "crimson",
+      "player": "Al'zillion Hamilton",
+      "pos": "DB",
+      "playerId": null,
+      "isElevation": false
+    },
+    {
+      "date": "2026-08-29",
+      "cat": "signing",
+      "tag": "Waived",
+      "tone": "crimson",
+      "player": "Alex Johnson",
+      "pos": "DB",
+      "playerId": null,
+      "isElevation": false
+    },
+    {
+      "date": "2026-08-29",
+      "cat": "signing",
+      "tag": "Waived",
+      "tone": "crimson",
+      "player": "Nate Valcarcel",
+      "pos": "DB",
+      "playerId": null,
+      "isElevation": false
+    },
+    {
+      "date": "2026-08-29",
+      "cat": "signing",
+      "tag": "Waived",
+      "tone": "crimson",
+      "player": "Rohan Jones",
+      "pos": "TE",
+      "playerId": null,
+      "isElevation": false
+    },
+    {
+      "date": "2026-08-29",
+      "cat": "signing",
+      "tag": "Waived",
+      "tone": "crimson",
+      "player": "Dan Villari",
+      "pos": "TE",
+      "playerId": "4608858",
+      "isElevation": false
+    },
+    {
+      "date": "2026-08-29",
+      "cat": "signing",
+      "tag": "Waived",
+      "tone": "crimson",
+      "player": "Tru Edwards",
+      "pos": "WR",
+      "playerId": null,
+      "isElevation": false
+    },
+    {
+      "date": "2026-08-29",
+      "cat": "signing",
+      "tag": "Waived",
+      "tone": "crimson",
+      "player": "Bryce Henderson",
+      "pos": "OT",
+      "playerId": null,
+      "isElevation": false
+    },
+    {
+      "date": "2026-08-29",
+      "cat": "signing",
+      "tag": "Waived",
+      "tone": "crimson",
+      "player": "Payton Zdroik",
+      "pos": "DT",
+      "playerId": null,
+      "isElevation": false
+    },
+    {
+      "date": "2026-08-29",
+      "cat": "ir",
+      "tag": "Placed IR",
+      "tone": "crimson",
+      "player": "Matthew Caldwell",
+      "pos": "QB",
+      "playerId": "4877717",
+      "isElevation": false
+    },
+    {
+      "date": "2026-08-24",
+      "cat": "signing",
+      "tag": "Signed 53",
+      "tone": "blue",
+      "player": "Steven Gilmore",
+      "pos": "CB",
+      "playerId": null,
+      "isElevation": false
+    },
+    {
+      "date": "2026-08-24",
+      "cat": "signing",
+      "tag": "Signed 53",
+      "tone": "blue",
+      "player": "Devean Deal",
+      "pos": "OLB",
+      "playerId": null,
+      "isElevation": false
+    },
+    {
+      "date": "2026-08-24",
+      "cat": "ir",
+      "tag": "Reinstated",
+      "tone": "emerald",
+      "player": "Justin Dedich",
+      "pos": "G",
+      "playerId": "4360859",
+      "isElevation": false
+    },
+    {
+      "date": "2026-08-24",
+      "cat": "ir",
+      "tag": "Placed IR",
+      "tone": "crimson",
+      "player": "Zech McPhearson",
+      "pos": "CB",
+      "playerId": "4045161",
+      "isElevation": false
+    },
+    {
+      "date": "2026-08-24",
+      "cat": "ir",
+      "tag": "Placed IR",
+      "tone": "crimson",
+      "player": "Keir Thomas II",
+      "pos": "LB",
+      "playerId": "4038843",
+      "isElevation": false
+    },
+    {
+      "date": "2026-08-24",
+      "cat": "signing",
+      "tag": "Waived/Inj",
+      "tone": "crimson",
+      "player": "Daniel Rickert",
+      "pos": "DE",
+      "playerId": "4695022",
+      "isElevation": false
+    },
+    {
+      "date": "2026-08-18",
+      "cat": "ir",
+      "tag": "Placed IR",
+      "tone": "crimson",
+      "player": "Mario Williams",
+      "pos": "WR",
+      "playerId": null,
+      "isElevation": false
+    },
+    {
+      "date": "2026-08-16",
+      "cat": "signing",
+      "tag": "Signed 53",
+      "tone": "blue",
+      "player": "Jack Bouwmeester",
+      "pos": "P",
+      "playerId": "4426752",
+      "isElevation": false
+    },
+    {
+      "date": "2026-08-13",
+      "cat": "signing",
+      "tag": "Signed 53",
+      "tone": "blue",
+      "player": "Monty Rice",
+      "pos": "LB",
+      "playerId": null,
+      "isElevation": false
+    },
+    {
+      "date": "2026-08-10",
+      "cat": "signing",
+      "tag": "Signed 53",
+      "tone": "blue",
+      "player": "Zech McPhearson",
+      "pos": "CB",
+      "playerId": "4045161",
+      "isElevation": false
+    },
+    {
+      "date": "2026-08-10",
+      "cat": "signing",
+      "tag": "Waived",
+      "tone": "crimson",
+      "player": "Drey Norwood",
+      "pos": "DB",
+      "playerId": null,
+      "isElevation": false
+    },
+    {
+      "date": "2026-08-09",
+      "cat": "ir",
+      "tag": "Placed IR",
+      "tone": "crimson",
+      "player": "Drey Norwood",
+      "pos": "S",
+      "playerId": null,
+      "isElevation": false
+    },
+    {
+      "date": "2026-08-08",
+      "cat": "signing",
+      "tag": "Waived",
+      "tone": "crimson",
+      "player": "Drey Norwood",
+      "pos": "DB",
+      "playerId": null,
+      "isElevation": false
+    },
+    {
+      "date": "2026-08-07",
+      "cat": "signing",
+      "tag": "Signed 53",
+      "tone": "blue",
+      "player": "Daniel Rickert",
+      "pos": "DE",
+      "playerId": "4695022",
+      "isElevation": false
+    },
+    {
+      "date": "2026-08-05",
+      "cat": "ir",
+      "tag": "Reinstated",
+      "tone": "emerald",
+      "player": "Al'zillion Hamilton",
+      "pos": "DB",
+      "playerId": null,
+      "isElevation": false
+    },
+    {
+      "date": "2026-07-28",
+      "cat": "signing",
+      "tag": "Signed 53",
+      "tone": "blue",
+      "player": "Blake Hance",
+      "pos": "G",
+      "playerId": "3116135",
+      "isElevation": false
+    },
+    {
+      "date": "2026-07-27",
+      "cat": "signing",
+      "tag": "Signed 53",
+      "tone": "blue",
+      "player": "Alex Cook",
+      "pos": "DB",
+      "playerId": null,
+      "isElevation": false
+    },
+    {
+      "date": "2026-07-27",
+      "cat": "signing",
+      "tag": "Signed 53",
+      "tone": "blue",
+      "player": "Bill Murray",
+      "pos": "G",
+      "playerId": "3912189",
+      "isElevation": false
+    },
+    {
+      "date": "2026-07-26",
+      "cat": "ir",
+      "tag": "Reserve",
+      "tone": "amber",
+      "player": "Justin Dedich",
+      "pos": "G",
+      "playerId": "4360859",
+      "isElevation": false
+    },
+    {
+      "date": "2026-07-26",
+      "cat": "ir",
+      "tag": "Reserve",
+      "tone": "amber",
+      "player": "Al'zillion Hamilton",
+      "pos": "DB",
+      "playerId": null,
+      "isElevation": false
     }
   ],
   "psElevations": [
@@ -57115,6 +57117,16 @@
       "lastDate": "2026-11-25"
     },
     {
+      "player": "Cam Lampkin",
+      "pos": "CB",
+      "playerId": "4427752",
+      "used": 1,
+      "max": 3,
+      "remaining": 2,
+      "rosterBucket": "active",
+      "lastDate": "2026-10-03"
+    },
+    {
       "player": "Tanner Ingle",
       "pos": "S",
       "playerId": "4361651",
@@ -57126,13 +57138,23 @@
     },
     {
       "player": "Jake McQuaide",
-      "pos": "L",
+      "pos": "LS",
       "playerId": null,
       "used": 2,
       "max": 3,
       "remaining": 1,
       "rosterBucket": "other",
       "lastDate": "2026-11-14"
+    },
+    {
+      "player": "Barryl Peterson III",
+      "pos": "OLB",
+      "playerId": null,
+      "used": 1,
+      "max": 3,
+      "remaining": 2,
+      "rosterBucket": "other",
+      "lastDate": "2026-10-03"
     },
     {
       "player": "Dean Connors",

@@ -54786,19 +54786,19 @@
     {
       "date": "2026-11-29",
       "cat": "ps",
-      "tag": "PS Elev (1/3)",
+      "tag": "PS Elev (2/3)",
       "tone": "gold",
       "player": "Kyu Blu Kelly",
       "pos": "CB",
       "playerId": "4427695",
       "isElevation": true,
-      "elevationNum": 1
+      "elevationNum": 2
     },
     {
       "date": "2026-11-29",
-      "cat": "ps",
-      "tag": "Signed PS",
-      "tone": "neutral",
+      "cat": "signing",
+      "tag": "Signed 53",
+      "tone": "blue",
       "player": "Theo Wease Jr.",
       "pos": "WR",
       "playerId": "4426535",
@@ -54816,23 +54816,25 @@
     },
     {
       "date": "2026-11-28",
-      "cat": "signing",
-      "tag": "Move",
-      "tone": "neutral",
+      "cat": "ps",
+      "tag": "PS Elev (1/3)",
+      "tone": "gold",
       "player": "Andre Carter II",
       "pos": "LB",
       "playerId": "4577333",
-      "isElevation": false
+      "isElevation": true,
+      "elevationNum": 1
     },
     {
       "date": "2026-11-28",
-      "cat": "signing",
-      "tag": "Move",
-      "tone": "neutral",
+      "cat": "ps",
+      "tag": "PS Elev (1/3)",
+      "tone": "gold",
       "player": "Kyu Blu Kelly",
       "pos": "CB",
       "playerId": "4427695",
-      "isElevation": false
+      "isElevation": true,
+      "elevationNum": 1
     },
     {
       "date": "2026-11-26",
@@ -54846,9 +54848,9 @@
     },
     {
       "date": "2026-11-26",
-      "cat": "ps",
-      "tag": "Signed PS",
-      "tone": "neutral",
+      "cat": "signing",
+      "tag": "Signed 53",
+      "tone": "blue",
       "player": "Jake Browning",
       "pos": "QB",
       "playerId": "3886812",
@@ -54909,9 +54911,9 @@
       "cat": "ir",
       "tag": "Activated",
       "tone": "emerald",
-      "player": "Trey Pipkins form injured reserve",
-      "pos": "OL",
-      "playerId": null,
+      "player": "Trey Pipkins III",
+      "pos": "OT",
+      "playerId": "4411189",
       "isElevation": false
     },
     {
@@ -55168,9 +55170,9 @@
     },
     {
       "date": "2026-10-14",
-      "cat": "signing",
-      "tag": "Move",
-      "tone": "neutral",
+      "cat": "ps",
+      "tag": "PS IR",
+      "tone": "amber",
       "player": "Evan Svoboda",
       "pos": "TE",
       "playerId": null,
@@ -55273,9 +55275,9 @@
       "cat": "ir",
       "tag": "Placed IR",
       "tone": "crimson",
-      "player": "T Rashawn Slater",
-      "pos": "",
-      "playerId": null,
+      "player": "Rashawn Slater",
+      "pos": "OT",
+      "playerId": "4242283",
       "isElevation": false
     },
     {
@@ -55313,9 +55315,9 @@
       "cat": "ir",
       "tag": "21d Window",
       "tone": "emerald",
-      "player": "FB/DL Scott Matlock",
-      "pos": "",
-      "playerId": null,
+      "player": "Scott Matlock",
+      "pos": "FB",
+      "playerId": "4373684",
       "isElevation": false
     },
     {
@@ -55343,19 +55345,9 @@
       "cat": "ir",
       "tag": "Placed IR",
       "tone": "crimson",
-      "player": "T Trey Pipkins",
-      "pos": "",
-      "playerId": null,
-      "isElevation": false
-    },
-    {
-      "date": "2026-09-26",
-      "cat": "ps",
-      "tag": "Signed PS",
-      "tone": "neutral",
-      "player": "DJ Uiagalelei",
-      "pos": "QB",
-      "playerId": "4429020",
+      "player": "Trey Pipkins III",
+      "pos": "OT",
+      "playerId": "4411189",
       "isElevation": false
     },
     {
@@ -55380,9 +55372,9 @@
     },
     {
       "date": "2026-09-23",
-      "cat": "ps",
-      "tag": "Signed PS",
-      "tone": "neutral",
+      "cat": "signing",
+      "tag": "Signed 53",
+      "tone": "blue",
       "player": "Marquez Valdes-Scantling",
       "pos": "WR",
       "playerId": null,
@@ -55404,15 +55396,15 @@
       "tag": "Signed PS",
       "tone": "neutral",
       "player": "Spencer Triplett",
-      "pos": "L",
+      "pos": "LS",
       "playerId": null,
       "isElevation": false
     },
     {
       "date": "2026-09-22",
-      "cat": "ps",
-      "tag": "Signed PS",
-      "tone": "neutral",
+      "cat": "signing",
+      "tag": "Signed 53",
+      "tone": "blue",
       "player": "Hayden Rucci",
       "pos": "TE",
       "playerId": null,
@@ -55491,9 +55483,9 @@
     },
     {
       "date": "2026-09-15",
-      "cat": "ps",
-      "tag": "Signed PS",
-      "tone": "neutral",
+      "cat": "signing",
+      "tag": "Signed 53",
+      "tone": "blue",
       "player": "Gary Jennings",
       "pos": "WR",
       "playerId": null,
@@ -55551,9 +55543,9 @@
     },
     {
       "date": "2026-09-02",
-      "cat": "signing",
-      "tag": "Signed 53",
-      "tone": "blue",
+      "cat": "ps",
+      "tag": "Signed PS",
+      "tone": "neutral",
       "player": "Kaiir Elam",
       "pos": "CB",
       "playerId": "4567399",
@@ -55561,9 +55553,9 @@
     },
     {
       "date": "2026-09-02",
-      "cat": "signing",
-      "tag": "Signed 53",
-      "tone": "blue",
+      "cat": "ps",
+      "tag": "Signed PS",
+      "tone": "neutral",
       "player": "Jordan Jefferson",
       "pos": "DL",
       "playerId": null,
@@ -55571,9 +55563,9 @@
     },
     {
       "date": "2026-09-02",
-      "cat": "signing",
-      "tag": "Signed 53",
-      "tone": "blue",
+      "cat": "ps",
+      "tag": "Signed PS",
+      "tone": "neutral",
       "player": "Theo Wease Jr.",
       "pos": "WR",
       "playerId": "4426535",
@@ -55581,9 +55573,9 @@
     },
     {
       "date": "2026-09-02",
-      "cat": "signing",
-      "tag": "Released",
-      "tone": "crimson",
+      "cat": "ps",
+      "tag": "Cut PS",
+      "tone": "neutral",
       "player": "Jahmeer Carter",
       "pos": "DL",
       "playerId": null,
@@ -55591,9 +55583,9 @@
     },
     {
       "date": "2026-09-02",
-      "cat": "signing",
-      "tag": "Released",
-      "tone": "crimson",
+      "cat": "ps",
+      "tag": "Cut PS",
+      "tone": "neutral",
       "player": "Devonte Ross",
       "pos": "WR",
       "playerId": null,
@@ -55601,9 +55593,9 @@
     },
     {
       "date": "2026-09-02",
-      "cat": "signing",
-      "tag": "Released",
-      "tone": "crimson",
+      "cat": "ps",
+      "tag": "Cut PS",
+      "tone": "neutral",
       "player": "Isas Waxter",
       "pos": "CB",
       "playerId": "4574105",
@@ -55642,11 +55634,11 @@
     {
       "date": "2026-08-18",
       "cat": "signing",
-      "tag": "Waived",
+      "tag": "Waived/Inj",
       "tone": "crimson",
-      "player": "Waived/injured WR Luke Grimm",
-      "pos": "",
-      "playerId": null,
+      "player": "Luke Grimm",
+      "pos": "WR",
+      "playerId": "4433830",
       "isElevation": false
     },
     {
@@ -55675,7 +55667,7 @@
       "tag": "Signed 53",
       "tone": "blue",
       "player": "Peter Bowden",
-      "pos": "L",
+      "pos": "LS",
       "playerId": null,
       "isElevation": false
     },
@@ -55735,7 +55727,7 @@
       "tag": "Waived",
       "tone": "crimson",
       "player": "Peter Bowden",
-      "pos": "L",
+      "pos": "LS",
       "playerId": null,
       "isElevation": false
     },
@@ -55832,10 +55824,10 @@
     {
       "date": "2026-05-12",
       "cat": "signing",
-      "tag": "Waived",
-      "tone": "crimson",
-      "player": "Waived/injured CB Jeremiah Wilson",
-      "pos": "",
+      "tag": "Signed 53",
+      "tone": "blue",
+      "player": "Jeremiah Wilson",
+      "pos": "CB",
       "playerId": null,
       "isElevation": false
     },
@@ -55854,9 +55846,9 @@
       "cat": "signing",
       "tag": "Signed 53",
       "tone": "blue",
-      "player": "T Travis Burke",
-      "pos": "",
-      "playerId": null,
+      "player": "Travis Burke",
+      "pos": "OT",
+      "playerId": "4876658",
       "isElevation": false
     },
     {
@@ -55925,7 +55917,7 @@
       "tag": "Signed 53",
       "tone": "blue",
       "player": "Noah Avinger",
-      "pos": "",
+      "pos": "S",
       "playerId": null,
       "isElevation": false
     },
@@ -55935,7 +55927,7 @@
       "tag": "Signed 53",
       "tone": "blue",
       "player": "Devin Grant",
-      "pos": "",
+      "pos": "S",
       "playerId": null,
       "isElevation": false
     },
@@ -55958,9 +55950,29 @@
       "pos": "TE",
       "playerId": null,
       "isElevation": false
+    },
+    {
+      "date": "2026-05-08",
+      "cat": "signing",
+      "tag": "Signed 53",
+      "tone": "blue",
+      "player": "Evan Svoboda",
+      "pos": "TE",
+      "playerId": null,
+      "isElevation": false
     }
   ],
   "psElevations": [
+    {
+      "player": "Kyu Blu Kelly",
+      "pos": "CB",
+      "playerId": "4427695",
+      "used": 2,
+      "max": 3,
+      "remaining": 1,
+      "rosterBucket": "practice_squad",
+      "lastDate": "2026-11-29"
+    },
     {
       "player": "Amar Johnson",
       "pos": "RB",
@@ -55972,14 +55984,14 @@
       "lastDate": "2026-11-29"
     },
     {
-      "player": "Kyu Blu Kelly",
-      "pos": "CB",
-      "playerId": "4427695",
+      "player": "Andre Carter II",
+      "pos": "LB",
+      "playerId": "4577333",
       "used": 1,
       "max": 3,
       "remaining": 2,
       "rosterBucket": "practice_squad",
-      "lastDate": "2026-11-29"
+      "lastDate": "2026-11-28"
     },
     {
       "player": "Jalyn Armour-Davis",

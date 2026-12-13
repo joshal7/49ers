@@ -4,8 +4,8 @@
   "byeWeek": 11,
   "sourceUrl": "https://www.packers.com/team/injury-report/",
   "espnInjuryUrl": "https://www.espn.com/nfl/team/injuries/_/name/gb/green-bay-packers",
-  "usedIrDesignations": 4,
-  "remainingIrDesignations": 4,
+  "usedIrDesignations": 6,
+  "remainingIrDesignations": 2,
   "maxRegularSeasonIrDesignations": 8,
   "gameDayRoster": null,
   "practiceReport": [
@@ -431,11 +431,11 @@
       "beatNote": "Bako-Bewele sustained a complete tear of his right patellar tendon in the Packers' Week 2 overtime win over the Jets. The right tackle is out for the season and has thus been placed on injured reserve. Laken Tomlinson is the new reserve offensive lineman for the team, and Anthony Belton is expected to be the starting right tackle for the remainder of the 2026 season."
     }
   ],
-  "usedRegularSeasonIrDesignations": 4,
+  "usedRegularSeasonIrDesignations": 6,
   "usedPostseasonIrDesignations": 0,
-  "usedTotalIrDesignations": 4,
-  "remainingRegularSeasonIrDesignations": 4,
-  "remainingCombinedIrDesignations": 6,
+  "usedTotalIrDesignations": 6,
+  "remainingRegularSeasonIrDesignations": 2,
+  "remainingCombinedIrDesignations": 4,
   "maxPostseasonIrDesignations": 2,
   "maxTotalIrDesignations": 10,
   "irReturnHistory": [
@@ -474,6 +474,26 @@
       "playerId": "4259762",
       "pos": "DT",
       "date": "2026-12-02",
+      "activatedDate": "2026-12-12",
+      "phase": "regular",
+      "list": "IR",
+      "status": "activated"
+    },
+    {
+      "player": "Jacob Monk",
+      "playerId": "4428037",
+      "pos": "C",
+      "date": "2026-12-09",
+      "activatedDate": "2026-12-12",
+      "phase": "regular",
+      "list": "IR",
+      "status": "activated"
+    },
+    {
+      "player": "Collin Oliver",
+      "playerId": "4683059",
+      "pos": "DE",
+      "date": "2026-12-09",
       "activatedDate": null,
       "phase": "regular",
       "list": "IR",
