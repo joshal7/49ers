@@ -795,8 +795,8 @@ export function renderMarkdownSafe(md = '') {
   };
 
   const formatPlainBoldAndJargon = seg => {
-    // Split on **bold** markers, preserving roster & jargon links inside or outside bold safely
-    const parts = String(seg || '').split(/(\*\*[^*]+\*\*)/g);
+    // Split on **bold** and *italic* markers safely without breaking roster/jargon links or mid-word asterisks
+    const parts = String(seg || '').split(/(\*\*[^*]+\*\*|\*(?!\s)[^*\n]+?(?<!\s)\*)/g);
     return parts
       .map(part => {
         if (part.startsWith('**') && part.endsWith('**') && part.length > 4) {
@@ -806,6 +806,14 @@ export function renderMarkdownSafe(md = '') {
             seenKeys: seenJargon,
             seenPlayerIds: seenPlayers
           })}</strong>`;
+        }
+        if (part.startsWith('*') && part.endsWith('*') && part.length > 2 && !part.startsWith('**')) {
+          return `<em>${annotateRosterAndJargonPlainText(part.slice(1, -1), {
+            maxTerms: 4,
+            maxPlayers: 4,
+            seenKeys: seenJargon,
+            seenPlayerIds: seenPlayers
+          })}</em>`;
         }
         return annotateRosterAndJargonPlainText(part, {
           maxTerms: 6,
@@ -829,13 +837,69 @@ export function renderMarkdownSafe(md = '') {
       .join('');
   };
 
-  for (const rawLine of lines) {
-    const line = rawLine.trim();
+  const isTableSeparatorLine = l => /^\s*\|?\s*:?-{2,}:?\s*(?:\|\s*:?-{2,}:?\s*)+\|?\s*$/.test(l);
+  const splitTableRowCells = l => {
+    const trimmed = String(l || '').trim().replace(/^\|/, '').replace(/\|$/, '');
+    return trimmed.split('|').map(c => c.trim());
+  };
+  const parseTableAlignments = sepLine =>
+    splitTableRowCells(sepLine).map(cell => {
+      const c = cell.trim();
+      if (c.startsWith(':') && c.endsWith(':')) return 'center';
+      if (c.endsWith(':')) return 'right';
+      return 'left';
+    });
+
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i].trim();
     if (!line) {
       if (inList) {
         html.push('</ul>');
         inList = false;
       }
+      continue;
+    }
+
+    // Markdown pipe table (`| Col A | Col B |` followed by `| :--- | :--- |`)
+    if (
+      line.includes('|') &&
+      i + 1 < lines.length &&
+      isTableSeparatorLine(lines[i + 1].trim())
+    ) {
+      if (inList) {
+        html.push('</ul>');
+        inList = false;
+      }
+      const headers = splitTableRowCells(line);
+      const alignments = parseTableAlignments(lines[i + 1].trim());
+      i += 1; // consume separator row
+      const bodyRows = [];
+      while (i + 1 < lines.length) {
+        const nextLine = lines[i + 1].trim();
+        if (!nextLine || !nextLine.includes('|') || isTableSeparatorLine(nextLine)) break;
+        bodyRows.push(splitTableRowCells(nextLine));
+        i += 1;
+      }
+      const thHtml = headers
+        .map((cell, idx) => {
+          const align = alignments[idx] || 'left';
+          return `<th style="text-align:${align}">${formatInline(cell)}</th>`;
+        })
+        .join('');
+      const tbHtml = bodyRows
+        .map(row => {
+          const tds = headers
+            .map((_, idx) => {
+              const align = alignments[idx] || 'left';
+              return `<td style="text-align:${align}">${formatInline(row[idx] ?? '')}</td>`;
+            })
+            .join('');
+          return `<tr>${tds}</tr>`;
+        })
+        .join('');
+      html.push(
+        `<div class="md-table-wrap"><table class="md-table"><thead><tr>${thHtml}</tr></thead><tbody>${tbHtml}</tbody></table></div>`
+      );
       continue;
     }
 
@@ -851,6 +915,12 @@ export function renderMarkdownSafe(md = '') {
         inList = false;
       }
       html.push(`<h3>${formatInline(line.slice(4))}</h3>`);
+    } else if (line.startsWith('## ')) {
+      if (inList) {
+        html.push('</ul>');
+        inList = false;
+      }
+      html.push(`<h3>${formatInline(line.slice(3))}</h3>`);
     } else if (line.startsWith('* ') || line.startsWith('- ')) {
       if (!inList) {
         html.push('<ul>');

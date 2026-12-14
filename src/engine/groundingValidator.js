@@ -1381,8 +1381,14 @@ export function buildDeduplicatedAnalysisContext({
   const tradedPicksNote = appData?.seasonal?.draftPrep2027?.tradedPicksNote || '';
 
   const schedCtxDedup = buildPromptScheduleAndRecordsLines(appData, team, qIntent.mentionedTeams);
+  const todayLabel = new Date().toLocaleDateString('en-US', {
+    weekday: 'long',
+    month: 'long',
+    day: 'numeric',
+    year: 'numeric'
+  });
   const lines = [
-    `SYNC: ${meta.updatedAt || new Date().toISOString()} | ${seasonYr} Week ${meta.currentWeek || ''} | ${team.fullName} (${meta.teamRecord || '—'}, ${meta.standingSummary || team.division}${meta.pointDifferential ? `, PtDiff ${meta.pointDifferential}` : ''})`,
+    `TODAY'S DATE: ${todayLabel} | SNAPSHOT SYNC: ${meta.updatedAt || new Date().toISOString()} | ${seasonYr} Week ${meta.currentWeek || ''} | ${team.fullName} (${meta.teamRecord || '—'}, ${meta.standingSummary || team.division}${meta.pointDifferential ? `, PtDiff ${meta.pointDifferential}` : ''})`,
     schedCtxDedup.lastGameLine,
     schedCtxDedup.recordsLine,
     schedCtxDedup.nextGame
@@ -1564,7 +1570,8 @@ export function buildDeduplicatedAnalysisContext({
     }
   }
 
-  // Top relevant beat wire items — skip unrelated beat noise on pure playoff/schedule math or historical trivia questions
+  // Top relevant beat wire items — skip unrelated beat noise on pure playoff/schedule math questions;
+  // on pure historical/uniform trivia questions, inject ONLY wire headlines that explicitly match query keywords!
   if (!isPurePlayoffMath && !isPureHistoricalOrTrivia) {
     const wireItems = (dossier?.matchedNews || []).slice(0, isDeep ? 6 : 4);
     if (wireItems.length > 0) {
@@ -1574,6 +1581,31 @@ export function buildDeduplicatedAnalysisContext({
             .map(n => `  - [${n.author || n.outletName || n.outlet || 'Beat'}]: ${(n.fullText || n.title || n.headline || n.text || n.summary || '').slice(0, 170)}`)
             .join('\n')
       );
+    }
+  } else if (isPureHistoricalOrTrivia) {
+    const triviaStop = new Set(['what', 'when', 'where', 'which', 'their', 'they', 'them', 'this', 'that', 'with', 'from', 'have', 'been', 'were', 'record', 'wearing', 'ever', 'time', 'game', 'games', 'season', 'history', 'niners', '49ers', String(team.nickname || '').toLowerCase(), String(team.city || '').toLowerCase()]);
+    const kwTokens = Array.from(
+      new Set(
+        resolvedQuestion
+          .toLowerCase()
+          .replace(/[^a-z0-9\s-]/g, ' ')
+          .split(/\s+/)
+          .filter(t => t.length >= 4 && !triviaStop.has(t))
+      )
+    );
+    if (kwTokens.length > 0) {
+      const kwRe = new RegExp(`\\b(?:${kwTokens.map(t => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')})\\b`, 'i');
+      const matchingWire = (appData?.news?.rawStream || [])
+        .filter(n => kwRe.test(`${n?.title || ''} ${n?.summary || ''} ${n?.fullText || ''}`))
+        .slice(0, 3);
+      if (matchingWire.length > 0) {
+        lines.push(
+          `MATCHING LIVE BEAT WIRE:\n` +
+            matchingWire
+              .map(n => `  - [${n.publishedAt || 'Live'} • ${n.reporterName || n.outletName || 'Beat'}]: ${(n.title || n.summary || '').slice(0, 170)}`)
+              .join('\n')
+        );
+      }
     }
   }
 

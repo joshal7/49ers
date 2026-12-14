@@ -1104,8 +1104,16 @@ async function readGeminiSseResponse(
     const json = await parseJsonResponseOrThrow(res);
     const text = extractGeminiResponseText(json);
     const groundingChips = extractGroundingSourceChips(json);
+    const webQueries = Array.isArray(json?.candidates?.[0]?.groundingMetadata?.webSearchQueries)
+      ? json.candidates[0].groundingMetadata.webSearchQueries.filter(Boolean)
+      : [];
     if (text) onTextChunk?.(text, { modelUsed, thinkingLevelUsed });
-    return { text, groundingChips };
+    return {
+      text,
+      groundingChips,
+      webSearchQueries: webQueries,
+      didInvokeGoogleSearch: groundingChips.length > 0 || webQueries.length > 0
+    };
   }
 
   const reader = res.body.getReader();
@@ -1114,6 +1122,7 @@ async function readGeminiSseResponse(
   let accumulatedText = '';
   let fallbackThoughtText = '';
   const groundingMap = new Map();
+  const searchQuerySet = new Set();
 
   const readChunkWithTimeout = () => {
     if (!Number.isFinite(chunkTimeoutMs) || chunkTimeoutMs <= 0) {
@@ -1166,6 +1175,13 @@ async function readGeminiSseResponse(
         groundingMap.set(k, chip);
       }
     }
+    const rawWebQueries = parsed?.candidates?.[0]?.groundingMetadata?.webSearchQueries;
+    if (Array.isArray(rawWebQueries)) {
+      for (const q of rawWebQueries) {
+        const cleanQ = String(q || '').trim();
+        if (cleanQ) searchQuerySet.add(cleanQ);
+      }
+    }
   };
 
   while (true) {
@@ -1193,9 +1209,13 @@ async function readGeminiSseResponse(
   // Never leak raw internal thinking tokens when Gemini returns an empty final answer;
   // returning '' lets the cascade cleanly failover to the next healthy model.
   const finalText = accumulatedText.trim();
+  const chips = Array.from(groundingMap.values());
+  const webSearchQueries = Array.from(searchQuerySet);
   return {
     text: finalText,
-    groundingChips: Array.from(groundingMap.values())
+    groundingChips: chips,
+    webSearchQueries,
+    didInvokeGoogleSearch: chips.length > 0 || webSearchQueries.length > 0
   };
 }
 
@@ -1213,6 +1233,7 @@ async function callGeminiDirectStreamWithCascade({
   systemInstructionText,
   userText,
   useGoogleSearch = false,
+  requireWebSearch = false,
   temperature = 0.2,
   perAttemptTimeoutMs = 28000,
   totalPreStreamBudgetMs = 48000,
@@ -1229,6 +1250,8 @@ async function callGeminiDirectStreamWithCascade({
   let hadPriorTimeout = false;
   let timeoutCount = 0;
   let firstTimedOutModel = null;
+  let didZeroSearchRetry = false;
+  let ungroundedFallback = null;
   const cascadeStartedMs = Date.now();
 
   const cacheKey = `${apiBase}:${key}`;
@@ -1278,7 +1301,7 @@ async function callGeminiDirectStreamWithCascade({
     const dropSearchForBudget =
       adaptiveTimeoutDowngrade &&
       hadPriorTimeout &&
-      (timeoutCount >= 2 || (preservePrimaryCascade && remainingBudgetMs < 18000));
+      (timeoutCount >= 2 || (!requireWebSearch && preservePrimaryCascade && remainingBudgetMs < 18000));
     const effectiveUseSearch = Boolean(
       useGoogleSearch && !searchBlockedSet.has(model) && !dropSearchForBudget
     );
@@ -1350,11 +1373,22 @@ async function callGeminiDirectStreamWithCascade({
 
     // CRITICAL: Always preserve `thinkingConfig` on 429 search-fallback retries so Fast mode never
     // silently reverts to unbounded default thinking, and cache daily search-grounding 429 exhaustion!
+    // When a model rejects `google_search` with HTTP 400 (model-specific unsupported tool) on a
+    // `requireWebSearch` query, fail over to the next search-capable model instead of stripping search.
+    // (Note: HTTP 429 search quota is typically key-wide, so preserve fast direct fallback on 429.)
     const wasSearch429 = effectiveUseSearch && res.status === 429 && !/limit:\s*0\b/i.test(initialErrPreview);
-    if (
-      effectiveUseSearch &&
-      ((res.status === 400 && !/thinking|xhigh|medium|low/i.test(initialErrPreview)) || wasSearch429)
-    ) {
+    const wasSearch400 = effectiveUseSearch && res.status === 400 && !/thinking|xhigh|medium|low/i.test(initialErrPreview);
+    if (wasSearch400 || wasSearch429) {
+      const hasOtherSearchModel =
+        requireWebSearch &&
+        wasSearch400 &&
+        sanitizedCascade.slice(i + 1).some(m => !deadSet.has(m) && !searchBlockedSet.has(m));
+      if (hasOtherSearchModel) {
+        searchBlockedSet.add(model);
+        lastStatus = res.status;
+        lastErrorText = initialErrPreview || 'Google Search grounding unsupported on primary model';
+        continue;
+      }
       const retryPayload = {
         systemInstruction: { parts: [{ text: systemInstructionText }] },
         generationConfig: {
@@ -1437,6 +1471,66 @@ async function callGeminiDirectStreamWithCascade({
         continue;
       }
       if (streamed.text) {
+        // Zero-search hallucination guard: on historical/uniform/recency queries where live web
+        // verification is required, if the model ignored `tools: [{ google_search: {} }]` and answered
+        // purely from pre-training memory (0 search queries & 0 grounding chunks), run ONE targeted
+        // search-enforcement retry on the same model before accepting an unverified draft!
+        const postStreamRemainingMs = Math.max(
+          0,
+          Number(totalPreStreamBudgetMs || 50000) - (Date.now() - cascadeStartedMs)
+        );
+        if (
+          requireWebSearch &&
+          effectiveUseSearch &&
+          !streamed.didInvokeGoogleSearch &&
+          !didZeroSearchRetry &&
+          postStreamRemainingMs >= 10000
+        ) {
+          didZeroSearchRetry = true;
+          ungroundedFallback = {
+            text: streamed.text,
+            modelUsed: model,
+            thinkingLevelUsed,
+            groundingChips: streamed.groundingChips || []
+          };
+          const enforcedPayload = {
+            systemInstruction: { parts: [{ text: systemInstructionText }] },
+            tools: [{ google_search: {} }],
+            generationConfig: {
+              temperature: Math.min(temperature, 0.15),
+              thinkingConfig
+            },
+            contents: [
+              {
+                role: 'user',
+                parts: [
+                  {
+                    text: `${userText}\n\nCRITICAL VERIFICATION MANDATE: You did NOT call google_search on your first pass. You MUST invoke google_search right now to verify every historical game, uniform/jersey era (including 2025–2026 Nike Rivalries / alternate uniforms and games played today), and exact win-loss record before answering. Never rely on pre-training memory.`
+                  }
+                ]
+              }
+            ]
+          };
+          try {
+            const enforcedRes = await fetchPostJsonWithTimeout(
+              activeUrl,
+              enforcedPayload,
+              Math.min(perAttemptTimeoutMs, Math.max(10000, postStreamRemainingMs))
+            );
+            if (enforcedRes.ok) {
+              const enforcedStreamed = await readGeminiSseResponse(enforcedRes, {
+                onTextChunk,
+                modelUsed: model,
+                thinkingLevelUsed,
+                chunkTimeoutMs
+              });
+              if (enforcedStreamed.text) {
+                streamed = enforcedStreamed;
+              }
+            }
+          } catch {}
+        }
+
         const preservedOrder = sanitizedCascade.filter(m => !deadSet.has(m));
         const finalCascade = preservedOrder.length > 0 ? preservedOrder : [model];
         const existingState = discoveredCascadeByKey.get(cacheKey);
@@ -1551,6 +1645,10 @@ async function callGeminiDirectStreamWithCascade({
         }
       }
     } catch {}
+  }
+
+  if (ungroundedFallback?.text) {
+    return ungroundedFallback;
   }
 
   let parsedMsg = lastErrorText;
@@ -2990,12 +3088,31 @@ export async function runOnDemandDeepAnalysis({
       questionIntent.isPurePlayoffOrScheduleMath &&
       !dossier?.intent?.explicitlyNamedPlayers?.length &&
       !dossier?.intent?.matchedGroups?.length;
+    const currentDateLabel = new Date().toLocaleDateString('en-US', {
+      weekday: 'long',
+      month: 'long',
+      day: 'numeric',
+      year: 'numeric'
+    });
+    const needsLiveWebVerification = Boolean(
+      useGoogleSearch && (questionIntent.isHistoricalOrTrivia || questionIntent.isHistoricalOrLeagueWide)
+    );
+    const resolvedEffectiveThinking = explicitThinking
+      ? effectiveThinkingLevel
+      : needsLiveWebVerification
+        ? analysisMode === 'deep'
+          ? 'HIGH'
+          : 'MEDIUM'
+        : effectiveThinkingLevel;
     const compactSystem = buildCompactAnalysisSystemPrompt(activeTeam, {
       coaches: appData?.meta?.coaches,
       mode: analysisMode,
       disallowedSample,
       syncStamp: appData?.meta?.updatedAt || '',
-      isPurePlayoffMath
+      isPurePlayoffMath,
+      useGoogleSearch,
+      isHistoricalOrTrivia: questionIntent.isHistoricalOrTrivia,
+      currentDateLabel
     });
 
     const res = await fetchWithTimeout(
@@ -3014,7 +3131,7 @@ export async function runOnDemandDeepAnalysis({
           deepResearchPass: false,
           verifyPass: false,
           mode: analysisMode,
-          thinkingLevel: effectiveThinkingLevel,
+          thinkingLevel: resolvedEffectiveThinking,
           qualityPriority: analysisMode === 'deep' ? 'accuracy_over_latency' : 'balanced_speed',
           systemPrompt: compactSystem,
           contextSummary: compactContext
@@ -3069,18 +3186,43 @@ export async function runOnDemandDeepAnalysis({
     questionIntent.isPurePlayoffOrScheduleMath &&
     !dossier?.intent?.explicitlyNamedPlayers?.length &&
     !dossier?.intent?.matchedGroups?.length;
+  const currentDateLabel = new Date().toLocaleDateString('en-US', {
+    weekday: 'long',
+    month: 'long',
+    day: 'numeric',
+    year: 'numeric'
+  });
+  // For search-required external/historical/uniform/recency queries, elevate thinking by one tier
+  // (Fast: LOW -> MEDIUM on Flash, ~7–14s; Deep: MEDIUM -> HIGH on Hydrogen, ~20–35s) so Gemini
+  // reliably calls Google Search and cross-verifies every historical game/era without deviating from
+  // reported Fast (5–14s) / Deep (18–35s) timelines!
+  const needsLiveWebVerification = Boolean(
+    useGoogleSearch && (questionIntent.isHistoricalOrTrivia || questionIntent.isHistoricalOrLeagueWide)
+  );
+  const directThinkingLevel = explicitThinking
+    ? effectiveThinkingLevel
+    : needsLiveWebVerification
+      ? analysisMode === 'deep'
+        ? 'HIGH'
+        : 'MEDIUM'
+      : effectiveThinkingLevel;
   const compactSystemPrompt = buildCompactAnalysisSystemPrompt(activeTeam, {
     coaches: appData?.meta?.coaches,
     mode: analysisMode,
     disallowedSample,
     syncStamp: appData?.meta?.updatedAt || '',
-    isPurePlayoffMath
+    isPurePlayoffMath,
+    useGoogleSearch,
+    isHistoricalOrTrivia: questionIntent.isHistoricalOrTrivia,
+    currentDateLabel
   });
   const compactUserPrompt = buildCompactAnalysisUserPrompt({
     question: rawPrompt,
     contextBlock: compactContext,
     mode: analysisMode,
     useGoogleSearch,
+    isHistoricalOrTrivia: questionIntent.isHistoricalOrTrivia,
+    currentDateLabel,
     team: activeTeam
   });
 
@@ -3105,6 +3247,7 @@ export async function runOnDemandDeepAnalysis({
       systemInstructionText: compactSystemPrompt,
       userText: compactUserPrompt,
       useGoogleSearch,
+      requireWebSearch: needsLiveWebVerification,
       temperature: 0.2,
       perAttemptTimeoutMs: analysisMode === 'deep' ? 45000 : useGoogleSearch ? 26000 : 22000,
       totalPreStreamBudgetMs: analysisMode === 'deep' ? 75000 : 50000,
@@ -3112,7 +3255,7 @@ export async function runOnDemandDeepAnalysis({
       maxAttempts: analysisMode === 'deep' ? 4 : 4,
       preservePrimaryCascade: analysisMode === 'fast',
       adaptiveTimeoutDowngrade: true,
-      preferredThinkingLevel: effectiveThinkingLevel,
+      preferredThinkingLevel: directThinkingLevel,
       onTextChunk: partialText => {
         const nowMs = Date.now();
         if (nowMs - lastStreamEmitMs >= 75 || partialText.length < 180) {
@@ -3174,13 +3317,24 @@ export async function runOnDemandDeepAnalysis({
       url: `https://${b.team.domain}`
     }));
 
-  const sourcesCited = [
-    ...groundingChips,
-    ...externalSiteChips,
-    { label: 'nflverse 2026 Play-by-Play', url: 'https://github.com/nflverse/nflverse-data/releases' },
-    { label: `OverTheCap ${activeTeam.nickname} Cap`, url: `https://overthecap.com/salary-cap/${activeTeam.otcSlug}` },
-    { label: `ESPN ${activeTeam.nickname} Coverage`, url: `https://www.espn.com/nfl/team/_/name/${activeTeam.espnAbbr}/${activeTeam.otcSlug}` }
-  ].slice(0, 6);
+  const isPureTriviaSources =
+    questionIntent.isHistoricalOrTrivia &&
+    !questionIntent.isCapOrContract &&
+    !questionIntent.isTrade &&
+    !questionIntent.isRosterOrFilm &&
+    groundingChips.length > 0;
+  const sourcesCited = isPureTriviaSources
+    ? [
+        ...groundingChips,
+        { label: `ESPN ${activeTeam.nickname} Coverage`, url: `https://www.espn.com/nfl/team/_/name/${activeTeam.espnAbbr}/${activeTeam.otcSlug}` }
+      ].slice(0, 6)
+    : [
+        ...groundingChips,
+        ...externalSiteChips,
+        { label: 'nflverse 2026 Play-by-Play', url: 'https://github.com/nflverse/nflverse-data/releases' },
+        { label: `OverTheCap ${activeTeam.nickname} Cap`, url: `https://overthecap.com/salary-cap/${activeTeam.otcSlug}` },
+        { label: `ESPN ${activeTeam.nickname} Coverage`, url: `https://www.espn.com/nfl/team/_/name/${activeTeam.espnAbbr}/${activeTeam.otcSlug}` }
+      ].slice(0, 6);
 
   return {
     id: `local_analysis_${Date.now()}`,
@@ -3192,7 +3346,7 @@ export async function runOnDemandDeepAnalysis({
     analysisMode,
     useGoogleSearch,
     thinkingLevel:
-      synthThinkingLevel || resolveGeminiThinkingLevelLabel(finalModel, effectiveThinkingLevel),
+      synthThinkingLevel || resolveGeminiThinkingLevelLabel(finalModel, directThinkingLevel),
     qualityPriority: analysisMode === 'deep' ? 'accuracy_over_latency' : 'balanced_speed',
     verifiedPasses: 1,
     createdAt: new Date().toISOString(),
@@ -4788,7 +4942,7 @@ const PRE_GAME_RECORD_FRAMING_RE =
   /\b(?:entering(?:\s+(?:the\s+game|sunday|monday|thursday|saturday|week\s+\d+))?(?:\s+at)?|entered(?:\s+at)?|coming\s+in(?:\s+at)?|came\s+in(?:\s+at)?|prior\s+to|previously|previously\s+at|who\s+entered|who\s+were|formerly)\s*$/i;
 
 const HYPOTHETICAL_OR_SUBRECORD_CONTEXT_RE =
-  /\b(?:if\b|had\s+[a-z0-9 .'-]{1,28}\s+(?:beaten|beat|won|lost|defeated|dropped|pulled\s+off)|would|could|might|proj(?:ected|ection)?|finish(?:es|ing)?|win(?:s|ning)?\s+out|lose(?:s|ing)?\s+out|scenario|hypothetical|counterfactual|simulat(?:ed|ion)|tie[-\s]?break(?:er|ing)?|becomes?|reach(?:es|ing)?|end(?:s|ing)?\s+(?:the\s+season\s+)?at|both\s+(?:teams?\s+)?(?:at|finish|sit)|drop(?:s|ping)?\s+to|climb(?:s|ing)?\s+to|fall(?:s|ing)?\s+to|move(?:s|ing)?\s+to|improve(?:s|ing)?\s+to|path\s+to|nfc|afc|conference|division(?:al)?|common\s+(?:games?|opponents?)|home\s+record|road\s+record|away\s+record|last\s+season|prior\s+season|in\s+20(?:1\d|2[0-5])\b|20(?:1\d|2[0-5])\s+season|since\s+20|all[-\s]?time)\b/i;
+  /\b(?:if\b|had\s+[a-z0-9 .'-]{1,28}\s+(?:beaten|beat|won|lost|defeated|dropped|pulled\s+off)|would|could|might|proj(?:ected|ection)?|finish(?:es|ing)?|win(?:s|ning)?\s+out|lose(?:s|ing)?\s+out|scenario|hypothetical|counterfactual|simulat(?:ed|ion)|tie[-\s]?break(?:er|ing)?|becomes?|reach(?:es|ing)?|end(?:s|ing)?\s+(?:the\s+season\s+)?at|both\s+(?:teams?\s+)?(?:at|finish|sit)|drop(?:s|ping)?\s+to|climb(?:s|ing)?\s+to|fall(?:s|ing)?\s+to|move(?:s|ing)?\s+to|improve(?:s|ing)?\s+to|path\s+to|nfc|afc|conference|division(?:al)?|common\s+(?:games?|opponents?)|home\s+record|road\s+record|away\s+record|last\s+season|prior\s+season|in\s+20(?:1\d|2[0-5])\b|20(?:1\d|2[0-5])\s+season|since\s+20|all[-\s]?time|jerseys?|uniforms?|helmets?|wearing|wore|color\s+rush|throwbacks?|rivalries|primetime|monday\s+night|sunday\s+night|thursday\s+night|overtime|playoffs?|postseason|super\s+bowl)\b/i;
 
 function recordNeedsAnArticle(recDisplay = '') {
   return /^(?:8|11|18)-/.test(String(recDisplay || ''));

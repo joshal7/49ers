@@ -34287,6 +34287,189 @@ await testAsync(
     } finally {
       globalThis.fetch = origFetch3;
     }
+
+    // 10. Search-required historical/uniform prompts: Fast elevates to MEDIUM (still Est. 5-14s), Deep to HIGH (still Est. 18-35s),
+    // injects TODAY'S DATE + MANDATORY LIVE GOOGLE SEARCH VERIFICATION, catches zero-search hallucinations, & preserves sub-records
+    const {
+      estimateGenerationWait,
+      repairHallucinatedTeamRecordsInText
+    } = await import('../src/services/aiWorkerClient.js');
+    const { renderMarkdownSafe } = await import('../src/views/uiHelpers.js');
+    assert.equal(estimateGenerationWait({ kind: 'analysis', mode: 'fast', prefs: { geminiApiKey: 'AIzaTest' } }).rangeLabel, '5–14 sec');
+    assert.equal(estimateGenerationWait({ kind: 'analysis', mode: 'deep', prefs: { geminiApiKey: 'AIzaTest' } }).rangeLabel, '18–35 sec');
+
+    // Sub-record protection: "The 49ers are 2-4 when wearing black jerseys" must NEVER be overwritten with 2026 season record
+    const preservedSubRecord = repairHallucinatedTeamRecordsInText(
+      'The 49ers are 2-4 when wearing black jerseys, including today in their Nike Rivalries uniforms.',
+      sfData
+    );
+    assert.ok(
+      preservedSubRecord.includes('2-4 when wearing black jerseys'),
+      `Uniform sub-record must never be corrupted into 2026 overall record, got: ${preservedSubRecord}`
+    );
+
+    const origFetch4 = globalThis.fetch;
+    try {
+      const capturedBodies = [];
+      let flashCalls = 0;
+      globalThis.fetch = async (url, init = {}) => {
+        const u = String(url);
+        if (u.includes('/models?')) {
+          return new Response(
+            JSON.stringify({
+              models: [
+                { name: 'models/gemini-3.8-flash', supportedGenerationMethods: ['generateContent'] },
+                { name: 'models/gemini-4-hydrogen', supportedGenerationMethods: ['generateContent'] }
+              ]
+            }),
+            { status: 200, headers: { 'Content-Type': 'application/json' } }
+          );
+        }
+        const body = JSON.parse(init.body || '{}');
+        capturedBodies.push({ url: u, body });
+        flashCalls++;
+        const enc = new TextEncoder();
+        if (flashCalls === 1) {
+          // Attempt 1 skips google_search (0 groundingChunks, 0 webSearchQueries) and hallucinates 4-3
+          const s = new ReadableStream({
+            start(c) {
+              c.enqueue(enc.encode(`data: ${JSON.stringify({ candidates: [{ content: { parts: [{ text: 'The 49ers are 4-3 in black jerseys.' }] } }] })}\n\n`));
+              c.close();
+            }
+          });
+          return new Response(s, { status: 200, headers: { 'Content-Type': 'text/event-stream' } });
+        }
+        // Retry with CRITICAL VERIFICATION MANDATE actually invokes google_search and returns verified 2-4 + grounding chunks
+        const s = new ReadableStream({
+          start(c) {
+            c.enqueue(
+              enc.encode(
+                `data: ${JSON.stringify({
+                  candidates: [
+                    {
+                      content: {
+                        parts: [
+                          {
+                            text: 'The 49ers are 2-4 all-time when wearing black jerseys.\n\n| Season | Opponent | Result |\n| :--- | :--- | :--- |\n| 2026 | vs. Rams | Win 27-12 |\n\n*(Verified through today.)*'
+                          }
+                        ]
+                      },
+                      groundingMetadata: {
+                        webSearchQueries: ['49ers record wearing black jerseys 2026'],
+                        groundingChunks: [
+                          { web: { title: '49ers.com', uri: 'https://www.49ers.com/news/rivalries-black-uniforms' } }
+                        ]
+                      }
+                    }
+                  ]
+                })}\n\n`
+              )
+            );
+            c.close();
+          }
+        });
+        return new Response(s, { status: 200, headers: { 'Content-Type': 'text/event-stream' } });
+      };
+
+      const verifiedFastRep = await runOnDemandDeepAnalysis({
+        prompt: 'what is the niners record when wearing the black jersey',
+        mode: 'fast',
+        appData: sfData,
+        prefs: {
+          geminiApiKey: 'AIzaZeroSearchGuardKey',
+          geminiApiBaseUrl: 'https://mock-zero-search.local/v1beta'
+        }
+      });
+      assert.equal(flashCalls, 2, 'Zero-search hallucination guard must trigger exactly one search-enforced retry');
+      assert.equal(capturedBodies[0].body.generationConfig.thinkingConfig.thinkingLevel, 'MEDIUM', 'Search-required Fast historical query must elevate Flash thinking to MEDIUM');
+      assert.ok(Array.isArray(capturedBodies[0].body.tools) && capturedBodies[0].body.tools[0].google_search, 'Fast historical query must attach google_search tool');
+      assert.ok(
+        capturedBodies[0].body.systemInstruction.parts[0].text.includes('MANDATORY LIVE GOOGLE SEARCH VERIFICATION') &&
+          capturedBodies[0].body.systemInstruction.parts[0].text.includes("TODAY'S DATE:"),
+        'System prompt must anchor TODAY date and mandatory Google Search verification'
+      );
+      assert.ok(
+        capturedBodies[1].body.contents[0].parts[0].text.includes('CRITICAL VERIFICATION MANDATE'),
+        'Zero-search retry must explicitly force google_search invocation'
+      );
+      assert.ok(verifiedFastRep.markdown.includes('2-4 all-time'), 'Verified search-grounded retry must replace ungrounded 4-3 draft');
+      assert.equal(verifiedFastRep.sourcesCited[0].label, '49ers.com', 'Verified Google Search grounding chip must surface in Sources');
+      assert.ok(
+        !verifiedFastRep.sourcesCited.some(s => /OverTheCap/i.test(s.label)),
+        'Pure uniform trivia sources should omit irrelevant OverTheCap chip when real Google Search sources exist'
+      );
+
+      // Verify Markdown table + italic rendering produces real HTML table and zero raw pipe separators
+      const renderedHtml = renderMarkdownSafe(verifiedFastRep.markdown);
+      assert.ok(renderedHtml.includes('<table class="md-table">') && renderedHtml.includes('<thead>'), 'Markdown pipe table must render as HTML table');
+      assert.ok(!renderedHtml.includes('| :--- |'), 'Raw Markdown table separator must never leak into rendered HTML');
+      assert.ok(renderedHtml.includes('<em>(Verified through today.)</em>'), 'Italic note must render as <em> without raw asterisks');
+    } finally {
+      globalThis.fetch = origFetch4;
+    }
+
+    // 11. Search-first 400 tool failover: when Model #1 rejects google_search tool (HTTP 400) on requireWebSearch, try Model #2 WITH google_search instead of stripping search
+    const origFetch5 = globalThis.fetch;
+    try {
+      const seenCalls = [];
+      globalThis.fetch = async (url, init = {}) => {
+        const u = String(url);
+        if (u.includes('/models?')) {
+          return new Response(
+            JSON.stringify({
+              models: [
+                { name: 'models/gemini-3.8-flash', supportedGenerationMethods: ['generateContent'] },
+                { name: 'models/gemini-2.5-flash', supportedGenerationMethods: ['generateContent'] }
+              ]
+            }),
+            { status: 200, headers: { 'Content-Type': 'application/json' } }
+          );
+        }
+        const body = JSON.parse(init.body || '{}');
+        const hasSearch = Boolean(Array.isArray(body.tools) && body.tools.some(t => t.google_search));
+        seenCalls.push({ url: u, hasSearch });
+        if (u.includes('gemini-3.8-flash')) {
+          return new Response(
+            JSON.stringify({ error: { message: 'google_search tool is not supported on this preview checkpoint' } }),
+            { status: 400, headers: { 'Content-Type': 'application/json' } }
+          );
+        }
+        const enc = new TextEncoder();
+        const s = new ReadableStream({
+          start(c) {
+            c.enqueue(
+              enc.encode(
+                `data: ${JSON.stringify({
+                  candidates: [
+                    {
+                      content: { parts: [{ text: 'Verified via fallback search: 2-4 in black jerseys.' }] },
+                      groundingMetadata: { webSearchQueries: ['49ers black jersey record'] }
+                    }
+                  ]
+                })}\n\n`
+              )
+            );
+            c.close();
+          }
+        });
+        return new Response(s, { status: 200, headers: { 'Content-Type': 'text/event-stream' } });
+      };
+
+      const searchFailoverRep = await runOnDemandDeepAnalysis({
+        prompt: 'what is the niners record when wearing the black jersey',
+        mode: 'fast',
+        appData: sfData,
+        prefs: {
+          geminiApiKey: 'AIzaSearch400FailoverKey',
+          geminiApiBaseUrl: 'https://mock-search-400.local/v1beta'
+        }
+      });
+      assert.equal(searchFailoverRep.modelUsed, 'gemini-2.5-flash');
+      assert.equal(seenCalls.length, 2, 'Must fail over immediately to next model WITH search instead of stripping search on primary');
+      assert.equal(seenCalls[1].hasSearch, true, 'Fallback model MUST still receive tools: [{ google_search: {} }]');
+    } finally {
+      globalThis.fetch = origFetch5;
+    }
   }
 );
 

@@ -2839,6 +2839,47 @@ span.raw-item-thumb.salient-thumb.is-lightbox-trigger:hover {
   border-radius: 4px;
   font-size: 12px;
 }
+.md-report em {
+  font-style: italic;
+  color: var(--text-secondary);
+}
+.md-table-wrap {
+  width: 100%;
+  max-width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  margin: 8px 0 10px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 10px;
+  background: var(--bg-surface);
+}
+.md-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12.5px;
+  line-height: 1.38;
+}
+.md-table th,
+.md-table td {
+  padding: 7px 10px;
+  border-bottom: 1px solid var(--border-subtle);
+  vertical-align: top;
+}
+.md-table thead th {
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  color: var(--text-muted);
+  background: var(--bg-elevated, var(--bg-primary));
+  white-space: nowrap;
+}
+.md-table tbody tr:last-child td {
+  border-bottom: none;
+}
+.md-table tbody tr:nth-child(even) td {
+  background: rgba(127, 127, 127, 0.04);
+}
 
 /* ============================================================================
    Dynamic Visual Aesthetics: Player Avatars, Team Crests, Editorial Media,

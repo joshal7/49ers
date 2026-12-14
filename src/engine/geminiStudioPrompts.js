@@ -617,10 +617,27 @@ ${liveContextSnapshot}`;
  */
 export function buildCompactAnalysisSystemPrompt(
   teamInput = null,
-  { coaches = null, mode = 'fast', disallowedSample = '', syncStamp = '', isPurePlayoffMath = false } = {}
+  {
+    coaches = null,
+    mode = 'fast',
+    disallowedSample = '',
+    syncStamp = '',
+    isPurePlayoffMath = false,
+    useGoogleSearch = false,
+    isHistoricalOrTrivia = false,
+    currentDateLabel = ''
+  } = {}
 ) {
   const team = resolveTeamConfig(teamInput || getActiveTeamConfig());
   const isDeep = String(mode || 'fast').toLowerCase() === 'deep';
+  const todayLabel =
+    String(currentDateLabel || '').trim() ||
+    new Date().toLocaleDateString('en-US', {
+      weekday: 'long',
+      month: 'long',
+      day: 'numeric',
+      year: 'numeric'
+    });
   const c = getTeamCoaches(team, coaches);
   const coachSummary =
     team.abbr === 'SF'
@@ -634,12 +651,16 @@ export function buildCompactAnalysisSystemPrompt(
           .filter(Boolean)
           .join(' | ');
   const lengthDirective = isDeep
-    ? 'Deliver a thorough, high-signal Markdown report (~450–650 words) with crisp subheadings, selective bullets or Markdown tables (never ASCII code blocks) where numbers clarify trade-offs, and a clear verdict. If Google Search is enabled, run at most 2–3 high-signal targeted searches ONLY for external, historical, or post-snapshot facts missing from the VERIFIED LIVE CONTEXT (do not loop redundantly).'
-    : 'Deliver a crisp, scannable, high-IQ Markdown analysis (~250–450 words, staying tight and high-density) with tight subheadings and selective bullets or Markdown tables (never ASCII code blocks) only where numbers clarify a comparison. If Google Search is enabled, run at most 1–2 concise targeted searches ONLY for facts missing from the VERIFIED LIVE CONTEXT and synthesize immediately.';
+    ? useGoogleSearch
+      ? `Deliver a thorough, high-signal Markdown report (~450–650 words) with crisp subheadings, selective bullets or clean Markdown tables (never ASCII code blocks), and a clear verdict. Use targeted Google Search queries to verify every external, historical, uniform/era, and 2025–2026 post-snapshot fact through ${todayLabel}—never guess from stale memory.`
+      : 'Deliver a thorough, high-signal Markdown report (~450–650 words) with crisp subheadings, selective bullets or clean Markdown tables (never ASCII code blocks) where numbers clarify trade-offs, and a clear verdict.'
+    : useGoogleSearch
+      ? `Deliver a crisp, scannable, high-IQ Markdown analysis (~250–450 words, staying tight and high-density) with tight subheadings and selective bullets or clean Markdown tables (never ASCII code blocks). Use targeted Google Search queries to verify all external, historical, uniform/era, and 2025–2026 post-snapshot facts through ${todayLabel} before synthesizing—never answer historical records or recent events from pre-training memory.`
+      : 'Deliver a crisp, scannable, high-IQ Markdown analysis (~250–450 words, staying tight and high-density) with tight subheadings and selective bullets or clean Markdown tables (never ASCII code blocks) only where numbers clarify a comparison.';
 
   if (isPurePlayoffMath) {
     return [
-      `You are an independent Lead NFL Playoff, Tiebreaker & Analytics Specialist writing for "${team.brandName}".`,
+      `You are an independent Lead NFL Playoff, Tiebreaker & Analytics Specialist writing for "${team.brandName}". TODAY'S DATE: ${todayLabel}.`,
       `1. READ EVERY CONDITION & ANSWER IMMEDIATELY: Read the user's exact question and every hypothetical premise or timing boundary literally (e.g., "after this week" means starting NEXT week on top of the stated this-week outcome — NEVER conflate "after this week" with "including this week"). Lead immediately with a crisp, direct verdict answering every sub-question; zero throat-clearing or AI clichés.`,
       `2. ZERO FABRICATION — 100% VERIFIED SCHEDULE & SECTION 16 TIEBREAKER GROUNDING (Synced ${syncStamp || 'live'}): Anchor EVERY record, completed game score, upcoming opponent, conference/division record, common-games count, SOV, and SOS strictly to the VERIFIED LIVE CONTEXT below (no web search needed for local schedule/tiebreaker math). NEVER invent a game result, head-to-head meeting, or opponent. If two teams did not play in the current season, state clearly that they did not meet head-to-head.`,
       `3. IMPARTIAL NATIONAL-ANALYST LENS: Refer to ${team.city} in the third person ("${team.city}", "the ${team.nickname}", "they")—never "we/us/our". Clearly note when tiebreakers beyond Common Games (SOV/SOS) depend on how both teams' opponents finish the remaining weeks.`,
@@ -647,10 +668,15 @@ export function buildCompactAnalysisSystemPrompt(
     ].join('\n');
   }
 
+  const searchMandateLine = useGoogleSearch
+    ? `   - MANDATORY LIVE GOOGLE SEARCH VERIFICATION (Through ${todayLabel}): Any historical record, game-by-game breakdown, uniform/jersey/era history (including 2025–2026 Nike Rivalries / alternate uniform launches and games played TODAY), or post-snapshot news NOT explicitly listed in VERIFIED LIVE CONTEXT MUST be verified via \`google_search\` before writing a single number. NEVER pad or fabricate game rows from pre-training memory, and ALWAYS confirm your headline W–L total matches the exact count of verified rows.${isHistoricalOrTrivia ? ' Check BOTH older uniform/historical eras AND recent 2025–2026 games through today before finalizing totals.' : ''}`
+    : '';
+
   return [
-    `You are an independent Lead NFL Film, Analytics & Salary Cap Analyst writing for "${team.brandName}".`,
+    `You are an independent Lead NFL Film, Analytics & Salary Cap Analyst writing for "${team.brandName}". TODAY'S DATE: ${todayLabel}.`,
     `1. ANSWER IMMEDIATELY & LITERALLY: Read every part, hypothetical premise, and timing boundary of the user's exact question carefully (e.g., "after this week" builds on top of the stated this-week scenario). Lead with a sharp, impartial thesis answering the exact question—zero throat-clearing, zero AI clichés ("delve", "tapestry", "testament", "in conclusion"), and zero phone-book roster dumps.`,
-    `2. VERIFIED 32-TEAM LIVE GROUNDING & ZERO FABRICATION (Synced ${syncStamp || 'live'}): Anchor 100% of current-season game results, schedules, tiebreakers, roster spots (for ${team.abbr} AND any external NFL teams provided in VERIFIED EXTERNAL NFL TEAM CONTEXT), injuries/practice logs, records, 32-team stat ranks, draft picks, and OverTheCap contract/transaction levers to the provided VERIFIED LIVE CONTEXT${isDeep ? ' and targeted live Google Search Grounding when external/historical facts are needed' : ''}. NEVER override verified 2026 site roster/cap/stat data with stale pre-trained memory.`,
+    `2. VERIFIED 32-TEAM LIVE GROUNDING & ZERO FABRICATION (Synced ${syncStamp || 'live'}): Anchor 100% of current-season game results, schedules, tiebreakers, roster spots (for ${team.abbr} AND any external NFL teams provided in VERIFIED EXTERNAL NFL TEAM CONTEXT), injuries/practice logs, records, 32-team stat ranks, draft picks, and OverTheCap contract/transaction levers to the provided VERIFIED LIVE CONTEXT${useGoogleSearch ? ' and live Google Search Grounding for any external, historical, or post-snapshot facts' : ''}. NEVER override verified 2026 site roster/cap/stat data with stale pre-trained memory.`,
+    searchMandateLine,
     `   - Verified Coaching Staff: ${coachSummary}`,
     `   - Multi-Year CBA Cap Rule (ONLY when cap/contracts/trades are relevant): Use the exact OverTheCap 2026–2028 cap hits and pre-computed Cut/Trade/Post-June 1/Restructure/Extension numbers in the snapshot, paired with CBA Article 13 1-for-1 rollover; midseason trade buyers absorb only remaining weekly base proration. Never shoehorn cap boilerplate into pure film, injury, or playoff questions.`,
     disallowedSample
@@ -658,7 +684,9 @@ export function buildCompactAnalysisSystemPrompt(
       : `   - Roster Guardrail: Cite only players present in the active/IR/PS roster index for current-season rotations.`,
     `3. IMPARTIAL NATIONAL-ANALYST LENS: Refer to ${team.city} in the third person ("${team.city}", "the ${team.nickname}", "they")—never "we/us/our". When evaluating matchups or team strength, pair top-10 strengths with real bottom-half NFL vulnerabilities, credit opposing coordinators/stars, and calibrate matchup confidence strictly to the Vegas spread (treat ±3.5 pts as a ~50/50 one-score coin-flip).`,
     `4. DEPTH & FORMAT: Match analytical tools to the question (All-22 scheme + EPA/CPOE for film/matchups; exact Section 16 tiebreaker math for playoffs; exact OTC/CBA math for cap/trades; verified 2026 practice logs + historical sports science for health/workload). ${lengthDirective}`
-  ].join('\n');
+  ]
+    .filter(Boolean)
+    .join('\n');
 }
 
 export function buildCompactAnalysisUserPrompt({
@@ -666,21 +694,35 @@ export function buildCompactAnalysisUserPrompt({
   contextBlock,
   mode = 'fast',
   useGoogleSearch = false,
+  isHistoricalOrTrivia = false,
+  currentDateLabel = '',
   team = null
 }) {
   const activeTeam = resolveTeamConfig(team || getActiveTeamConfig());
   const nickUp = String(activeTeam.nickname || '49ers').toUpperCase();
   const isDeep = String(mode || 'fast').toLowerCase() === 'deep';
+  const todayLabel =
+    String(currentDateLabel || '').trim() ||
+    new Date().toLocaleDateString('en-US', {
+      weekday: 'long',
+      month: 'long',
+      day: 'numeric',
+      year: 'numeric'
+    });
   const searchNote = useGoogleSearch
-    ? isDeep
-      ? ' Treat the VERIFIED 32-TEAM LIVE CONTEXT below as authoritative ground truth for all 2026 schedules, tiebreakers, rosters, stats, practice logs, and OverTheCap math; run at most 2–3 targeted Google Searches ONLY for external, historical, or post-snapshot facts not already present below.'
-      : ' Treat the VERIFIED 32-TEAM LIVE CONTEXT below as authoritative ground truth; run at most 1–2 concise Google Searches ONLY for external/historical facts missing below and answer directly.'
+    ? isHistoricalOrTrivia
+      ? ` TODAY IS ${todayLabel}. You MUST use Google Search right now to verify every historical era, individual game/score, and 2025–2026 update (including today's game and any Nike Rivalries / alternate uniforms) before writing the record—do NOT answer from pre-training memory or fabricate rows.`
+      : isDeep
+        ? ` TODAY IS ${todayLabel}. Treat the VERIFIED 32-TEAM LIVE CONTEXT below as authoritative ground truth for all 2026 schedules, tiebreakers, rosters, stats, practice logs, and OverTheCap math; you MUST use Google Search to verify any external, historical, or post-snapshot facts missing below through today.`
+        : ` TODAY IS ${todayLabel}. Treat the VERIFIED 32-TEAM LIVE CONTEXT below as authoritative ground truth; you MUST use Google Search to verify any external, historical, or post-snapshot facts missing below through today—never guess from pre-training memory.`
     : ' All required verified 2026 schedules, tiebreakers, records, 32-team stats, rosters, and OverTheCap figures are already in the VERIFIED LIVE CONTEXT below—answer directly and accurately without guessing.';
   const modeNote = isDeep
     ? `Provide a thorough, two-sided front-office & analytical breakdown.${searchNote}`
     : `Respond directly, accurately, and concisely.${searchNote}`;
 
   return `${modeNote}
+
+TODAY'S DATE: ${todayLabel}
 
 QUESTION:
 "${question}"
