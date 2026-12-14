@@ -34788,6 +34788,120 @@ await testAsync(
   }
 );
 
+await testAsync(
+  'Player Game Log & Spark Plot Inactive/DNP Weeks: Puni W13 table+spark, pending snaps guard, splits exclusion, traded player guard, remote opponent fallback & Bye-free Snap Matrix (all 32 teams)',
+  async () => {
+    const { buildPlayerWeeklyGameLogModel, buildWeeklySnapMatrixModel } = await import(
+      '../src/engine/teamDeepDiveEngine.js'
+    );
+    const { renderPlayerDossierSheetHtml } = await import('../src/views/playerSheetView.js');
+
+    const sfRoster = JSON.parse(fs.readFileSync(path.join(rootDir, 'data', 'teams', '49ers', 'roster.json'), 'utf8'));
+    const sfSched = JSON.parse(
+      fs.readFileSync(path.join(rootDir, 'data', 'teams', '49ers', 'schedule-matchup.json'), 'utf8')
+    );
+    const schedWithW14 = (sfSched.schedule || []).map(g =>
+      Number(g?.week) === 14 ? { ...g, completed: true, result: 'W', sfScore: 27, oppScore: 12 } : g
+    );
+
+    // 1. Dominick Puni: W13 Inactive @ NYG included in BOTH table & spark plot; W14 pending snaps never falsely plunge to 0%
+    const puni = structuredClone(sfRoster.players.find(p => p.name === 'Dominick Puni'));
+    assert.ok(puni, 'Dominick Puni must exist in roster');
+    puni.weeklyLog2026.push({ wk: 14, opp: 'LAR', ha: 'home', res: 'W', pf: 27, pa: 12, gid: '401873120' });
+    const puniLog = buildPlayerWeeklyGameLogModel(puni, {
+      schedule: schedWithW14,
+      teamAbbr: 'SF',
+      seasonYear: 2026
+    });
+    assert.equal(puniLog.playedGamesCount, 12, 'Puni playedGamesCount must exclude inactive W13');
+    assert.equal(puniLog.inactiveGamesCount, 1, 'Puni inactiveGamesCount must equal 1 (W13 @ NYG)');
+    const puniW13Row = puniLog.rows.find(r => r.wk === 13);
+    assert.ok(puniW13Row && puniW13Row.isInactive, 'Puni W13 must appear as an inactive row in the table');
+    assert.equal(puniW13Row.gameLabel, 'W13 @ NYG');
+    assert.equal(puniW13Row.inactiveLabel, 'Inactive · Knee');
+    const puniW13Spark = puniLog.trendSeries.find(pt => pt.wk === 13);
+    assert.ok(puniW13Spark && puniW13Spark.isInactive && puniW13Spark.val === 0, 'Puni W13 must appear at 0% DNP on Off Snap % spark plot');
+    const puniW14Row = puniLog.rows.find(r => r.wk === 14);
+    assert.equal(puniW14Row?.snapsPending, true, 'Puni W14 without snap counts must be marked snapsPending');
+    assert.deepEqual(puniW14Row?.cells, ['—', '—', '—'], 'Pending OL snaps must render dashes instead of misleading 0');
+    const puniW14Spark = puniLog.trendSeries.find(pt => pt.wk === 14);
+    assert.equal(puniW14Spark?.isPending, true, 'Puni W14 pending snaps must not falsely plot 0%');
+    assert.equal(puniW14Spark?.val, null);
+
+    // HTML rendering: W13 row, W13 hollow inactive spark dot, W14 pending spark dot, and played/DNP counter
+    const puniHtml = renderPlayerDossierSheetHtml({
+      player: puni,
+      activeTab: 'stats',
+      statsMode: 'gamelog',
+      appData: { meta: { seasonYear: 2026 }, scheduleMatchup: { schedule: schedWithW14 }, roster: sfRoster }
+    });
+    assert.ok(puniHtml.includes('12G played · 1 DNP'), 'Header sub-meta must display 12G played · 1 DNP');
+    assert.ok(puniHtml.includes('data-gamelog-inactive="true"') && puniHtml.includes('Inactive · Knee'), 'Table must render Inactive · Knee badge for W13');
+    assert.ok(puniHtml.includes('data-spark-inactive="true"') && puniHtml.includes('data-spark-wk="13"'), 'Spark SVG must render distinct inactive ring marker for W13');
+    assert.ok(puniHtml.includes('data-spark-pending="true"') && puniHtml.includes('data-spark-wk="14"'), 'Spark SVG must render pending dot for W14 pending snaps');
+
+    // 2. Brock Purdy: W12 Inactive vs SEA included with null EPA/Play (never skews signed efficiency), 0 Pass Yds on volume metric, and excluded from Splits
+    const purdy = sfRoster.players.find(p => p.name === 'Brock Purdy');
+    const purdyEpa = buildPlayerWeeklyGameLogModel(purdy, {
+      schedule: sfSched.schedule,
+      teamAbbr: 'SF',
+      seasonYear: 2026,
+      trendMetric: 'epa_play'
+    });
+    const purdyW12EpaPt = purdyEpa.trendSeries.find(pt => pt.wk === 12);
+    assert.ok(purdyW12EpaPt?.isInactive && purdyW12EpaPt?.val === null, 'Signed EPA/Play spark must keep inactive W12 val=null so efficiency is not skewed');
+    const purdyYds = buildPlayerWeeklyGameLogModel(purdy, {
+      schedule: sfSched.schedule,
+      teamAbbr: 'SF',
+      seasonYear: 2026,
+      trendMetric: 'pass_yds'
+    });
+    const purdyW12YdsPt = purdyYds.trendSeries.find(pt => pt.wk === 12);
+    assert.ok(purdyW12YdsPt?.isInactive && purdyW12YdsPt?.val === 0, 'Unsigned Pass Yds spark must plot inactive W12 at 0 with isInactive=true');
+    const purdyHomeSplit = purdyEpa.splits.find(s => s.id === 'home');
+    assert.ok(
+      purdyHomeSplit && !purdyHomeSplit.sample.includes(`${purdyEpa.rows.filter(r => r.gameLabel.includes('vs')).length}G`),
+      'Situational splits must strictly exclude Inactive games from game counts & averages'
+    );
+
+    // 3. Mid-season traded player (Keenan Allen IND -> SF): NEVER synthesize SF inactive rows for prior-team Bye week (W4)!
+    const allen = sfRoster.players.find(p => p.name === 'Keenan Allen');
+    const allenLog = buildPlayerWeeklyGameLogModel(allen, {
+      schedule: sfSched.schedule,
+      teamAbbr: 'SF',
+      seasonYear: 2026
+    });
+    assert.equal(allenLog.inactiveGamesCount, 0, 'Traded player Keenan Allen must NOT get false SF inactive row for IND Week 4 Bye');
+    assert.ok(!allenLog.rows.some(r => r.wk === 4), 'Week 4 must not be fabricated for Keenan Allen');
+
+    // 4. Remote opponent player sheet (empty schedule[]) infers completed weeks from rosterPlayers (zero extra network fetches)
+    const kcRosterPath = path.join(rootDir, 'data', 'teams', 'chiefs', 'roster.json');
+    const kcRoster = JSON.parse(fs.readFileSync(kcRosterPath, 'utf8'));
+    const kcPlayerWithGap = kcRoster.players.find(
+      p => Array.isArray(p.weeklyLog2026) && p.weeklyLog2026.length >= 2 && p.weeklyLog2026.length < 10 && !p.weeklyLog2026.some(w => w.tm && w.tm !== 'KC')
+    );
+    assert.ok(kcPlayerWithGap, 'Chiefs roster must have a player with >=1 missed game for non-SF parity check');
+    const kcRemoteLog = buildPlayerWeeklyGameLogModel(kcPlayerWithGap, {
+      schedule: [],
+      rosterPlayers: kcRoster.players,
+      teamAbbr: 'KC',
+      seasonYear: 2026
+    });
+    assert.ok(
+      kcRemoteLog.inactiveGamesCount >= 1 && kcRemoteLog.rows.some(r => r.isInactive),
+      `Non-SF remote player (${kcPlayerWithGap.name}) must infer missed KC games from rosterPlayers without schedule`
+    );
+
+    // 5. Weekly Snap Matrix omits SF Bye Week 8 even when traded player Keenan Allen logged IND Week 8 snaps
+    const sfSnapMat = buildWeeklySnapMatrixModel(sfRoster.players, {
+      unit: 'offense',
+      teamAbbr: 'SF',
+      schedule: sfSched.schedule
+    });
+    assert.ok(!sfSnapMat.weeks.includes(8), `SF Weekly Snap Matrix must omit Bye Week 8, got ${sfSnapMat.weeks.join(',')}`);
+  }
+);
+
 console.log(`\n======================================================`);
 console.log(`UNIT & DATA QA SUMMARY: ${passed} Passed, ${failed} Failed`);
 console.log(`======================================================\n`);

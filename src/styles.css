@@ -11645,8 +11645,26 @@ mark.search-hl {
   stroke-linecap: round;
   stroke-linejoin: round;
 }
+.gamelog-spark-line-inactive {
+  stroke: var(--text-muted);
+  stroke-opacity: 0.55;
+  stroke-width: 1.5;
+  stroke-dasharray: 3 2.5;
+  stroke-linecap: round;
+}
 .gamelog-spark-dot {
   fill: var(--gold-bright);
+}
+.gamelog-spark-dot-inactive {
+  fill: var(--bg-elevated);
+  stroke: var(--crimson);
+  stroke-width: 1.75;
+}
+.gamelog-spark-dot-pending {
+  fill: var(--bg-elevated);
+  stroke: var(--text-muted);
+  stroke-width: 1.5;
+  stroke-dasharray: 1.5 1.5;
 }
 .gamelog-spark-dot-pos {
   fill: var(--emerald);
@@ -11656,6 +11674,24 @@ mark.search-hl {
 }
 .gamelog-spark-dot-mid {
   fill: var(--gold-bright);
+}
+.gamelog-spark-latest.gamelog-spark-latest-inactive {
+  fill: var(--crimson);
+}
+.gamelog-spark-latest.gamelog-spark-latest-pending {
+  fill: var(--text-muted);
+}
+.gamelog-row-inactive td {
+  opacity: 0.86;
+}
+.gamelog-inactive-cell {
+  text-align: left !important;
+  font-family: var(--font-sans);
+}
+.gamelog-inactive-pill {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
 }
 .gamelog-spark-axis {
   fill: var(--text-muted);

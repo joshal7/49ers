@@ -108,26 +108,26 @@ export function resolvePlayerGameLogRole(position = '', weeklyLog = []) {
 function getTrendMetricCatalogForRole(role, isPunter = false) {
   if (role === 'qb') {
     return [
-      { key: 'epa_play', label: 'EPA/Play', jargonKey: 'epa', signed: true, fmt: v => fmtSigned(v, 2), extract: w => {
+      { key: 'epa_play', label: 'EPA/Play', jargonKey: 'epa', signed: true, isRate: true, fmt: v => fmtSigned(v, 2), extract: w => {
         const plays = Number(w.pAtt || 0) + Number(w.pSck || 0) + Number(w.rAtt || 0);
         return plays > 0 ? round2((Number(w.pEpa || 0) + Number(w.rEpa || 0)) / plays) : 0;
       } },
       { key: 'pass_yds', label: 'Pass Yds', jargonKey: null, signed: false, fmt: v => String(Math.round(v)), extract: w => Number(w.pYds || 0) },
-      { key: 'cmp_pct', label: 'Comp %', jargonKey: null, signed: false, fmt: v => `${round1(v)}%`, extract: w => Number(w.pAtt || 0) > 0 ? round1((Number(w.pCmp || 0) / Number(w.pAtt || 0)) * 100) : 0 },
+      { key: 'cmp_pct', label: 'Comp %', jargonKey: null, signed: false, isRate: true, fmt: v => `${round1(v)}%`, extract: w => Number(w.pAtt || 0) > 0 ? round1((Number(w.pCmp || 0) / Number(w.pAtt || 0)) * 100) : 0 },
       { key: 'pass_td', label: 'Pass TDs', jargonKey: null, signed: false, fmt: v => String(Math.round(v)), extract: w => Number(w.pTd || 0) },
-      { key: 'snap_pct', label: 'Snap %', jargonKey: null, signed: false, fmt: v => `${Math.round(v)}%`, extract: w => Math.round(Number(w.oPct || 0)) }
+      { key: 'snap_pct', label: 'Snap %', jargonKey: null, signed: false, isSnapMetric: true, fmt: v => `${Math.round(v)}%`, extract: w => Math.round(Number(w.oPct || 0)) }
     ];
   }
   if (role === 'rb') {
     return [
       { key: 'rush_yds', label: 'Rush Yds', jargonKey: null, signed: false, fmt: v => String(Math.round(v)), extract: w => Number(w.rYds || 0) },
       { key: 'rec_yds', label: 'Rec Yds', jargonKey: null, signed: false, fmt: v => String(Math.round(v)), extract: w => Number(w.recYds || 0) },
-      { key: 'epa_touch', label: 'EPA/Touch', jargonKey: 'epa', signed: true, fmt: v => fmtSigned(v, 2), extract: w => {
+      { key: 'epa_touch', label: 'EPA/Touch', jargonKey: 'epa', signed: true, isRate: true, fmt: v => fmtSigned(v, 2), extract: w => {
         const touches = Number(w.rAtt || 0) + Number(w.rec || 0);
         return touches > 0 ? round2((Number(w.rEpa || 0) + Number(w.recEpa || 0)) / touches) : 0;
       } },
       { key: 'td', label: 'TDs', jargonKey: null, signed: false, fmt: v => String(Math.round(v)), extract: w => Number(w.rTd || 0) + Number(w.recTd || 0) },
-      { key: 'snap_pct', label: 'Snap %', jargonKey: null, signed: false, fmt: v => `${Math.round(v)}%`, extract: w => Math.round(Number(w.oPct || 0)) }
+      { key: 'snap_pct', label: 'Snap %', jargonKey: null, signed: false, isSnapMetric: true, fmt: v => `${Math.round(v)}%`, extract: w => Math.round(Number(w.oPct || 0)) }
     ];
   }
   if (role === 'rec') {
@@ -135,32 +135,32 @@ function getTrendMetricCatalogForRole(role, isPunter = false) {
       { key: 'rec_yds', label: 'Rec Yds', jargonKey: null, signed: false, fmt: v => String(Math.round(v)), extract: w => Number(w.recYds || 0) },
       { key: 'receptions', label: 'Receptions', jargonKey: null, signed: false, fmt: v => String(Math.round(v)), extract: w => Number(w.rec || 0) },
       { key: 'targets', label: 'Targets', jargonKey: null, signed: false, fmt: v => String(Math.round(v)), extract: w => Number(w.tgt || 0) },
-      { key: 'epa_tgt', label: 'EPA/Tgt', jargonKey: 'epa', signed: true, fmt: v => fmtSigned(v, 2), extract: w => Number(w.tgt || 0) > 0 ? round2(Number(w.recEpa || 0) / Number(w.tgt || 0)) : 0 },
+      { key: 'epa_tgt', label: 'EPA/Tgt', jargonKey: 'epa', signed: true, isRate: true, fmt: v => fmtSigned(v, 2), extract: w => Number(w.tgt || 0) > 0 ? round2(Number(w.recEpa || 0) / Number(w.tgt || 0)) : 0 },
       { key: 'td', label: 'TDs', jargonKey: null, signed: false, fmt: v => String(Math.round(v)), extract: w => Number(w.recTd || 0) + Number(w.rTd || 0) },
-      { key: 'snap_pct', label: 'Snap %', jargonKey: null, signed: false, fmt: v => `${Math.round(v)}%`, extract: w => Math.round(Number(w.oPct || 0)) }
+      { key: 'snap_pct', label: 'Snap %', jargonKey: null, signed: false, isSnapMetric: true, fmt: v => `${Math.round(v)}%`, extract: w => Math.round(Number(w.oPct || 0)) }
     ];
   }
   if (role === 'ol') {
     return [
-      { key: 'off_pct', label: 'Off Snap %', jargonKey: null, signed: false, fmt: v => `${Math.round(v)}%`, extract: w => Math.round(Number(w.oPct || 0)) },
-      { key: 'off_snaps', label: 'Off Snaps', jargonKey: null, signed: false, fmt: v => String(Math.round(v)), extract: w => Number(w.oSn || 0) },
-      { key: 'st_snaps', label: 'ST Snaps', jargonKey: null, signed: false, fmt: v => String(Math.round(v)), extract: w => Number(w.sSn || 0) }
+      { key: 'off_pct', label: 'Off Snap %', jargonKey: null, signed: false, isSnapMetric: true, fmt: v => `${Math.round(v)}%`, extract: w => Math.round(Number(w.oPct || 0)) },
+      { key: 'off_snaps', label: 'Off Snaps', jargonKey: null, signed: false, isSnapMetric: true, fmt: v => String(Math.round(v)), extract: w => Number(w.oSn || 0) },
+      { key: 'st_snaps', label: 'ST Snaps', jargonKey: null, signed: false, isSnapMetric: true, fmt: v => String(Math.round(v)), extract: w => Number(w.sSn || 0) }
     ];
   }
   if (role === 'st') {
     if (isPunter) {
       return [
-        { key: 'punt_avg', label: 'Punt Avg', jargonKey: null, signed: false, fmt: v => round1(v).toFixed(1), extract: w => Number(w.ptA || 0) > 0 ? round1(Number(w.ptY || 0) / Number(w.ptA || 0)) : 0 },
+        { key: 'punt_avg', label: 'Punt Avg', jargonKey: null, signed: false, isRate: true, fmt: v => round1(v).toFixed(1), extract: w => Number(w.ptA || 0) > 0 ? round1(Number(w.ptY || 0) / Number(w.ptA || 0)) : 0 },
         { key: 'punts', label: 'Punts', jargonKey: null, signed: false, fmt: v => String(Math.round(v)), extract: w => Number(w.ptA || 0) },
         { key: 'in20', label: 'In-20', jargonKey: null, signed: false, fmt: v => String(Math.round(v)), extract: w => Number(w.pt20 || 0) },
-        { key: 'snap_pct', label: 'ST Snap %', jargonKey: null, signed: false, fmt: v => `${Math.round(v)}%`, extract: w => Math.round(Number(w.sPct || 0)) }
+        { key: 'snap_pct', label: 'ST Snap %', jargonKey: null, signed: false, isSnapMetric: true, fmt: v => `${Math.round(v)}%`, extract: w => Math.round(Number(w.sPct || 0)) }
       ];
     }
     return [
       { key: 'fg_made', label: 'FG Made', jargonKey: null, signed: false, fmt: v => String(Math.round(v)), extract: w => Number(w.fgM || 0) },
       { key: 'fg_long', label: 'Long FG', jargonKey: null, signed: false, fmt: v => `${Math.round(v)}y`, extract: w => Number(w.fgL || 0) },
       { key: 'xp_made', label: 'XP Made', jargonKey: null, signed: false, fmt: v => String(Math.round(v)), extract: w => Number(w.patM || 0) },
-      { key: 'snap_pct', label: 'ST Snap %', jargonKey: null, signed: false, fmt: v => `${Math.round(v)}%`, extract: w => Math.round(Number(w.sPct || 0)) }
+      { key: 'snap_pct', label: 'ST Snap %', jargonKey: null, signed: false, isSnapMetric: true, fmt: v => `${Math.round(v)}%`, extract: w => Math.round(Number(w.sPct || 0)) }
     ];
   }
   // Defense
@@ -171,7 +171,7 @@ function getTrendMetricCatalogForRole(role, isPunter = false) {
     { key: 'tfl', label: 'TFL', jargonKey: null, signed: false, fmt: v => String(Math.round(v)), extract: w => Number(w.tfl || 0) },
     { key: 'qbh', label: 'QB Hits', jargonKey: null, signed: false, fmt: v => String(Math.round(v)), extract: w => Number(w.qbh || 0) },
     { key: 'pd_int', label: 'PD + INT', jargonKey: null, signed: false, fmt: v => String(Math.round(v)), extract: w => Number(w.pd || 0) + Number(w.dInt || 0) },
-    { key: 'snap_pct', label: 'Snap %', jargonKey: null, signed: false, fmt: v => `${Math.round(v)}%`, extract: w => Math.round(Number(w.dPct || 0)) }
+    { key: 'snap_pct', label: 'Snap %', jargonKey: null, signed: false, isSnapMetric: true, fmt: v => `${Math.round(v)}%`, extract: w => Math.round(Number(w.dPct || 0)) }
   ];
 }
 
@@ -245,6 +245,12 @@ function formatGameLogRowByRole(w, role) {
   }
 
   if (role === 'ol') {
+    if (w.snapsPending) {
+      return {
+        cells: ['—', '—', '—'],
+        highlightTone: 'neutral'
+      };
+    }
     const offSnaps = Number(w.oSn || 0);
     const offPct = Number(w.oPct || 0);
     const stSnaps = Number(w.sSn || 0);
@@ -406,9 +412,56 @@ function summarizeSplitBucket(rows, role) {
   };
 }
 
+function resolveInactiveWeekMetadata(player = {}, wk = 0) {
+  const hist = Array.isArray(player?.health?.weeklyHistory2026) ? player.health.weeklyHistory2026 : [];
+  const hEntry = hist.find(h => Number(h?.week || 0) === Number(wk)) || null;
+  const rawInj = String(hEntry?.injury || '').trim();
+  const isCleanInj =
+    Boolean(rawInj) &&
+    !/^(?:not\s+injury\s+related|nir\b|rest|personal|coach['’]?s?\s+decision|undisclosed)/i.test(rawInj);
+  const placedBeforeWk = Number(player?.health?.placedBeforeWeek || 0);
+  const isIrPlayer = player?.rosterBucket === 'ir';
+  const isOnIrThatWeek = Boolean(isIrPlayer && placedBeforeWk > 0 && Number(wk) >= placedBeforeWk);
+
+  if (isOnIrThatWeek) {
+    const irInj = isCleanInj
+      ? rawInj
+      : String(player?.health?.injuryType || '')
+          .replace(/\s*\(surgery\)/i, '')
+          .trim();
+    const cleanIrInj =
+      irInj && !/^(?:not\s+injury\s+related|nir\b|rest|personal|undisclosed)/i.test(irInj) ? irInj : '';
+    return {
+      inactiveShort: 'IR',
+      inactiveLabel: cleanIrInj ? `IR · ${cleanIrInj}` : 'IR'
+    };
+  }
+  if (isCleanInj) {
+    return {
+      inactiveShort: 'DNP',
+      inactiveLabel: `Inactive · ${rawInj}`
+    };
+  }
+  return {
+    inactiveShort: 'DNP',
+    inactiveLabel: 'Inactive'
+  };
+}
+
+function hasNoSnapFieldsPopulated(w = {}) {
+  return (
+    w.oSn == null &&
+    w.oPct == null &&
+    w.dSn == null &&
+    w.dPct == null &&
+    w.sSn == null &&
+    w.sPct == null
+  );
+}
+
 export function buildPlayerWeeklyGameLogModel(
   player = {},
-  { schedule = [], teamAbbr = 'SF', seasonYear = 2026, trendMetric = '' } = {}
+  { schedule = [], rosterPlayers = [], teamAbbr = 'SF', seasonYear = 2026, trendMetric = '' } = {}
 ) {
   const rawLog = Array.isArray(player?.weeklyLog2026)
     ? player.weeklyLog2026
@@ -417,22 +470,68 @@ export function buildPlayerWeeklyGameLogModel(
       : [];
 
   const role = resolvePlayerGameLogRole(player?.position, rawLog);
-  const teamCfg = getTeamByAbbr(teamAbbr);
+  const normTeam = normalizeTeamCode(teamAbbr) || String(teamAbbr || 'SF').toUpperCase();
+  const teamCfg = getTeamByAbbr(normTeam);
   const teamDiv = teamCfg?.division || '';
 
   // Index team schedule by week so we can attach ESPN gameId, home/away, score & result
+  // AND identify every completed team game where this player was Inactive / DNP.
   const schedByWeek = new Map();
+  const completedTeamGamesByWk = new Map();
   for (const g of schedule || []) {
     if (!g || g.isByeWeek || String(g.seasonType || 'REG').toUpperCase() === 'PRE') continue;
     const wk = Number(g.week || 0);
-    if (wk > 0 && !schedByWeek.has(wk)) schedByWeek.set(wk, g);
+    if (wk <= 0) continue;
+    if (!schedByWeek.has(wk)) schedByWeek.set(wk, g);
+    const isCompletedGame = Boolean(
+      g.completed ||
+        String(g.statusState || '').toLowerCase() === 'post' ||
+        /\bfinal\b/i.test(String(g.statusDetail || '')) ||
+        (g.result && /^(?:W|L|T)$/i.test(String(g.result).trim()))
+    );
+    if (isCompletedGame && !completedTeamGamesByWk.has(wk)) {
+      completedTeamGamesByWk.set(wk, {
+        wk,
+        opp: normalizeTeamCode(g.opponent?.abbr || '') || String(g.opponent?.abbr || 'OPP'),
+        ha: g.homeAway === 'away' ? 'away' : g.homeAway === 'neutral' || g.neutralSite ? 'neutral' : 'home',
+        res: g.result || '',
+        pf: g.sfScore != null ? Number(g.sfScore) : null,
+        pa: g.oppScore != null ? Number(g.oppScore) : null,
+        gid: g.id && /^\d{6,}$/.test(String(g.id)) ? String(g.id) : ''
+      });
+    }
   }
 
-  const enriched = rawLog
+  // Fallback for remote opponent player sheets (where scheduleMatchup isn't fetched):
+  // infer the team's completed regular/postseason games directly from its 53-man roster logs (0 extra network calls!).
+  if (completedTeamGamesByWk.size === 0 && Array.isArray(rosterPlayers) && rosterPlayers.length > 0) {
+    for (const rp of rosterPlayers) {
+      for (const rw of rp?.weeklyLog2026 || rp?.weeklyLog || []) {
+        const wk = Number(rw?.wk || rw?.week || 0);
+        if (wk <= 0 || completedTeamGamesByWk.has(wk)) continue;
+        const rwTm = rw.tm ? normalizeTeamCode(rw.tm) : normTeam;
+        if (rwTm && rwTm !== normTeam) continue;
+        const opp = normalizeTeamCode(rw.opp || '') || String(rw.opp || 'OPP');
+        completedTeamGamesByWk.set(wk, {
+          wk,
+          opp,
+          ha: rw.ha || 'home',
+          res: rw.res || '',
+          pf: rw.pf != null ? Number(rw.pf) : null,
+          pa: rw.pa != null ? Number(rw.pa) : null,
+          gid: rw.gid && /^\d{6,}$/.test(String(rw.gid)) ? String(rw.gid) : ''
+        });
+      }
+    }
+  }
+
+  const playedEnriched = rawLog
     .filter(w => w && Number(w.wk || w.week) > 0)
     .map(w => {
       const wk = Number(w.wk || w.week);
-      const sg = schedByWeek.get(wk) || null;
+      const wTm = w.tm ? normalizeTeamCode(w.tm) : normTeam;
+      const isSameTeam = !wTm || wTm === normTeam;
+      const sg = isSameTeam ? schedByWeek.get(wk) || null : null;
       const oppAbbr = normalizeTeamCode(w.opp || sg?.opponent?.abbr || '') || String(w.opp || 'OPP');
       const oppCfg = getTeamByAbbr(oppAbbr);
       const ha = w.ha || (sg?.homeAway === 'away' ? 'away' : sg?.homeAway === 'neutral' ? 'neutral' : 'home');
@@ -443,6 +542,7 @@ export function buildPlayerWeeklyGameLogModel(
       const espnGameId =
         (w.gid && /^\d{6,}$/.test(String(w.gid)) ? String(w.gid) : '') ||
         (sg?.id && /^\d{6,}$/.test(String(sg.id)) ? String(sg.id) : '');
+      const snapsPending = hasNoSnapFieldsPopulated(w);
       return {
         ...w,
         wk,
@@ -452,12 +552,53 @@ export function buildPlayerWeeklyGameLogModel(
         pf,
         pa,
         div: isDiv,
-        gid: espnGameId
+        gid: espnGameId,
+        isInactive: false,
+        snapsPending
       };
-    })
-    .sort((a, b) => b.wk - a.wk); // Newest week first for mobile scanning
+    });
 
-  const isPunter = role === 'st' && enriched.some(w => Number(w.ptA || 0) > 0) && !enriched.some(w => Number(w.fgA || 0) > 0);
+  // Synthesize Inactive / DNP entries for completed team games the player missed so neither the
+  // table nor the spark plot silently skips weeks like Puni's Week 13 absence!
+  const playedWeekSet = new Set(playedEnriched.map(w => w.wk));
+  let maxPriorTeamWk = 0;
+  for (const w of playedEnriched) {
+    const wTm = w.tm ? normalizeTeamCode(w.tm) : normTeam;
+    if (wTm && wTm !== normTeam && w.wk > maxPriorTeamWk) {
+      maxPriorTeamWk = w.wk;
+    }
+  }
+  const minSynthesizeWk = maxPriorTeamWk > 0 ? maxPriorTeamWk + 1 : 1;
+
+  const inactiveSynthesized = [];
+  if (playedEnriched.length > 0 && completedTeamGamesByWk.size > 0) {
+    for (const [wk, cg] of completedTeamGamesByWk.entries()) {
+      if (wk < minSynthesizeWk || playedWeekSet.has(wk)) continue;
+      const oppAbbr = cg.opp || 'OPP';
+      const oppCfg = getTeamByAbbr(oppAbbr);
+      const isDiv = Boolean(teamDiv && oppCfg?.division && oppCfg.division === teamDiv);
+      const meta = resolveInactiveWeekMetadata(player, wk);
+      inactiveSynthesized.push({
+        wk,
+        opp: oppAbbr,
+        ha: cg.ha || 'home',
+        res: cg.res || '',
+        pf: cg.pf,
+        pa: cg.pa,
+        div: isDiv,
+        gid: cg.gid || '',
+        isInactive: true,
+        snapsPending: false,
+        inactiveShort: meta.inactiveShort,
+        inactiveLabel: meta.inactiveLabel
+      });
+    }
+  }
+
+  const enriched = [...playedEnriched, ...inactiveSynthesized].sort((a, b) => b.wk - a.wk); // Newest week first for mobile scanning
+  const playedSortedDesc = [...playedEnriched].sort((a, b) => b.wk - a.wk);
+
+  const isPunter = role === 'st' && playedEnriched.some(w => Number(w.ptA || 0) > 0) && !playedEnriched.some(w => Number(w.fgA || 0) > 0);
   const headerDefsByRole = {
     qb: [
       { label: 'Game' }, { label: 'Res' }, { label: 'Snap' }, { label: 'C/A' },
@@ -482,14 +623,37 @@ export function buildPlayerWeeklyGameLogModel(
     ]
   };
   const headerDefs = headerDefsByRole[role] || headerDefsByRole.rec;
+  const statColCount = Math.max(1, headerDefs.length - 2);
   const trendCatalog = getTrendMetricCatalogForRole(role, isPunter);
   const activeMetric =
     trendCatalog.find(m => m.key === trendMetric) || trendCatalog[0];
 
   const rows = enriched.map(w => {
-    const formatted = formatGameLogRowByRole(w, role);
     const locPrefix = w.ha === 'away' ? '@' : 'vs';
     const scoreStr = w.res && w.pf != null && w.pa != null ? `${w.res} ${w.pf}-${w.pa}` : w.res || '—';
+    if (w.isInactive) {
+      const inactiveVal = activeMetric && (activeMetric.signed || activeMetric.isRate) ? null : 0;
+      const fillerCells = Array.from({ length: statColCount }, (_, idx) => (idx === 0 ? w.inactiveShort || 'DNP' : '—'));
+      return {
+        wk: w.wk,
+        opp: w.opp,
+        gameLabel: `W${w.wk} ${locPrefix} ${w.opp}`,
+        res: w.res,
+        scoreStr,
+        espnGameId: w.gid,
+        isInactive: true,
+        snapsPending: false,
+        inactiveShort: w.inactiveShort || 'DNP',
+        inactiveLabel: w.inactiveLabel || 'Inactive',
+        cells: fillerCells,
+        highlightTone: 'neutral',
+        trendValue: inactiveVal,
+        trendPending: false
+      };
+    }
+
+    const formatted = formatGameLogRowByRole(w, role);
+    const isSnapMetricPending = Boolean(w.snapsPending && activeMetric?.isSnapMetric);
     return {
       wk: w.wk,
       opp: w.opp,
@@ -497,27 +661,58 @@ export function buildPlayerWeeklyGameLogModel(
       res: w.res,
       scoreStr,
       espnGameId: w.gid,
+      isInactive: false,
+      snapsPending: Boolean(w.snapsPending),
+      inactiveShort: '',
+      inactiveLabel: '',
       cells: formatted.cells,
       highlightTone: formatted.highlightTone,
-      trendValue: activeMetric ? activeMetric.extract(w) : 0
+      trendValue: isSnapMetricPending ? null : activeMetric ? activeMetric.extract(w) : 0,
+      trendPending: isSnapMetricPending
     };
   });
 
-  // Full chronological trend series (all played regular-season weeks W1 -> latest)
+  // Full chronological trend series (all completed regular/postseason weeks W1 -> latest, incl. Inactive/DNP!)
   const chronoRows = [...rows].reverse();
-  const trendSeries = chronoRows.map(r => ({
-    wk: r.wk,
-    val: r.trendValue,
-    disp: activeMetric ? activeMetric.fmt(r.trendValue) : String(r.trendValue)
-  }));
+  const trendSeries = chronoRows.map(r => {
+    if (r.isInactive) {
+      return {
+        wk: r.wk,
+        val: r.trendValue,
+        disp: r.inactiveShort || 'DNP',
+        isInactive: true,
+        isPending: false,
+        tooltip: `W${r.wk} ${r.opp}: ${r.inactiveLabel || 'Inactive'}`
+      };
+    }
+    if (r.trendPending) {
+      return {
+        wk: r.wk,
+        val: null,
+        disp: '—',
+        isInactive: false,
+        isPending: true,
+        tooltip: `W${r.wk} ${r.opp}: Snaps pending`
+      };
+    }
+    const dispVal = activeMetric ? activeMetric.fmt(r.trendValue) : String(r.trendValue);
+    return {
+      wk: r.wk,
+      val: r.trendValue,
+      disp: dispVal,
+      isInactive: false,
+      isPending: false,
+      tooltip: `W${r.wk} ${r.opp}: ${dispVal}`
+    };
+  });
 
-  // 5 Core Situational Splits (strictly factual, omitting empty buckets)
+  // 5 Core Situational Splits (strictly over PLAYED games so Inactive/DNP weeks never dilute averages!)
   const splitDefs = [
-    { id: 'last4', label: 'Last 4 Games', subset: enriched.slice(0, 4) },
-    { id: 'home', label: 'Home', subset: enriched.filter(w => w.ha === 'home') },
-    { id: 'away', label: 'Away / Neutral', subset: enriched.filter(w => w.ha !== 'home') },
-    { id: 'wins', label: 'In Wins', subset: enriched.filter(w => w.res === 'W') },
-    { id: 'div', label: `vs. ${teamDiv || 'Division'}`, subset: enriched.filter(w => w.div) }
+    { id: 'last4', label: 'Last 4 Games', subset: playedSortedDesc.slice(0, 4) },
+    { id: 'home', label: 'Home', subset: playedSortedDesc.filter(w => w.ha === 'home') },
+    { id: 'away', label: 'Away / Neutral', subset: playedSortedDesc.filter(w => w.ha !== 'home') },
+    { id: 'wins', label: 'In Wins', subset: playedSortedDesc.filter(w => w.res === 'W') },
+    { id: 'div', label: `vs. ${teamDiv || 'Division'}`, subset: playedSortedDesc.filter(w => w.div) }
   ];
   const splits = splitDefs
     .map(def => {
@@ -538,6 +733,8 @@ export function buildPlayerWeeklyGameLogModel(
           label: activeMetric.label,
           jargonKey: activeMetric.jargonKey || null,
           signed: Boolean(activeMetric.signed),
+          isRate: Boolean(activeMetric.isRate),
+          isSnapMetric: Boolean(activeMetric.isSnapMetric),
           fmt: activeMetric.fmt
         }
       : null,
@@ -549,7 +746,10 @@ export function buildPlayerWeeklyGameLogModel(
     trendSeries,
     rows,
     splits,
-    hasGames: rows.length > 0
+    playedGamesCount: playedEnriched.length,
+    inactiveGamesCount: inactiveSynthesized.length,
+    totalTeamGamesCount: enriched.length,
+    hasGames: playedEnriched.length > 0
   };
 }
 
@@ -728,17 +928,28 @@ export function buildTeamPlayerStatsModel(
 
 export function buildWeeklySnapMatrixModel(
   players = [],
-  { unit = 'offense', maxWeeks = 22 } = {}
+  { unit = 'offense', maxWeeks = 22, teamAbbr = '', schedule = [] } = {}
 ) {
   const isDef = String(unit || 'offense').toLowerCase() === 'defense';
   const pctField = isDef ? 'dPct' : 'oPct';
   const seasonAvgField = isDef ? 'defenseSnapPct' : 'offenseSnapPct';
+  const normTeam = teamAbbr ? normalizeTeamCode(teamAbbr) : '';
+
+  // Exclude Bye weeks from the team's Snap Matrix (prevents traded players' prior-team weeks from injecting a Bye column)
+  const byeWeeksSet = new Set();
+  for (const g of schedule || []) {
+    if (g && g.isByeWeek && Number(g.week || 0) > 0) {
+      byeWeeksSet.add(Number(g.week));
+    }
+  }
 
   const allWeeksSet = new Set();
   for (const p of players || []) {
     for (const w of p?.weeklyLog2026 || p?.weeklyLog || []) {
       const wk = Number(w?.wk || 0);
-      if (wk > 0 && Number(w?.[pctField] || 0) > 0) allWeeksSet.add(wk);
+      if (wk <= 0 || byeWeeksSet.has(wk)) continue;
+      if (normTeam && w?.tm && normalizeTeamCode(w.tm) !== normTeam) continue;
+      if (Number(w?.[pctField] || 0) > 0) allWeeksSet.add(wk);
     }
   }
 
@@ -753,8 +964,10 @@ export function buildWeeklySnapMatrixModel(
     const playedPcts = [];
     for (const w of log) {
       const wk = Number(w?.wk || 0);
+      if (wk <= 0 || byeWeeksSet.has(wk)) continue;
+      if (normTeam && w?.tm && normalizeTeamCode(w.tm) !== normTeam) continue;
       const pct = Math.round(Number(w?.[pctField] || 0));
-      if (wk > 0 && pct > 0) {
+      if (pct > 0) {
         byWk.set(wk, pct);
         playedPcts.push({ wk, pct });
       }

@@ -2290,7 +2290,12 @@ function renderTeamPlayersStatsSubView(appData, { teamPlayersCat = 'rec', teamPl
 function renderWeeklySnapMatrixSubView(appData, { snapMatrixUnit = 'offense' } = {}) {
   const players = appData?.roster?.players || [];
   const activeTeam = getActiveTeamConfig();
-  const model = buildWeeklySnapMatrixModel(players, { unit: snapMatrixUnit, maxWeeks: 22 });
+  const model = buildWeeklySnapMatrixModel(players, {
+    unit: snapMatrixUnit,
+    maxWeeks: 22,
+    teamAbbr: activeTeam.abbr,
+    schedule: appData?.scheduleMatchup?.schedule || []
+  });
 
   const heatClass = pct => {
     if (pct === null || pct === undefined) return 'snap-heat-empty';

@@ -810,9 +810,13 @@ function renderPlayerStatTableRowsHtml(rows = [], playerId = '') {
 
 function renderGameLogSparklineSvg(series = [], activeMetric = null) {
   if (!Array.isArray(series) || series.length < 2) return '';
-  const vals = series.map(x => Number(x.val) || 0);
-  const rawMin = Math.min(...vals);
-  const rawMax = Math.max(...vals);
+  const numericVals = series
+    .filter(x => x && x.val !== null && x.val !== undefined && Number.isFinite(Number(x.val)))
+    .map(x => Number(x.val));
+  if (numericVals.length === 0) return '';
+
+  const rawMin = Math.min(...numericVals);
+  const rawMax = Math.max(...numericVals);
   const isSigned = Boolean(activeMetric?.signed);
   // Give a clean vertical margin so flat series or extremes don't hug SVG bounds
   const span = Math.max(isSigned ? 0.08 : 1, rawMax - rawMin);
@@ -830,41 +834,107 @@ function renderGameLogSparklineSvg(series = [], activeMetric = null) {
   const plotH = h - padT - padB;
 
   const yFor = v => padT + plotH - ((v - domainMin) / effSpan) * plotH;
-  const pts = vals.map((v, i) => [
-    padL + (i / (vals.length - 1)) * plotW,
-    yFor(v)
-  ]);
-
-  const poly = pts.map(pt => `${pt[0].toFixed(1)},${pt[1].toFixed(1)}`).join(' ');
   const baseY = padT + plotH;
-  const areaPath = `M ${pts[0][0].toFixed(1)},${baseY.toFixed(1)} L ${pts
-    .map(pt => `${pt[0].toFixed(1)},${pt[1].toFixed(1)}`)
-    .join(' L ')} L ${pts[pts.length - 1][0].toFixed(1)},${baseY.toFixed(1)} Z`;
-
   const hasZeroLine = isSigned && domainMin < 0 && domainMax > 0;
   const zeroY = hasZeroLine ? yFor(0) : null;
   const fmtVal = v => (activeMetric?.fmt ? activeMetric.fmt(v) : String(v));
 
-  const lastPt = pts[pts.length - 1];
-  const lastVal = vals[vals.length - 1];
-  const lastDisp = series[series.length - 1]?.disp ?? fmtVal(lastVal);
-  const lastDotCls = isSigned
-    ? lastVal >= 0.12
-      ? 'gamelog-spark-dot-pos'
-      : lastVal <= -0.12
-        ? 'gamelog-spark-dot-neg'
-        : 'gamelog-spark-dot-mid'
-    : 'gamelog-spark-dot-pos';
+  const nodes = series.map((item, i) => {
+    const x = padL + (i / (series.length - 1)) * plotW;
+    const hasVal = item && item.val !== null && item.val !== undefined && Number.isFinite(Number(item.val));
+    const numVal = hasVal ? Number(item.val) : null;
+    const y = hasVal ? yFor(numVal) : hasZeroLine ? zeroY : baseY;
+    return {
+      x,
+      y,
+      val: numVal,
+      hasVal,
+      wk: item?.wk,
+      disp: item?.disp ?? (hasVal ? fmtVal(numVal) : '—'),
+      isInactive: Boolean(item?.isInactive),
+      isPending: Boolean(item?.isPending),
+      tooltip: item?.tooltip || `W${item?.wk}: ${item?.disp ?? (hasVal ? fmtVal(numVal) : '—')}`
+    };
+  });
 
-  const firstWk = series[0]?.wk;
-  const midWk = series[Math.floor(series.length / 2)]?.wk;
-  const lastWk = series[series.length - 1]?.wk;
+  // Build clean area fill paths + solid segments (between played points) + dashed bridges (into/across inactive or pending weeks)
+  const areaPaths = [];
+  const solidSegments = [];
+  const dashedSegments = [];
 
-  const dots = pts
-    .map(
-      (pt, idx) =>
-        `<circle cx="${pt[0].toFixed(1)}" cy="${pt[1].toFixed(1)}" r="${idx === pts.length - 1 ? 3.8 : 2.3}" class="${idx === pts.length - 1 ? lastDotCls : 'gamelog-spark-dot'}" />`
-    )
+  // Contiguous numeric-value runs get the soft gold gradient area fill
+  let run = [];
+  const flushAreaRun = () => {
+    if (run.length >= 2) {
+      const d = `M ${run[0].x.toFixed(1)},${baseY.toFixed(1)} L ${run
+        .map(n => `${n.x.toFixed(1)},${n.y.toFixed(1)}`)
+        .join(' L ')} L ${run[run.length - 1].x.toFixed(1)},${baseY.toFixed(1)} Z`;
+      areaPaths.push(d);
+    }
+    run = [];
+  };
+  for (const n of nodes) {
+    if (n.hasVal) run.push(n);
+    else flushAreaRun();
+  }
+  flushAreaRun();
+
+  // Connect adjacent nodes: solid line between played points; dashed into/out of inactive points with numeric 0;
+  // dashed bridge across null-value gaps (signed/rate inactive weeks or pending snaps)
+  let prevValNode = null;
+  for (let i = 0; i < nodes.length; i += 1) {
+    const cur = nodes[i];
+    if (!cur.hasVal) continue;
+    if (prevValNode) {
+      const isDirectPlayedPair =
+        prevValNode._idx === i - 1 &&
+        !prevValNode.isInactive &&
+        !prevValNode.isPending &&
+        !cur.isInactive &&
+        !cur.isPending;
+      const seg = `${prevValNode.x.toFixed(1)},${prevValNode.y.toFixed(1)} ${cur.x.toFixed(1)},${cur.y.toFixed(1)}`;
+      if (isDirectPlayedPair) {
+        solidSegments.push(seg);
+      } else {
+        dashedSegments.push(seg);
+      }
+    }
+    prevValNode = { ...cur, _idx: i };
+  }
+
+  const lastNode = nodes[nodes.length - 1];
+  const lastDisp = lastNode.isInactive
+    ? lastNode.disp || 'DNP'
+    : lastNode.isPending
+      ? '—'
+      : lastNode.disp;
+  const lastDotCls = lastNode.isInactive
+    ? 'gamelog-spark-latest-inactive'
+    : lastNode.isPending
+      ? 'gamelog-spark-latest-pending'
+      : isSigned
+        ? (lastNode.val || 0) >= 0.12
+          ? 'gamelog-spark-dot-pos'
+          : (lastNode.val || 0) <= -0.12
+            ? 'gamelog-spark-dot-neg'
+            : 'gamelog-spark-dot-mid'
+        : 'gamelog-spark-dot-pos';
+
+  const firstWk = nodes[0]?.wk;
+  const midWk = nodes[Math.floor(nodes.length / 2)]?.wk;
+  const lastWk = lastNode?.wk;
+
+  const dots = nodes
+    .map((n, idx) => {
+      const isLast = idx === nodes.length - 1;
+      if (n.isInactive) {
+        return `<circle cx="${n.x.toFixed(1)}" cy="${n.y.toFixed(1)}" r="${isLast ? 3.8 : 3.1}" class="gamelog-spark-dot-inactive" data-spark-inactive="true" data-spark-wk="${esc(String(n.wk))}"><title>${esc(n.tooltip)}</title></circle>`;
+      }
+      if (n.isPending) {
+        return `<circle cx="${n.x.toFixed(1)}" cy="${n.y.toFixed(1)}" r="${isLast ? 3.5 : 2.8}" class="gamelog-spark-dot-pending" data-spark-pending="true" data-spark-wk="${esc(String(n.wk))}"><title>${esc(n.tooltip)}</title></circle>`;
+      }
+      return `<circle cx="${n.x.toFixed(1)}" cy="${n.y.toFixed(1)}" r="${isLast ? 3.8 : 2.3}" class="${isLast ? lastDotCls : 'gamelog-spark-dot'}" data-spark-wk="${esc(String(n.wk))}"><title>${esc(n.tooltip)}</title></circle>`;
+    })
     .join('');
 
   return `
@@ -883,14 +953,15 @@ function renderGameLogSparklineSvg(series = [], activeMetric = null) {
             ? `<line x1="${padL}" y1="${zeroY.toFixed(1)}" x2="${w - padR}" y2="${zeroY.toFixed(1)}" class="gamelog-spark-zero" />`
             : ''
         }
-        <path d="${areaPath}" fill="url(#glSparkFill)" />
-        <polyline fill="none" class="gamelog-spark-line" points="${poly}" />
+        ${areaPaths.map(d => `<path d="${d}" fill="url(#glSparkFill)" />`).join('')}
+        ${dashedSegments.map(ptsStr => `<polyline fill="none" class="gamelog-spark-line-inactive" points="${ptsStr}" />`).join('')}
+        ${solidSegments.map(ptsStr => `<polyline fill="none" class="gamelog-spark-line" points="${ptsStr}" />`).join('')}
         ${dots}
         <text x="${padL - 5}" y="${padT + 3}" text-anchor="end" class="gamelog-spark-axis">${esc(fmtVal(domainMax))}</text>
         <text x="${padL - 5}" y="${baseY + 3}" text-anchor="end" class="gamelog-spark-axis">${esc(fmtVal(domainMin))}</text>
-        <text x="${(lastPt[0] + 6).toFixed(1)}" y="${Math.max(padT + 4, Math.min(baseY + 2, lastPt[1] + 3)).toFixed(1)}" text-anchor="start" class="gamelog-spark-latest ${lastDotCls}">${esc(lastDisp)}</text>
+        <text x="${(lastNode.x + 6).toFixed(1)}" y="${Math.max(padT + 4, Math.min(baseY + 2, lastNode.y + 3)).toFixed(1)}" text-anchor="start" class="gamelog-spark-latest ${lastDotCls}">${esc(lastDisp)}</text>
         <text x="${padL}" y="${h - 2}" text-anchor="start" class="gamelog-spark-wk">W${firstWk}</text>
-        ${series.length >= 5 ? `<text x="${(padL + plotW / 2).toFixed(1)}" y="${h - 2}" text-anchor="middle" class="gamelog-spark-wk">W${midWk}</text>` : ''}
+        ${nodes.length >= 5 ? `<text x="${(padL + plotW / 2).toFixed(1)}" y="${h - 2}" text-anchor="middle" class="gamelog-spark-wk">W${midWk}</text>` : ''}
         <text x="${w - padR}" y="${h - 2}" text-anchor="end" class="gamelog-spark-wk">W${lastWk}</text>
       </svg>
     </div>
@@ -941,6 +1012,7 @@ function renderStatsTab(
   if (statsMode === 'gamelog') {
     const logModel = buildPlayerWeeklyGameLogModel(p, {
       schedule: scheduleForLog,
+      rosterPlayers: appData?.roster?.players || [],
       teamAbbr,
       seasonYear: seasonYr,
       trendMetric: gameLogTrendMetric
@@ -974,7 +1046,11 @@ function renderStatsTab(
               }
               ${metricJargonHtml}
             </div>
-            <div class="gamelog-sub-meta mono">${logModel.rows.length}G logged</div>
+            <div class="gamelog-sub-meta mono">${
+              logModel.inactiveGamesCount > 0
+                ? `${logModel.playedGamesCount}G played · ${logModel.inactiveGamesCount} DNP`
+                : `${logModel.playedGamesCount ?? logModel.rows.length}G logged`
+            }</div>
           </div>
           ${
             logModel.splits.length > 0
@@ -1028,12 +1104,20 @@ function renderStatsTab(
                 </tr>
               </thead>
               <tbody>
-                ${logModel.rows
-                  .map(r => {
-                    const canJump = Boolean(!teamContext?.isRemoteTeam && r.espnGameId);
-                    const resTone = r.res === 'W' ? 'badge-positive' : r.res === 'L' ? 'badge-danger' : 'badge-neutral';
-                    return `
-                      <tr class="${canJump ? 'gamelog-row-link' : ''}" ${
+                ${(() => {
+                  const statColSpan = Math.max(1, (logModel.headerDefs?.length || logModel.headers.length || 3) - 2);
+                  return logModel.rows
+                    .map(r => {
+                      const canJump = Boolean(!teamContext?.isRemoteTeam && r.espnGameId);
+                      const resTone = r.res === 'W' ? 'badge-positive' : r.res === 'L' ? 'badge-danger' : 'badge-neutral';
+                      const rowCls = [
+                        canJump ? 'gamelog-row-link' : '',
+                        r.isInactive ? 'gamelog-row-inactive' : ''
+                      ]
+                        .filter(Boolean)
+                        .join(' ');
+                      return `
+                      <tr class="${rowCls}" ${r.isInactive ? 'data-gamelog-inactive="true"' : ''} data-gamelog-wk="${esc(String(r.wk))}" ${
                         canJump
                           ? `role="button" tabindex="0" data-action="open-gamecast-game" data-game-id="${esc(r.espnGameId)}" data-close-sheet="true"`
                           : ''
@@ -1042,22 +1126,27 @@ function renderStatsTab(
                           <span class="gamelog-game-lbl">${esc(r.gameLabel)}${canJump ? ' <span class="gamelog-chev" aria-hidden="true">›</span>' : ''}</span>
                         </td>
                         <td><span class="badge ${resTone} mono">${esc(r.scoreStr)}</span></td>
-                        ${r.cells
-                          .map((cell, ci) => {
-                            const isLast = ci === r.cells.length - 1;
-                            const valCls =
-                              isLast && r.highlightTone === 'pos'
-                                ? 'val-pos'
-                                : isLast && r.highlightTone === 'neg'
-                                  ? 'val-neg'
-                                  : '';
-                            return `<td class="num-col ${valCls}">${esc(cell)}</td>`;
-                          })
-                          .join('')}
+                        ${
+                          r.isInactive
+                            ? `<td colspan="${statColSpan}" class="gamelog-inactive-cell"><span class="badge badge-neutral gamelog-inactive-pill">${esc(r.inactiveLabel || 'Inactive')}</span></td>`
+                            : r.cells
+                                .map((cell, ci) => {
+                                  const isLast = ci === r.cells.length - 1;
+                                  const valCls =
+                                    isLast && r.highlightTone === 'pos'
+                                      ? 'val-pos'
+                                      : isLast && r.highlightTone === 'neg'
+                                        ? 'val-neg'
+                                        : '';
+                                  return `<td class="num-col ${valCls}">${esc(cell)}</td>`;
+                                })
+                                .join('')
+                        }
                       </tr>
                     `;
-                  })
-                  .join('')}
+                    })
+                    .join('');
+                })()}
               </tbody>
             </table>
           </div>
