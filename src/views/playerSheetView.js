@@ -827,7 +827,7 @@ function renderGameLogSparklineSvg(series = [], activeMetric = null) {
   const w = 300;
   const h = 84;
   const padL = 36;
-  const padR = 34;
+  const padR = 38;
   const padT = 11;
   const padB = 18;
   const plotW = w - padL - padR;
@@ -839,21 +839,33 @@ function renderGameLogSparklineSvg(series = [], activeMetric = null) {
   const zeroY = hasZeroLine ? yFor(0) : null;
   const fmtVal = v => (activeMetric?.fmt ? activeMetric.fmt(v) : String(v));
 
+  let lastKnownPlayedY = padT + plotH * 0.5;
   const nodes = series.map((item, i) => {
     const x = padL + (i / (series.length - 1)) * plotW;
     const hasVal = item && item.val !== null && item.val !== undefined && Number.isFinite(Number(item.val));
     const numVal = hasVal ? Number(item.val) : null;
-    const y = hasVal ? yFor(numVal) : hasZeroLine ? zeroY : baseY;
+    const isInactive = Boolean(item?.isInactive);
+    const isPending = Boolean(item?.isPending);
+    let y;
+    if (hasVal) {
+      y = yFor(numVal);
+      if (!isInactive && !isPending) lastKnownPlayedY = y;
+    } else if (isPending) {
+      // Keep pending post-game snap dots at the last known played y-level (never falsely dropping to 0%!)
+      y = lastKnownPlayedY;
+    } else {
+      y = hasZeroLine ? zeroY : baseY;
+    }
     return {
       x,
       y,
       val: numVal,
       hasVal,
       wk: item?.wk,
-      disp: item?.disp ?? (hasVal ? fmtVal(numVal) : '—'),
-      isInactive: Boolean(item?.isInactive),
-      isPending: Boolean(item?.isPending),
-      tooltip: item?.tooltip || `W${item?.wk}: ${item?.disp ?? (hasVal ? fmtVal(numVal) : '—')}`
+      disp: item?.disp ?? (hasVal ? fmtVal(numVal) : isPending ? 'Pend' : '—'),
+      isInactive,
+      isPending,
+      tooltip: item?.tooltip || `W${item?.wk}: ${item?.disp ?? (hasVal ? fmtVal(numVal) : isPending ? 'Pending' : '—')}`
     };
   });
 
@@ -880,11 +892,16 @@ function renderGameLogSparklineSvg(series = [], activeMetric = null) {
   flushAreaRun();
 
   // Connect adjacent nodes: solid line between played points; dashed into/out of inactive points with numeric 0;
-  // dashed bridge across null-value gaps (signed/rate inactive weeks or pending snaps)
+  // dashed bridge across null-value gaps (signed/rate inactive weeks) or into trailing pending snap points
   let prevValNode = null;
   for (let i = 0; i < nodes.length; i += 1) {
     const cur = nodes[i];
-    if (!cur.hasVal) continue;
+    if (!cur.hasVal) {
+      if (cur.isPending && prevValNode && i === nodes.length - 1) {
+        dashedSegments.push(`${prevValNode.x.toFixed(1)},${prevValNode.y.toFixed(1)} ${cur.x.toFixed(1)},${cur.y.toFixed(1)}`);
+      }
+      continue;
+    }
     if (prevValNode) {
       const isDirectPlayedPair =
         prevValNode._idx === i - 1 &&
@@ -906,7 +923,7 @@ function renderGameLogSparklineSvg(series = [], activeMetric = null) {
   const lastDisp = lastNode.isInactive
     ? lastNode.disp || 'DNP'
     : lastNode.isPending
-      ? '—'
+      ? 'Pend'
       : lastNode.disp;
   const lastDotCls = lastNode.isInactive
     ? 'gamelog-spark-latest-inactive'
@@ -1013,6 +1030,8 @@ function renderStatsTab(
     const logModel = buildPlayerWeeklyGameLogModel(p, {
       schedule: scheduleForLog,
       rosterPlayers: appData?.roster?.players || [],
+      playedPlayerIds: teamContext?.isRemoteTeam ? null : appData?._livePlayedPlayerIds || null,
+      dnpPlayerIds: teamContext?.isRemoteTeam ? null : appData?._liveDnpPlayerIds || null,
       teamAbbr,
       seasonYear: seasonYr,
       trendMetric: gameLogTrendMetric
@@ -1112,12 +1131,13 @@ function renderStatsTab(
                       const resTone = r.res === 'W' ? 'badge-positive' : r.res === 'L' ? 'badge-danger' : 'badge-neutral';
                       const rowCls = [
                         canJump ? 'gamelog-row-link' : '',
-                        r.isInactive ? 'gamelog-row-inactive' : ''
+                        r.isInactive ? 'gamelog-row-inactive' : '',
+                        r.isPendingRow ? 'gamelog-row-pending' : ''
                       ]
                         .filter(Boolean)
                         .join(' ');
                       return `
-                      <tr class="${rowCls}" ${r.isInactive ? 'data-gamelog-inactive="true"' : ''} data-gamelog-wk="${esc(String(r.wk))}" ${
+                      <tr class="${rowCls}" ${r.isInactive ? 'data-gamelog-inactive="true"' : ''} ${r.isPendingRow ? 'data-gamelog-pending="true"' : ''} data-gamelog-wk="${esc(String(r.wk))}" ${
                         canJump
                           ? `role="button" tabindex="0" data-action="open-gamecast-game" data-game-id="${esc(r.espnGameId)}" data-close-sheet="true"`
                           : ''
@@ -1129,18 +1149,23 @@ function renderStatsTab(
                         ${
                           r.isInactive
                             ? `<td colspan="${statColSpan}" class="gamelog-inactive-cell"><span class="badge badge-neutral gamelog-inactive-pill">${esc(r.inactiveLabel || 'Inactive')}</span></td>`
-                            : r.cells
-                                .map((cell, ci) => {
-                                  const isLast = ci === r.cells.length - 1;
-                                  const valCls =
-                                    isLast && r.highlightTone === 'pos'
-                                      ? 'val-pos'
-                                      : isLast && r.highlightTone === 'neg'
-                                        ? 'val-neg'
-                                        : '';
-                                  return `<td class="num-col ${valCls}">${esc(cell)}</td>`;
-                                })
-                                .join('')
+                            : r.isPendingRow
+                              ? `<td colspan="${statColSpan}" class="gamelog-pending-cell"><span class="badge badge-neutral gamelog-pending-pill" title="Post-game snap counts typically propagate within several hours">${esc(r.pendingLabel || 'Pending')}</span></td>`
+                              : r.cells
+                                  .map((cell, ci) => {
+                                    const isLast = ci === r.cells.length - 1;
+                                    const valCls =
+                                      isLast && r.highlightTone === 'pos'
+                                        ? 'val-pos'
+                                        : isLast && r.highlightTone === 'neg'
+                                          ? 'val-neg'
+                                          : '';
+                                    if (cell === 'Pending') {
+                                      return `<td class="num-col"><span class="gamelog-pending-inline" title="Snap counts pending post-game sync">Pending</span></td>`;
+                                    }
+                                    return `<td class="num-col ${valCls}">${esc(cell)}</td>`;
+                                  })
+                                  .join('')
                         }
                       </tr>
                     `;

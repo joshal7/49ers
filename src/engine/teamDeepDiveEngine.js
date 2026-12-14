@@ -182,7 +182,7 @@ function formatGameLogRowByRole(w, role) {
       : role === 'st'
         ? Number(w.sPct || 0)
         : Number(w.oPct || w.sPct || 0);
-  const snapStr = snapPct > 0 ? `${Math.round(snapPct)}%` : '—';
+  const snapStr = w.snapsPending ? 'Pending' : snapPct > 0 ? `${Math.round(snapPct)}%` : '—';
 
   if (role === 'qb') {
     const att = Number(w.pAtt || 0);
@@ -247,7 +247,7 @@ function formatGameLogRowByRole(w, role) {
   if (role === 'ol') {
     if (w.snapsPending) {
       return {
-        cells: ['—', '—', '—'],
+        cells: ['Pending', 'Pending', 'Pending'],
         highlightTone: 'neutral'
       };
     }
@@ -364,11 +364,21 @@ function summarizeSplitBucket(rows, role) {
   }
 
   if (role === 'ol') {
-    const avgPct = Math.round(rows.reduce((s, r) => s + Number(r.oPct || 0), 0) / gCount);
-    const totSnaps = rows.reduce((s, r) => s + Number(r.oSn || 0), 0);
+    const snapRows = rows.filter(r => !r.snapsPending);
+    const snapCount = snapRows.length;
+    if (snapCount === 0) {
+      return {
+        sample,
+        primary: 'Snaps pending',
+        badge: 'Pending',
+        tone: 'gold'
+      };
+    }
+    const avgPct = Math.round(snapRows.reduce((s, r) => s + Number(r.oPct || 0), 0) / snapCount);
+    const totSnaps = snapRows.reduce((s, r) => s + Number(r.oSn || 0), 0);
     return {
       sample,
-      primary: `${totSnaps} Off Snaps (${Math.round(totSnaps / gCount)}/gm)`,
+      primary: `${totSnaps} Off Snaps (${Math.round(totSnaps / snapCount)}/gm)`,
       badge: `${avgPct}% snaps`,
       tone: avgPct >= 85 ? 'emerald' : 'gold'
     };
@@ -389,9 +399,13 @@ function summarizeSplitBucket(rows, role) {
       };
     }
     const pct = fgA > 0 ? Math.round((fgM / fgA) * 100) : null;
+    const stSnapRows = rows.filter(r => !r.snapsPending);
+    const avgStSnap = stSnapRows.length > 0
+      ? Math.round(stSnapRows.reduce((s, r) => s + Number(r.sPct || 0), 0) / stSnapRows.length)
+      : null;
     return {
       sample,
-      primary: fgA > 0 ? `${fgM}/${fgA} FG` : `${Math.round(rows.reduce((s, r) => s + Number(r.sPct || 0), 0) / gCount)}% ST snaps`,
+      primary: fgA > 0 ? `${fgM}/${fgA} FG` : avgStSnap !== null ? `${avgStSnap}% ST snaps` : 'Snaps pending',
       badge: pct !== null ? `${pct}% FG` : `${gCount}G`,
       tone: pct !== null && pct >= 85 ? 'emerald' : 'gold'
     };
@@ -403,11 +417,14 @@ function summarizeSplitBucket(rows, role) {
   const qbh = rows.reduce((s, r) => s + Number(r.qbh || 0), 0);
   const ints = rows.reduce((s, r) => s + Number(r.dInt || 0), 0);
   const pd = rows.reduce((s, r) => s + Number(r.pd || 0), 0);
-  const avgSnap = Math.round(rows.reduce((s, r) => s + Number(r.dPct || 0), 0) / gCount);
+  const defSnapRows = rows.filter(r => !r.snapsPending);
+  const avgSnap = defSnapRows.length > 0
+    ? Math.round(defSnapRows.reduce((s, r) => s + Number(r.dPct || 0), 0) / defSnapRows.length)
+    : null;
   return {
     sample,
     primary: `${tkl} Tkl · ${sck} Sck · ${qbh} QBH${ints ? ` · ${ints} INT` : pd ? ` · ${pd} PD` : ''}`,
-    badge: `${avgSnap}% snaps`,
+    badge: avgSnap !== null ? `${avgSnap}% snaps` : 'Pending',
     tone: sck >= 2 || ints >= 1 ? 'emerald' : 'gold'
   };
 }
@@ -461,7 +478,15 @@ function hasNoSnapFieldsPopulated(w = {}) {
 
 export function buildPlayerWeeklyGameLogModel(
   player = {},
-  { schedule = [], rosterPlayers = [], teamAbbr = 'SF', seasonYear = 2026, trendMetric = '' } = {}
+  {
+    schedule = [],
+    rosterPlayers = [],
+    playedPlayerIds = null,
+    dnpPlayerIds = null,
+    teamAbbr = 'SF',
+    seasonYear = 2026,
+    trendMetric = ''
+  } = {}
 ) {
   const rawLog = Array.isArray(player?.weeklyLog2026)
     ? player.weeklyLog2026
@@ -560,23 +585,81 @@ export function buildPlayerWeeklyGameLogModel(
 
   // Synthesize Inactive / DNP entries for completed team games the player missed so neither the
   // table nor the spark plot silently skips weeks like Puni's Week 13 absence!
+  // For freshly completed weeks whose team snap counts have NOT published yet (`wk > maxTeamSnapWeek`),
+  // avoid falsely labeling active starters (e.g. OL Trent Williams/Colby/Brendel/Lowe) as Inactive —
+  // mark them `isPending: true` ("Pending") unless confirmed IR or in `dnpPlayerIds`!
   const playedWeekSet = new Set(playedEnriched.map(w => w.wk));
   let maxPriorTeamWk = 0;
+  let maxTeamSnapWeek = 0;
   for (const w of playedEnriched) {
     const wTm = w.tm ? normalizeTeamCode(w.tm) : normTeam;
-    if (wTm && wTm !== normTeam && w.wk > maxPriorTeamWk) {
-      maxPriorTeamWk = w.wk;
+    if (wTm && wTm !== normTeam) {
+      if (w.wk > maxPriorTeamWk) maxPriorTeamWk = w.wk;
+    } else if (!w.snapsPending && w.wk > maxTeamSnapWeek) {
+      maxTeamSnapWeek = w.wk;
+    }
+  }
+  for (const rp of Array.isArray(rosterPlayers) ? rosterPlayers : []) {
+    for (const rw of rp?.weeklyLog2026 || rp?.weeklyLog || []) {
+      const rwk = Number(rw?.wk || rw?.week || 0);
+      if (rwk <= maxTeamSnapWeek) continue;
+      const rwTm = rw.tm ? normalizeTeamCode(rw.tm) : normTeam;
+      if (rwTm && rwTm !== normTeam) continue;
+      if (
+        Number(rw.oPct || 0) > 0 ||
+        Number(rw.dPct || 0) > 0 ||
+        Number(rw.oSn || 0) > 0 ||
+        Number(rw.dSn || 0) > 0
+      ) {
+        maxTeamSnapWeek = rwk;
+      }
     }
   }
   const minSynthesizeWk = maxPriorTeamWk > 0 ? maxPriorTeamWk + 1 : 1;
+  const maxCompletedWk = completedTeamGamesByWk.size > 0 ? Math.max(...completedTeamGamesByWk.keys()) : 0;
+  const maxPlayerPlayedWk = playedEnriched.length > 0 ? Math.max(...playedEnriched.map(w => w.wk)) : 0;
+  const hasRosterContext = Array.isArray(rosterPlayers) && rosterPlayers.length > 0;
+  const dnpIdSet = new Set(Array.isArray(dnpPlayerIds) ? dnpPlayerIds.map(String) : []);
+  const playedIdSet = new Set(Array.isArray(playedPlayerIds) ? playedPlayerIds.map(String) : []);
+  const pidStr = String(player?.id || '').trim();
 
   const inactiveSynthesized = [];
+  const pendingSynthesized = [];
   if (playedEnriched.length > 0 && completedTeamGamesByWk.size > 0) {
     for (const [wk, cg] of completedTeamGamesByWk.entries()) {
       if (wk < minSynthesizeWk || playedWeekSet.has(wk)) continue;
       const oppAbbr = cg.opp || 'OPP';
       const oppCfg = getTeamByAbbr(oppAbbr);
       const isDiv = Boolean(teamDiv && oppCfg?.division && oppCfg.division === teamDiv);
+      // A past week strictly before a game the player already played (`wk < maxPlayerPlayedWk`) is NEVER pending —
+      // it's a confirmed missed/inactive week! Only the latest completed week(s) beyond `maxTeamSnapWeek` can be pending.
+      const isUnpublishedSnapWeek =
+        wk > maxPlayerPlayedWk &&
+        (hasRosterContext ? maxTeamSnapWeek > 0 && wk > maxTeamSnapWeek : wk === maxCompletedWk && maxTeamSnapWeek > 0 && wk > maxTeamSnapWeek);
+      const placedBeforeWk = Number(player?.health?.placedBeforeWeek || 0);
+      const isConfirmedIrWeek = Boolean(player?.rosterBucket === 'ir' && placedBeforeWk > 0 && wk >= placedBeforeWk);
+      const isConfirmedDnpLatest = Boolean(wk === maxCompletedWk && pidStr && dnpIdSet.has(pidStr));
+      const isConfirmedPlayedLatest = Boolean(wk === maxCompletedWk && pidStr && playedIdSet.has(pidStr));
+
+      if (isUnpublishedSnapWeek && !isConfirmedIrWeek && !isConfirmedDnpLatest) {
+        pendingSynthesized.push({
+          wk,
+          opp: oppAbbr,
+          ha: cg.ha || 'home',
+          res: cg.res || '',
+          pf: cg.pf,
+          pa: cg.pa,
+          div: isDiv,
+          gid: cg.gid || '',
+          isInactive: false,
+          isPendingRow: true,
+          confirmedPlayed: isConfirmedPlayedLatest,
+          snapsPending: true,
+          pendingLabel: isConfirmedPlayedLatest ? 'Snaps Pending' : 'Pending'
+        });
+        continue;
+      }
+
       const meta = resolveInactiveWeekMetadata(player, wk);
       inactiveSynthesized.push({
         wk,
@@ -588,6 +671,7 @@ export function buildPlayerWeeklyGameLogModel(
         div: isDiv,
         gid: cg.gid || '',
         isInactive: true,
+        isPendingRow: false,
         snapsPending: false,
         inactiveShort: meta.inactiveShort,
         inactiveLabel: meta.inactiveLabel
@@ -595,7 +679,7 @@ export function buildPlayerWeeklyGameLogModel(
     }
   }
 
-  const enriched = [...playedEnriched, ...inactiveSynthesized].sort((a, b) => b.wk - a.wk); // Newest week first for mobile scanning
+  const enriched = [...playedEnriched, ...pendingSynthesized, ...inactiveSynthesized].sort((a, b) => b.wk - a.wk); // Newest week first for mobile scanning
   const playedSortedDesc = [...playedEnriched].sort((a, b) => b.wk - a.wk);
 
   const isPunter = role === 'st' && playedEnriched.some(w => Number(w.ptA || 0) > 0) && !playedEnriched.some(w => Number(w.fgA || 0) > 0);
@@ -652,8 +736,31 @@ export function buildPlayerWeeklyGameLogModel(
       };
     }
 
+    if (w.isPendingRow) {
+      const pendingCells = Array.from({ length: statColCount }, (_, idx) => (idx === 0 ? 'Pending' : '—'));
+      return {
+        wk: w.wk,
+        opp: w.opp,
+        gameLabel: `W${w.wk} ${locPrefix} ${w.opp}`,
+        res: w.res,
+        scoreStr,
+        espnGameId: w.gid,
+        isInactive: false,
+        isPendingRow: true,
+        snapsPending: true,
+        pendingLabel: w.pendingLabel || 'Pending',
+        inactiveShort: '',
+        inactiveLabel: '',
+        cells: pendingCells,
+        highlightTone: 'neutral',
+        trendValue: null,
+        trendPending: true
+      };
+    }
+
     const formatted = formatGameLogRowByRole(w, role);
     const isSnapMetricPending = Boolean(w.snapsPending && activeMetric?.isSnapMetric);
+    const isAllSnapsOlPending = Boolean(role === 'ol' && w.snapsPending);
     return {
       wk: w.wk,
       opp: w.opp,
@@ -662,7 +769,9 @@ export function buildPlayerWeeklyGameLogModel(
       scoreStr,
       espnGameId: w.gid,
       isInactive: false,
+      isPendingRow: isAllSnapsOlPending,
       snapsPending: Boolean(w.snapsPending),
+      pendingLabel: isAllSnapsOlPending ? 'Snaps Pending' : '',
       inactiveShort: '',
       inactiveLabel: '',
       cells: formatted.cells,
@@ -689,10 +798,10 @@ export function buildPlayerWeeklyGameLogModel(
       return {
         wk: r.wk,
         val: null,
-        disp: '—',
+        disp: 'Pend',
         isInactive: false,
         isPending: true,
-        tooltip: `W${r.wk} ${r.opp}: Snaps pending`
+        tooltip: `W${r.wk} ${r.opp}: ${r.pendingLabel || 'Snaps pending'}`
       };
     }
     const dispVal = activeMetric ? activeMetric.fmt(r.trendValue) : String(r.trendValue);
@@ -746,8 +855,9 @@ export function buildPlayerWeeklyGameLogModel(
     trendSeries,
     rows,
     splits,
-    playedGamesCount: playedEnriched.length,
+    playedGamesCount: playedEnriched.length + pendingSynthesized.filter(p => p.confirmedPlayed).length,
     inactiveGamesCount: inactiveSynthesized.length,
+    pendingGamesCount: pendingSynthesized.length,
     totalTeamGamesCount: enriched.length,
     hasGames: playedEnriched.length > 0
   };
@@ -928,30 +1038,61 @@ export function buildTeamPlayerStatsModel(
 
 export function buildWeeklySnapMatrixModel(
   players = [],
-  { unit = 'offense', maxWeeks = 22, teamAbbr = '', schedule = [] } = {}
+  { unit = 'offense', maxWeeks = 22, teamAbbr = '', schedule = [], playedPlayerIds = null, dnpPlayerIds = null } = {}
 ) {
   const isDef = String(unit || 'offense').toLowerCase() === 'defense';
   const pctField = isDef ? 'dPct' : 'oPct';
   const seasonAvgField = isDef ? 'defenseSnapPct' : 'offenseSnapPct';
   const normTeam = teamAbbr ? normalizeTeamCode(teamAbbr) : '';
 
-  // Exclude Bye weeks from the team's Snap Matrix (prevents traded players' prior-team weeks from injecting a Bye column)
+  // Exclude Bye weeks and collect completed team schedule weeks so newly finished games (e.g. Week 14)
+  // appear immediately in the Weekly Snap Matrix with `TBD` cells while snap counts propagate!
   const byeWeeksSet = new Set();
+  const completedSchedWeeksSet = new Set();
   for (const g of schedule || []) {
-    if (g && g.isByeWeek && Number(g.week || 0) > 0) {
-      byeWeeksSet.add(Number(g.week));
+    if (!g) continue;
+    const wk = Number(g.week || 0);
+    if (wk <= 0) continue;
+    if (g.isByeWeek) {
+      byeWeeksSet.add(wk);
+      continue;
     }
+    if (String(g.seasonType || 'REG').toUpperCase() === 'PRE') continue;
+    const isComp = Boolean(
+      g.completed ||
+        String(g.statusState || '').toLowerCase() === 'post' ||
+        /\bfinal\b/i.test(String(g.statusDetail || '')) ||
+        (g.result && /^(?:W|L|T)$/i.test(String(g.result).trim()))
+    );
+    if (isComp) completedSchedWeeksSet.add(wk);
   }
 
+  const snapWeeksSet = new Set();
   const allWeeksSet = new Set();
   for (const p of players || []) {
     for (const w of p?.weeklyLog2026 || p?.weeklyLog || []) {
       const wk = Number(w?.wk || 0);
       if (wk <= 0 || byeWeeksSet.has(wk)) continue;
       if (normTeam && w?.tm && normalizeTeamCode(w.tm) !== normTeam) continue;
-      if (Number(w?.[pctField] || 0) > 0) allWeeksSet.add(wk);
+      if (Number(w?.[pctField] || 0) > 0) {
+        snapWeeksSet.add(wk);
+        allWeeksSet.add(wk);
+      }
     }
   }
+
+  const pendingWeeksSet = new Set();
+  const maxSnapWk = snapWeeksSet.size > 0 ? Math.max(...snapWeeksSet) : 0;
+  for (const cwk of completedSchedWeeksSet) {
+    if (byeWeeksSet.has(cwk)) continue;
+    allWeeksSet.add(cwk);
+    if (!snapWeeksSet.has(cwk) && cwk > maxSnapWk) {
+      pendingWeeksSet.add(cwk);
+    }
+  }
+  const latestCompletedSchedWk = completedSchedWeeksSet.size > 0 ? Math.max(...completedSchedWeeksSet) : 0;
+  const dnpIdSet = new Set(Array.isArray(dnpPlayerIds) ? dnpPlayerIds.map(String) : []);
+  const playedIdSet = new Set(Array.isArray(playedPlayerIds) ? playedPlayerIds.map(String) : []);
 
   const allWeeks = [...allWeeksSet].sort((a, b) => a - b);
   const displayWeeks = allWeeks.slice(-Math.max(1, maxWeeks));
@@ -992,6 +1133,8 @@ export function buildWeeklySnapMatrixModel(
       ? playedPcts.slice(-3).reduce((s, x) => s + x.pct, 0) / Math.min(3, playedPcts.length)
       : seasonAvg;
 
+    const pidStr = String(p.id || '').trim();
+    const placedBeforeWk = Number(p.health?.placedBeforeWeek || 0);
     rows.push({
       id: p.id,
       name: p.shortName || p.name,
@@ -1011,10 +1154,22 @@ export function buildWeeklySnapMatrixModel(
               : `↓${deltaNum}%`,
       deltaTone:
         deltaNum === null || Math.abs(deltaNum) <= 2 ? 'flat' : deltaNum > 0 ? 'up' : 'down',
-      weekCells: displayWeeks.map(wk => ({
-        wk,
-        pct: byWk.has(wk) ? byWk.get(wk) : null
-      }))
+      weekCells: displayWeeks.map(wk => {
+        if (byWk.has(wk)) {
+          return { wk, pct: byWk.get(wk), isPending: false, isInactive: false };
+        }
+        if (pendingWeeksSet.has(wk)) {
+          const isConfirmedIr = Boolean(p.rosterBucket === 'ir' && placedBeforeWk > 0 && wk >= placedBeforeWk);
+          const isConfirmedDnp = Boolean(wk === latestCompletedSchedWk && pidStr && dnpIdSet.has(pidStr));
+          const isPsNotPlayed =
+            p.rosterBucket === 'practice_squad' && !(wk === latestCompletedSchedWk && pidStr && playedIdSet.has(pidStr));
+          if (isConfirmedIr || isConfirmedDnp || isPsNotPlayed) {
+            return { wk, pct: null, isPending: false, isInactive: true };
+          }
+          return { wk, pct: null, isPending: true, isInactive: false };
+        }
+        return { wk, pct: null, isPending: false, isInactive: true };
+      })
     });
   }
 
@@ -1023,6 +1178,7 @@ export function buildWeeklySnapMatrixModel(
   return {
     unit: isDef ? 'defense' : 'offense',
     weeks: displayWeeks,
+    pendingWeeks: [...pendingWeeksSet].sort((a, b) => a - b),
     rows: rows.slice(0, 26)
   };
 }

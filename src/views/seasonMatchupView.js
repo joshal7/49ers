@@ -2294,7 +2294,9 @@ function renderWeeklySnapMatrixSubView(appData, { snapMatrixUnit = 'offense' } =
     unit: snapMatrixUnit,
     maxWeeks: 22,
     teamAbbr: activeTeam.abbr,
-    schedule: appData?.scheduleMatchup?.schedule || []
+    schedule: appData?.scheduleMatchup?.schedule || [],
+    playedPlayerIds: appData?._livePlayedPlayerIds || null,
+    dnpPlayerIds: appData?._liveDnpPlayerIds || null
   });
 
   const heatClass = pct => {
@@ -2356,13 +2358,20 @@ function renderWeeklySnapMatrixSubView(appData, { snapMatrixUnit = 'offense' } =
                         </div>
                       </td>
                       ${r.weekCells
-                        .map(
-                          wc => `
+                        .map(wc => {
+                          if (wc.isPending) {
+                            return `
+                        <td class="num-col snap-cell-td">
+                          <span class="snap-heat-pill snap-heat-pending" data-snap-pending="true" title="Week ${wc.wk} snap counts pending post-game sync">TBD</span>
+                        </td>
+                      `;
+                          }
+                          return `
                         <td class="num-col snap-cell-td">
                           <span class="snap-heat-pill ${heatClass(wc.pct)}">${wc.pct !== null ? `${wc.pct}%` : '—'}</span>
                         </td>
-                      `
-                        )
+                      `;
+                        })
                         .join('')}
                     </tr>
                   `;
@@ -2373,7 +2382,11 @@ function renderWeeklySnapMatrixSubView(appData, { snapMatrixUnit = 'offense' } =
         </div>
         <div class="snap-matrix-legend">
           <span>← Swipe for W1 • Col 1 frozen</span>
-          <span>Green ≥85% · Gold ≥60%</span>
+          <span>${
+            Array.isArray(model.pendingWeeks) && model.pendingWeeks.length > 0
+              ? `${model.pendingWeeks.map(w => `W${w}`).join('/')} TBD (snaps pending) · `
+              : ''
+          }Green ≥85% · Gold ≥60%</span>
         </div>
       `
       }

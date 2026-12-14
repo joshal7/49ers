@@ -34823,12 +34823,15 @@ await testAsync(
     assert.ok(puniW13Spark && puniW13Spark.isInactive && puniW13Spark.val === 0, 'Puni W13 must appear at 0% DNP on Off Snap % spark plot');
     const puniW14Row = puniLog.rows.find(r => r.wk === 14);
     assert.equal(puniW14Row?.snapsPending, true, 'Puni W14 without snap counts must be marked snapsPending');
-    assert.deepEqual(puniW14Row?.cells, ['—', '—', '—'], 'Pending OL snaps must render dashes instead of misleading 0');
+    assert.equal(puniW14Row?.isPendingRow, true, 'OL W14 without snap counts must render as Snaps Pending row');
+    assert.equal(puniW14Row?.pendingLabel, 'Snaps Pending');
     const puniW14Spark = puniLog.trendSeries.find(pt => pt.wk === 14);
     assert.equal(puniW14Spark?.isPending, true, 'Puni W14 pending snaps must not falsely plot 0%');
     assert.equal(puniW14Spark?.val, null);
+    assert.equal(puniW14Spark?.disp, 'Pend');
+    assert.equal(puniLog.splits[0]?.badge, '90% snaps', 'OL splits must exclude pending-snap W14 from snap % denominator');
 
-    // HTML rendering: W13 row, W13 hollow inactive spark dot, W14 pending spark dot, and played/DNP counter
+    // HTML rendering: W13 row, W13 hollow inactive spark dot, W14 Snaps Pending pill + pending spark dot, and played/DNP counter
     const puniHtml = renderPlayerDossierSheetHtml({
       player: puni,
       activeTab: 'stats',
@@ -34837,8 +34840,35 @@ await testAsync(
     });
     assert.ok(puniHtml.includes('12G played · 1 DNP'), 'Header sub-meta must display 12G played · 1 DNP');
     assert.ok(puniHtml.includes('data-gamelog-inactive="true"') && puniHtml.includes('Inactive · Knee'), 'Table must render Inactive · Knee badge for W13');
+    assert.ok(puniHtml.includes('data-gamelog-pending="true"') && puniHtml.includes('Snaps Pending'), 'Table must render Snaps Pending badge for W14');
     assert.ok(puniHtml.includes('data-spark-inactive="true"') && puniHtml.includes('data-spark-wk="13"'), 'Spark SVG must render distinct inactive ring marker for W13');
-    assert.ok(puniHtml.includes('data-spark-pending="true"') && puniHtml.includes('data-spark-wk="14"'), 'Spark SVG must render pending dot for W14 pending snaps');
+    assert.ok(puniHtml.includes('data-spark-pending="true"') && puniHtml.includes('data-spark-wk="14"') && puniHtml.includes('>Pend<'), 'Spark SVG must render pending dot + Pend label for W14 (never 0%)');
+
+    // 1b. Active OL starter (Trent Williams) who played W14 before snap_counts_2026 publishes must render Snaps Pending (NEVER false Inactive!)
+    const trent = sfRoster.players.find(p => p.name === 'Trent Williams');
+    const trentLog = buildPlayerWeeklyGameLogModel(trent, {
+      schedule: schedWithW14,
+      rosterPlayers: sfRoster.players,
+      playedPlayerIds: [trent.id],
+      teamAbbr: 'SF',
+      seasonYear: 2026
+    });
+    assert.equal(trentLog.rows[0]?.wk, 14);
+    assert.equal(trentLog.rows[0]?.isInactive, false, 'Active starter Trent Williams must NOT be falsely marked Inactive before W14 snaps publish');
+    assert.equal(trentLog.rows[0]?.isPendingRow, true);
+    assert.equal(trentLog.rows[0]?.pendingLabel, 'Snaps Pending');
+
+    // 1c. QB/Skill player with live W14 stats before snap_counts_2026 publishes shows Pending in Snap column alongside live stats
+    const purdyW14 = structuredClone(sfRoster.players.find(p => p.name === 'Brock Purdy'));
+    purdyW14.weeklyLog2026.push({ wk: 14, opp: 'LAR', ha: 'home', res: 'W', pf: 27, pa: 12, pCmp: 20, pAtt: 28, pYds: 217, pTd: 2, pEpa: 9.8, gid: '401873120' });
+    const purdyW14Log = buildPlayerWeeklyGameLogModel(purdyW14, {
+      schedule: schedWithW14,
+      rosterPlayers: sfRoster.players,
+      teamAbbr: 'SF',
+      seasonYear: 2026
+    });
+    assert.equal(purdyW14Log.rows[0]?.cells[0], 'Pending', 'Purdy W14 Snap cell must read Pending before snap_counts_2026 publishes');
+    assert.equal(purdyW14Log.rows[0]?.cells[2], '217', 'Purdy W14 live passing yards must still display alongside Pending snaps');
 
     // 2. Brock Purdy: W12 Inactive vs SEA included with null EPA/Play (never skews signed efficiency), 0 Pass Yds on volume metric, and excluded from Splits
     const purdy = sfRoster.players.find(p => p.name === 'Brock Purdy');
@@ -34892,13 +34922,37 @@ await testAsync(
       `Non-SF remote player (${kcPlayerWithGap.name}) must infer missed KC games from rosterPlayers without schedule`
     );
 
-    // 5. Weekly Snap Matrix omits SF Bye Week 8 even when traded player Keenan Allen logged IND Week 8 snaps
+    // 5. Weekly Snap Matrix omits SF Bye Week 8 AND immediately includes newly completed Week 14 with TBD pending pills!
     const sfSnapMat = buildWeeklySnapMatrixModel(sfRoster.players, {
       unit: 'offense',
       teamAbbr: 'SF',
-      schedule: sfSched.schedule
+      schedule: schedWithW14,
+      playedPlayerIds: [puni.id, trent.id, purdyW14.id]
     });
     assert.ok(!sfSnapMat.weeks.includes(8), `SF Weekly Snap Matrix must omit Bye Week 8, got ${sfSnapMat.weeks.join(',')}`);
+    assert.ok(sfSnapMat.weeks.includes(14), `SF Weekly Snap Matrix must immediately include completed Week 14, got ${sfSnapMat.weeks.join(',')}`);
+    assert.deepEqual(sfSnapMat.pendingWeeks, [14], 'Week 14 must be flagged in pendingWeeks while snap counts propagate');
+    const puniMatRow = sfSnapMat.rows.find(r => r.fullName === 'Dominick Puni');
+    assert.equal(puniMatRow?.weekCells.find(c => c.wk === 13)?.isInactive, true, 'Puni W13 in Snap Matrix must be inactive (—)');
+    assert.equal(puniMatRow?.weekCells.find(c => c.wk === 14)?.isPending, true, 'Puni W14 in Snap Matrix must be pending (TBD)');
+
+    const { renderSeasonMatchupViewHtml } = await import('../src/views/seasonMatchupView.js');
+    const snapMatrixHtml = renderSeasonMatchupViewHtml({
+      seasonSub: 'stats',
+      statsSubMode: 'snaps',
+      snapMatrixUnit: 'offense',
+      appData: {
+        meta: { seasonYear: 2026, currentWeek: 15, teamAbbr: 'SF' },
+        scheduleMatchup: { ...sfSched, schedule: schedWithW14 },
+        roster: sfRoster,
+        health: { practiceReport: [], irAndReserveTracker: [] },
+        _livePlayedPlayerIds: [puni.id, trent.id, purdyW14.id]
+      }
+    });
+    assert.ok(
+      snapMatrixHtml.includes('>W14<') && snapMatrixHtml.includes('data-snap-pending="true"') && snapMatrixHtml.includes('W14 TBD (snaps pending)'),
+      'Weekly Snap Matrix UI must show W14 column with TBD pills and legend note while snaps propagate'
+    );
   }
 );
 

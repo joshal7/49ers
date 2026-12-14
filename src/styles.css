@@ -11693,6 +11693,24 @@ mark.search-hl {
   font-weight: 600;
   letter-spacing: 0.01em;
 }
+.gamelog-pending-cell {
+  text-align: left !important;
+  font-family: var(--font-sans);
+}
+.gamelog-pending-pill {
+  font-size: 11px;
+  font-weight: 600;
+  font-style: italic;
+  color: var(--text-muted);
+  border-style: dashed;
+}
+.gamelog-pending-inline {
+  font-family: var(--font-sans);
+  font-size: 10.5px;
+  font-weight: 600;
+  font-style: italic;
+  color: var(--text-muted);
+}
 .gamelog-spark-axis {
   fill: var(--text-muted);
   font-family: var(--font-mono);
@@ -11900,6 +11918,14 @@ mark.search-hl {
 .snap-heat-empty {
   color: var(--text-muted);
   opacity: 0.65;
+}
+.snap-heat-pending {
+  background: transparent;
+  color: var(--text-muted);
+  border: 1px dashed var(--border-strong);
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
 }
 .snap-matrix-legend {
   display: flex;
