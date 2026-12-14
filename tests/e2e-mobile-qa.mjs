@@ -7154,6 +7154,7 @@ async function main() {
         mod.reconcileRosterAndHealthWithNews(state.appData, { nowMs: Date.parse('2026-12-09T23:00:00Z') });
         // Keep game-day inactive during DOM render regardless of system wall-clock
         const futureIso = new Date(Date.now() + 72 * 3600_000).toISOString();
+        state.appData.scheduleMatchup.schedule[2].dateIso = futureIso;
         state.appData.scheduleMatchup.upcomingMatchup.kickoffIso = futureIso;
         state.appData.scheduleMatchup.upcomingMatchup.dateIso = futureIso;
         document.querySelector('[data-nav-tab="season"]')?.click();
@@ -7175,12 +7176,14 @@ async function main() {
         const newsHasZeroIrBadge = Boolean(targetNews && /0%\s*•\s*IR/.test(targetNews.textContent || ''));
 
         // Now complete Week 14 -> roll to Week 15 -> Tuesday-placed player must leave #weeklyInjuryReportCard & stay in #injuredReserveCard
+        state.appData.scheduleMatchup.schedule[2].dateIso = '2026-12-13T21:25:00Z';
         state.appData.scheduleMatchup.schedule[2].completed = true;
         state.appData.scheduleMatchup.upcomingMatchup.week = 15;
         state.appData.scheduleMatchup.upcomingMatchup.kickoffIso = '2026-12-18T01:15:00Z';
         state.appData.scheduleMatchup.upcomingMatchup.dateIso = '2026-12-18T01:15:00Z';
         state.appData.health.week = 15;
         mod.reconcileRosterAndHealthWithNews(state.appData, { nowMs: Date.parse('2026-12-14T16:00:00Z') });
+        state.appData.scheduleMatchup.schedule[3].dateIso = futureIso;
         state.appData.scheduleMatchup.upcomingMatchup.kickoffIso = futureIso;
         state.appData.scheduleMatchup.upcomingMatchup.dateIso = futureIso;
         window.__49ersDiagnostics.forceRender();

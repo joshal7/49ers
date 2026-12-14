@@ -30747,6 +30747,119 @@ await testAsync(
       ['Trent McDuffie'],
       `KC post-game report must include only Trent McDuffie (no Mahomes/Kelce false positives), got: ${kcNames.join(', ')}`
     );
+
+    // 6. Regression: Pre-kickoff Active blurb referencing prior-week absence ("sat out Week 13... suffered one week prior")
+    //    must NEVER flag sustainedInLastGame or appear as "Did Not Return" in Post-Game Injury Report (Deebo Samuel Week 14 vs LAR)
+    assert.ok(
+      POST_GAME_SNAPSHOT_VERSION >= 6,
+      'POST_GAME_SNAPSHOT_VERSION must be >= 6 to evict poisoned v5 snapshots'
+    );
+    const { resolveEarlyWeekRolloverInput } = await import('../src/engine/gameDayRosterEngine.js');
+    const wk14KoMs = Date.parse('2026-12-13T21:25:00Z');
+    const wk14CompMs = Date.parse('2026-12-14T00:38:00Z');
+    const deeboPreKickoffShort =
+      "Samuel (shoulder) is listed as active Sunday against the Rams, Brooke Evans of the 49ers' official site reports.";
+    const deeboPreKickoffLong =
+      "Samuel sat out Week 13 at the Giants due to a shoulder injury suffered one week prior against the Seahawks. After donning a blue non-contact jersey while logging limited practices Thursday and Friday, he was tagged with a questionable designation entering the weekend. Adam Schefter of ESPN reported Sunday morning that Samuel's status will be subject to a pregame workout, and the wide receiver looked well enough to be active.";
+
+    assert.equal(
+      isRetrospectivePriorWeekOrPregameClearedBlurb(deeboPreKickoffShort),
+      true,
+      'Pre-game "listed as active Sunday" short blurb must be classified as pre-game cleared'
+    );
+    assert.equal(
+      isRetrospectivePriorWeekOrPregameClearedBlurb(deeboPreKickoffLong),
+      true,
+      'Pre-game "suffered one week prior... logging limited practices Thursday and Friday... looked well enough to be active" long blurb must be classified as retrospective/pre-game cleared'
+    );
+
+    const deeboWk14PlayedRoll = resolveEarlyWeekRolloverInput({
+      playerName: 'Deebo Samuel Sr.',
+      rawStatus: 'Active',
+      injuryType: 'Shoulder',
+      shortComment: deeboPreKickoffShort,
+      longComment: deeboPreKickoffLong,
+      upcomingWeek: 15,
+      lastCompletedWeek: 14,
+      blurbDateIso: '2026-12-13T20:07:00Z', // 78m BEFORE Week 14 kickoff!
+      lastCompletedGameKickoffMs: wk14KoMs,
+      playedInCompletedGame: true,
+      hasPostKickoffInjurySignal: false
+    });
+    assert.equal(deeboWk14PlayedRoll.skip, true, 'Pre-kickoff Active Deebo blurb must skip to Active after playing Week 14');
+    assert.ok(!deeboWk14PlayedRoll.sustainedInLastGame, 'Pre-kickoff Active blurb must NEVER set sustainedInLastGame=true');
+
+    const deeboWk14ColdRoll = resolveEarlyWeekRolloverInput({
+      playerName: 'Deebo Samuel Sr.',
+      rawStatus: 'Active',
+      injuryType: 'Shoulder',
+      shortComment: deeboPreKickoffShort,
+      longComment: deeboPreKickoffLong,
+      upcomingWeek: 15,
+      lastCompletedWeek: 14,
+      blurbDateIso: '2026-12-13T20:07:00Z',
+      lastCompletedGameKickoffMs: wk14KoMs,
+      playedInCompletedGame: null,
+      hasPostKickoffInjurySignal: false
+    });
+    assert.equal(deeboWk14ColdRoll.skip, true, 'Pre-kickoff "listed as active Sunday" blurb must skip even before box score loads');
+    assert.ok(!deeboWk14ColdRoll.sustainedInLastGame, 'Pre-kickoff blurb must NEVER set sustainedInLastGame even with playedInCompletedGame=null');
+
+    const wk14Model = buildPostGameInjuryReportModel({
+      windowState: {
+        isActive: true,
+        gameId: '401873140',
+        week: 14,
+        weekLabel: 'Wk 14',
+        oppAbbr: 'LAR',
+        oppName: 'Los Angeles Rams',
+        oppShortName: 'Rams',
+        homeAway: 'home',
+        scoreDisplay: 'W 27–12',
+        kickoffMs: wk14KoMs,
+        completedAtMs: wk14CompMs,
+        completedAtIso: new Date(wk14CompMs).toISOString(),
+        expiresAtMs: wk14CompMs + 48 * 3_600_000,
+        remainingMs: 47 * 3_600_000,
+        remainingLabel: '47h left'
+      },
+      teamAbbr: 'SF',
+      teamName: 'San Francisco 49ers',
+      rosterPlayers: [
+        { id: '3915416', name: 'Deebo Samuel Sr.', position: 'WR', jersey: 19, rosterBucket: 'active' },
+        { id: '4242557', name: 'Deommodore Lenoir', position: 'CB', jersey: 2, rosterBucket: 'active' }
+      ],
+      playedPlayerIds: ['3915416', '4242557'],
+      persistedSnapshot: {
+        snapshotVersion: POST_GAME_SNAPSHOT_VERSION,
+        gameId: '401873140',
+        week: 14,
+        entries: [
+          {
+            key: 'deebosamuel',
+            name: 'Deebo Samuel Sr.',
+            injuryType: 'Shoulder',
+            returnOutcome: 'did_not_return',
+            latestSummary: deeboPreKickoffLong,
+            latestUpdatedMs: wk14CompMs
+          }
+        ]
+      },
+      newsItems: [
+        {
+          id: 'lenoir_mcl',
+          title: "The 49ers fear starting cornerback Deommodore Lenoir may have suffered an MCL injury during Sunday's win over the Rams.",
+          publishedAt: new Date(wk14CompMs + 22 * 60_000).toISOString(),
+          author: '49ers Webzone'
+        }
+      ],
+      nowMs: wk14CompMs + 26 * 60_000
+    });
+    assert.deepEqual(
+      wk14Model.entries.map(e => e.name),
+      ['Deommodore Lenoir'],
+      `Deebo Samuel Sr. must NEVER appear as Did Not Return from pre-game Active blurb (got ${wk14Model.entries.map(e => e.name).join(', ')})`
+    );
   });
 }
 

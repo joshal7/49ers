@@ -1411,10 +1411,10 @@ function clauseStartsWithDifferentPlayerSurname(clause = '', activeSubjects = []
 }
 
 const PREGAME_ACTIVE_OR_CLEARED_BLURB_RE =
-  /\b(?:(?:is\s+)?set\s+to\s+play(?:\s+through)?|will\s+play\s+through|expected\s+to\s+play\s+through|cleared\s+to\s+(?:participate\s+in\s+full|play|suit\s+up)|was\s+cleared\s+to\s+participate|limited\s+(?:his|her)\s+practice\s+reps|participat(?:ed|ing)\s+in\s+(?:full\s+)?practice|practiced\s+in\s+full|avoided\s+an?\s+injury\s+designation|off\s+the\s+injury\s+report|carries\s+no\s+injury\s+designation|is\s+active\s+for\s+(?:sunday|monday|thursday|saturday|today|tonight)['’]?s?\s+(?:game|contest|matchup)|will\s+suit\s+up|good\s+to\s+go\s+for\s+(?:sunday|monday|thursday|saturday))\b/i;
+  /\b(?:(?:is\s+)?set\s+to\s+play(?:\s+through)?|will\s+play\s+through|expected\s+to\s+play\s+through|cleared\s+to\s+(?:participate\s+in\s+full|play|suit\s+up)|was\s+cleared\s+to\s+participate|limited\s+(?:his|her)\s+practice\s+reps|logging\s+limited\s+practices?\s+(?:wednesday|thursday|friday)|participat(?:ed|ing)\s+in\s+(?:full\s+)?practice|practiced\s+in\s+full|avoided\s+an?\s+injury\s+designation|off\s+the\s+injury\s+report|carries\s+no\s+injury\s+designation|(?:is\s+)?(?:listed\s+as\s+|officially\s+)?active\s+(?:for\s+)?(?:sunday|monday|thursday|saturday|today|tonight)(?:['’]s|\s+against|\s+vs\.?)?|looked\s+well\s+enough\s+to\s+be\s+active|subject\s+to\s+a\s+pregame\s+workout|tagged\s+with\s+a\s+questionable\s+designation\s+entering\s+the\s+weekend|will\s+suit\s+up|good\s+to\s+go\s+for\s+(?:sunday|monday|thursday|saturday))\b/i;
 
 const RETROSPECTIVE_PRIOR_ABSENCE_RE =
-  /\b(?:after\s+(?:a\s+week|weeks|\d+\s+(?:straight\s+|consecutive\s+)?(?:weeks?|games?)|a\s+game|last\s+week)\s+off\s+(?:due\s+to|with|from|because\s+of)|after\s+(?:missing|sitting\s+out|being\s+sidelined(?:\s+for)?)\s+(?:last\s+week(?:['’]?s\s+game)?|a\s+week|a\s+game|the\s+(?:last|past|previous)\s+(?:\d+\s+)?(?:games?|weeks?)|\d+\s+(?:straight\s+|consecutive\s+)?(?:games?|weeks?))\s+(?:due\s+to|with|because\s+of|from)|(?:returning|returned|coming\s+back|back\s+in\s+the\s+lineup|first\s+game\s+back|in\s+(?:his|her)\s+return)\s+(?:from|after)\s+(?:a\s+|an\s+|his\s+|her\s+)?(?:[a-z0-9 -]{0,24}\s+)?(?:injur\w*|sprain|strain|absence|week\s+off|ir\b|injured\s+reserve|concussion|surgery)|(?:missed|sat\s+out)\s+(?:last\s+week(?:['’]?s\s+game)?|the\s+(?:last|previous)\s+game)\s+(?:with|due\s+to|because\s+of)|returned\s+to\s+(?:the\s+)?(?:lineup|action|field|starting\s+lineup)\s+(?:sunday|monday|thursday|saturday|today|tonight)\s+after\s+(?:missing|sitting\s+out|a\s+week\s+off|dealing\s+with|nursing))\b/i;
+  /\b(?:after\s+(?:a\s+week|weeks|\d+\s+(?:straight\s+|consecutive\s+)?(?:weeks?|games?)|a\s+game|last\s+week)\s+off\s+(?:due\s+to|with|from|because\s+of)|after\s+(?:missing|sitting\s+out|being\s+sidelined(?:\s+for)?)\s+(?:last\s+week(?:['’]?s\s+game)?|a\s+week|a\s+game|the\s+(?:last|past|previous)\s+(?:\d+\s+)?(?:games?|weeks?)|\d+\s+(?:straight\s+|consecutive\s+)?(?:games?|weeks?))\s+(?:due\s+to|with|because\s+of|from)|(?:returning|returned|coming\s+back|back\s+in\s+the\s+lineup|first\s+game\s+back|in\s+(?:his|her)\s+return)\s+(?:from|after)\s+(?:a\s+|an\s+|his\s+|her\s+)?(?:[a-z0-9 -]{0,24}\s+)?(?:injur\w*|sprain|strain|absence|week\s+off|ir\b|injured\s+reserve|concussion|surgery)|(?:missed|sat\s+out)\s+(?:last\s+week(?:['’]?s\s+game)?|the\s+(?:last|previous)\s+game)\s+(?:with|due\s+to|because\s+of)|(?:suffered|sustained)\s+(?:one|two|three|\d+)\s+weeks?\s+(?:prior|ago|earlier)|returned\s+to\s+(?:the\s+)?(?:lineup|action|field|starting\s+lineup)\s+(?:sunday|monday|thursday|saturday|today|tonight)\s+after\s+(?:missing|sitting\s+out|a\s+week\s+off|dealing\s+with|nursing))\b/i;
 
 const FRESH_CURRENT_GAME_EXIT_CUE_RE =
   /\b(?:re-?aggravat|aggravated\s+(?:his|her|the)\b|re-?injur|ruled\s+out\s+for\s+the\s+(?:rest|remainder)|did(?:n['’]?t|\s+not)\s+return|will\s+not\s+return|won['’]?t\s+return|blue\s+medical\s+tent|medical\s+tent|went\s+to\s+the\s+locker\s+room|headed\s+to\s+the\s+locker\s+room|carted\s+off|exited\s+(?:today|tonight)['’]?s?\s+(?:game|contest|win|loss)|exited\s+early)\b/i;
@@ -3067,15 +3067,42 @@ export function resolveEarlyWeekRolloverInput({
   }
 
   const blurbMs = blurbDateIso ? Date.parse(String(blurbDateIso)) : NaN;
+  // A blurb published BEFORE kickoff of the just-completed game can NEVER prove a new injury
+  // was sustained *during* that game or that the player exited without returning!
+  const isPreKickoffBlurb =
+    Number.isFinite(blurbMs) &&
+    Number.isFinite(lastCompletedGameKickoffMs) &&
+    lastCompletedGameKickoffMs > 0 &&
+    blurbMs < lastCompletedGameKickoffMs - 5 * 60_000;
   const isFreshPostGameBlurb =
     Number.isFinite(blurbMs) &&
     Number.isFinite(lastCompletedGameKickoffMs) &&
     lastCompletedGameKickoffMs > 0 &&
     blurbMs >= lastCompletedGameKickoffMs + 2.5 * 3_600_000;
 
+  const completedWkNum =
+    Number.isFinite(Number(lastCompletedWeek)) && Number(lastCompletedWeek) >= 1
+      ? Number(lastCompletedWeek)
+      : upcomingWeek && Number(upcomingWeek) > 1
+        ? Number(upcomingWeek) - 1
+        : null;
+
+  // Strip explicitly earlier-week absence references ("sat out Week 13", "missed Week 12") before checking
+  // whether the player missed the just-completed game (`completedWkNum`), so returning players aren't misflagged!
+  const combinedForMissedGameCheck = combined.replace(
+    /\b(?:missed|sat\s+out)\s+week\s*(\d{1,2})\b/gi,
+    (m, wkStr) => {
+      const refWk = Number(wkStr);
+      if (completedWkNum && Number.isFinite(refWk) && refWk < completedWkNum) {
+        return 'earlier week absence';
+      }
+      return m;
+    }
+  );
+
   const hasMissedPriorGameProse =
     /\b(is inactive|was inactive|remained inactive|officially inactive|ruled out for (?:sunday|monday|thursday|saturday|today)|will not play|won't play|missing (?:a |his )?(?:second|third|fourth|fifth) (?:straight|consecutive)|will miss (?:his )?(?:second|third|fourth|fifth) (?:straight|consecutive)|missed (?:the (?:[a-z0-9'.-]+ )?)?(?:last|past) (?:two|three|four|five|six|\d+) (?:games|contests|matchups)|has missed (?:the )?(?:last|past )?(?:two|three|four|five|six|\d+) (?:consecutive |straight )?(?:games|contests|matchups)|missed (?:sunday|monday|thursday|saturday|last week|week \d+)|sat out (?:sunday|monday|thursday|saturday|last week|week \d+)|staying behind|stayed behind|didn'?t travel|did not travel|hasn'?t played since|has not played since|for the first time since week \d+)\b/i.test(
-      combined
+      combinedForMissedGameCheck
     );
 
   const hasUpcomingWeekUncertaintyProse =
@@ -3085,12 +3112,6 @@ export function resolveEarlyWeekRolloverInput({
 
   // Strip historical week injury origins (e.g. "injured his back in Week 9", "suffering a knee injury back in Week 6")
   // when rolling into a later week so prior-week background context never triggers a false post-game acute injury flag!
-  const completedWkNum =
-    Number.isFinite(Number(lastCompletedWeek)) && Number(lastCompletedWeek) >= 1
-      ? Number(lastCompletedWeek)
-      : upcomingWeek && Number(upcomingWeek) > 1
-        ? Number(upcomingWeek) - 1
-        : null;
   const sanitizedCombinedForAcuteCheck = combined
     // Strip teammate background injury sub-clauses in the same sentence
     // (e.g. "With Cole Kmet (knee) out for the rest of the year...", "after Deshaun Watson (knee) sustained a season-ending injury",
@@ -3124,6 +3145,20 @@ export function resolveEarlyWeekRolloverInput({
         return m;
       }
     )
+    .replace(
+      /\b(?:sustain(?:ed|ing)|suffer(?:ed|ing)|picked\s+up|hurt(?:ing)?|injured)(?:\s+[a-z0-9' -]{1,28})?\s+(?:(?:one|two|three|\d+)\s+weeks?\s+(?:prior|ago|earlier)|last\s+week)\b/gi,
+      'prior week injury'
+    )
+    .replace(
+      /\b(?:sat\s+out|missed)\s+week\s*(\d{1,2})\b[^.;]{0,90}\b(?:sustain(?:ed|ing)|suffer(?:ed|ing)|picked\s+up|hurt(?:ing)?|injured)\b[^.;]{0,50}/gi,
+      (m, wkStr) => {
+        const refWk = Number(wkStr);
+        if (completedWkNum && Number.isFinite(refWk) && refWk < completedWkNum) {
+          return 'prior week absence';
+        }
+        return m;
+      }
+    )
     .replace(/\bin\s+the\s+(?:first|second)\s+half\s+of[\s\S]{0,45}\bweek\s*(\d{1,2})\b/gi, (m, wkStr) => {
       const refWk = Number(wkStr);
       if (completedWkNum && Number.isFinite(refWk) && refWk < completedWkNum) {
@@ -3133,6 +3168,7 @@ export function resolveEarlyWeekRolloverInput({
     });
 
   const hasAcuteCompletedGameInjuryInProse =
+    !isPreKickoffBlurb &&
     /\b(sustain(?:ed|ing)|suffer(?:ed|ing)|hurt(?:ing)?\s+(?:his|her)\s+[a-z -]{3,24}|picked\s+up\s+(?:a|an)\s+[a-z -]{3,24}\s+injur\w*|injured (?:in|during|his|her)|aggravat(?:ed|ion)|re-aggravat(?:ed|ion)|concussion protocol|evaluated for a concussion|left (?:sunday|monday|thursday|saturday|the)[a-z ']* (?:game|win|loss|contest)|(?:left|exited)\s+(?:[\w' -]{0,32}\s+)?with\s+(?:a|an|the(?:\s+same)?)\s+[a-z -]{3,28}|exited (?:sunday|monday|thursday|saturday|the)|questionable to return|doubtful to return|ruled out for the (?:rest|remainder)|did(?:n['’]?t|\s+not)\s+return|will not return|won['’]?t return|didn'?t leave unscathed|after the game|following the (?:game|win|loss)|underwent an mri|scheduled for an mri|x-rays?|ct scan|surgery|high-ankle|sprained|strained|week-to-week|out (?:multiple|several) weeks|broken|fracture|torn|placed on injured reserve|ruled out for week)\b/i.test(
       sanitizedCombinedForAcuteCheck
     );
@@ -3140,10 +3176,10 @@ export function resolveEarlyWeekRolloverInput({
   // Authoritative Completed-Game Participation Check:
   // If the player suited up and played in the just-completed game (`playedInCompletedGame === true`)
   // and has ZERO post-kickoff injury report/tweet, new post-game acute diagnosis, or fresh post-game
-  // Questionable evaluation blurb, clear stale pre-game Questionable tags!
+  // Questionable evaluation blurb, clear stale pre-game Questionable/Active tags!
   // Note: Only causally impossible mid-week practice markers ("did not practice Wednesday/Thursday/Friday")
-  // can override `hasAcuteCompletedGameInjuryInProse` during early-week rollover — forward-looking phrases
-  // ("questionable for Sunday's game") NEVER wipe a genuine Sunday injury reported in ESPN's Monday blurb!
+  // or pre-kickoff active/cleared blurbs can override `hasAcuteCompletedGameInjuryInProse` during early-week rollover —
+  // forward-looking phrases ("questionable for Sunday's game") NEVER wipe a genuine Sunday injury reported in ESPN's Monday blurb!
   if (
     playedInCompletedGame === true &&
     !hasPostKickoffInjurySignal &&
@@ -3152,7 +3188,7 @@ export function resolveEarlyWeekRolloverInput({
     statusLower !== 'ir'
   ) {
     const strictPriorMidweekPracticeMarker =
-      /\b(did not practice (?:wednesday|thursday|friday)|did not participate in (?:wednesday|thursday|friday)|observer for (?:wednesday|thursday|friday)'?s? (?:session|practice)|limited in (?:wednesday|thursday|friday)'?s? practice|(?:during|in) (?:wednesday|thursday|friday)'?s? practice|(?:is|was|officially) active for (?:sunday|monday|thursday|saturday|today|week\s*\d+)|cleared (?:by medical staff )?to play in (?:sunday|monday|thursday|saturday)'?s? (?:game|contest|matchup|tilt))\b/i.test(
+      /\b(did not practice (?:wednesday|thursday|friday)|did not participate in (?:wednesday|thursday|friday)|observer for (?:wednesday|thursday|friday)'?s? (?:session|practice)|limited in (?:wednesday|thursday|friday)'?s? practice|logging limited practices? (?:wednesday|thursday|friday)|(?:during|in) (?:wednesday|thursday|friday)'?s? practice|(?:is|was|officially|listed as) active (?:for )?(?:sunday|monday|thursday|saturday|today|week\s*\d+)|looked well enough to be active|subject to a pregame workout|cleared (?:by medical staff )?to play in (?:sunday|monday|thursday|saturday)'?s? (?:game|contest|matchup|tilt))\b/i.test(
         combined
       );
     const isFreshPostGameQuestionableEval =
@@ -3160,7 +3196,11 @@ export function resolveEarlyWeekRolloverInput({
       statusLower === 'questionable' &&
       Boolean(injClean) &&
       hasUpcomingWeekUncertaintyProse;
-    if ((!hasAcuteCompletedGameInjuryInProse && !isFreshPostGameQuestionableEval) || strictPriorMidweekPracticeMarker) {
+    if (
+      isPreKickoffBlurb ||
+      (!hasAcuteCompletedGameInjuryInProse && !isFreshPostGameQuestionableEval) ||
+      strictPriorMidweekPracticeMarker
+    ) {
       return {
         skip: true,
         effectiveStatus: 'Active',
@@ -3186,7 +3226,7 @@ export function resolveEarlyWeekRolloverInput({
     !/^inactive\b/i.test(shortTrim)
   ) {
     const wasExplicitlyClearedInHeadline =
-      /\b(does not (?:have|carry) (?:an?y? )?(?:official )?(?:injury )?designation|doesn'?t (?:have|carry) (?:an?y? )?(?:official )?(?:injury )?designation|has no (?:official )?(?:injury )?designation|no official injury designation|off the injury report)\b/i.test(
+      /\b(does not (?:have|carry) (?:an?y? )?(?:official )?(?:injury )?designation|doesn'?t (?:have|carry) (?:an?y? )?(?:official )?(?:injury )?designation|has no (?:official )?(?:injury )?designation|no official injury designation|off the injury report|(?:is\s+)?(?:listed\s+as\s+|officially\s+)?active\s+(?:for\s+)?(?:sunday|monday|thursday|saturday|today|tonight))\b/i.test(
         shortTrim
       );
     if (wasExplicitlyClearedInHeadline && !hasPostKickoffInjurySignal) {
@@ -3277,6 +3317,7 @@ export function resolveEarlyWeekRolloverInput({
   }
 
   const playedAndHurtInGameProse =
+    !isPreKickoffBlurb &&
     /\b(questionable to return|doubtful to return|ruled out for the (?:rest|remainder)|out for the (?:rest|remainder) of (?:the |sunday'?s |monday'?s |thursday'?s |saturday'?s )?(?:game|contest|matchup)|sustained his injury during|injured his [a-z -]+ in the (?:first|second|third|fourth|1st|2nd|3rd|4th) (?:quarter|half))\b/i.test(
       sanitizedCombinedForAcuteCheck
     );
@@ -3298,12 +3339,14 @@ export function resolveEarlyWeekRolloverInput({
     hasMissedPriorGameProse;
 
   const sustainedInLastGame =
-    !missedPriorGame && (Boolean(hasPostKickoffInjurySignal) || playedAndHurtInGameProse || hasAcuteCompletedGameInjuryInProse);
+    !missedPriorGame &&
+    (Boolean(hasPostKickoffInjurySignal) || playedAndHurtInGameProse || hasAcuteCompletedGameInjuryInProse);
 
   const exitedWithoutReturn =
     !missedPriorGame &&
+    (Boolean(hasPostKickoffInjurySignal) || !isPreKickoffBlurb) &&
     /\b(ruled out for the (?:rest|remainder)|out for the (?:rest|remainder) of|did(?:n['’]?t|\s+not)\s+return|will not return|won['’]?t return|(?:left|exited)\s+(?:[\w' -]{0,32}\s+)?with\s+(?:a|an|the(?:\s+same)?)\s+[a-z -]{3,28})\b/i.test(
-      `${sanitizedCombinedForAcuteCheck} ${postKickoffInjuryNote || ''}`
+      `${isPreKickoffBlurb ? '' : sanitizedCombinedForAcuteCheck} ${postKickoffInjuryNote || ''}`
     );
 
   let priorWeekPracticed = null;
@@ -4621,7 +4664,7 @@ function extractPostGameSourceMeta(item = {}, fallbackLabel = 'Beat Wire') {
   return { sourceName, sourceHandle, sourceUrl };
 }
 
-export const POST_GAME_SNAPSHOT_VERSION = 5;
+export const POST_GAME_SNAPSHOT_VERSION = 6;
 
 // Mask football game-clock ("with :08 left in the first half", "2:15 left in the 3rd quarter",
 // "two timeouts left in the first half") and directional play-by-play ("rolled left in the 1st quarter",
@@ -4920,6 +4963,17 @@ export function buildPostGameInjuryReportModel({
     for (const se of persistedSnapshot.entries) {
       const k = normalizeLookupName(se?.name || se?.key || '');
       if (!k || isExcludedPregameNonParticipant(k)) continue;
+      if (
+        se?.latestSummary &&
+        isRetrospectivePriorWeekOrPregameClearedBlurb(se.latestSummary, {
+          currentWeek: windowState.week,
+          teamAbbr,
+          oppAbbr: windowState.oppAbbr || '',
+          oppName: windowState.oppName || ''
+        })
+      ) {
+        continue;
+      }
       const rec = ensureEntry(k, {
         ...se,
         _returnOutcomeConfidence: se.returnOutcome === 'returned' || se.returnOutcome === 'did_not_return' ? 2 : 1

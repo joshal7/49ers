@@ -88,6 +88,7 @@ import {
   parseEspnCoreEventRosterInactives,
   extractSleeperGameDaySignals,
   extractLiveInGameInjurySignals,
+  isRetrospectivePriorWeekOrPregameClearedBlurb,
   extractMedicalInjuryFromNotes,
   isNonMedicalScratchReason,
   buildTeamGameDayRosterModel,
@@ -7175,19 +7176,51 @@ export async function hydrateLiveGameDayRosters(appData, nowMs = Date.now(), opt
     const playedIdsSet = new Set((appData._livePlayedPlayerIds || []).map(String));
 
     if (appData.health?.gameDayRoster?.isActive) {
+      const postGameWinAtExit = evaluatePostGameInjuryWindow(
+        appData.scheduleMatchup?.schedule || [],
+        um,
+        nowMs
+      );
+      const exitKickoffMs =
+        Number(postGameWinAtExit?.kickoffMs) ||
+        Number(appData.health.gameDayRoster?.windowState?.kickoffMs) ||
+        0;
+      const exitTeamAbbr = String(appData?.meta?.teamAbbr || getActiveTeamConfig()?.abbr || '').toUpperCase();
+      const exitOppAbbr = String(postGameWinAtExit?.oppAbbr || appData.health.gameDayRoster?.windowState?.oppAbbr || '').toUpperCase();
+      const exitOppName = String(postGameWinAtExit?.oppName || appData.health.gameDayRoster?.windowState?.oppName || '');
+
       const liveSfRows = Array.isArray(appData.health.practiceReport) ? appData.health.practiceReport : [];
       const cachedSustained = Array.isArray(appData.health._liveSustainedInGameRows)
         ? appData.health._liveSustainedInGameRows
         : [];
       const sustainedByNorm = new Map();
       // Strictly capture ONLY genuine current-game in-game injuries (`isInGameInjury` / `isInGameReturned`
-      // or explicitly stamped `sustainedInWeek === activeGdWeek`), NEVER prior-week `sustainedInLastGame` carryover!
+      // or explicitly stamped `sustainedInWeek === activeGdWeek` with post-kickoff non-retrospective evidence),
+      // NEVER prior-week `sustainedInLastGame` carryover or pre-kickoff Active/cleared blurbs!
       for (const r of [...cachedSustained, ...liveSfRows]) {
         if (!r) continue;
+        const hasLiveInGameFlag = Boolean(r.isInGameInjury || r.isInGameReturned);
         const isCurrentGameInGame =
-          Boolean(r.isInGameInjury || r.isInGameReturned) ||
+          hasLiveInGameFlag ||
           (Boolean(r.sustainedInLastGame) && activeGdWeek > 0 && Number(r.sustainedInWeek || 0) === activeGdWeek);
         if (!isCurrentGameInGame) continue;
+        const rowBlurbMs = r.blurbDateIso ? Date.parse(r.blurbDateIso) : NaN;
+        if (!hasLiveInGameFlag && exitKickoffMs > 0 && Number.isFinite(rowBlurbMs) && rowBlurbMs < exitKickoffMs - 5 * 60_000) {
+          continue;
+        }
+        const rowSummary = String(r.beatComment || r.shortComment || r.longComment || '').trim();
+        if (
+          !hasLiveInGameFlag &&
+          rowSummary &&
+          isRetrospectivePriorWeekOrPregameClearedBlurb(rowSummary, {
+            currentWeek: postGameWinAtExit?.week || activeGdWeek || null,
+            teamAbbr: exitTeamAbbr,
+            oppAbbr: exitOppAbbr,
+            oppName: exitOppName
+          })
+        ) {
+          continue;
+        }
         sustainedByNorm.set(normalizeLookupName(r.name), {
           ...r,
           sustainedInLastGame: true,
@@ -7200,11 +7233,6 @@ export async function hydrateLiveGameDayRosters(appData, nowMs = Date.now(), opt
           ? [...appData.health.gameDayRoster.inactiveKeySet]
           : (appData.health.gameDayRoster?.inactives || []).map(x => normalizeLookupName(x?.name || '')).filter(Boolean);
       if (sustainedSfRows.length > 0 || capturedPregameInactives.length > 0) {
-        const postGameWinAtExit = evaluatePostGameInjuryWindow(
-          appData.scheduleMatchup?.schedule || [],
-          um,
-          nowMs
-        );
         const snapGameId = postGameWinAtExit?.gameId || appData.health.gameDayRoster?.windowState?.gameId || null;
         const snapWeek = postGameWinAtExit?.week || activeGdWeek || null;
         appData.health._postGameInjurySnapshot = {
@@ -7228,7 +7256,11 @@ export async function hydrateLiveGameDayRosters(appData, nowMs = Date.now(), opt
             isStarter: Boolean(sr.isStarter),
             snapPct: sr.snapPct ?? null,
             injuryType: sr.injuryType || 'In-Game Injury',
-            returnOutcome: sr.isInGameReturned ? 'returned' : 'did_not_return',
+            returnOutcome: sr.isInGameReturned
+              ? 'returned'
+              : sr.isInGameInjury || sr.exitedPriorGameWithoutReturn
+                ? 'did_not_return'
+                : 'postgame_reported',
             latestSummary: sr.beatComment || sr.shortComment || '',
             latestUpdatedAt: sr.inGameLatestItem?.publishedAt || new Date(nowMs).toISOString(),
             latestUpdatedMs: sr.inGameLatestItem?.publishedAt ? Date.parse(sr.inGameLatestItem.publishedAt) || nowMs : nowMs,
