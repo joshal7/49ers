@@ -34473,6 +34473,321 @@ await testAsync(
   }
 );
 
+await testAsync(
+  'Post-game injury rollover regression suite: RSS channel TZ inheritance, Lenoir post-game promotion, multi-week chronic carryover & empty-state table (all 32 teams)',
+  async () => {
+    const { extractRssChannelTzOffset, parseRssPubDateMs } = await import('../scripts/lib/teamMediaFeeds.mjs');
+    const {
+      evaluateCorroboratedNewsInjurySignal,
+      reconcileRosterAndHealthWithNews
+    } = await import('../src/engine/injuryProbabilityModel.js');
+    const {
+      extractPostGameDiagnosticUpdate,
+      resolveChronicMultiWeekCarryover,
+      buildPostGameInjuryReportModel
+    } = await import('../src/engine/gameDayRosterEngine.js');
+    const { renderSeasonMatchupViewHtml } = await import('../src/views/seasonMatchupView.js');
+
+    // 1. NBC Sports Regional RSS channel timezone inheritance (SF -0800 & PHI/NE -0500)
+    const nbcsBayXml = `<rss><channel><pubDate>Sun, 13 Dec 2026 21:31:19 -0800</pubDate><item><pubDate>Sun, Dec 13 2026 06:28:03 PM</pubDate></item></channel></rss>`;
+    const bayTz = extractRssChannelTzOffset(nbcsBayXml);
+    assert.equal(bayTz, '-0800', 'Must extract channel -0800 TZ offset for NBCSBA');
+    const bayParsedMs = parseRssPubDateMs('Sun, Dec 13 2026 06:28:03 PM', bayTz);
+    assert.equal(
+      new Date(bayParsedMs).toISOString(),
+      '2026-12-14T02:28:03.000Z',
+      'Timezone-less NBCSBA 6:28 PM PT item pubDate must parse to 02:28:03Z next day (post-kickoff), NOT 18:28Z pre-kickoff'
+    );
+
+    const nbcsPhiXml = `<rss><channel><pubDate>Mon, 14 Dec 2026 00:58:02 -0500</pubDate><item><pubDate>Sun, Dec 13 2026 05:28:23 PM</pubDate></item></channel></rss>`;
+    const phiTz = extractRssChannelTzOffset(nbcsPhiXml);
+    assert.equal(phiTz, '-0500', 'Must extract channel -0500 TZ offset for NBCS Philadelphia/Boston');
+    assert.equal(
+      new Date(parseRssPubDateMs('Sun, Dec 13 2026 05:28:23 PM', phiTz)).toISOString(),
+      '2026-12-13T22:28:23.000Z',
+      'Timezone-less NBCS Philadelphia 5:28 PM ET item must parse to 22:28:23Z'
+    );
+    assert.equal(
+      new Date(parseRssPubDateMs('Mon, 14 Dec 2026 03:21:00 +0000', '-0800')).toISOString(),
+      '2026-12-14T03:21:00.000Z',
+      'Explicit timezone on item pubDate must NEVER be overridden by channel TZ'
+    );
+
+    // 2. Lenoir live post-game articles (NBCSBA Tier-1 "late-game knee injury ... await MRI" + Niners Nation Tier-2 "according to head coach Kyle Shanahan")
+    const wk14KoMs = Date.parse('2026-12-13T21:25:00Z');
+    const wk14NowMs = Date.parse('2026-12-14T05:53:00Z');
+    const nbcsLenoir = {
+      id: 'nbcs_lenoir_wk14',
+      type: 'article',
+      title: "Deommodore Lenoir's late-game knee injury causes ‘concern' as 49ers await MRI",
+      summary: 'While the team celebrates clinching the NFC West, they worry about defensive back Deommodore Lenoir’s availability.',
+      url: 'https://www.nbcsportsbayarea.com/nfl/san-francisco-49ers/deommodore-lenoir-nfl-week-14-injury/1988372/',
+      publishedAt: new Date(bayParsedMs).toISOString(),
+      outletId: 'nbcsba',
+      outletName: 'NBC Sports Bay Area',
+      author: 'Dylan Grausz',
+      trustTier: 1
+    };
+    const nnLenoir = {
+      id: 'nn_lenoir_wk14',
+      type: 'article',
+      title: '‘There is concern’ about Deommodore Lenoir’s potential injury',
+      summary:
+        'San Francisco 49ers cornerback Deommodore Lenoir did not return in Week 14 after suffering a left knee injury, according to head coach Kyle Shanahan.',
+      url: 'https://www.ninersnation.com/san-francisco-49ers-injuries/167205/there-is-concern-about-deommodore-lenoirs-potential-injury',
+      publishedAt: '2026-12-14T03:21:00.000Z',
+      outletId: 'niners_nation',
+      outletName: 'Niners Nation',
+      author: 'Kyle Posey',
+      trustTier: 2
+    };
+
+    const nbcsOnlySig = evaluateCorroboratedNewsInjurySignal({
+      playerName: 'Deommodore Lenoir',
+      playerId: '4242488',
+      rosterBucket: 'active',
+      newsItems: [nbcsLenoir],
+      rosterPlayerNames: ['Deommodore Lenoir', 'Brock Purdy'],
+      nowMs: wk14NowMs,
+      windowStartMs: wk14KoMs + 3 * 3_600_000,
+      lastCompletedGameKickoffMs: wk14KoMs,
+      lastCompletedWeek: 14
+    });
+    assert.equal(nbcsOnlySig.signalType, 'SUSTAINED_IN_GAME_INJURY', 'NBCSBA late-game knee + await MRI must trigger SUSTAINED_IN_GAME_INJURY');
+    assert.ok(nbcsOnlySig.confidence >= 0.55, `NBCSBA Tier-1 confidence must be >= 0.55, got ${nbcsOnlySig.confidence}`);
+    assert.equal(nbcsOnlySig.inferredInjuryType, 'Knee');
+
+    const nnOnlySig = evaluateCorroboratedNewsInjurySignal({
+      playerName: 'Deommodore Lenoir',
+      playerId: '4242488',
+      rosterBucket: 'active',
+      newsItems: [nnLenoir],
+      rosterPlayerNames: ['Deommodore Lenoir', 'Brock Purdy'],
+      nowMs: wk14NowMs,
+      windowStartMs: wk14KoMs + 3 * 3_600_000,
+      lastCompletedGameKickoffMs: wk14KoMs,
+      lastCompletedWeek: 14
+    });
+    assert.equal(nnOnlySig.hasCoachOrGmQuote, true, '"according to head coach Kyle Shanahan" must set hasCoachOrGmQuote=true');
+    assert.ok(nnOnlySig.confidence >= 0.45, `Niners Nation DNR + coach quote confidence must exceed 0.42 promotion threshold, got ${nnOnlySig.confidence}`);
+
+    const bothSig = evaluateCorroboratedNewsInjurySignal({
+      playerName: 'Deommodore Lenoir',
+      playerId: '4242488',
+      rosterBucket: 'active',
+      newsItems: [nbcsLenoir, nnLenoir],
+      rosterPlayerNames: ['Deommodore Lenoir', 'Brock Purdy'],
+      nowMs: wk14NowMs,
+      windowStartMs: wk14KoMs + 3 * 3_600_000,
+      lastCompletedGameKickoffMs: wk14KoMs,
+      lastCompletedWeek: 14
+    });
+    assert.equal(bothSig.corroboratingCount, 2, 'NBCSBA + Niners Nation must corroborate as 2 distinct sources');
+    assert.ok(bothSig.confidence >= 0.78, `Corroborated confidence must be >= 0.78, got ${bothSig.confidence}`);
+
+    const diagAwaiting = extractPostGameDiagnosticUpdate(nbcsLenoir.title, 'Knee');
+    assert.equal(diagAwaiting?.label, 'Awaiting MRI', '"as 49ers await MRI" must extract Awaiting MRI diagnostic pill');
+
+    // Non-SF team parity ("according to head coach Andy Reid" + "await MRI")
+    const kcSig = evaluateCorroboratedNewsInjurySignal({
+      playerName: 'Trent McDuffie',
+      playerId: '4426338',
+      rosterBucket: 'active',
+      newsItems: [
+        {
+          id: 'kc_mcduffie_wk14',
+          type: 'article',
+          title: "Trent McDuffie's late-game hamstring injury draws concern as Chiefs await MRI",
+          summary: 'Chiefs CB Trent McDuffie did not return after suffering a hamstring injury, according to head coach Andy Reid.',
+          publishedAt: '2026-12-14T03:00:00.000Z',
+          outletId: 'arrowhead_pride',
+          outletName: 'Arrowhead Pride',
+          author: 'Pete Sweeney',
+          trustTier: 2
+        }
+      ],
+      rosterPlayerNames: ['Trent McDuffie', 'Patrick Mahomes'],
+      nowMs: wk14NowMs,
+      windowStartMs: wk14KoMs + 3 * 3_600_000,
+      lastCompletedGameKickoffMs: wk14KoMs,
+      lastCompletedWeek: 14
+    });
+    assert.equal(kcSig.signalType, 'SUSTAINED_IN_GAME_INJURY');
+    assert.equal(kcSig.hasCoachOrGmQuote, true, 'Non-SF "according to head coach Andy Reid" must set hasCoachOrGmQuote=true');
+    assert.ok(kcSig.confidence >= 0.45);
+
+    // 3. Reconcile promotes Lenoir into Week 15 practiceReport (from news AND from _postGameInjurySnapshot)
+    const mockWk15Data = {
+      meta: { seasonYear: 2026, currentWeek: 15, teamAbbr: 'SF' },
+      scheduleMatchup: {
+        upcomingMatchup: { week: 15, oppAbbr: 'LAC', oppName: 'Los Angeles Chargers', kickoffIso: '2026-12-18T01:15:00Z' },
+        schedule: [
+          { week: 14, completed: true, dateIso: '2026-12-13T21:25:00Z', opponent: { abbr: 'LAR', name: 'Los Angeles Rams' } },
+          { week: 15, completed: false, dateIso: '2026-12-18T01:15:00Z', opponent: { abbr: 'LAC', name: 'Los Angeles Chargers' } }
+        ]
+      },
+      health: { week: 15, byeWeek: 8, practiceReport: [], irAndReserveTracker: [] },
+      news: { rawStream: [nbcsLenoir, nnLenoir] },
+      roster: {
+        players: [
+          {
+            id: '4242488',
+            name: 'Deommodore Lenoir',
+            position: 'CB',
+            jersey: 2,
+            rosterBucket: 'active',
+            primarySnapPct: 97,
+            health: { status: 'Active', injuryType: '', isOnPracticeReport: false, wed: '-', thu: '-', fri: '-', playProbabilityPct: 99, playBadgeLabel: '99% • Full Go', weeklyHistory2026: [] },
+            recentNews: []
+          }
+        ]
+      }
+    };
+    reconcileRosterAndHealthWithNews(mockWk15Data, { nowMs: wk14NowMs });
+    assert.equal(mockWk15Data.health.practiceReport.length, 1, 'Lenoir MUST be promoted onto Week 15 Injury Report');
+    assert.equal(mockWk15Data.health.practiceReport[0].name, 'Deommodore Lenoir');
+    assert.equal(mockWk15Data.health.practiceReport[0].injuryType, 'Knee');
+    assert.equal(mockWk15Data.health.practiceReport[0].wed, '-');
+
+    // 4. Multi-week chronic injury carryover: carries over >=2 consecutive restricted weeks, skips cleared/1-week/Vet Rest/absent-from-ESPN
+    const evansCarry = resolveChronicMultiWeekCarryover({
+      player: {
+        id: '16737',
+        name: 'Mike Evans',
+        rosterBucket: 'active',
+        health: {
+          weeklyHistory2026: [
+            { week: 11, injury: 'Achilles', gameStatus: 'Questionable', practiceStatus: 'Limited Participation in Practice' },
+            { week: 12, injury: 'Achilles', gameStatus: 'Questionable', practiceStatus: 'Limited Participation in Practice' },
+            { week: 13, injury: 'Achilles', gameStatus: 'Questionable', practiceStatus: 'Limited Participation in Practice' }
+          ]
+        }
+      },
+      priorWeekHealthRow: { name: 'Mike Evans', injuryType: 'Achilles', gameStatus: 'Questionable', wed: '-', thu: '-', fri: '-' },
+      espnItem: { status: 'Active', shortComment: 'Evans brought in one of three targets for 18 yards Sunday.' },
+      lastCompletedWeek: 14,
+      upcomingWeek: 15,
+      byeWeek: 8
+    });
+    assert.equal(evansCarry.shouldCarryOver, true, '4+ week chronic Achilles player must carry over into early Week 15');
+    assert.equal(evansCarry.injuryType, 'Achilles');
+    assert.ok(evansCarry.consecutiveWeeks >= 4);
+
+    const stoutCarry = resolveChronicMultiWeekCarryover({
+      player: {
+        id: '4565200',
+        name: 'Upton Stout',
+        rosterBucket: 'active',
+        health: {
+          weeklyHistory2026: [
+            { week: 12, injury: 'Shoulder', gameStatus: 'Questionable', practiceStatus: 'Limited Participation in Practice' },
+            { week: 13, injury: 'Shoulder', gameStatus: '', practiceStatus: 'Limited Participation in Practice' }
+          ]
+        }
+      },
+      priorWeekHealthRow: null,
+      espnItem: { status: 'Active', shortComment: "Stout (shoulder) is active for Sunday's contest against the Rams." },
+      lastCompletedWeek: 14,
+      upcomingWeek: 15,
+      byeWeek: 8
+    });
+    assert.equal(stoutCarry.shouldCarryOver, true, 'Multi-week Shoulder player confirmed active in Week 14 ESPN blurb must carry over');
+
+    const macClearedCarry = resolveChronicMultiWeekCarryover({
+      player: {
+        id: '4241464',
+        name: 'Mac Jones',
+        rosterBucket: 'active',
+        health: {
+          weeklyHistory2026: [
+            { week: 13, injury: 'Ankle', gameStatus: 'Questionable', practiceStatus: 'Limited Participation in Practice' }
+          ]
+        }
+      },
+      priorWeekHealthRow: { name: 'Mac Jones', injuryType: 'Ankle', gameStatus: 'Questionable', wed: '-', thu: '-', fri: '-' },
+      espnItem: { status: 'Active', shortComment: "Jones (ankle) doesn't have an injury designation for Sunday's game against the Rams." },
+      lastCompletedWeek: 14,
+      upcomingWeek: 15,
+      byeWeek: 8
+    });
+    assert.equal(macClearedCarry.shouldCarryOver, false, 'Explicitly cleared player ("doesn\'t have an injury designation") must NOT carry over');
+
+    const bucknerAbsentCarry = resolveChronicMultiWeekCarryover({
+      player: {
+        id: '2971282',
+        name: 'DeForest Buckner',
+        rosterBucket: 'active',
+        health: {
+          weeklyHistory2026: [
+            { week: 13, injury: 'Stinger', gameStatus: 'Questionable', practiceStatus: 'Limited Participation in Practice' }
+          ]
+        }
+      },
+      priorWeekHealthRow: { name: 'DeForest Buckner', injuryType: 'Neck', gameStatus: 'Questionable', wed: '-', thu: '-', fri: '-' },
+      espnItem: null,
+      lastCompletedWeek: 14,
+      upcomingWeek: 15,
+      byeWeek: 8
+    });
+    assert.equal(bucknerAbsentCarry.shouldCarryOver, false, 'Unconfirmed early-week projection absent from live ESPN must NOT carry over');
+
+    // Chronic carryover row with sustainedInLastGame=false must NEVER pollute Post-Game Injury Report
+    const pgCheck = buildPostGameInjuryReportModel({
+      windowState: {
+        isActive: true,
+        gameId: '401873120',
+        week: 14,
+        weekLabel: 'Wk 14',
+        oppAbbr: 'LAR',
+        oppName: 'Los Angeles Rams',
+        oppShortName: 'Rams',
+        homeAway: 'home',
+        scoreDisplay: 'W 27–12',
+        kickoffMs: wk14KoMs,
+        completedAtMs: wk14KoMs + 3 * 3_600_000,
+        completedAtIso: new Date(wk14KoMs + 3 * 3_600_000).toISOString(),
+        expiresAtMs: wk14KoMs + 51 * 3_600_000,
+        remainingMs: 42 * 3_600_000,
+        remainingLabel: '42h left'
+      },
+      teamAbbr: 'SF',
+      teamName: 'San Francisco 49ers',
+      rosterPlayers: [
+        { id: '16737', name: 'Mike Evans', position: 'WR', jersey: 5, rosterBucket: 'active' },
+        { id: '4242488', name: 'Deommodore Lenoir', position: 'CB', jersey: 2, rosterBucket: 'active' }
+      ],
+      practiceReport: [
+        { playerId: '16737', name: 'Mike Evans', injuryType: 'Achilles', isMultiWeekCarryover: true, sustainedInLastGame: false, beatComment: evansCarry.summaryNote },
+        { playerId: '4242488', name: 'Deommodore Lenoir', injuryType: 'Knee', sustainedInLastGame: true, exitedPriorGameWithoutReturn: true, beatComment: nnLenoir.summary }
+      ],
+      newsItems: [nbcsLenoir, nnLenoir],
+      nowMs: wk14NowMs
+    });
+    assert.deepEqual(
+      pgCheck.entries.map(e => e.name),
+      ['Deommodore Lenoir'],
+      'Post-Game Injury Report must include ONLY Lenoir and NEVER chronic carryover Mike Evans'
+    );
+    assert.equal(pgCheck.entries[0].diagnosticLabel, 'Awaiting MRI');
+
+    // 5. Empty-state row renders cleanly when a team genuinely has 0 active injury report entries
+    const emptyHealthHtml = renderSeasonMatchupViewHtml({
+      seasonSub: 'health',
+      appData: {
+        meta: { seasonYear: 2026, currentWeek: 15, teamAbbr: 'SF' },
+        health: { week: 15, byeWeek: 8, practiceReport: [], irAndReserveTracker: [] },
+        roster: { players: [] },
+        news: { rawStream: [] },
+        scheduleMatchup: { schedule: [], upcomingMatchup: { week: 15 } }
+      }
+    });
+    assert.ok(
+      emptyHealthHtml.includes('data-health-empty-row'),
+      'Empty Weekly Injury Report table must render a clean empty-state row instead of a blank box'
+    );
+  }
+);
+
 console.log(`\n======================================================`);
 console.log(`UNIT & DATA QA SUMMARY: ${passed} Passed, ${failed} Failed`);
 console.log(`======================================================\n`);

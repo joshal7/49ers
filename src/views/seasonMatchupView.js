@@ -2015,27 +2015,29 @@ function renderTeamHealthAndIr(appData, userPrefs = null, reportersById = null) 
             </tr>
           </thead>
           <tbody>
-            ${sfReport
-              .map(p => {
-                const snapWeek = Number(userPrefs?.deltaSnapshots?.healthWeek || 0);
-                const curHealthWeek = Number(h.week || 0);
-                const snapMatchesWeek = !curHealthWeek || !snapWeek || snapWeek === curHealthWeek;
-                const healthSnapMap =
-                  snapMatchesWeek && !h.gameDayRoster?.isActive
-                    ? userPrefs?.deltaSnapshots?.healthByPlayer || {}
-                    : {};
-                const delta = computePracticeTrajectoryDelta(p, healthSnapMap[String(p.playerId)] || null);
-                const trajArrowHtml = delta
-                  ? ` <span class="delta-chip ${delta.tone} mono" data-health-delta title="${esc(delta.tooltipLabel || delta.displayLabel)}">${esc(delta.compactLabel || delta.displayLabel)}</span>`
-                  : '';
-                const isIrRow =
-                  p.rosterBucket === 'ir' ||
-                  Boolean(p.isIrReturnWindow) ||
-                  Boolean(p.isRecentIrPlacement);
-                const irNameTagHtml = isIrRow
-                  ? ' <span class="badge badge-danger mono ir-inline-tag" data-ir-name-tag>IR</span>'
-                  : '';
-                return `
+            ${
+              sfReport.length > 0
+                ? sfReport
+                    .map(p => {
+                      const snapWeek = Number(userPrefs?.deltaSnapshots?.healthWeek || 0);
+                      const curHealthWeek = Number(h.week || 0);
+                      const snapMatchesWeek = !curHealthWeek || !snapWeek || snapWeek === curHealthWeek;
+                      const healthSnapMap =
+                        snapMatchesWeek && !h.gameDayRoster?.isActive
+                          ? userPrefs?.deltaSnapshots?.healthByPlayer || {}
+                          : {};
+                      const delta = computePracticeTrajectoryDelta(p, healthSnapMap[String(p.playerId)] || null);
+                      const trajArrowHtml = delta
+                        ? ` <span class="delta-chip ${delta.tone} mono" data-health-delta title="${esc(delta.tooltipLabel || delta.displayLabel)}">${esc(delta.compactLabel || delta.displayLabel)}</span>`
+                        : '';
+                      const isIrRow =
+                        p.rosterBucket === 'ir' ||
+                        Boolean(p.isIrReturnWindow) ||
+                        Boolean(p.isRecentIrPlacement);
+                      const irNameTagHtml = isIrRow
+                        ? ' <span class="badge badge-danger mono ir-inline-tag" data-ir-name-tag>IR</span>'
+                        : '';
+                      return `
               <tr style="cursor:pointer" data-action="open-player-sheet" data-player-id="${esc(p.playerId)}" data-initial-tab="health">
                 <td class="sticky-first-col">
                   <div class="sticky-player-cell">
@@ -2051,8 +2053,10 @@ function renderTeamHealthAndIr(appData, userPrefs = null, reportersById = null) 
                 <td><span class="badge ${playProbBadgeClass(p.playProbabilityPct, p)} mono">${esc(formatCompactPlayBadge(p.playBadgeLabel))}</span>${trajArrowHtml}</td>
               </tr>
             `;
-              })
-              .join('')}
+                    })
+                    .join('')
+                : `<tr data-health-empty-row><td colspan="4" style="padding:14px 12px;color:var(--text-muted);font-size:12.5px">No active-roster injuries currently reported${h.week ? ` for Week ${esc(String(h.week))}` : ''} — updates automatically once the official practice report or beat injury news posts.</td></tr>`
+            }
           </tbody>
         </table>
       </div>

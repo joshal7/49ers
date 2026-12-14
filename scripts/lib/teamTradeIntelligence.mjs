@@ -88,18 +88,23 @@ const POSITION_BUCKET_META = {
 };
 
 export function normalizePositionBucket(pos = '') {
-  const p = String(pos || '').trim().toUpperCase();
-  if (['WR'].includes(p)) return 'WR';
-  if (['TE'].includes(p)) return 'TE';
-  if (['OT', 'T', 'LT', 'RT'].includes(p)) return 'OT';
-  if (['G', 'OG', 'LG', 'RG', 'C', 'IOL', 'OL'].includes(p)) return 'IOL';
-  if (['DE', 'EDGE', 'ED', 'OLB'].includes(p)) return 'EDGE';
-  if (['DT', 'NT', 'DL', 'IDL'].includes(p)) return 'IDL';
-  if (['LB', 'ILB', 'MLB'].includes(p)) return 'LB';
-  if (['CB'].includes(p)) return 'CB';
-  if (['S', 'FS', 'SS', 'SAF'].includes(p)) return 'S';
-  if (['RB', 'HB', 'FB'].includes(p)) return 'RB';
-  if (['DB'].includes(p)) return 'CB';
+  const p = String(pos || '').trim().toUpperCase().replace(/\s+/g, ' ');
+  if (['WR', 'WIDE RECEIVER'].includes(p)) return 'WR';
+  if (['TE', 'TIGHT END'].includes(p)) return 'TE';
+  if (['OT', 'T', 'LT', 'RT', 'OFFENSIVE TACKLE', 'LEFT TACKLE', 'RIGHT TACKLE'].includes(p)) return 'OT';
+  if (
+    ['G', 'OG', 'LG', 'RG', 'C', 'IOL', 'OL', 'OFFENSIVE GUARD', 'LEFT GUARD', 'RIGHT GUARD', 'CENTER', 'INTERIOR OFFENSIVE LINE', 'OFFENSIVE LINE', 'OFFENSIVE LINEMAN'].includes(p)
+  ) {
+    return 'IOL';
+  }
+  if (['DE', 'EDGE', 'ED', 'OLB', 'EDGE RUSHER', 'PASS RUSHER', 'DEFENSIVE END', 'OUTSIDE LINEBACKER'].includes(p)) return 'EDGE';
+  if (['DT', 'NT', 'DL', 'IDL', 'DEFENSIVE TACKLE', 'NOSE TACKLE', 'INTERIOR DEFENSIVE LINE', 'DEFENSIVE LINEMAN'].includes(p)) return 'IDL';
+  if (['LB', 'ILB', 'MLB', 'LINEBACKER', 'INSIDE LINEBACKER', 'MIDDLE LINEBACKER', 'OFF-BALL LINEBACKER'].includes(p)) return 'LB';
+  if (['CB', 'CORNERBACK', 'CORNER'].includes(p)) return 'CB';
+  if (['S', 'FS', 'SS', 'SAF', 'SAFETY', 'FREE SAFETY', 'STRONG SAFETY'].includes(p)) return 'S';
+  if (['RB', 'HB', 'FB', 'RUNNING BACK', 'HALFBACK', 'FULLBACK'].includes(p)) return 'RB';
+  if (['QB', 'QUARTERBACK'].includes(p)) return 'QB';
+  if (['DB', 'DEFENSIVE BACK'].includes(p)) return 'CB';
   return p || 'ATH';
 }
 
@@ -620,7 +625,7 @@ export function parseTradeSentenceForTeam(desc = '', team, dateIso = '', sourceU
     const extraReceived = (acqMatch[3] || '').trim();
     const partnerRaw = (acqMatch[4] || '').trim();
     const costRaw = (acqMatch[5] || '').trim();
-    if (!/^(?:a|an|the|\d{4}|\d+(?:st|nd|rd|th))\b/i.test(player)) {
+    if (!/^(?:(?:a|an|the)\s+|\d{4}\b|\d+(?:st|nd|rd|th)\b)/i.test(player)) {
       const partnerAbbr = resolveTeamAbbrFromText(partnerRaw, team.abbr);
       return {
         direction: 'incoming',
@@ -649,7 +654,7 @@ export function parseTradeSentenceForTeam(desc = '', team, dateIso = '', sourceU
     const extraSent = (trdMatch[3] || '').trim();
     const partnerRaw = (trdMatch[4] || '').trim();
     const returnRaw = (trdMatch[5] || '').trim();
-    if (!/^(?:a|an|the|\d{4}|\d+(?:st|nd|rd|th))\b/i.test(player)) {
+    if (!/^(?:(?:a|an|the)\s+|\d{4}\b|\d+(?:st|nd|rd|th)\b)/i.test(player)) {
       const partnerAbbr = resolveTeamAbbrFromText(partnerRaw, team.abbr);
       return {
         direction: 'outgoing',

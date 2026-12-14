@@ -259,3 +259,39 @@ export function resolveTeamBeatRssFeeds(team, reportersData = null) {
 
   return feeds;
 }
+
+const EXPLICIT_TZ_RE = /(?:[+-]\d{2}:?\d{2}|Z|\b(?:GMT|UTC|EST|EDT|CST|CDT|MST|MDT|PST|PDT)\b)\s*$/i;
+
+/**
+ * Extracts the channel-level timezone offset/abbreviation (e.g. `-0800`, `-0500`, `PST`, `GMT`)
+ * from an RSS/Atom XML header BEFORE the first `<item>` / `<entry>`.
+ * Prevents NBC Sports Regional feeds (`nbcsportsbayarea.com`, `nbcsportsphiladelphia.com`,
+ * `nbcsportsboston.com`, `nbcsportschicago.com`) — whose `<channel><pubDate>` carries `-0800`/`-0500`
+ * while `<item><pubDate>` omits the timezone (`Sun, Dec 13 2026 06:28:03 PM`) — from being parsed
+ * as UTC on Cloudflare Workers and shifted 5-8 hours into the past (before game kickoff!).
+ */
+export function extractRssChannelTzOffset(xml = '') {
+  const raw = String(xml || '');
+  if (!raw) return '';
+  const firstEntryIdx = raw.search(/<(?:item|entry)\b/i);
+  const header = firstEntryIdx > 0 ? raw.slice(0, firstEntryIdx) : raw.slice(0, 2000);
+  const pubMatch = header.match(
+    /<(?:pubDate|lastBuildDate|updated)[^>]*>[\s\S]*?([+-]\d{2}:?\d{2}|\b(?:GMT|UTC|EST|EDT|CST|CDT|MST|MDT|PST|PDT)\b)\s*(?:\]\]>)?\s*<\/(?:pubDate|lastBuildDate|updated)>/i
+  );
+  return pubMatch ? pubMatch[1].trim() : '';
+}
+
+/**
+ * Parses an RSS/Atom `<pubDate>` string, inheriting `channelTzOffset` whenever the item date
+ * lacks an explicit timezone suffix so local-time feeds parse accurately on UTC runtimes.
+ */
+export function parseRssPubDateMs(pubRaw = '', channelTzOffset = '', fallbackMs = NaN) {
+  const s = String(pubRaw || '').trim();
+  if (!s) return fallbackMs;
+  if (channelTzOffset && !EXPLICIT_TZ_RE.test(s)) {
+    const withTz = Date.parse(`${s} ${channelTzOffset}`);
+    if (Number.isFinite(withTz)) return withTz;
+  }
+  const direct = Date.parse(s);
+  return Number.isFinite(direct) ? direct : fallbackMs;
+}

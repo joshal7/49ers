@@ -1347,7 +1347,7 @@ function isHealthyReplacementOrLineupClause(clause = '', pm = null) {
   }
   const hasExplicitInjuryOnClause =
     Boolean(extractMedicalBodyPartFromClause(clean)) ||
-    /\b(?:questionable\s+to\s+return|doubtful\s+to\s+return|ruled\s+out|did(?:n['’]?t|\s+not)\s+return|will\s+not\s+return|medical\s+tent|locker\s+room|carted|concussion|injur|sprain|strain|mri|x-?ray|further\s+evaluation|day[\s-]to[\s-]day|week[\s-]to[\s-]week|bone\s+bruise)\b/i.test(
+    /\b(?:questionable\s+to\s+return|doubtful\s+to\s+return|ruled\s+out|did(?:n['’]?t|\s+not)\s+return|will\s+not\s+return|medical\s+tent|locker\s+room|carted|concussion|injur(?:y|ies|ed)|sprain|strain|mri|x-?ray|further\s+evaluation|day[\s-]to[\s-]day|week[\s-]to[\s-]week|bone\s+bruise)\b/i.test(
       clean
     );
   if (hasExplicitInjuryOnClause) return false;
@@ -1568,7 +1568,7 @@ export function extractLiveInGameInjurySignals(
   relevantItems.sort((a, b) => a.pubMs - b.pubMs);
 
   const RE_INJURY_RE =
-    /\b(?:re-?injur|aggravat|again|second\s+time|back\s+to\s+the\s+(?:blue\s+)?(?:medical\s+)?tent|headed\s+back\s+to\s+the\s+locker\s+room|exited\s+again)\b/i;
+    /\b(?:re-?injur(?:y|ed|ing)|aggravat(?:e|ed|es|ing|ion)|again|second\s+time|back\s+to\s+the\s+(?:blue\s+)?(?:medical\s+)?tent|headed\s+back\s+to\s+the\s+locker\s+room|exited\s+again)\b/i;
 
   for (const { item, pubMs, text } of relevantItems) {
     // Skip pre-game inactive list recaps posted right around kickoff
@@ -2088,7 +2088,7 @@ export function extractMedicalInjuryFromNotes(text = '') {
     /\b(?:no\s+injury|not\s+injury\s+related|healthy\s+scratch|coach'?s?\s+decision|reverted\s+to\s+(?:the\s+)?(?:[\w\s'-]+\s+)?practice\s+squad)\b/i.test(
       raw
     ) &&
-    !/\b(?:warmups?\s+injur|pregame\s+injur|suffered\s+a|tweaked|aggravat|illness)\b/i.test(raw)
+    !/\b(?:warmups?\s+injur(?:y|ies|ed)|pre-?game\s+injur(?:y|ies|ed)|suffered\s+an?|tweaked|aggravat(?:e|ed|es|ing)|illness)\b/i.test(raw)
   ) {
     return '';
   }
@@ -3443,6 +3443,174 @@ export function resolveEarlyWeekRolloverInput({
   };
 }
 
+const CHRONIC_BODY_PART_TOKENS_RE =
+  /\b(achilles|knee|mcl|acl|meniscus|shoulder|ankle|hamstring|groin|calf|foot|toe|hip|quad(?:riceps)?|back|neck|stinger|rib|hand|wrist|thumb|finger|elbow|forearm|pec(?:toral)?|oblique|abdomen|abdominal|concussion|head|chest|shin|fibula|tibia|thigh|bicep|tricep|collarbone|clavicle|pelvis|glute|heel)\b/gi;
+
+const EXPLICIT_PREGAME_CLEARED_CARRYOVER_RE =
+  /\b(does not (?:have|carry) (?:an?y? )?(?:official )?(?:injury )?designation|doesn['’]?t (?:have|carry) (?:an?y? )?(?:official )?(?:injury )?designation|has no (?:official )?(?:injury )?designation|no official injury designation|off the injury report|designation now a thing of the past|cleared (?:the league['’]?s )?concussion protocol)\b/i;
+
+function extractChronicBodyTokens(label = '') {
+  const clean = String(label || '').trim().toLowerCase();
+  if (!clean || isRestOrPersonalInjuryLabel(clean) || /\b(?:illness|sick|coach['’]?s?\s+decision|healthy\s+scratch|undisclosed)\b/i.test(clean)) {
+    return new Set();
+  }
+  const tokens = new Set();
+  for (const m of clean.matchAll(CHRONIC_BODY_PART_TOKENS_RE)) {
+    let tok = m[1].toLowerCase();
+    if (tok === 'mcl' || tok === 'acl' || tok === 'meniscus') tok = 'knee';
+    else if (tok === 'stinger') tok = 'neck';
+    else if (tok.startsWith('quad')) tok = 'quad';
+    else if (tok.startsWith('pec')) tok = 'pectoral';
+    else if (tok.startsWith('abdom')) tok = 'abdomen';
+    tokens.add(tok);
+  }
+  return tokens;
+}
+
+function shareChronicBodyPart(labelA = '', labelB = '') {
+  const setA = extractChronicBodyTokens(labelA);
+  const setB = extractChronicBodyTokens(labelB);
+  if (setA.size === 0 || setB.size === 0) return false;
+  for (const t of setA) {
+    if (setB.has(t)) return true;
+  }
+  return false;
+}
+
+function isRestrictedHistoryEntry(entry = null) {
+  if (!entry || typeof entry !== 'object') return false;
+  const prac = String(entry.practiceStatus || '').toLowerCase();
+  const st = String(entry.gameStatus || '').toLowerCase();
+  const isRestrictedPrac =
+    /\b(?:did not|dnp|limited|lp)\b/i.test(prac) && !/\bfull\b/i.test(prac);
+  const hasGameDesig = ['out', 'doubtful', 'questionable'].includes(st);
+  if (/\bfull\b/i.test(prac) && !hasGameDesig) return false;
+  return isRestrictedPrac || hasGameDesig;
+}
+
+/**
+ * Determines whether an active-roster player who played through an ongoing multi-week injury
+ * in `lastCompletedWeek` should carry over onto the upcoming week's early-week Injury Report
+ * (`W/T/F = —`, `isMultiWeekCarryover: true`, `sustainedInLastGame: false`) BEFORE the upcoming
+ * week's first official practice report drops.
+ *
+ * Strictly requires:
+ *  - Active roster player, NOT explicitly cleared ("no injury designation" / "off the injury report")
+ *  - Restricted (`DNP`/`LP`) or game-designated (`Q`/`D`/`Out`) non-rest medical injury in `lastCompletedWeek`
+ *  - Same canonical body-part group also restricted/designated in the immediately preceding team game week
+ *    (skipping `byeWeek`) — i.e., >= 2 consecutive team game weeks on the injury report.
+ * Never carries over 1-week tweaks, Vet Rest / NIR, illnesses, or Coach's Decision scratches.
+ */
+export function resolveChronicMultiWeekCarryover({
+  player = null,
+  priorWeekHealthRow = null,
+  espnItem = null,
+  lastCompletedWeek = null,
+  upcomingWeek = null,
+  byeWeek = null
+} = {}) {
+  const noCarry = { shouldCarryOver: false, injuryType: '', consecutiveWeeks: 0, summaryNote: '' };
+  if (!player || (player.rosterBucket && player.rosterBucket !== 'active')) return noCarry;
+  const compWk = Number(lastCompletedWeek || 0);
+  if (!Number.isFinite(compWk) || compWk < 2) return noCarry;
+
+  const byeWk = Number(byeWeek || 0);
+  const prevGameWeek = wk => {
+    let prev = wk - 1;
+    if (byeWk > 0 && prev === byeWk) prev -= 1;
+    return prev >= 1 ? prev : 0;
+  };
+
+  // Explicit pre-game clearance guard ("does not carry an injury designation", "off the injury report")
+  const espnShort = String(espnItem?.shortComment || '').trim();
+  const espnLong = String(espnItem?.longComment || '').trim();
+  const priorNote = String(priorWeekHealthRow?.beatComment || priorWeekHealthRow?.shortComment || '').trim();
+  const clearanceCheckText = `${espnShort} ${espnLong} ${priorNote}`.trim();
+  if (clearanceCheckText && EXPLICIT_PREGAME_CLEARED_CARRYOVER_RE.test(clearanceCheckText)) {
+    return noCarry;
+  }
+
+  const hist = Array.isArray(player?.health?.weeklyHistory2026) ? player.health.weeklyHistory2026 : [];
+  const histByWeek = new Map();
+  for (const h of hist) {
+    const wk = Number(h?.week || 0);
+    if (wk >= 1) histByWeek.set(wk, h);
+  }
+
+  // Step 1: Confirm active non-rest medical injury in `lastCompletedWeek`
+  let curWkInjury = '';
+  const curHist = histByWeek.get(compWk) || null;
+  if (curHist) {
+    if (!isRestrictedHistoryEntry(curHist)) return noCarry;
+    curWkInjury = String(curHist.injury || '').trim();
+  } else if (priorWeekHealthRow) {
+    const prStatus = String(priorWeekHealthRow.gameStatus || priorWeekHealthRow.status || '').toLowerCase();
+    const prFri = String(priorWeekHealthRow.fri || '').trim().toUpperCase();
+    const prWed = String(priorWeekHealthRow.wed || '').trim().toUpperCase();
+    const prThu = String(priorWeekHealthRow.thu || '').trim().toUpperCase();
+    const prInj = String(priorWeekHealthRow.injuryType || '').trim();
+    const prHasDesig = ['out', 'doubtful', 'questionable'].includes(prStatus);
+    const prWasClearedFp = prFri === 'FP' && !prHasDesig;
+    const prHasActualPracticeSlots =
+      (prWed && prWed !== '-') || (prThu && prThu !== '-') || (prFri && prFri !== '-');
+    const prRestricted =
+      ['DNP', 'LP'].includes(prFri) ||
+      ['DNP', 'LP'].includes(prThu) ||
+      ['DNP', 'LP'].includes(prWed) ||
+      (prHasDesig && (prHasActualPracticeSlots || Boolean(espnItem)));
+    if (!prWasClearedFp && prRestricted && extractChronicBodyTokens(prInj).size > 0) {
+      curWkInjury = prInj;
+    }
+  }
+
+  if (!curWkInjury && espnItem) {
+    const espnParentheticalInj =
+      String(espnItem?.details?.type || '').trim() ||
+      (espnShort.match(/\(([a-zA-Z /,-]{3,24})\)/)?.[1] || '').trim();
+    if (
+      espnParentheticalInj &&
+      extractChronicBodyTokens(espnParentheticalInj).size > 0 &&
+      !/\b(?:coach['’]?s?\s+decision|healthy\s+scratch)\b/i.test(espnShort)
+    ) {
+      curWkInjury = espnParentheticalInj.replace(/\b\w/g, ch => ch.toUpperCase());
+    }
+  }
+
+  if (!curWkInjury || extractChronicBodyTokens(curWkInjury).size === 0) {
+    return noCarry;
+  }
+
+  // Step 2: Confirm the immediately preceding team game week ALSO had a restricted/designated
+  // entry for the SAME canonical medical body-part group (>= 2 consecutive team game weeks!)
+  let checkWk = prevGameWeek(compWk);
+  if (!checkWk) return noCarry;
+  const prevEntry = histByWeek.get(checkWk) || null;
+  if (!prevEntry || !isRestrictedHistoryEntry(prevEntry) || !shareChronicBodyPart(curWkInjury, prevEntry.injury)) {
+    return noCarry;
+  }
+
+  let consecutiveWeeks = 2;
+  let walkWk = prevGameWeek(checkWk);
+  while (walkWk >= 1) {
+    const h = histByWeek.get(walkWk);
+    if (h && isRestrictedHistoryEntry(h) && shareChronicBodyPart(curWkInjury, h.injury)) {
+      consecutiveWeeks += 1;
+      walkWk = prevGameWeek(walkWk);
+    } else {
+      break;
+    }
+  }
+
+  const cleanInj = curWkInjury.trim();
+  const nextWkLabel = Number(upcomingWeek || 0) > 0 ? `Week ${Number(upcomingWeek)}` : 'upcoming';
+  return {
+    shouldCarryOver: true,
+    injuryType: cleanInj,
+    consecutiveWeeks,
+    summaryNote: `Ongoing multi-week ${cleanInj.toLowerCase()} management (listed ${consecutiveWeeks} straight weeks; played Week ${compWk}) — awaiting ${nextWkLabel} official practice report.`
+  };
+}
+
 /**
  * Rolls a completed week's practice/injury report forward to the upcoming week (`Week X+1`):
  *  - Sets `wed / thu / fri` to blank (`'-'`) before Wednesday practice
@@ -4451,7 +4619,7 @@ export function extractPostGameDiagnosticUpdate(text = '', existingInjuryType = 
   const hasMriContext = /\bmri\b/i.test(raw);
   const hasXrayContext = /\bx-?rays?\b/i.test(raw);
   const hasExplicitMriPending =
-    /\b(?:undergo(?:ing)?|scheduled\s+for|set\s+for|getting|will\s+(?:have|get|undergo)|awaiting|needs?|pending|slated\s+for)\s+(?:an?\s+)?mri\b|\bmri\s+(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday|tomorrow|today|scheduled|pending)\b/i.test(
+    /\b(?:undergo(?:ing)?|scheduled\s+for|set\s+for|getting|will\s+(?:have|get|undergo)|await(?:s|ing)?|needs?|pending|slated\s+for)\s+(?:an?\s+)?mri\b|\bmri\s+(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday|tomorrow|today|scheduled|pending)\b/i.test(
       raw
     ) &&
     !/\bmri\s+(?:was|came\s+back|results?\s+(?:were|are|showed)|showed|revealed|confirmed)\b/i.test(raw);
@@ -5362,7 +5530,7 @@ export function buildPostGameInjuryReportModel({
           pubMs >= completedAtMs - 15 * 60_000 &&
           (Boolean(diag?.isDiagnostic) ||
             Boolean(clauseDiag?.isDiagnostic) ||
-            /\b(?:evaluat|day[\s-]to[\s-]day|week[\s-]to[\s-]week|mri|x-?ray|injur|return|out|status|update)\b/i.test(
+            /\b(?:evaluat(?:e|ed|es|ing|ion)|day[\s-]to[\s-]day|week[\s-]to[\s-]week|mri|x-?ray|injur(?:y|ies|ed)|return(?:ed|ing)?|out|status|update)\b/i.test(
               clause
             ));
 

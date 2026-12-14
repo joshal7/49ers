@@ -83,6 +83,8 @@ import {
   NATIONAL_YOUTUBE_FEEDS,
   TEAM_CURATED_YOUTUBE_CHANNELS_BY_ABBR,
   buildYouTubeFeedUrl,
+  extractRssChannelTzOffset,
+  parseRssPubDateMs,
   resolveTeamBeatRssFeeds
 } from './lib/teamMediaFeeds.mjs';
 import {
@@ -3865,7 +3867,7 @@ async function buildTeamBundle(team, leagueCtx, { geminiApiKey = '', overflowApi
       if (isOpposingTeamSubjectLead(title, {}, team)) continue;
       if (isCommercialFantasyOrBettingFiller(title, desc, link)) continue;
       if (isGenericLeagueWideRoundupWithoutTeam(title, desc, team)) continue;
-      const pubMs = pubRaw ? Date.parse(pubRaw) : NaN;
+      const pubMs = parseRssPubDateMs(pubRaw, channelTzOffset, NaN);
       if (!Number.isFinite(pubMs) || Date.now() - pubMs > 12 * 86_400_000) continue;
       const img = ((b.match(/<media:content[^>]*url=["']([^"']+)["']/i) || b.match(/<enclosure[^>]*url=["']([^"']+)["']/i) || [])[1] || '').replace(/&amp;/g, '&');
       pushNewsItem({
@@ -4095,6 +4097,7 @@ async function buildTeamBundle(team, leagueCtx, { geminiApiKey = '', overflowApi
   localBeatRssSpecs.forEach((spec, idx) => {
     const xml = localBeatRssXmls[idx] || '';
     if (!xml) return;
+    const channelTzOffset = extractRssChannelTzOffset(xml);
     const blocks = (xml.match(/<(?:item|entry)\b[\s\S]*?<\/(?:item|entry)>/gi) || []).slice(0, 14);
     const parsedEntries = [];
     const descFreq = new Map();
@@ -4161,7 +4164,7 @@ async function buildTeamBundle(team, leagueCtx, { geminiApiKey = '', overflowApi
       ) {
         continue;
       }
-      const pubMs = pubRaw ? Date.parse(pubRaw) : NaN;
+      const pubMs = parseRssPubDateMs(pubRaw, channelTzOffset, NaN);
       if (!Number.isFinite(pubMs) || Date.now() - pubMs > 12 * 86_400_000) continue;
       const img = (
         (b.match(/<media:content[^>]*url=["']([^"']+)["']/i) ||

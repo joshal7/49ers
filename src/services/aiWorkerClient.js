@@ -4829,7 +4829,7 @@ export function hasActiveCapOrTransactionStoryline(appData, sourceCandidates = [
     if (isSalientCapOrContractItem({ title: c?.title || '', summary: c?.fullBody || '', category: c?.category })) {
       return true;
     }
-    return /\b(restructur|cap\s+space|contract\s+extension|re-sign|signed\s+[A-Z]|waived|released|placed\s+on\s+ir|trade\s+deadline|acquired\s+.*\s+from)\b/i.test(
+    return /\b(restructur(?:e|ed|es|ing)|cap\s+space|contract\s+extension|re-sign(?:s|ed|ing)?|signed\s+[A-Z]|waived|released|placed\s+on\s+ir|trade\s+deadline|acquired\s+.*\s+from)\b/i.test(
       txt
     );
   });
@@ -5048,9 +5048,9 @@ export function repairHallucinatedTeamRecordsInText(text = '', appData = null, o
       const winEnd = Math.min(rawStr.length, matchIdx + String(citedStr || '').length + 70);
       const beforeChunk = rawStr.slice(winStart, matchIdx);
       const afterChunk = rawStr.slice(matchIdx + String(citedStr || '').length, winEnd);
-      // Clip at sentence boundaries so words like "Common Games." in a prior sentence don't leak across
-      const sentBefore = beforeChunk.replace(/^[\s\S]*?(?:[.!?]\s+|\n)/, '');
-      const sentAfter = afterChunk.replace(/(?:[.!?](?:\s|$)|\n)[\s\S]*$/, '');
+      // Clip at sentence/semicolon boundaries so words like "Common Games." or "; he could start 10-12 games" don't leak across clauses
+      const sentBefore = beforeChunk.replace(/^[\s\S]*?(?:[.!?;]\s+|\n)/, '');
+      const sentAfter = afterChunk.replace(/(?:[.!?;](?:\s|$)|\n)[\s\S]*$/, '');
       const aroundSlice = `${sentBefore}${citedStr}${sentAfter}`;
       const delta = Math.abs(parsed.w - auth.w) + Math.abs(parsed.l - auth.l) + Math.abs(parsed.t - auth.t);
       if (delta >= 2) {

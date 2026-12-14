@@ -613,11 +613,18 @@ export function parseEspnPanelArticle(articleMeta = {}, storyHtml = '', teamInpu
     .replace(/&#8220;|&ldquo;|&#8221;|&rdquo;/gi, '"')
     .replace(/&#8211;|&ndash;|&#8212;|&mdash;/gi, '-')
     .replace(/[ \t]+/g, ' ');
-  const escFull = String(team.fullName || 'San Francisco 49ers').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const fullNameStr = String(team.fullName || 'San Francisco 49ers');
+  const escFull = fullNameStr.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  // ESPN Power Rankings frequently abbreviates "Los Angeles" -> "L.A."/"LA" and "New York" -> "N.Y."/"NY" in headings
+  const teamHeadingPat = /^Los Angeles\s+/i.test(fullNameStr)
+    ? `(?:Los Angeles|L\\.?A\\.?)\\s+${fullNameStr.replace(/^Los Angeles\s+/i, '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`
+    : /^New York\s+/i.test(fullNameStr)
+      ? `(?:New York|N\\.?Y\\.?)\\s+${fullNameStr.replace(/^New York\s+/i, '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`
+      : escFull;
   // Match anchored heading first ("1. San Francisco 49ers (8-1)"), falling back to inline match that rejects "Week 1. San Francisco 49ers"
   const anchoredMatch = blockText.match(
     new RegExp(
-      `(?:^|\\n)\\s*(\\d{1,2})\\.\\s*${escFull}\\s*(?:\\((\\d{1,2}-\\d{1,2}(?:-\\d{1,2})?)\\))?([\\s\\S]{0,750})`,
+      `(?:^|\\n)\\s*(\\d{1,2})\\.\\s*${teamHeadingPat}\\s*(?:\\((\\d{1,2}-\\d{1,2}(?:-\\d{1,2})?)\\))?([\\s\\S]{0,750})`,
       'i'
     )
   );
@@ -626,7 +633,7 @@ export function parseEspnPanelArticle(articleMeta = {}, storyHtml = '', teamInpu
     anchoredMatch ||
     plain.match(
       new RegExp(
-        `(?<!\\bweek\\s)(?<!\\bround\\s)(?:^|\\s)(\\d{1,2})\\.\\s*${escFull}\\s*(?:\\((\\d{1,2}-\\d{1,2}(?:-\\d{1,2})?)\\))?([\\s\\S]{0,650})`,
+        `(?<!\\bweek\\s)(?<!\\bround\\s)(?:^|\\s)(\\d{1,2})\\.\\s*${teamHeadingPat}\\s*(?:\\((\\d{1,2}-\\d{1,2}(?:-\\d{1,2})?)\\))?([\\s\\S]{0,650})`,
         'i'
       )
     );
@@ -638,9 +645,9 @@ export function parseEspnPanelArticle(articleMeta = {}, storyHtml = '', teamInpu
   const recParsed = parseRecordGamesCount(teamMatch[2] || '');
   const tail = String(teamMatch[3] || '').replace(/\s+/g, ' ').trim();
 
-  // Stop tail before next ranked team (with or without "(W-L)" record)
+  // Stop tail before next ranked team (with or without "(W-L)" record, including L.A. / N.Y. abbreviations)
   const nextTeamIdx = tail.search(
-    /\s\d{1,2}\.\s+(?:Arizona|Atlanta|Baltimore|Buffalo|Carolina|Chicago|Cincinnati|Cleveland|Dallas|Denver|Detroit|Green Bay|Houston|Indianapolis|Jacksonville|Kansas City|Las Vegas|Los Angeles|Miami|Minnesota|New England|New Orleans|New York|Philadelphia|Pittsburgh|San Francisco|Seattle|Tampa Bay|Tennessee|Washington)\b/i
+    /\s\d{1,2}\.\s+(?:Arizona|Atlanta|Baltimore|Buffalo|Carolina|Chicago|Cincinnati|Cleveland|Dallas|Denver|Detroit|Green Bay|Houston|Indianapolis|Jacksonville|Kansas City|Las Vegas|Los Angeles|L\.?A\.?\s+(?:Rams|Chargers)|Miami|Minnesota|New England|New Orleans|New York|N\.?Y\.?\s+(?:Giants|Jets)|Philadelphia|Pittsburgh|San Francisco|Seattle|Tampa Bay|Tennessee|Washington)\b/i
   );
   const teamBody = nextTeamIdx > 15 ? tail.slice(0, nextTeamIdx).trim() : tail.trim();
 

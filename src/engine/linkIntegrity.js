@@ -290,7 +290,7 @@ const OFF_TOPIC_LEAGUE_FILLER_URL_REGEX =
   /^https?:\/\/(?:(?:www\.|m\.)?espn\.com\/(?:fantasy\/|espn\/betting\/)|[^/]+\/(?:mlb|nba|nhl|wnba|mls|golf|tennis|soccer)\/)/i;
 
 const OFF_TOPIC_LEAGUE_FILLER_HEADLINE_REGEX =
-  /\b(survivor pool|survivor power rankings|fantasy football d\/st|fantasy spin|fantasy sleepers|fantasy tips|lineup help|waiver wire|trick plays in super bowl history|longest field goals in nfl history|redefine all-time sack list|jay-z['’]?s road to the super bowl|nfl practice squad updates|minor nfl transactions|nfl transactions:\s*(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)|poll:\s*who fared best|nfl week \d+ game picks|nfl week \d+ uniforms?|week \d+ uniforms?|which high school game do you want featured|metro['’]?s [‘'"]?gold line|double-digit favorites.*double-digit spreads)\b/i;
+  /\b(survivor pool|survivor power rankings|fantasy football d\/st|fantasy spin|fantasy sleepers|fantasy tips|lineup help|fantasy\s+waiver\s+wire|waiver\s+wire\s+(?:adds?|pickups?|targets?|rankings?|gems?|stashes?|week\s+\d+)|trick plays in super bowl history|longest field goals in nfl history|redefine all-time sack list|jay-z['’]?s road to the super bowl|nfl practice squad updates|minor nfl transactions|nfl transactions:\s*(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)|poll:\s*who fared best|nfl week \d+ game picks|nfl week \d+ uniforms?|week \d+ uniforms?|which high school game do you want featured|metro['’]?s [‘'"]?gold line|double-digit favorites.*double-digit spreads)\b/i;
 
 const NON_NFL_OTHER_SPORT_HEADLINE_REGEX =
   /\b(warriors|lakers|celtics|knicks|nuggets|mavericks|cavaliers|clippers|grizzlies|timberwolves|pelicans|raptors|pacers|blazers|sixers|76ers|sacramento kings|phoenix suns|miami heat|milwaukee bucks|okc thunder|san antonio spurs|houston rockets|orlando magic|utah jazz|brooklyn nets|atlanta hawks|charlotte hornets|keegan murray|steph curry|draymond|lebron|jokic|giannis|nba\b|wnba\b|sf giants|san francisco giants|st\.?\s+louis cardinals|ny mets|new york mets|chicago cubs|cubs and mets|yankees|red sox|white sox|phillies|dodgers|astros|padres|mariners|twins|orioles|brewers|blue jays|guardians|diamondbacks|marlins|pirates|texas rangers|new york rangers|mlb\b|spring training|world series|sharks|florida panthers|winnipeg jets|maple leafs|bruins|blackhawks|avalanche|oilers|golden knights|kraken|canucks|red wings|flyers|nhl\b|stanley cup|cal bears|nittany lions|gophers|big ten|march madness|ncaa tournament|final four|high school (?:football )?game|premier league|champions league|pga tour|ufc\b|wwe\b|[‘'"]madden[’'"]\s+(?:movie|exclusive\s+interview)|return of the king|alfred hitchcock)\b/i;
@@ -688,16 +688,67 @@ const NON_FIRST_NAME_PREFIXES = new Set([
 const QUANTIFIER_BEFORE_WORD_REGEX =
   /(?:\b\d+(?:\s*[-–to]+\s*\d+)?|\b(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|several|multiple|couple|few|many|next|last|past|recent|coming|early|late|final|first|second|third|fourth|fifth|more|extra)\s+(?:to\s+(?:two|three|four|five|six|seven|eight|nine|ten)\s+)?)$/i;
 
+const COMMON_ENGLISH_SURNAME_WORDS = new Set([
+  'green', 'brown', 'white', 'black', 'gray', 'grey', 'blue', 'gold', 'west', 'east', 'north', 'south',
+  'young', 'long', 'short', 'small', 'little', 'strong', 'smart', 'swift', 'sharp', 'hardy', 'worthy',
+  'moody', 'love', 'hope', 'luck', 'rush', 'pass', 'kick', 'block', 'hold', 'chase', 'hunt', 'burns',
+  'hurts', 'cross', 'cook', 'hill', 'field', 'fields', 'woods', 'banks', 'parks', 'hall', 'ward', 'ford',
+  'bell', 'cole', 'king', 'queen', 'prince', 'knight', 'duke', 'bishop', 'page', 'smith', 'baker',
+  'miller', 'taylor', 'walker', 'hunter', 'fisher', 'porter', 'mason', 'butler', 'cooper', 'carter',
+  'wright', 'clark', 'grant', 'price', 'stone', 'steel', 'steele', 'frost', 'snow', 'rain', 'wind',
+  'winters', 'summers', 'spring', 'march', 'days', 'weeks', 'years', 'times', 'downs', 'yards', 'point',
+  'points', 'marks', 'power', 'powers', 'force', 'speed', 'pace', 'lane', 'road', 'street', 'bridge',
+  'house', 'home', 'room', 'camp', 'team', 'game', 'play', 'plays', 'star', 'silver', 'moss', 'branch',
+  'reed', 'bush', 'rose', 'flowers', 'berry', 'cherry', 'pepper', 'curry', 'rice', 'lamb', 'wolf', 'bear',
+  'bird', 'hawk', 'eagle', 'colts', 'buck', 'bucks', 'bull', 'bass', 'pike', 'swan', 'wren', 'crane',
+  'drake', 'pain', 'hurt', 'glass', 'hood', 'coat', 'glove', 'shoe', 'boot', 'belt', 'ring', 'watch',
+  'keys', 'lock', 'locks', 'bolt', 'bolts', 'nail', 'hook', 'line', 'wire', 'cord', 'tape', 'ball', 'goal',
+  'post', 'flag', 'horn', 'drum', 'pipe', 'well', 'wells', 'pool', 'pond', 'lake', 'river', 'rivers',
+  'brooks', 'creek', 'beach', 'shore', 'coast', 'pier', 'port', 'dock', 'ship', 'boat', 'sail', 'wing',
+  'wings', 'tail', 'head', 'hand', 'foot', 'back', 'neck', 'chin', 'nose', 'ears', 'hair', 'skin', 'bone',
+  'blood', 'heart', 'soul', 'mind', 'will', 'ways', 'side', 'edge', 'peak', 'base', 'root', 'stem', 'leaf',
+  'seed', 'tree', 'wood', 'rock', 'sand', 'clay', 'dirt', 'dust', 'fire', 'heat', 'cold', 'warm', 'cool',
+  'wild', 'free', 'fair', 'fine', 'good', 'best', 'true', 'real', 'pure', 'rich', 'poor', 'high', 'deep',
+  'wide', 'full', 'half', 'even', 'near', 'fast', 'slow', 'hard', 'soft', 'loud', 'dark', 'pale', 'bright',
+  'clear', 'clean', 'fresh', 'sweet', 'sour', 'plain', 'prime', 'grand', 'royal', 'noble', 'frank', 'minor',
+  'major', 'chief', 'boss', 'dean', 'judge', 'mayor', 'coach', 'scout', 'guard', 'center', 'tackle',
+  'safety', 'corner', 'nickel', 'dime', 'dollar', 'penny', 'pound', 'mile', 'miles', 'inch', 'yard'
+]);
+
+const NON_PLAYER_CAPITALIZED_COLLOCATION_AFTER = new Map([
+  ['green', /^\s+(?:Bay|Packers|Zone|Jersey|Jerseys|Light|Room)\b/],
+  ['west', /^\s+(?:Coast|Division|Title|Crown|Race|Standings|Field)\b/],
+  ['east', /^\s+(?:Coast|Division|Title|Crown|Race|Standings)\b/],
+  ['north', /^\s+(?:Division|Title|Crown|Race|Standings|Carolina)\b/],
+  ['south', /^\s+(?:Division|Title|Crown|Race|Standings|Carolina|Florida)\b/],
+  ['hall', /^\s+of\s+Fame\b/i],
+  ['white', /^\s+(?:House|Jerseys?|Uniforms?)\b/i],
+  ['black', /^\s+(?:Monday|Friday|Jerseys?|Uniforms?)\b/i]
+]);
+
+const NON_PLAYER_CAPITALIZED_COLLOCATION_BEFORE = new Map([
+  ['west', /\b(?:NFC|AFC|Mid|Big)\s*$/],
+  ['east', /\b(?:NFC|AFC|Far|Middle)\s*$/],
+  ['north', /\b(?:NFC|AFC)\s*$/],
+  ['south', /\b(?:NFC|AFC)\s*$/],
+  ['green', /\b(?:Kelly|Forest|Lime|Emerald)\s*$/i],
+  ['brown', /\b(?:Cleveland)\s*$/i]
+]);
+
 /**
  * Verifies that at least one bare standalone occurrence of `surname` in `rawText` is NOT
  * preceded by a conflicting capitalized first name (e.g., "Joey Bosa" for Nick Bosa,
- * "Kurt Warner" for Fred Warner) or a numeric/English quantifier (e.g., "4-6 Weeks", "two weeks").
+ * "Kurt Warner" for Fred Warner), a numeric/English quantifier (e.g., "4-6 Weeks", "two weeks"),
+ * or a lowercase everyday English word / geographic/division collocation (e.g., "green jerseys",
+ * "NFC West", "Green Bay", "Hall of Fame").
  */
 export function hasSafeStandaloneSurnameMatch(rawText = '', surname = '', playerFullName = '') {
   const text = String(rawText || '').replace(/[’‘]/g, "'");
   const cleanSurname = String(surname || '').trim();
   if (!text || cleanSurname.length < 4) return false;
   const escaped = cleanSurname.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const surnameLower = cleanSurname.toLowerCase();
+  const isCommonWordSurname = COMMON_ENGLISH_SURNAME_WORDS.has(surnameLower);
   const targetFirst = String(playerFullName || '')
     .trim()
     .split(/\s+/)[0]
@@ -707,10 +758,25 @@ export function hasSafeStandaloneSurnameMatch(rawText = '', surname = '', player
   const re = new RegExp(`\\b${escaped}\\b`, 'gi');
   let m;
   while ((m = re.exec(text)) !== null) {
+    const matchedWord = m[0] || '';
     const before = text.slice(Math.max(0, m.index - 42), m.index);
+    const after = text.slice(m.index + matchedWord.length, m.index + matchedWord.length + 32);
     const beforeTrim = before.trimEnd();
     if (QUANTIFIER_BEFORE_WORD_REGEX.test(beforeTrim)) {
       continue;
+    }
+    if (isCommonWordSurname) {
+      if (matchedWord === matchedWord.toLowerCase()) {
+        const prevWordLower = (beforeTrim.match(/([a-z'-]+)$/) || [])[1] || '';
+        const hasExplicitPlayerLead =
+          (targetFirst && prevWordLower === targetFirst) ||
+          /^(?:qb|rb|fb|wr|te|ol|ot|og|lt|lg|rt|rg|dl|de|dt|nt|edge|lb|ilb|olb|mlb|cb|db|fs|ss|k|p|ls)$/.test(prevWordLower);
+        if (!hasExplicitPlayerLead) continue;
+      }
+      const afterRe = NON_PLAYER_CAPITALIZED_COLLOCATION_AFTER.get(surnameLower);
+      if (afterRe && afterRe.test(after)) continue;
+      const beforeRe = NON_PLAYER_CAPITALIZED_COLLOCATION_BEFORE.get(surnameLower);
+      if (beforeRe && beforeRe.test(beforeTrim)) continue;
     }
     const prevCap = beforeTrim.match(/(?:^|[\s([{"'/,-])((?:[A-Z]\.){1,3}|[A-Z][A-Za-z'-]{1,18})$/);
     if (prevCap) {
@@ -1208,7 +1274,7 @@ export function isOffTopicLeagueFiller({
   if (isPromotionalAdvertisement({ url: u, title: t, summary: s })) return true;
   if (isCommercialFantasyOrBettingFiller(t, s, u)) return true;
   if (OFF_TOPIC_LEAGUE_FILLER_HEADLINE_REGEX.test(t)) return true;
-  if (/\b(fantasy|lineup help|sleepers|waiver wire|d\/st)\b/i.test(t) && !matchers.teamShortRe.test(t)) {
+  if (/\b(fantasy|lineup help|sleepers|fantasy\s+waiver\s+wire|waiver\s+wire\s+(?:adds?|pickups?|targets?|rankings?|gems?|stashes?)|d\/st)\b/i.test(t) && !matchers.teamShortRe.test(t)) {
     return true;
   }
   const combinedClean = matchers.isSf

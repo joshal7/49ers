@@ -897,7 +897,7 @@ export function extractPresserTakeaways(
       .trim();
     const displayText = cleanSnippet.length > 185 ? `${cleanSnippet.slice(0, 182).replace(/\s+\S*$/, '')}…` : cleanSnippet;
 
-    const topicTag = /\b(injur(?:y|ies|ed)|ir\b|injured\s+reserve|practice\s+(?:report|window)|achilles|hamstring|knee|ankle|(?:lower\s+|upper\s+)?back\s+(?:injur\w*|spasms?|tightness|pain|issue)|groin|calf|foot\s+injur|concussion|day-to-day|21-day\s+window|ruled\s+out|questionable|doubtful)\b/i.test(
+    const topicTag = /\b(injur(?:y|ies|ed)|ir\b|injured\s+reserve|practice\s+(?:report|window)|achilles|hamstring|knee|ankle|(?:lower\s+|upper\s+)?back\s+(?:injur\w*|spasms?|tightness|pain|issue)|groin|calf|foot\s+injur(?:y|ies|ed)|concussion|day-to-day|21-day\s+window|ruled\s+out|questionable|doubtful)\b/i.test(
       cleanSnippet
     )
       ? 'Health'

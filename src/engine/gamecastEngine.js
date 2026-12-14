@@ -548,6 +548,10 @@ function classifyPlayKind(play = {}, offenseAbbrInput = '') {
         text
       ));
   const isFumble = !isNoPlayNullified && (/\bfumble/.test(typeText) || /\b(?:fumbles?|muffs?\s+catch)\b/.test(text));
+  const isPunt = !isNoPlayNullified && (/\bpunt\b/.test(typeText) || /\bpunts\s+\d+\s+yard/.test(text));
+  const isKickoff = !isNoPlayNullified && (/\bkickoff\b/.test(typeText) || /\bkicks\s+\d+\s+yard/.test(text));
+  const isFieldGoal = !isNoPlayNullified && (/\bfield\s+goal\b/.test(typeText) || /\bfield\s+goal\b/.test(text));
+  const isFieldGoalBlocked = isFieldGoal && /\bblocked\b/i.test(`${typeText} ${text}`);
   const isOwnFumbleRecoveryType = /\bfumble\s+recovery\s*\(own\)/i.test(typeText);
   const recoveredByMatch = rawTextExact.match(/\bRECOVERED\s+by\s+([A-Z]{2,4})-/i);
   const recoveredTeamAbbr = recoveredByMatch ? normalizeCanonicalTeamAbbr(recoveredByMatch[1]) : '';
@@ -557,23 +561,26 @@ function classifyPlayKind(play = {}, offenseAbbrInput = '') {
   const recoveredByOwnTeam = Boolean(
     isOwnFumbleRecoveryType || (recoveredTeamAbbr && offenseCanon && recoveredTeamAbbr === offenseCanon)
   );
+  const isKickMuffOrFumbleLostByReceiver =
+    (isPunt || isKickoff) &&
+    /\b(?:fumbles?|muffs?\s+catch)[\s\S]*?recovered\s+by\b/i.test(text) &&
+    Boolean(recoveredTeamAbbr && offenseCanon && recoveredTeamAbbr === offenseCanon);
   const isTurnover =
     !isNoPlayNullified &&
     (isInterception ||
       /\b(fumble\s+recovery\s*\(opponent\)|fumble\s+return)/i.test(typeText) ||
-      (!recoveredByOwnTeam && /\b(?:fumbles?|muffs?\s+catch)[\s\S]*?recovered\s+by\b/i.test(text)));
-  const isFieldGoal = !isNoPlayNullified && (/\bfield\s+goal\b/.test(typeText) || /\bfield\s+goal\b/.test(text));
-  const isFieldGoalBlocked = isFieldGoal && /\bblocked\b/i.test(`${typeText} ${text}`);
+      isKickMuffOrFumbleLostByReceiver ||
+      (isFieldGoalBlocked && !recoveredByOwnTeam && /\brecovered\s+by\b/i.test(text)) ||
+      (!(isPunt || isKickoff) && !recoveredByOwnTeam && /\b(?:fumbles?|muffs?\s+catch)[\s\S]*?recovered\s+by\b/i.test(text)));
   const isFieldGoalGood =
     isFieldGoal &&
     !isFieldGoalBlocked &&
+    play?.scoringPlay !== false &&
     (/is\s+good\b/i.test(text) || Boolean(play?.scoringPlay)) &&
     !/\b(?:no\s+good|missed|wide\s+(?:left|right)|short|blocked)\b/i.test(`${typeText} ${text}`);
   const isFieldGoalMissed = isFieldGoal && !isFieldGoalGood;
   const isExtraPoint = !isNoPlayNullified && (/\bextra\s+point\b/.test(typeText) || /\bextra\s+point\b/.test(text));
   const isTwoPoint = !isNoPlayNullified && (/\btwo-point\b/.test(typeText) || /\btwo-point\b/.test(text));
-  const isPunt = !isNoPlayNullified && (/\bpunt\b/.test(typeText) || /\bpunts\s+\d+\s+yard/.test(text));
-  const isKickoff = !isNoPlayNullified && (/\bkickoff\b/.test(typeText) || /\bkicks\s+\d+\s+yard/.test(text));
   const isTimeout = /\btimeout\b/.test(typeText) || /^timeout\s+#?\d/i.test(text);
   const isAdminStoppage =
     isTimeout ||
@@ -581,7 +588,12 @@ function classifyPlayKind(play = {}, offenseAbbrInput = '') {
       `${typeText} ${text}`
     );
   const isKickOrPunt = isFieldGoal || isExtraPoint || isTwoPoint || isPunt || isKickoff;
-  const isTouchdown = !isNoPlayNullified && Boolean(play?.scoringPlay) && /\btouchdown\b/.test(`${typeText} ${text}`);
+  const isTouchdown =
+    !isNoPlayNullified &&
+    play?.scoringPlay !== false &&
+    (Boolean(play?.scoringPlay)
+      ? /\btouchdown\b/.test(`${typeText} ${text}`)
+      : /\btouchdown\b/.test(typeText) || /\bTOUCHDOWN\b/.test(rawTextExact));
   const isSafety =
     !isNoPlayNullified &&
     !isTouchdown &&
@@ -679,6 +691,12 @@ export function buildPlayHeadline(play = {}, kind = null, yardsInput = null) {
   }
   if (k.isPunt) {
     if (k.isTouchdown) return { headline: 'Punt Return TD', tone: 'td' };
+    if (k.isTurnover) {
+      return {
+        headline: /\bmuffs?\b/i.test(text) ? 'Muffed Punt (Recovered)' : 'Punt Fumble Recovery',
+        tone: 'neg'
+      };
+    }
     const puntYds = Number((text.match(/punts\s+(\d{1,3})\s+yard/i) || [])[1] || 0);
     return { headline: puntYds ? `${puntYds}-yd Punt` : 'Punt', tone: 'neu' };
   }
@@ -1573,7 +1591,7 @@ export function parseEspnSummaryToGamecast(summaryJson, { gameMeta = {}, activeT
         if (pl?.end?.awayTimeouts != null) lastPlayRawTimeouts.away = Number(pl.end.awayTimeouts);
         if (pl?.end?.homeTimeouts != null) lastPlayRawTimeouts.home = Number(pl.end.homeTimeouts);
 
-        const kind = classifyPlayKind(pl);
+        const kind = classifyPlayKind(pl, dTeamAbbr);
         const downDistRaw = String(pl?.start?.shortDownDistanceText || pl?.start?.downDistanceText || '').trim();
         const downDist = kind.isAdminStoppage ? '' : sanitizeDownDistanceText(downDistRaw);
         const spotRaw = String(pl?.start?.possessionText || '').trim();
@@ -1584,7 +1602,10 @@ export function parseEspnSummaryToGamecast(summaryJson, { gameMeta = {}, activeT
             : downDist || spot || (kind.isAdminStoppage ? qLbl : String(pl?.type?.text || '').trim());
         const yds = Number(pl?.statYardage);
         const yards = Number.isFinite(yds) ? yds : 0;
-        const isScoring = Boolean(pl?.scoringPlay);
+        const isScoring =
+          !kind.isNoPlayNullified &&
+          (pl?.scoringPlay === true ||
+            (pl?.scoringPlay == null && (kind.isTouchdown || kind.isSafety || kind.isFieldGoalGood)));
         const { headline, tone: headlineTone } = buildPlayHeadline(pl, kind, yards);
         const downNum = Number(pl?.start?.down || 0);
         const isKeyPlay =
@@ -1827,7 +1848,7 @@ export function parseEspnSummaryToGamecast(summaryJson, { gameMeta = {}, activeT
     return `${home.abbr} ${100 - rounded}`;
   };
 
-  const rawLastPlayKind = rawSit?.lastPlay ? classifyPlayKind(rawSit.lastPlay) : {};
+  const rawLastPlayKind = rawSit?.lastPlay ? classifyPlayKind(rawSit.lastPlay, effectiveDrive?.teamAbbr || '') : {};
   const isFieldGoalLastPlay = Boolean(effectivePlay ? effectivePlay.isFieldGoal : rawLastPlayKind.isFieldGoal);
   const isFieldGoalGoodLastPlay = Boolean(
     effectivePlay ? effectivePlay.isFieldGoalGood : rawLastPlayKind.isFieldGoalGood

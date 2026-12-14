@@ -23,7 +23,8 @@ import {
   extractLivePracticeParticipationFromWire,
   extractPracticeDaysFromText,
   hasAffirmativeSeasonEndingPhrase,
-  hasClearedConcussionProtocolSignal
+  hasClearedConcussionProtocolSignal,
+  hasPlacedOnIrSignal
 } from '../src/engine/injuryProbabilityModel.js';
 import {
   extractCompletedGameRecapSummary,
@@ -33,6 +34,8 @@ import {
   parseRotoWireInactivesHtml
 } from '../src/engine/gameDayRosterEngine.js';
 import {
+  hasSafeStandaloneSurnameMatch,
+  isCommercialFantasyOrBettingFiller,
   isLocalBeatPostOffTopicForTeam,
   isPaywalledPublisher,
   isPromotionalAdvertisement,
@@ -41,8 +44,10 @@ import {
 import {
   classifyBreakingItem,
   classifyNewsItemCategory,
+  computeInGameInjurySeverity,
   extractFirstLeadSentence,
-  formatTweetBodyForDisplay
+  formatTweetBodyForDisplay,
+  isOpposingTeamOnlyInjuryOrRosterStory
 } from '../src/engine/breakingClassifier.js';
 import { cleanSensationalistText } from '../src/engine/antiFluffFilter.js';
 import { extractBeatAttributionFromText } from '../src/engine/beatAttributionEngine.js';
@@ -57,7 +62,7 @@ import { describeSpreadCalibration, validateNoHallucinatedRosterClaims } from '.
 import { suggestSpellingCorrection } from '../src/engine/universalSearchEngine.js';
 import { annotateJargonPlainText } from '../src/engine/jargonGlossary.js';
 import { parseRelativePublishedAgoToIso } from '../scripts/lib/seasonalContentBuilder.mjs';
-import { parseClubTransactionsTradesHtml, parseTradeSentenceForTeam } from '../scripts/lib/teamTradeIntelligence.mjs';
+import { normalizePositionBucket, parseClubTransactionsTradesHtml, parseTradeSentenceForTeam } from '../scripts/lib/teamTradeIntelligence.mjs';
 import { parseDollarCell, parseOverTheCapHtml } from '../scripts/lib/otcParser.mjs';
 import {
   parseCbsSportsHtml,
@@ -67,7 +72,7 @@ import {
   parseNfeloHtml
 } from '../src/engine/powerRankingsLiveFetcher.js';
 import { parseGroundedJsonSafe, parseTankathonTeamPicksHtml, scoreFreeTierGeminiModel } from '../scripts/lib/aiSynthesisEngine.mjs';
-import { buildActiveTeamGameDayMatchers } from '../worker/nfl-teams-worker.js';
+import { buildActiveTeamGameDayMatchers, parseOfficialXSyndicationTimelineHtml } from '../worker/nfl-teams-worker.js';
 import { parseTopicIntent } from '../src/engine/deepResearchEngine.js';
 import {
   buildGeminiThinkingConfig,
@@ -554,7 +559,8 @@ test('E1: TTS $35 million guard, Tankathon card boundaries, JSON arrays, Playoff
   assert.ok(spoken1.includes('plus 3.62 million dollars'), `TTS failed on +$3.62M: ${spoken1}`);
   assert.ok(spoken1.includes('San Francisco plus three and a half'), `TTS failed on SF +3.5: ${spoken1}`);
   assert.ok(spoken1.includes('third and seven'), `TTS failed on 3rd-and-7: ${spoken1}`);
-  assert.ok(spoken1.includes('start 10-12 games'), `TTS wrongly turned "start 10-12 games" into W-L record: ${spoken1}`);
+  assert.ok(spoken1.includes('35 million dollars'), `TTS failed to speak "$35 million" cleanly: ${spoken1}`);
+  assert.ok(spoken1.includes('start 10 to 12 games'), `TTS failed to speak "start 10-12 games" as "start 10 to 12 games": ${spoken1}`);
 
   const modernTts = prepareConversationalTextForModernNeuralTts('Cap room is $35 million [OTC](https://overthecap.com) with ~$65M+ projected.');
   assert.ok(!modernTts.includes('dollarsillion'), `Modern TTS corrupted "$35 million": ${modernTts}`);
@@ -733,6 +739,296 @@ test('F1: Live 32-team historical corpus sweep (5,600+ real news items, practice
   assert.equal(fakeExtReporters, 0, `Expected 0 fake ext_* reporters, got ${fakeExtReporters}`);
   assert.equal(badBodyParts, 0, `Expected 0 invalid status/pos body parts, got ${badBodyParts}`);
   assert.equal(ttsCorruptions, 0, `Expected 0 TTS "dollarsillion" corruptions, got ${ttsCorruptions}`);
+});
+
+// --- WORKSTREAM G: Adversarial Red-Team Regressions & Cross-Parser Consistency ---
+test('G1: Health/IR/Practice red-team — interrogative IR, negated/upgraded Friday practice, Reserve/Injured & gerund IR', () => {
+  setActiveTeamConfig(getTeamByAbbr('SF'));
+  // Interrogative speculation must NEVER trigger IR placement
+  assert.equal(
+    hasPlacedOnIrSignal('Could the 49ers place Ricky Pearsall on IR?', {
+      playerName: 'Ricky Pearsall',
+      rosterPlayerNames: ['Ricky Pearsall']
+    }),
+    false
+  );
+  // Corresponding-move gerund IR: promoted player gets false, placed player gets true
+  const corrText = '49ers sign DL Kevin Givens to the active roster after placing DT C.J. West (knee) on IR.';
+  assert.equal(
+    hasPlacedOnIrSignal(corrText, { playerName: 'Kevin Givens', rosterPlayerNames: ['Kevin Givens', 'C.J. West'] }),
+    false
+  );
+  assert.equal(
+    hasPlacedOnIrSignal(corrText, { playerName: 'C.J. West', rosterPlayerNames: ['Kevin Givens', 'C.J. West'] }),
+    true
+  );
+
+  // Negated-slot coordinated prose & upgraded/downgraded transitions in BOTH extractPracticeDaysFromText & extractLivePracticeParticipationFromWire
+  const pNeg = extractPracticeDaysFromText({
+    statusRaw: 'Questionable',
+    shortComment: "Trent Williams was not limited in Friday's practice and practiced in full."
+  });
+  assert.equal(pNeg.fri, 'FP', `Expected FP for negated limited + full, got ${JSON.stringify(pNeg)}`);
+  const pUp = extractPracticeDaysFromText({
+    statusRaw: 'Questionable',
+    shortComment: 'George Kittle upgraded from limited to full on Friday.'
+  });
+  assert.equal(pUp.fri, 'FP', `Expected FP for upgraded limited->full, got ${JSON.stringify(pUp)}`);
+  const pDown = extractPracticeDaysFromText({
+    statusRaw: 'Doubtful',
+    shortComment: 'Nick Bosa downgraded from limited to DNP on Friday.'
+  });
+  assert.equal(pDown.fri, 'DNP', `Expected DNP for downgraded limited->DNP, got ${JSON.stringify(pDown)}`);
+
+  const friMs = Date.UTC(2026, 10, 13, 22, 0, 0);
+  const wireMap = extractLivePracticeParticipationFromWire({
+    newsItems: [
+      {
+        id: 'rt_pr1',
+        type: 'tweet',
+        title:
+          "#49ers Friday practice report: Trent Williams was not limited in Friday's practice and practiced in full. George Kittle upgraded from limited to full on Friday. Nick Bosa did not practice Friday (ankle).",
+        publishedAt: new Date(friMs - 10 * 60_000).toISOString()
+      }
+    ],
+    rosterPlayers: [
+      { id: 'tw', name: 'Trent Williams', position: 'LT', injury: 'Ankle' },
+      { id: 'gk', name: 'George Kittle', position: 'TE', injury: 'Ribs' },
+      { id: 'nb', name: 'Nick Bosa', position: 'DE', injury: 'Ankle' }
+    ],
+    kickoffIso: '2026-11-15T21:25:00Z',
+    nowMs: friMs
+  });
+  assert.equal(wireMap.get('tw')?.fri, 'FP');
+  assert.equal(wireMap.get('gk')?.fri, 'FP');
+  assert.equal(wireMap.get('nb')?.fri, 'DNP');
+
+  // Official NFL Reserve/Injured & Reserve/PUP activation
+  const irAct = analyzeIrReturnTransactions(
+    [
+      {
+        description: 'Activated RB Christian McCaffrey from Reserve/Injured.',
+        date: '2026-11-10T18:00:00Z'
+      }
+    ],
+    { seasonYear: 2026, teamRoster: [{ id: 'cmc', name: 'Christian McCaffrey', position: 'RB' }] }
+  );
+  assert.equal(irAct.usedTotalIrDesignations, 1, `Reserve/Injured activation must count 1 IR designation: ${JSON.stringify(irAct)}`);
+  assert.equal(irAct.irReturnHistory?.[0]?.status, 'activated');
+});
+
+test('G2: Breaking/News/Link/Gamecast red-team — bilateral #trade, singular year-ago, interrogative, waiver wire, surname words, muffed punt & blocked FG TD', () => {
+  const nowMs = Date.now();
+  const freshIso = new Date(nowMs - 15 * 60_000).toISOString();
+  setActiveTeamConfig(getTeamByAbbr('SF'));
+
+  // Bilateral trade with hashtags
+  const biTrade = {
+    type: 'tweet',
+    title: '#Colts trading DT DeForest Buckner to the #49ers for a 2027 4th-round pick.',
+    publishedAt: freshIso
+  };
+  assert.equal(isOpposingTeamOnlyInjuryOrRosterStory(biTrade, getTeamByAbbr('SF')), false);
+  assert.equal(classifyBreakingItem(biTrade, nowMs).isBreaking, true);
+
+  // Present-tense & gerund roster move is BREAKING, while interrogative & singular year-ago are NOT
+  const corrItem = {
+    type: 'tweet',
+    title: '49ers sign DL Kevin Givens to the active roster after placing DT C.J. West (knee) on IR.',
+    publishedAt: freshIso
+  };
+  assert.equal(classifyBreakingItem(corrItem, nowMs).isBreaking, true);
+  assert.equal(classifyBreakingItem({ type: 'tweet', title: 'Did the 49ers just place Ricky Pearsall on IR?', publishedAt: freshIso }, nowMs).isBreaking, false);
+  assert.equal(classifyBreakingItem({ type: 'tweet', title: 'One year ago today: 49ers traded for Christian McCaffrey', publishedAt: freshIso }, nowMs).isBreaking, false);
+
+  // Numbered list preservation in extractFirstLeadSentence
+  const listLead = extractFirstLeadSentence('QB EPA/play leaders since Week 8:\n\n1. Brock Purdy\n2. Dak Prescott\n3. Patrick Mahomes');
+  assert.ok(listLead.includes('1. Brock Purdy') && listLead.includes('2. Dak Prescott'), `Numbered list truncated prematurely: ${listLead}`);
+
+  // Real NFL waiver wire claim is NOT fantasy filler; common lowercase surname words are NOT players
+  assert.equal(isCommercialFantasyOrBettingFiller('49ers claim CB Samuel Womack off NFL waiver wire from Colts', ''), false);
+  assert.equal(isCommercialFantasyOrBettingFiller('Week 14 Fantasy Waiver Wire Pickups & Start/Sit', ''), true);
+  assert.equal(hasSafeStandaloneSurnameMatch('49ers practice in green jerseys in the NFC West', 'Green', 'Renardo Green'), false);
+  assert.equal(hasSafeStandaloneSurnameMatch('49ers practice in green jerseys in the NFC West', 'West', 'C.J. West'), false);
+  assert.equal(hasSafeStandaloneSurnameMatch('CB Renardo Green limited with ankle injury', 'Green', 'Renardo Green'), true);
+
+  // Gamecast: blocked FG return TD, muffed punt recovered by kicking team, own-team fumble recovery
+  const gc = parseEspnSummaryToGamecast(
+    {
+      header: {
+        competitions: [
+          {
+            id: '401800777',
+            status: { period: 4, displayClock: '02:00', type: { state: 'in', shortDetail: '4th - 2:00' } },
+            competitors: [
+              { id: '1', homeAway: 'home', team: { abbreviation: 'SF', displayName: '49ers', shortDisplayName: '49ers' }, score: '20' },
+              { id: '2', homeAway: 'away', team: { abbreviation: 'SEA', displayName: 'Seahawks', shortDisplayName: 'Seahawks' }, score: '17' }
+            ]
+          }
+        ]
+      },
+      drives: {
+        previous: [
+          {
+            id: 'd1',
+            team: { abbreviation: 'SF' },
+            plays: [
+              {
+                id: 'p1',
+                period: { number: 4 },
+                clock: { displayValue: '04:00' },
+                start: { down: 4, distance: 5, yardsToEndzone: 34, possessionText: 'SEA 34' },
+                end: { down: 1, distance: 10, yardsToEndzone: 100, possessionText: 'SF 0' },
+                statYardage: 0,
+                text: 'J.Moody 52 yard field goal is BLOCKED (D.Witherspoon), Center-T.Pepper, Holder-M.Wishnowsky, RECOVERED by SEA-T.Woolen at SEA 38. T.Woolen for 62 yards, TOUCHDOWN.'
+              },
+              {
+                id: 'p2',
+                period: { number: 4 },
+                clock: { displayValue: '03:00' },
+                start: { down: 4, distance: 8, yardsToEndzone: 66, possessionText: 'SF 34' },
+                end: { down: 1, distance: 10, yardsToEndzone: 18, possessionText: 'SEA 18' },
+                statYardage: 0,
+                text: 'M.Wishnowsky punts 48 yards to SEA 18, Center-T.Pepper. J.Smith-Njigba MUFFS catch, RECOVERED by SF-G.Odum at SEA 18.'
+              },
+              {
+                id: 'p3',
+                period: { number: 4 },
+                clock: { displayValue: '02:30' },
+                start: { down: 1, distance: 10, yardsToEndzone: 18, possessionText: 'SEA 18' },
+                end: { down: 2, distance: 12, yardsToEndzone: 20, possessionText: 'SEA 20' },
+                statYardage: -2,
+                text: 'C.McCaffrey up the middle to SEA 20 for -2 yards. FUMBLES, RECOVERED by SF-T.Williams at SEA 20.'
+              }
+            ]
+          }
+        ]
+      }
+    },
+    { activeTeam: getTeamByAbbr('SF') }
+  );
+  const gPlays = (gc?.drivesChrono || []).flatMap(d => d.plays || []);
+  const gp = id => gPlays.find(x => x.id === id);
+  assert.equal(gp('p1')?.isScoring, true);
+  assert.equal(gp('p1')?.isTouchdown, true);
+  assert.equal(gp('p1')?.isTurnover, true);
+  assert.equal(gp('p1')?.headline, 'Blocked 52-yd FG Return TD');
+  assert.equal(gp('p2')?.isTurnover, true, 'Muffed punt recovered by kicking team SF MUST be turnover');
+  assert.equal(gp('p3')?.isTurnover, false, 'Own-team fumble recovered by SF MUST NOT be turnover');
+});
+
+test('G3: Trade initials (A.J. Brown), ESPN Panel L.A. Rams, Worker RT filter, semicolon record repair & TTS currency/ranges', () => {
+  assert.equal(normalizePositionBucket('edge rusher'), 'EDGE');
+  assert.equal(normalizePositionBucket('offensive tackle'), 'OT');
+  assert.equal(normalizePositionBucket('inside linebacker'), 'LB');
+
+  const tr = parseTradeSentenceForTeam(
+    'Acquired WR A.J. Brown and a 2027 5th-round pick from the Philadelphia Eagles in exchange for a 2027 1st-round pick.',
+    getTeamByAbbr('SF'),
+    '2026-10-28',
+    'https://www.49ers.com/team/transactions'
+  );
+  assert.equal(tr?.player, 'A.J. Brown', 'A.J. initials must never be rejected by article-word guard');
+  assert.equal(tr?.partnerAbbr, 'PHI');
+
+  const espnLar = parseEspnPanelArticle(
+    { headline: 'NFL Power Rankings Week 2', url: 'https://www.espn.com/nfl/story/_/id/41000001/nfl-power-rankings-week-2' },
+    '<h2>1. <a href="https://www.espn.com/nfl/team/_/name/lar">L.A. Rams</a> (1-0)</h2><p><strong>Last week:</strong> 2</p><p>Won in O.T.</p>',
+    'LAR'
+  );
+  assert.equal(espnLar?.rank, 1, 'ESPN Panel abbreviated "L.A. Rams" heading must parse rank 1');
+
+  const synHtml = `<script type="application/json" id="__NEXT_DATA__">${JSON.stringify({
+    props: {
+      pageProps: {
+        timeline: {
+          entries: [
+            {
+              type: 'tweet',
+              content: {
+                tweet: {
+                  id_str: '1900000000000000011',
+                  created_at: new Date().toUTCString(),
+                  full_text: '49ers practice update: Brock Purdy is a full participant today.',
+                  user: { screen_name: 'MaioccoNBCS', name: 'Matt Maiocco' }
+                }
+              }
+            },
+            {
+              type: 'tweet',
+              content: {
+                tweet: {
+                  id_str: '1900000000000000012',
+                  created_at: new Date().toUTCString(),
+                  full_text: 'RT @Someone: Retweet must be skipped',
+                  retweeted_status: { id_str: '1899999999' },
+                  user: { screen_name: 'MaioccoNBCS', name: 'Matt Maiocco' }
+                }
+              }
+            }
+          ]
+        }
+      }
+    }
+  })}</script>`;
+  const synParsed = parseOfficialXSyndicationTimelineHtml(synHtml, { handle: 'MaioccoNBCS', team: getTeamByAbbr('SF') });
+  assert.equal(synParsed.length, 1, 'Worker X syndication parser must skip retweets');
+
+  // Semicolon-separated hypothetical must NOT suppress record repair in preceding clause
+  const rep = repairHallucinatedTeamRecordsInText(
+    'After a 10-7 Rams loss, the 49ers visit the 2-10 Giants; he could start 10-12 games.',
+    {
+      meta: { teamAbbr: 'SF', teamRecord: '8-5' },
+      seasonal: {
+        playoffPicture: {
+          simulatorInputs: {
+            conferenceTeams: [
+              { abbr: 'SF', wins: 8, losses: 5, ties: 0 },
+              { abbr: 'LAR', wins: 9, losses: 4, ties: 0 },
+              { abbr: 'NYG', wins: 4, losses: 9, ties: 0 }
+            ]
+          }
+        }
+      }
+    }
+  );
+  assert.ok(rep.includes('10-7 Rams loss') && rep.includes('4-9 Giants'), `Unexpected record repair: ${rep}`);
+
+  // TTS: no literal '$' on "$35 million", natural "10 to 12 games"
+  const spoken = humanizeNflTextForTts('Cap space is $35 million and he could start 10-12 games.');
+  assert.ok(!/\$/.test(spoken) && /35 million dollars/i.test(spoken), `Unexpected currency TTS: ${spoken}`);
+  assert.ok(/10 to 12 games/i.test(spoken), `Unexpected range TTS: ${spoken}`);
+});
+
+// --- WORKSTREAM H: Permanent Static Regex Zero-Defect Invariant ---
+test('H1: Static regex zero-defect invariant across all src/, scripts/, and worker/ JS/MJS files', () => {
+  const dirs = ['src', 'scripts', 'worker'];
+  const files = [];
+  const walk = d => {
+    for (const ent of fs.readdirSync(d, { withFileTypes: true })) {
+      const p = path.join(d, ent.name);
+      if (ent.isDirectory()) walk(p);
+      else if (/\.(?:js|mjs)$/.test(ent.name)) files.push(p);
+    }
+  };
+  for (const d of dirs) walk(path.join(ROOT, d));
+
+  const deadStemsRe = /\\b\([^)\n]*\|(?:injur|acquir|waiv|restructur|aggravat|evaluat|speculat|prorat|celebrat)(?:\||\\b|\))/i;
+  const badHashBoundaryRe = /\\b#\?/;
+  const badNegContractionRe = /\\bn\[['’]\]\?t\\b/;
+  const violations = [];
+
+  for (const f of files) {
+    const rel = path.relative(ROOT, f);
+    const lines = fs.readFileSync(f, 'utf8').split('\n');
+    for (let i = 0; i < lines.length; i += 1) {
+      const line = lines[i];
+      if (deadStemsRe.test(line)) violations.push(`${rel}:${i + 1} truncated stem inside \\b(...)\\b`);
+      if (badHashBoundaryRe.test(line)) violations.push(`${rel}:${i + 1} broken \\b#? boundary before hashtag`);
+      if (badNegContractionRe.test(line)) violations.push(`${rel}:${i + 1} broken \\bn['’]?t\\b boundary`);
+    }
+  }
+  assert.deepEqual(violations, [], `Static regex defects found:\n${violations.join('\n')}`);
 });
 
 console.log(`\nText-Parsing Hardening QA Summary: ${passed} passed, ${failed} failed.`);

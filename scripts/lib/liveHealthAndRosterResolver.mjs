@@ -551,7 +551,7 @@ export function resolveAuthoritativeRosterPlayerStatus({
     const mentionedInBreakingAcquisition =
       fullLower.length >= 5 &&
       String(recentNewsText || '').toLowerCase().includes(fullLower) &&
-      /\b(trade|traded|acquir|sign|signed|claim|claimed|waiver|roster|reinstate)\b/i.test(recentNewsText);
+      /\b(trades?|traded|trading|acquir(?:e|ed|es|ing)|sign(?:s|ed|ing)?|claim(?:s|ed|ing)?|waiver|roster|reinstate[ds]?)\b/i.test(recentNewsText);
 
     const isCorroboratedAddition =
       onDepthChart ||

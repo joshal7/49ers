@@ -35,7 +35,11 @@ import {
   normalizeAnyTeamAbbr,
   resolveExplicitQueryTeam
 } from '../src/config/teamRegistry.js';
-import { resolveTeamBeatRssFeeds } from '../scripts/lib/teamMediaFeeds.mjs';
+import {
+  extractRssChannelTzOffset,
+  parseRssPubDateMs,
+  resolveTeamBeatRssFeeds
+} from '../scripts/lib/teamMediaFeeds.mjs';
 import {
   buildCrossTeamReturnHref,
   parseCrossTeamReturnFromSearch
@@ -1226,6 +1230,8 @@ export function parseOfficialXSyndicationTimelineHtml(
     const rawText = normalizeMultilineSocialText(
       decodeHtmlEntities(String(tw.full_text || tw.text || '')).replace(/https?:\/\/t\.co\/[A-Za-z0-9]+/gi, '')
     );
+    // Skip raw retweets so third-party reposts never misattribute authorship or pollute live beat feeds
+    if (tw.retweeted_status || /^RT\s+@[A-Za-z0-9_]+:/i.test(rawText)) continue;
     const quotedText = normalizeMultilineSocialText(
       decodeHtmlEntities(String(tw.quoted_status?.full_text || tw.quoted_status?.text || '')).replace(
         /https?:\/\/t\.co\/[A-Za-z0-9]+/gi,
@@ -2353,6 +2359,7 @@ export default {
         };
 
         // Parse Official Club News RSS into live wire
+        const clubRssTz = extractRssChannelTzOffset(rssXml);
         for (const m of (rssXml || '').matchAll(/<item\b[\s\S]*?<\/item>/gi)) {
           if (items.length >= 45) break;
           const b = m[0];
@@ -2366,7 +2373,7 @@ export default {
           seenUrls.add(link);
           const pubRaw = decodeWorkerXml((b.match(/<(pubDate|published|updated)[^>]*>([\s\S]*?)<\/\1>/i) || [])[2] || '');
           const img = extractWorkerRssImg(b);
-          const pubMs = pubRaw ? Date.parse(pubRaw) : nowEdgeMs;
+          const pubMs = parseRssPubDateMs(pubRaw, clubRssTz, nowEdgeMs);
           items.push({
             id: `${team.abbr.toLowerCase()}_clubrss_${items.length}`,
             type: 'article',
@@ -2392,6 +2399,7 @@ export default {
         }
 
         // Parse Official Club Videos RSS into live wire (instant official TD & locker-room clips)
+        const clubVidRssTz = extractRssChannelTzOffset(clubVideosXml);
         for (const m of (clubVideosXml || '').matchAll(/<item\b[\s\S]*?<\/item>/gi)) {
           if (items.length >= 58) break;
           const b = m[0];
@@ -2405,7 +2413,7 @@ export default {
           seenUrls.add(link);
           const pubRaw = decodeWorkerXml((b.match(/<(pubDate|published|updated)[^>]*>([\s\S]*?)<\/\1>/i) || [])[2] || '');
           const img = extractWorkerRssImg(b);
-          const pubMs = pubRaw ? Date.parse(pubRaw) : nowEdgeMs;
+          const pubMs = parseRssPubDateMs(pubRaw, clubVidRssTz, nowEdgeMs);
           const clubVidDur = clubVideoDurMap.get(link.replace(/\/+$/, '').toLowerCase()) || undefined;
           items.push({
             id: `${team.abbr.toLowerCase()}_clubvid_${items.length}`,
@@ -2428,6 +2436,7 @@ export default {
         }
 
         // Parse Pro Football Rumors team feed into live wire
+        const pfrRssTz = extractRssChannelTzOffset(pfrXml);
         for (const m of (pfrXml || '').matchAll(/<item\b[\s\S]*?<\/item>/gi)) {
           if (items.length >= 68) break;
           const b = m[0];
@@ -2440,7 +2449,7 @@ export default {
           if (isPromotionalAdvertisement({ type: 'article', title, summary, url: link })) continue;
           seenUrls.add(link);
           const pubRaw = decodeWorkerXml((b.match(/<(pubDate|published|updated)[^>]*>([\s\S]*?)<\/\1>/i) || [])[2] || '');
-          const pubMs = pubRaw ? Date.parse(pubRaw) : nowEdgeMs;
+          const pubMs = parseRssPubDateMs(pubRaw, pfrRssTz, nowEdgeMs);
           items.push({
             id: `${team.abbr.toLowerCase()}_pfrlive_${items.length}`,
             type: 'article',
@@ -2493,6 +2502,7 @@ export default {
           const xml = teamFeedXmls[sIdx] || '';
           if (!xml) return;
           scanXmlForX(xml);
+          const channelTzOffset = extractRssChannelTzOffset(xml);
           const blocks = xml.match(/<(?:item|entry)\b[\s\S]*?<\/(?:item|entry)>/gi) || [];
           for (const block of blocks.slice(0, 12)) {
             const title = decodeWorkerXml((block.match(/<title[^>]*>([\s\S]*?)<\/title>/i) || [])[1] || '');
@@ -2513,7 +2523,7 @@ export default {
             if (isPromotionalAdvertisement({ type: 'article', title, summary, url: link })) continue;
             if (isCommercialFantasyOrBettingFiller(title, summary, link) || isStaleSeasonHeadline(title)) continue;
             if ((src.filterByTeam || src.sfOnly) && teamMentionRe && !teamMentionRe.test(`${title} ${summary}`)) continue;
-            const pubMs = pubRaw ? Date.parse(pubRaw) : nowEdgeMs;
+            const pubMs = parseRssPubDateMs(pubRaw, channelTzOffset, nowEdgeMs);
             if (Number.isFinite(pubMs) && nowEdgeMs - pubMs > 14 * 86_400_000) continue;
             seenUrls.add(link);
             items.push({

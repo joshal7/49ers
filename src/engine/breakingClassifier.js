@@ -85,7 +85,7 @@ function getAllNflTeamSubjectBeforeReturnRegex() {
     .map(tok => escapeRegexToken(tok).replace(/\\ /g, '\\s+'))
     .join('|');
   ALL_NFL_TEAM_SUBJECT_BEFORE_RETURN_REGEX_CACHE = new RegExp(
-    `\\b#?(?:${pat})(?:['’]s?)?\\s+(?:is\\s+|are\\s+|'s\\s+|’s\\s+|'re\\s+|’re\\s+|right\\s+|firmly\\s+|suddenly\\s+|now\\s+)*(?:back\\s+in\\s+the\\s+game|back\\s+on\\s+the\\s+field|returning\\s+to\\s+the\\s+game|returned\\s+to\\s+(?:the\\s+)?game)\\b`,
+    `(?:(?<![a-z0-9])#|\\b)(?:${pat})(?:['’]s?)?\\s+(?:is\\s+|are\\s+|'s\\s+|’s\\s+|'re\\s+|’re\\s+|right\\s+|firmly\\s+|suddenly\\s+|now\\s+)*(?:back\\s+in\\s+the\\s+game|back\\s+on\\s+the\\s+field|returning\\s+to\\s+the\\s+game|returned\\s+to\\s+(?:the\\s+)?game)\\b`,
     'i'
   );
   return ALL_NFL_TEAM_SUBJECT_BEFORE_RETURN_REGEX_CACHE;
@@ -214,10 +214,10 @@ const FIRST_PERSON_MEMOIR_OR_ESSAY_LEAD_REGEX =
   /^\s*(?:I\s+(?:was|remember|watched|sat|spent|still\s+remember|grew\s+up|once|first|have\s+always|used\s+to)\b|When\s+I\s+(?:was|watched|sat|first)\b)/;
 
 const SPELLED_RETROSPECTIVE_YEARS_AGO_REGEX =
-  /\b(?:(?:two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty(?:-\w+)?|thirty|forty|fifty|\d+)\s+years\s+ago|(?:a\s+decade|decades)\s+ago)\b/i;
+  /(?:^\s*(?:one|a|1)\s+year\s+ago\b|\b(?:(?:one|a|\d+)\s+years?\s+ago\s+today|(?:two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty(?:-\w+)?|thirty|forty|fifty|\d+)\s+years\s+ago|(?:a\s+decade|decades)\s+ago|(?:on\s+)?this\s+day\s+in\s+(?:19|20)\d{2})\b)/i;
 
 const ANALYTICAL_QUESTION_HEADLINE_REGEX =
-  /^\s*(?:how|why|what|can|could|should|where)\b[^.!?\n]{8,}\?\s*$/i;
+  /^\s*(?:how|why|what|can|could|should|where|when|who|which|did|do|does|will|would|is|are|was|were|has|have)\b[^.!?\n]{8,}\?\s*$/i;
 
 function stripNonActiveInjuryReferences(text = '') {
   return String(text || '').replace(NON_ACTIVE_INJURY_REFERENCE_CLAUSE_REGEX, ' ').replace(/\s+/g, ' ').trim();
@@ -268,7 +268,7 @@ const OFFICIAL_GAMEDAY_INACTIVES_REGEX =
   /\b(official(?:ly)?\s+(?:week\s+\d+\s+)?inactives?\b|inactives?\s+(?:vs\.?|versus|against|at|for\s+week\s+\d+)|week\s+\d+\s+inactives?\b|declared\s+inactive|officially\s+inactive|officially\s+active|active\s+(?:vs\.?|versus|against)\b|inactives?\s*[:—–-])\b/i;
 
 const LEAD_PERMANENT_OR_POSTGAME_EXCLUSION_REGEX =
-  /\b(arrested|taken into custody|charged with|indicted|suspended|commissioner['’]?s exempt|under (?:nfl |league |police |federal )?investigation|lawsuit|ownership|fired|relieved of (?:his|their) duties|hired as|named (?:head coach|offensive coordinator|defensive coordinator|gm|general manager)|\btrade[!: ]|agree[sd]? to (?:a )?trade|completing a trade|finalizing a trade|sending [\s\S]{0,60}to (?:the )?[a-z0-9 .'-]{2,28}|traded (?:to|for)|officially (?:acquire[sd]?|acquiring|re-acquir(?:e[sd]?|ing)|trade[sd]? for)|has been traded|agreed to terms|contract extension|signed a \d+-year|signs a \d+-year|restructured his contract|salary cap|cap space|reinstat(?:e|ed|ement)|left squad|hires? [a-z .'-]+ as agent|eyes return to (?:the )?nfl|bonus (?:repayment|forfeiture)|placed on injured reserve|placed [a-z .'()-]+ on (?:injured reserve|ir)\b|put [a-z .'()-]+ on ir\b|lose [a-z .'()-]+ to (?:ir|season-ending)|designate[sd]? (?:dt |wr |rb |cb |lb |te |ol |de |qb |s )?[a-z .'-]{2,28} (?:for|to) return|open(?:ed|s|ing)? [a-z .'-]{0,32}(?:21-day )?practice window|21-day (?:practice )?window|activated (?:[a-z .'-]{2,28} )?(?:from|off) (?:ir|injured reserve)|\bwaived\b|officially released|has been released|have released|roster moves?:|signed [a-z .'()-]+ to (?:the )?(?:active roster|53-man roster|practice squad)|out for (?:the )?(?:rest of (?:the )?)?(?:\d{4} )?season|miss the (?:remainder|rest) of the (?:\d{4} )?season|season-ending|done for the season|season likely over|undergo(?:ing|es)? (?:season-ending )?surgery|needs? surgery|fractured|broken (?:ankle|leg|arm|foot|collarbone|wrist|hand|fibula|tibia)|torn (?:acl|achilles|pectoral|meniscus|patellar)|carted (?:off|to|away|from|back|into|down)|(?:onto|on|into)\s+(?:a|the)\s+(?:medical\s+)?cart|cart\s+(?:is\s+)?(?:coming\s+)?out|air\s*cast|questionable to return|doubtful to return|ruled out for the rest|will not return|won['’]?t return|did not return|left (?:sunday|monday|thursday|saturday|the )['’]?s? game|exited (?:sunday|monday|thursday|saturday|the )['’]?s? game|suffered (?:a|an|injuries)\b|sustained (?:a|an)\b|\d+-\d+ (?:win|loss|victory)|(?<!\bto\s)(?<!\bcan\s)(?<!\bcould\s)(?<!\bwill\s)(?<!\bmust\s)(?<!\bshould\s)beat(?:s)? (?:the )?[a-z]+|blowout\s+(?:week\s+\d+\s+)?win|dismantl(?:e|es|ed|ing)|franchise history|pff\s+grades?|snap\s+counts?|postgame\s+(?:grades?|takeaways?|recap|transcript|press)|game\s+recap|reaches career milestone|amid [a-z]+ game|reacts? to (?:bounce-back )?win|react following)\b/i;
+  /\b(arrested|taken into custody|charged with|indicted|arraigned|felony|misdemeanor|suspended|commissioner['’]?s exempt|under (?:nfl |league |police |federal )?investigation|lawsuit|ownership|fired(?!\s+(?:up|a\b|an\b|off|back|into|toward|to\b|over|through|away|out|at\b|from\b))|relieved of (?:his|their) duties|hired as|named (?:head coach|offensive coordinator|defensive coordinator|gm|general manager)|\btrade[!: ]|agree[sd]? to (?:a )?trade|completing a trade|finalizing a trade|sending [\s\S]{0,60}to (?:the )?[a-z0-9 .'-]{2,28}|traded (?:to|for)|officially (?:acquire[sd]?|acquiring|re-acquir(?:e[sd]?|ing)|trade[sd]? for)|has been traded|agreed to terms|contract extension|signed a \d+-year|signs a \d+-year|restructured his contract|salary cap|cap space|reinstat(?:e|ed|ement)|left squad|hires? [a-z .'-]+ as agent|eyes return to (?:the )?nfl|bonus (?:repayment|forfeiture)|placed on injured reserve|placed [a-z0-9 .'’()-]{2,44} on (?:injured reserve|ir)\b|put [a-z0-9 .'’()-]{2,44} on ir\b|lose [a-z0-9 .'’()-]{2,44} to (?:ir|season-ending)|designate[sd]? [a-z0-9 .'’()-]{2,44} (?:for|to) return|open(?:ed|s|ing)? [a-z0-9 .'’()-]{0,44}(?:21-day )?practice window|21-day (?:practice )?window|activated (?:[a-z0-9 .'’()-]{2,44} )?(?:from|off) (?:ir|injured reserve)|\bwaived\b|officially released|has been released|have released|roster moves?:|signed [a-z0-9 .'’()-]{2,44} to (?:the )?(?:active roster|53-man roster|practice squad)|out for (?:the )?(?:rest of (?:the )?)?(?:\d{4} )?season|miss the (?:remainder|rest) of the (?:\d{4} )?season|season-ending|done for the season|season likely over|undergo(?:ing|es)? (?:season-ending )?surgery|needs? surgery|fractured|broken (?:ankle|leg|arm|foot|collarbone|wrist|hand|fibula|tibia)|torn (?:acl|achilles|pectoral|meniscus|patellar)|carted (?:off|to|away|from|back|into|down)|(?:onto|on|into)\s+(?:a|the)\s+(?:medical\s+)?cart|cart\s+(?:is\s+)?(?:coming\s+)?out|air\s*cast|questionable to return|doubtful to return|ruled out for the rest|will not return|won['’]?t return|did not return|left (?:sunday|monday|thursday|saturday|the )['’]?s? game|exited (?:sunday|monday|thursday|saturday|the )['’]?s? game|suffered (?:a|an|injuries)\b|sustained (?:a|an)\b|\d+-\d+ (?:win|loss|victory)|(?<!\bto\s)(?<!\bcan\s)(?<!\bcould\s)(?<!\bwill\s)(?<!\bmust\s)(?<!\bshould\s)beat(?:s)? (?:the )?[a-z]+|blowout\s+(?:week\s+\d+\s+)?win|dismantl(?:e|es|ed|ing)|franchise history|pff\s+grades?|snap\s+counts?|postgame\s+(?:grades?|takeaways?|recap|transcript|press)|game\s+recap|reaches career milestone|amid [a-z]+ game|reacts? to (?:bounce-back )?win|react following)\b/i;
 
 const EPHEMERAL_PRE_GAME_SLATE_NOISE_REGEX =
   /\b(how to watch|where to watch|ways to watch|watch,?\s*listen|tv,?\s*stream|viewing guide|broadcast (?:info|crew|team|map)|tv channel|live stream|announcers? (?:for|announced)|referee assignment|officiating crew|game preview|matchup preview|previewing week \d+|previews? week \d+|week \d+ preview|bold predictions?|score predictions?|staff predictions?|expert picks|against the spread|best bets|betting odds|point spread|over\/under picks?|moneyline|odds,?\s*picks|keys to (?:victory|winning|beat(?:ing)?|a win)|how (?:the )?[a-z0-9 .'-]{2,28}\s+can beat|things to watch (?:for )?(?:in|ahead of|before|vs\.?|against)|matchups? to watch|players? to watch|what to watch for|uniform combination|wearing (?:red|white|black|blue|green|gold|throwback|color rush|all-white|all-black|alternate) (?:jerseys?|uniforms?)|weather forecast (?:for|ahead of)|game-?day weather|kickoff weather|speak(?:s|ing)? ahead of|talks? ahead of|preview(?:s|ing)? (?:sunday|monday|thursday|saturday|week \d+))\b/i;
@@ -283,7 +283,7 @@ const CLUSTER_NON_AVAILABILITY_EXCLUSION_REGEX =
   /\b(salary cap|cba rollover|front office ledger|trade window|pass-rush geometry|cpoe|out for (?:the )?season|season-ending)\b/i;
 
 const SPECULATIVE_OR_RETROSPECTIVE_EXCLUSION_REGEX =
-  /\b(mock trade|trade proposal|trade idea|trade pitch|hypothetical|what if|(?:^|[\s"“‘])(?:if|should|could|would)\s+the\s+[a-z0-9'. -]{2,26}\s+(?:trade|sign|acquire|cut|release|extend|fire|draft)\b|optimistic\s+(?:the\s+[a-z0-9'. -]{2,24}\s+)?(?:could|might|may|will)\s+(?:open|activate|designate)|in\s+line\s+to\s+be\s+activated\b[\s\S]{0,45}\bif\b|potential\s+(?:trade|extension|signing|cut|target)|predicting\b|rumored\s+(?:trade|extension|signing)|projected\s+(?:extension|contract|trade)|contract\s+extension\s+talks|extension\s+talks\s+expected|flashback|on this day|\d+\s+years ago|way-too-early|mailbag|merch|promo code)\b/i;
+  /(?:(?:^|[\n:])\s*(?:one|a|1)\s+year\s+ago\b|\b(?:mock trade|trade proposal|trade idea|trade pitch|hypothetical|what if|(?:^|[\s"“‘])(?:if|should|could|would|might|may)\s+(?:the\s+)?[a-z0-9'. -]{2,26}\s+(?:trade|sign|acquire|cut|release|extend|fire|draft|place|put|waive|activate)\b|optimistic\s+(?:the\s+[a-z0-9'. -]{2,24}\s+)?(?:could|might|may|will)\s+(?:open|activate|designate)|in\s+line\s+to\s+be\s+activated\b[\s\S]{0,45}\bif\b|potential\s+(?:trade|extension|signing|cut|target)|predicting\b|rumored\s+(?:trade|extension|signing)|projected\s+(?:extension|contract|trade)|contract\s+extension\s+talks|extension\s+talks\s+expected|flashback|on this day|(?:on\s+)?this day in (?:19|20)\d{2}|(?:one|a|\d+)\s+years?\s+ago\s+today|\d+\s+years ago|way-too-early|mailbag|merch|promo code)\b)/i;
 
 /**
  * Guards against secondary commentary, podium explainers, post-move reactions, human-interest trivia,
@@ -308,14 +308,14 @@ const NON_TRANSACTION_RELEASE_REGEX =
  * then `ROSTER MOVE` / `INJURY UPDATE` up to 30h). Covers ALL real NFL insider trade/acquisition phrasings!
  */
 const TIER1_MAJOR_BREAKING_EVENT_REGEX =
-  /\b(arrested|taken into custody|charged with|indicted|arraigned|felony|misdemeanor|\bdui\b|\bdwi\b|suspended (?:by the nfl|without pay|\d+\s+games?)|commissioner['’]?s exempt|under (?:nfl |league |police |federal )?investigation|lawsuit|sued\b|\btrade[!:]\s*(?:the\s+)?[a-z0-9 .'-]{2,40}\s+(?:are|is)\s+(?:sending|trading|dealing)|trade\s+alert:|agree[sd]? to (?:a )?trade|completing a trade|finalizing a trade|has been traded|sending [\s\S]{1,65}\bto (?:the )?(?:49ers|san francisco|niners)|heading to (?:the )?(?:49ers|san francisco|niners) [\s\S]{1,45}\bfor a (?:\d{4} )?[a-z0-9-]+(?:-round)? pick|swap draft pick for|(?:49ers|san francisco|niners) (?:officially )?(?:trade[sd]? for|acquire[sd]?|acquiring|re-acquir(?:e[sd]?|ing)|have (?:officially )?acquired|officially announce [\s\S]{0,30}trade)|traded (?:to|for) (?:the )?(?:49ers|san francisco|niners|wr|dt|de|cb|lb|qb|rb|te|ot|og)|49ers roster move:\s*acquired|agreed to terms|(?:agreed|agreeing|signed|signs|signing|finalized|finalizing|inked|inks)\b[^.;]{0,42}\bcontract extension|signed a \d+-year|signs a \d+-year|fired(?!\s+(?:up|a\b|an\b|off|back|into|toward|to\b|over|through|away|out|at\b|from\b))|relieved of (?:his|their) duties|parted ways with|stepping down|announced his retirement|lose [a-z .'-]{2,28} (?:for the season|to season-ending)|out for (?:the )?(?:rest of (?:the )?)?(?:\d{4} )?season|season-ending (?:ankle|knee|achilles|acl|shoulder|pectoral|injury|surgery)|torn (?:acl|achilles|pectoral|patellar))\b/i;
+  /\b(arrested|taken into custody|charged with|indicted|arraigned|felony|misdemeanor|\bdui\b|\bdwi\b|suspended (?:by the nfl|without pay|\d+\s+games?)|commissioner['’]?s exempt|under (?:nfl |league |police |federal )?investigation|lawsuit|sued\b|\btrade[!:]\s*(?:the\s+)?[a-z0-9 .'-]{2,40}\s+(?:are|is)\s+(?:sending|trading|dealing)|trade\s+alert:|agree[sd]? to (?:a )?trade|completing a trade|finalizing a trade|has been traded|(?:sending|trading|dealing) [\s\S]{1,65}\bto (?:the )?#?(?:49ers|san francisco|niners)|heading to (?:the )?#?(?:49ers|san francisco|niners) [\s\S]{1,45}\bfor a (?:\d{4} )?[a-z0-9-]+(?:-round)? pick|swap draft pick for|(?:49ers|san francisco|niners) (?:officially )?(?:trade[sd]? for|acquire[sd]?|acquiring|re-acquir(?:e[sd]?|ing)|have (?:officially )?acquired|officially announce [\s\S]{0,30}trade)|traded (?:to|for) (?:the )?#?(?:49ers|san francisco|niners|wr|dt|de|cb|lb|qb|rb|te|ot|og)|49ers roster move:\s*acquired|agreed to terms|(?:agreed|agreeing|signed|signs|signing|finalized|finalizing|inked|inks)\b[^.;]{0,42}\bcontract extension|signed a \d+-year|signs a \d+-year|fired(?!\s+(?:up|a\b|an\b|off|back|into|toward|to\b|over|through|away|out|at\b|from\b))|relieved of (?:his|their) duties|parted ways with|stepping down|announced his retirement|lose [a-z .'-]{2,28} (?:for the season|to season-ending)|out for (?:the )?(?:rest of (?:the )?)?(?:\d{4} )?season|season-ending (?:ankle|knee|achilles|acl|shoulder|pectoral|injury|surgery)|torn (?:acl|achilles|pectoral|patellar))\b/i;
 
 /**
  * Tier-2 Official Roster Moves, IR Designations & Acute Status Rulings (`BREAKING` badge strictly when <= 4.5h old,
  * then `ROSTER MOVE` / `INJURY UPDATE`).
  */
 const TIER2_ROSTER_OR_STATUS_MOVE_REGEX =
-  /(\bbreaking:|just in:|\bdesignate[sd]? (?:dt |wr |rb |cb |lb |te |ol |de |qb |s )?[a-z .'-]{2,28} (?:for|to) return|open(?:ed|s|ing)? [a-z .'-]{2,28}(?:21-day )?practice window|reinstated|activated (?:[a-z .'-]{2,28} )?(?:from|off) (?:ir|injured reserve)|placed (?:[a-z .'-]{2,28} )?on (?:injured reserve|ir)\b|put [a-z .'-]{2,28} on ir\b|signed (?:[a-z .'-]{2,28} )?to (?:the )?(?:active roster|53-man roster)|claimed [a-z .'-]{2,28} off waivers|restructured (?:his\s+contract|(?:dt |wr |rb |cb |lb |te |ol |de |qb |s )?[a-z .'-]{3,28})|converted \$[\d.]+m of [a-z .'-]{3,28}['’]?s [\s\S]{0,35}into signing bonus|\bwaived\b|has been released|have released|officially released|released from (?:ir|injured reserve|the practice squad)|\breleased\s+(?:veteran\s+|rookie\s+)?(?:qb|rb|fb|wr|te|ol|ot|og|c|dl|de|dt|nt|edge|lb|ilb|olb|cb|db|s|k|p|ls)\b|49ers roster move:)/i;
+  /(\bbreaking:|just in:|\bdesignat(?:e[sd]?|ing) [a-z0-9 .'’()-]{2,44} (?:for|to) return|open(?:ed|s|ing)? [a-z0-9 .'’()-]{2,44}(?:21-day )?practice window|reinstated|activat(?:e[sd]?|ing) (?:[a-z0-9 .'’()-]{2,44} )?(?:from|off) (?:ir|injured reserve|pup)|plac(?:e[sd]?|ing) (?:[a-z0-9 .'’()-]{2,44} )?on (?:injured reserve|ir)\b|put(?:ting|s)? [a-z0-9 .'’()-]{2,44} on ir\b|sign(?:s|ed|ing)? (?:[a-z0-9 .'’()-]{2,44} )?to (?:the )?(?:active roster|53-man roster)|claim(?:s|ed|ing)? [a-z0-9 .'’()-]{2,44} off waivers|restructur(?:e[sd]?|ing) (?:his\s+contract|(?:dt |wr |rb |cb |lb |te |ol |de |qb |s )?[a-z0-9 .'’()-]{3,36})|converted \$[\d.]+m of [a-z0-9 .'’-]{3,36}['’]?s [\s\S]{0,35}into signing bonus|\bwaiv(?:e|es|ed)\b|has been released|have released|officially released|released from (?:ir|injured reserve|the practice squad)|\breleased\s+(?:veteran\s+|rookie\s+)?(?:qb|rb|fb|wr|te|ol|ot|og|c|dl|de|dt|nt|edge|lb|ilb|olb|cb|db|s|k|p|ls)\b|\b[a-z0-9]+ roster moves?:)/i;
 
 const MINOR_PRACTICE_SQUAD_MOVE_REGEX =
   /\b(signed [\s\S]{0,35}to (?:the )?practice squad|practice squad|elevated [\s\S]{0,30}from (?:the )?practice squad|standard elevation)\b/i;
@@ -412,12 +412,13 @@ const NON_FILM_PODIUM_OR_RECAP_VIDEO_REGEX =
   /\b(press conference|media availability|locker room|podium|postgame interview|explains why|reveals (?:why|what)|discusses addition|pumped about|previews week \d+|ways to watch|highlights|reacts to|trade rumor|mailbag)\b/i;
 
 export function extractFirstLeadSentence(text = '') {
-  const s = String(text || '')
+  const preMasked = String(text || '')
+    .replace(/(^|\n|:\s*)(\d{1,2})\.(?=\s+[A-Z])/g, '$1$2\u0000')
     .replace(/\s+/g, ' ')
     .trim();
-  if (!s) return '';
-  // Temporarily mask periods in initials (C.J., A.J.), time (a.m., p.m.), months, and common abbreviations
-  const masked = s
+  if (!preMasked) return '';
+  // Temporarily mask periods in initials (C.J., A.J.), time (a.m., p.m.), months, numbered list items (`1. Name`), and common abbreviations
+  const masked = preMasked
     .replace(/\b([A-Z])\.\s*([A-Z])\./g, '$1\u0000$2\u0000')
     .replace(/\b([A-Z])\.(?=\s+[A-Z])/g, '$1\u0000')
     .replace(/\b(a|p)\.m\./gi, '$1\u0000m\u0000')
@@ -523,7 +524,7 @@ export function classifyNewsItemCategory(item = {}) {
       return 'film';
     }
     if (!isTweetStreamClip) {
-      if (/\b(trade|traded|acquir|sign|waiv|roster|cap|contract|restructur)\b/i.test(title)) {
+      if (/\b(trades?|traded|trading|acquir(?:e|ed|es|ing)|sign(?:s|ed|ing)?|waiv(?:e|ed|es|ing|er)|roster|cap|contract|restructur(?:e|ed|es|ing))\b/i.test(title)) {
         return 'roster';
       }
       return 'beat';
@@ -604,7 +605,7 @@ export function classifyNewsItemCategory(item = {}) {
   }
 
   if (
-    /\b(trade(?!\s+value\s+chart)|acquir|cap space|salary cap|dead money|restructure|extension|contract|roster|waive[sd]?|signed(?!\s+autographs?)|practice squad)\b/i.test(
+    /\b(trades?(?!\s+value\s+chart)|traded|trading|acquir(?:e|ed|es|ing)|cap space|salary cap|dead money|restructur(?:e|ed|es|ing)|extension|contract|roster|waive[sd]?|signed(?!\s+autographs?)|practice squad)\b/i.test(
       lead
     ) &&
     !SPECULATIVE_OR_RETROSPECTIVE_EXCLUSION_REGEX.test(lead) &&
@@ -614,14 +615,14 @@ export function classifyNewsItemCategory(item = {}) {
   }
 
   const leadNoInjuryIdioms = lead.replace(
-    /\b(?:questionable\s+(?:call|flag|decision|play[- ]call|officiating)|(?:take|took|taking)\s+a\s+knee|achilles['’]?\s+heel)\b/gi,
+    /\b(?:questionable\s+(?:call|flag|decision|play[- ]call|officiating)|(?:take|took|taking)\s+a\s+knee|achilles['’]?\s+heel|practice\s+(?:photos?|gallery|facility|facilities|and\s+media\s+schedule))\b/gi,
     ' '
   );
   if (
     matchesInGameInjuryOrReturn(leadNoInjuryIdioms) ||
     POST_GAME_INJURY_FOLLOWUP_REGEX.test(leadNoInjuryIdioms) ||
     PRACTICE_WARMUP_INJURY_SCOOP_REGEX.test(leadNoInjuryIdioms) ||
-    /\b(injur|practice|questionable|doubtful|ruled out|mri|concussion|achilles|hamstring|ankle|knee|out\s+for\s+(?:the\s+)?(?:\d{4}\s+)?season|season-ending|torn\s+(?:acl|achilles|pectoral|patellar))\b/i.test(
+    /\b(injur(?:y|ies|ed)|practice|did\s+not\s+(?:practice|participate)|limited\s+(?:in\s+practice|participant)|questionable|doubtful|ruled out|mri|concussion|achilles|hamstring|ankle|knee|out\s+for\s+(?:the\s+)?(?:\d{4}\s+)?season|season-ending|torn\s+(?:acl|achilles|pectoral|patellar))\b/i.test(
       leadNoInjuryIdioms
     )
   ) {
@@ -1032,17 +1033,17 @@ function getTeamClassifierMatchers(teamInput = null) {
   const otherTeamNamesPattern = [...otherTeamNamesSet].join('|');
   const otherCitiesOrTeamsPattern = [...otherCitiesOrTeamsSet].join('|');
 
-  const otherCitiesOrTeamsRe = new RegExp(`\\b#?(?:${otherCitiesOrTeamsPattern})\\b`, 'i');
+  const otherCitiesOrTeamsRe = new RegExp(`(?:(?<![a-z0-9])#|\\b)(?:${otherCitiesOrTeamsPattern})\\b`, 'i');
   const otherSubjectLeadRe = new RegExp(
     `^(?:(?:breaking|just in|update|injury update|roster move|source|sources|per source|per sources|nfl)[:\\s-]+)*(?:the\\s+)?#?(?:${otherTeamNamesPattern})(?:['’]s?)?\\b`,
     'i'
   );
   const otherPosSubjectRe = new RegExp(
-    `\\b#?(?:${otherTeamNamesPattern})(?:['’]s?)?\\s+(?:QB|RB|FB|WR|TE|OL|OT|OG|LT|LG|RT|RG|DL|DE|DT|NT|EDGE|LB|ILB|OLB|MLB|CB|DB|FS|SS|K|P|LS|G|C|T|S|HC|OC|DC|head coach|coach|right tackle|left tackle|right guard|left guard|center|quarterback|running back|wide receiver|tight end|linebacker|cornerback|safety|defensive end|defensive tackle|pass rusher|edge rusher|rookie|star|starter|veteran)\\b`,
+    `(?:(?<![a-z0-9])#|\\b)(?:${otherTeamNamesPattern})(?:['’]s?)?\\s+(?:QB|RB|FB|WR|TE|OL|OT|OG|LT|LG|RT|RG|DL|DE|DT|NT|EDGE|LB|ILB|OLB|MLB|CB|DB|FS|SS|K|P|LS|G|C|T|S|HC|OC|DC|head coach|coach|right tackle|left tackle|right guard|left guard|center|quarterback|running back|wide receiver|tight end|linebacker|cornerback|safety|defensive end|defensive tackle|pass rusher|edge rusher|rookie|star|starter|veteran)\\b`,
     'i'
   );
   const activeTransactionPartnerRe = new RegExp(
-    `\\b(?:(?:to|with|from)\\s+(?:the\\s+)?#?${activeTeamPattern}\\b[\\s\\S]{0,40}\\b(?:trad(?:e|es|ed|ing)|acquir(?:e|es|ed|ing)|send(?:s|ing)|deal)|(?:trad(?:e|es|ed|ing)|acquir(?:e|es|ed|ing)|send(?:s|ing)|deal[\\s\\S]{0,20})[\\s\\S]{0,55}\\b(?:to|with|from)\\s+(?:the\\s+)?#?${activeTeamPattern}|#?${activeTeamPattern}\\s+(?:are\\s+|have\\s+)?(?:trad(?:e|es|ed|ing)|acquir(?:e|es|ed|ing)|sign(?:s|ed|ing)?|claim(?:s|ed|ing)?|waiv(?:e|ed|ing)|releas(?:e|ed|ing)|designat(?:e|ed|ing)|activat(?:e|ed|ing)|plac(?:e|ed|ing)))\\b`,
+    `\\b(?:(?:to|with|from)\\s+(?:the\\s+)?#?${activeTeamPattern}\\b[\\s\\S]{0,40}\\b(?:trad(?:e|es|ed|ing)|acquir(?:e|es|ed|ing)|send(?:s|ing)|deal)|(?:trad(?:e|es|ed|ing)|acquir(?:e|es|ed|ing)|send(?:s|ing)|deal[\\s\\S]{0,20})[\\s\\S]{0,55}\\b(?:to|with|from)\\s+(?:the\\s+)?#?${activeTeamPattern}|(?:(?<![a-z0-9])#|\\b)${activeTeamPattern}\\s+(?:are\\s+|have\\s+)?(?:trad(?:e|es|ed|ing)|acquir(?:e|es|ed|ing)|sign(?:s|ed|ing)?|claim(?:s|ed|ing)?|waiv(?:e|ed|ing)|releas(?:e|ed|ing)|designat(?:e|ed|ing)|activat(?:e|ed|ing)|plac(?:e|ed|ing)))\\b`,
     'i'
   );
   const activeIncidentalGameClauseRe = new RegExp(
@@ -1050,14 +1051,14 @@ function getTeamClassifierMatchers(teamInput = null) {
     'gi'
   );
   const activeEntityRe = new RegExp(
-    `\\b#?(?:${[...activeTokensSet, ...coachEntityTokens].join('|')})\\b`,
+    `(?:(?<![a-z0-9])#|\\b)(?:${[...activeTokensSet, ...coachEntityTokens].join('|')})\\b`,
     'i'
   );
   const activeTradeLeadRe = new RegExp(
-    `\\b(?:sending [\\s\\S]{1,65}\\bto (?:the )?#?${activeTeamPattern}|heading to (?:the )?#?${activeTeamPattern} [\\s\\S]{1,45}\\bfor a (?:\\d{4} )?[a-z0-9-]+(?:-round)? pick|#?${activeTeamPattern} (?:officially )?(?:trade[sd]? for|acquire[sd]?|acquiring|re-acquir(?:e[sd]?|ing)|have (?:officially )?acquired|officially announce [\\s\\S]{0,30}trade)|traded (?:to|for) (?:the )?#?${activeTeamPattern}|${activeTeamPattern} roster move:\\s*acquired)\\b`,
+    `(?:\\b(?:(?:sending|trading|dealing) [\\s\\S]{1,65}\\bto (?:the )?#?${activeTeamPattern}|heading to (?:the )?#?${activeTeamPattern} [\\s\\S]{1,45}\\bfor a (?:\\d{4} )?[a-z0-9-]+(?:-round)? pick|traded (?:to|for) (?:the )?#?${activeTeamPattern})|(?:(?<![a-z0-9])#|\\b)${activeTeamPattern} (?:(?:officially )?(?:trade[sd]? for|acquire[sd]?|acquiring|re-acquir(?:e[sd]?|ing)|have (?:officially )?acquired|officially announce [\\s\\S]{0,30}trade)|roster moves?:\\s*acquired))\\b`,
     'i'
   );
-  const activeRosterMovePrefixRe = new RegExp(`\\b${activeTeamPattern}\\s+roster\\s+move:`, 'i');
+  const activeRosterMovePrefixRe = new RegExp(`(?:(?<![a-z0-9])#|\\b)${activeTeamPattern}\\s+roster\\s+moves?:`, 'i');
   const coachPattern = coachSurnames.length > 0 ? `(?:${[...coachFullNames, ...coachSurnames].join('|')})` : 'head\\s+coach';
   const activeCoachInjuryUpdateRe = new RegExp(
     `\\b(?:(?:${activeTeamPattern}\\s+)?injury\\s+update:\\s*${coachPattern}|${coachPattern}\\s+(?:said|noted|confirmed|announced|provided|reveals?)[\\s\\S]{0,65}\\b(?:injury|ankle|knee|foot|back|shoulder|hamstring|calf|quad|groin|rib|wrist|hand|concussion|mri|day-to-day|week-to-week))\\b`,

@@ -174,6 +174,13 @@ export function humanizeNflTextForTts(rawText = '') {
             : plusSuffix === '+'
               ? 'over '
               : '';
+  text = text.replace(
+    /([~+-]?)\$(\d+(?:,\d{3})*(?:\.\d+)?)\s*(billion|million|thousand)(\+?)\b/gi,
+    (_, prefix, numStr, scale, plusSuffix) => {
+      const cleanNum = numStr.replace(/,/g, '').replace(/\.0+$/, '');
+      return `${buildDollarLead(prefix, plusSuffix)}${cleanNum} ${scale.toLowerCase()} dollars`;
+    }
+  );
   text = text.replace(/([~+-]?)\$(\d+(?:,\d{3})*(?:\.\d+)?)\s*B(\+?)(?![a-z])/gi, (_, prefix, numStr, plusSuffix) => {
     const cleanNum = numStr.replace(/,/g, '').replace(/\.0+$/, '');
     return `${buildDollarLead(prefix, plusSuffix)}${cleanNum} billion dollars`;
@@ -238,6 +245,10 @@ export function humanizeNflTextForTts(rawText = '') {
       t !== undefined
         ? `${verb} ${intToSpoken(Number(w))}, ${intToSpoken(Number(l))}, and ${intToSpoken(Number(t))}`
         : `${verb} ${intToSpoken(Number(w))} and ${intToSpoken(Number(l))}`
+  );
+  text = text.replace(
+    /\b(\d{1,3})-(\d{1,3})(\s+(?:games?|weeks?|snaps?|plays?|yards?|years?|seasons?|months?|days?|points?|passes?|targets?|carries?|touches?|picks?|rounds?))\b/gi,
+    '$1 to $2$3'
   );
 
   // 7. Hash seeds, draft picks, abbreviations & football initialisms

@@ -96,6 +96,7 @@ import {
   resolveGameDayInjuryRows,
   classifyRosterUnit,
   resolveEarlyWeekRolloverInput,
+  resolveChronicMultiWeekCarryover,
   rolloverPracticeReportForUpcomingWeek,
   normalizeLookupName,
   extractCompletedGameRecapSummary
@@ -4306,7 +4307,7 @@ export async function hydrateLiveBlueskyBeatWire(
                 });
                 if (
                   (mentionsOppTeam || oppMatched.length > 0) &&
-                  /\b(injur|practice|questionable|doubtful|ruled out|out for|trending|optimistic|setback|concussion|expected to play|unlikely|long shot|window|activated|ir\b|dnp|limited|full participant|illness|downgraded|inactive|inactives|officially active|is active|are active|scratch|warmups?|suiting up|won['’]?t play|will not play|medical tent|locker room|carted|to return|exited|left (?:the|tonight['’]?s|sunday['’]?s|monday['’]?s|thursday['’]?s) game)\b/i.test(
+                  /\b(injur(?:y|ies|ed)|practice|questionable|doubtful|ruled out|out for|trending|optimistic|setback|concussion|expected to play|unlikely|long shot|window|activated|ir\b|dnp|limited|full participant|illness|downgraded|inactive|inactives|officially active|is active|are active|scratch|warmups?|suiting up|won['’]?t play|will not play|medical tent|locker room|carted|to return|exited|left (?:the|tonight['’]?s|sunday['’]?s|monday['’]?s|thursday['’]?s) game)\b/i.test(
                     combinedNonBioCheck
                   )
                 ) {
@@ -9086,6 +9087,7 @@ export async function hydrateLiveEspnOverlay(appData, { skipPostReconcile = fals
   }
 
   let weekAdvancedFlag = false;
+  const preOverlayHealthWeek = Number(appData.health?.week || 0);
   let nextGameKickoffIso =
     appData.scheduleMatchup?.upcomingMatchup?.kickoffIso ||
     appData.scheduleMatchup?.upcomingMatchup?.dateIso ||
@@ -10294,6 +10296,86 @@ export async function hydrateLiveEspnOverlay(appData, { skipPostReconcile = fals
         return sig;
       };
 
+      // Preserve a snapshot of the just-completed week's injury report before early-week rollover mutates it
+      // so multi-week chronic injury carryover stays idempotent across repeat 60s polls until the new week's official report posts!
+      const latestCompWk = Number(latestCompletedSchedGame?.week || 0);
+      const upcomingWkNumForRoll = Number(appData.scheduleMatchup.upcomingMatchup?.week || appData.health?.week || 0);
+      const teamByeWkForRoll = Number(appData.health?.byeWeek || 0);
+      if (
+        appData.health &&
+        latestCompWk > 0 &&
+        preOverlayHealthWeek === latestCompWk &&
+        Array.isArray(appData.health.practiceReport) &&
+        appData.health.practiceReport.length > 0
+      ) {
+        appData.health._priorCompletedWeekReport = {
+          week: latestCompWk,
+          rows: appData.health.practiceReport.map(r => ({ ...r }))
+        };
+      }
+      const priorCompletedHealthByNorm = new Map(
+        (appData.health?._priorCompletedWeekReport?.week === latestCompWk
+          ? appData.health._priorCompletedWeekReport.rows || []
+          : []
+        ).map(r => [normPlayerNameKey(r?.name || ''), r])
+      );
+      const espnItemByNorm = new Map();
+      for (const item of sfTeamInj.injuries) {
+        const k = normPlayerNameKey(item?.athlete?.displayName || '');
+        if (k) espnItemByNorm.set(k, item);
+      }
+
+      const applyChronicCarryoverToPlayer = (playerObj, carryInfo) => {
+        const prob = computePlayerPlayProbability({
+          name: playerObj.name,
+          position: playerObj.position,
+          experienceYears: playerObj.experienceYears ?? null,
+          snapPct: playerObj.primarySnapPct ?? null,
+          gameStatus: 'Questionable',
+          rosterBucket: 'active',
+          sustainedInLastGame: false,
+          exitedPriorGameWithoutReturn: false,
+          missedPriorGame: false,
+          injuryType: carryInfo.injuryType,
+          wed: '-',
+          thu: '-',
+          fri: '-',
+          kickoffIso: nextGameKickoffIso,
+          weeklyHistory: playerObj.health.weeklyHistory2026 || [],
+          weeklyLog: playerObj.weeklyLog2026 || [],
+          currentWeek: upcomingWkNumForRoll || undefined,
+          byeWeek: teamByeWkForRoll || undefined,
+          beatNote: carryInfo.summaryNote
+        });
+        playerObj.health.isOnPracticeReport = true;
+        playerObj.health.isMultiWeekCarryover = true;
+        playerObj.health.sustainedInLastGame = false;
+        playerObj.health.exitedPriorGameWithoutReturn = false;
+        playerObj.health.missedPriorGame = false;
+        playerObj.health.isInGameInjury = false;
+        playerObj.health.isInGameReturned = false;
+        playerObj.health.isHealthyScratch = false;
+        playerObj.health.wed = '-';
+        playerObj.health.thu = '-';
+        playerObj.health.fri = '-';
+        playerObj.health._estimatedSlots = {};
+        playerObj.health._officialSlots = {};
+        playerObj.health.status = 'Questionable';
+        playerObj.health.injuryType = carryInfo.injuryType;
+        playerObj.health.shortComment = carryInfo.summaryNote;
+        playerObj.health.longComment = carryInfo.summaryNote;
+        playerObj.health.playProbabilityPct = prob.probabilityPct;
+        playerObj.health.playTier = prob.tier;
+        playerObj.health.playBadgeLabel = String(prob.badgeLabel || `${prob.probabilityPct}% • GTD`).replace(
+          /•\s*Cleared\b/i,
+          '• Likely'
+        );
+        playerObj.health.factors = [
+          `Ongoing multi-week ${carryInfo.injuryType} management (${carryInfo.consecutiveWeeks} straight weeks; played Week ${latestCompWk})`,
+          ...(prob.factors || []).filter(f => !/missed prior game/i.test(String(f || '')))
+        ].slice(0, 4);
+      };
+
       // When rolling over to a new upcoming week (before Wednesday practice), drop prior-week cleared / Vet Rest entries
       if (weekAdvancedFlag || earlyWeekBlankPractice) {
         if (appData.health) {
@@ -10313,7 +10395,6 @@ export async function hydrateLiveEspnOverlay(appData, { skipPostReconcile = fals
             liveInjuredKeys.add(k);
           }
         }
-        const latestCompWk = Number(latestCompletedSchedGame?.week || 0);
         for (const p of appData.roster.players) {
           if (!p?.health) continue;
           const k = normPlayerNameKey(p.name);
@@ -10352,12 +10433,27 @@ export async function hydrateLiveEspnOverlay(appData, { skipPostReconcile = fals
             if (hasSustainedWireInjury) {
               continue;
             }
+            const chronicCarry = earlyWeekBlankPractice
+              ? resolveChronicMultiWeekCarryover({
+                  player: p,
+                  priorWeekHealthRow: priorCompletedHealthByNorm.get(k) || null,
+                  espnItem: espnItemByNorm.get(k) || null,
+                  lastCompletedWeek: latestCompWk,
+                  upcomingWeek: upcomingWkNumForRoll,
+                  byeWeek: teamByeWkForRoll
+                })
+              : { shouldCarryOver: false };
+            if (chronicCarry.shouldCarryOver) {
+              applyChronicCarryoverToPlayer(p, chronicCarry);
+              continue;
+            }
             const hasActiveDesig = ['out', 'doubtful', 'questionable'].includes(
               String(p.health.status || '').toLowerCase()
             );
             const playedCleanlyInLastGame = Boolean(p.id && playedInCompletedGameIds.has(String(p.id)));
             if (weekAdvancedFlag || wasVetRest || !hasActiveDesig || playedCleanlyInLastGame) {
               p.health.isOnPracticeReport = false;
+              p.health.isMultiWeekCarryover = false;
               p.health.status = 'Active';
               p.health.injuryType = '';
               p.health.shortComment = '';
@@ -10431,7 +10527,21 @@ export async function hydrateLiveEspnOverlay(appData, { skipPostReconcile = fals
               })
             : null;
         if (sfEarlyRoll?.skip) {
+          const kSkip = normPlayerNameKey(rp.name);
+          const chronicCarrySkip = resolveChronicMultiWeekCarryover({
+            player: rp,
+            priorWeekHealthRow: priorCompletedHealthByNorm.get(kSkip) || null,
+            espnItem: item,
+            lastCompletedWeek: latestCompWk,
+            upcomingWeek: upcomingWkNumForRoll,
+            byeWeek: teamByeWkForRoll
+          });
+          if (chronicCarrySkip.shouldCarryOver) {
+            applyChronicCarryoverToPlayer(rp, chronicCarrySkip);
+            continue;
+          }
           rp.health.isOnPracticeReport = false;
+          rp.health.isMultiWeekCarryover = false;
           rp.health.status = 'Active';
           rp.health.injuryType = '';
           rp.health.shortComment = '';
@@ -11365,6 +11475,7 @@ export async function hydrateLiveEspnOverlay(appData, { skipPostReconcile = fals
             (!hasSfThuOfficial && !hasSfFridayOfficial && rp.health.thu && rp.health.thu !== '-');
           if (!hasLiveEspnDesig && !hasNewerDayWirePractice) {
             rp.health.isOnPracticeReport = false;
+            rp.health.isMultiWeekCarryover = false;
             delete rp.health.sustainedInLastGame;
             delete rp.health.exitedPriorGameWithoutReturn;
             rp.health.wed = '-';
