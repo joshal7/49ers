@@ -352,14 +352,41 @@ export function estimateGenerationWait({
   };
 }
 
+function formatGeminiTransportError(err, fallback = 'Request timed out') {
+  const raw = String(err?.message || err || '').trim();
+  if (!raw || /signal is aborted|aborted without reason|the user aborted a request/i.test(raw)) {
+    return fallback;
+  }
+  return raw;
+}
+
 async function fetchWithTimeout(url, fetchInit = {}, timeoutMs = 8000) {
   const ctrl = typeof AbortController === 'function' ? new AbortController() : null;
-  const timer = ctrl ? setTimeout(() => ctrl.abort(), timeoutMs) : null;
+  let didTimeout = false;
+  const timeoutSec = Math.max(1, Math.round(timeoutMs / 1000));
+  const timer = ctrl
+    ? setTimeout(() => {
+        didTimeout = true;
+        try {
+          ctrl.abort(new Error(`Request timed out after ${timeoutSec}s`));
+        } catch {
+          ctrl.abort();
+        }
+      }, timeoutMs)
+    : null;
   try {
     return await fetch(url, {
       ...fetchInit,
       ...(ctrl ? { signal: ctrl.signal } : {})
     });
+  } catch (err) {
+    if (didTimeout || err?.name === 'AbortError' || /signal is aborted/i.test(String(err?.message || ''))) {
+      const timeoutErr = new Error(`Request timed out after ${timeoutSec}s`);
+      timeoutErr.name = 'TimeoutError';
+      timeoutErr.isTimeout = true;
+      throw timeoutErr;
+    }
+    throw err;
   } finally {
     if (timer) clearTimeout(timer);
   }
@@ -487,6 +514,9 @@ export async function checkAndAutoUpdateBestGeminiModel(prefs = {}, onModelUpdat
       prefs.verifiedGeminiModel = verified.bestModel;
       onModelUpdated?.(verified.bestModel);
     }
+    if (verified?.fastCascade?.[0] && verified.fastCascade[0] !== prefs.verifiedFastGeminiModel) {
+      prefs.verifiedFastGeminiModel = verified.fastCascade[0];
+    }
     return verified;
   } catch {
     return null;
@@ -511,7 +541,8 @@ async function resolveDirectGeminiCascades(prefs = {}, { allowBackgroundRefresh 
   // Zero-latency cold-start path: if we already have a previously verified model or stale cache,
   // start generation immediately at 0ms and refresh `/v1beta/models` asynchronously in the background.
   const verifiedSeed = migrateZeroQuotaFreeTierModelId(prefs?.verifiedGeminiModel || '');
-  if (allowBackgroundRefresh && (cached || verifiedSeed)) {
+  const verifiedFastSeed = sanitizeRetiredModelId(prefs?.verifiedFastGeminiModel || '');
+  if (allowBackgroundRefresh && (cached || verifiedSeed || verifiedFastSeed)) {
     const deadSet = getDailyDeadModelSet(unavailableModelsByKey, cacheKey);
     const seedList = cached?.cascade?.length
       ? cached.cascade
@@ -520,14 +551,22 @@ async function resolveDirectGeminiCascades(prefs = {}, { allowBackgroundRefresh 
     const safeCascade = immediateCascade.length > 0 ? immediateCascade : [...DEFAULT_BEST_REASONING_CASCADE];
     const seedFastList = cached?.fastCascade?.length
       ? cached.fastCascade
-      : rankFastAnalysisGeminiModels(safeCascade);
+      : [
+          ...(verifiedFastSeed ? [verifiedFastSeed] : []),
+          ...rankFastAnalysisGeminiModels(safeCascade)
+        ];
     const immediateFastCascade = Array.from(new Set(seedFastList.filter(m => m && !deadSet.has(m))));
     const safeFastCascade =
       immediateFastCascade.length > 0 ? immediateFastCascade : [...DEFAULT_FAST_ANALYSIS_CASCADE];
     verifyGeminiApiKey(key, apiBase)
       .then(verified => {
-        if (verified?.bestModel && prefs && typeof prefs === 'object' && verified.bestModel !== prefs.verifiedGeminiModel) {
-          prefs.verifiedGeminiModel = verified.bestModel;
+        if (prefs && typeof prefs === 'object') {
+          if (verified?.bestModel && verified.bestModel !== prefs.verifiedGeminiModel) {
+            prefs.verifiedGeminiModel = verified.bestModel;
+          }
+          if (verified?.fastCascade?.[0] && verified.fastCascade[0] !== prefs.verifiedFastGeminiModel) {
+            prefs.verifiedFastGeminiModel = verified.fastCascade[0];
+          }
         }
       })
       .catch(() => {});
@@ -544,8 +583,13 @@ async function resolveDirectGeminiCascades(prefs = {}, { allowBackgroundRefresh 
 
   try {
     const verified = await verifyGeminiApiKey(key, apiBase);
-    if (verified?.bestModel && prefs && typeof prefs === 'object' && verified.bestModel !== prefs.verifiedGeminiModel) {
-      prefs.verifiedGeminiModel = verified.bestModel;
+    if (prefs && typeof prefs === 'object') {
+      if (verified?.bestModel && verified.bestModel !== prefs.verifiedGeminiModel) {
+        prefs.verifiedGeminiModel = verified.bestModel;
+      }
+      if (verified?.fastCascade?.[0] && verified.fastCascade[0] !== prefs.verifiedFastGeminiModel) {
+        prefs.verifiedFastGeminiModel = verified.fastCascade[0];
+      }
     }
     return { apiBase, key, ...verified };
   } catch {
@@ -642,7 +686,18 @@ function parseJsonTurnsSafe(rawText = '') {
 
 async function fetchPostJsonWithTimeout(url, payloadObj, timeoutMs = 55000) {
   const ctrl = typeof AbortController === 'function' ? new AbortController() : null;
-  const timer = ctrl ? setTimeout(() => ctrl.abort(), timeoutMs) : null;
+  let didTimeout = false;
+  const timeoutSec = Math.max(1, Math.round(timeoutMs / 1000));
+  const timer = ctrl
+    ? setTimeout(() => {
+        didTimeout = true;
+        try {
+          ctrl.abort(new Error(`Request timed out after ${timeoutSec}s`));
+        } catch {
+          ctrl.abort();
+        }
+      }, timeoutMs)
+    : null;
   try {
     return await fetch(url, {
       method: 'POST',
@@ -650,6 +705,14 @@ async function fetchPostJsonWithTimeout(url, payloadObj, timeoutMs = 55000) {
       body: JSON.stringify(payloadObj),
       ...(ctrl ? { signal: ctrl.signal } : {})
     });
+  } catch (err) {
+    if (didTimeout || err?.name === 'AbortError' || /signal is aborted/i.test(String(err?.message || ''))) {
+      const timeoutErr = new Error(`Request timed out after ${timeoutSec}s`);
+      timeoutErr.name = 'TimeoutError';
+      timeoutErr.isTimeout = true;
+      throw timeoutErr;
+    }
+    throw err;
   } finally {
     if (timer) clearTimeout(timer);
   }
@@ -721,7 +784,7 @@ async function callGeminiDirectWithCascade({
       res = await fetchPostJsonWithTimeout(url, payload, perAttemptTimeoutMs);
     } catch (netErr) {
       lastStatus = 504;
-      lastErrorText = netErr?.message || 'Request timed out';
+      lastErrorText = formatGeminiTransportError(netErr, 'Request timed out');
       continue;
     }
 
@@ -755,7 +818,7 @@ async function callGeminiDirectWithCascade({
         }
       } catch (retryErr) {
         lastStatus = 504;
-        lastErrorText = retryErr?.message || 'Retry timed out';
+        lastErrorText = formatGeminiTransportError(retryErr, 'Retry timed out');
         continue;
       }
     }
@@ -862,9 +925,13 @@ async function callGeminiDirectWithCascade({
   try {
     parsedMsg = JSON.parse(lastErrorText)?.error?.message || lastErrorText;
   } catch {}
-  throw new Error(
-    `Gemini High-Thinking request failed (HTTP ${lastStatus}): ${String(parsedMsg || 'Service unavailable').slice(0, 220)}`
-  );
+  const cleanErrMsg = formatGeminiTransportError(parsedMsg, 'Service unavailable').slice(0, 220);
+  if (lastStatus === 504) {
+    throw new Error(
+      `Gemini High-Thinking timed out waiting for a response (HTTP 504): ${cleanErrMsg}. Please try again.`
+    );
+  }
+  throw new Error(`Gemini High-Thinking request failed (HTTP ${lastStatus}): ${cleanErrMsg}`);
 }
 
 const NON_PERSON_CAPITALIZED_PHRASES = new Set([
@@ -923,9 +990,16 @@ export function shouldUseGoogleSearchForAnalysis(rawQuestion = '', appData = nul
   const qIntent = classifyAnalysisQuestionIntent(q, appData);
   if (
     qIntent.isPurePlayoffOrScheduleMath &&
+    !qIntent.isHistoricalOrTrivia &&
     hasAuthoritativeLeagueScheduleData(appData, qIntent.mentionedTeams)
   ) {
     return false;
+  }
+
+  // 1B2. Uniform/jersey history, all-time franchise splits, past-season records, Super Bowl/HOF trivia
+  // are outside the 2026 live snapshot and require live Google Search grounding even in Fast mode.
+  if (qIntent.isHistoricalOrTrivia) {
+    return true;
   }
 
   // 1C. Pure active-team Draft strategy covered by local 2027 pickInventory, topNeeds2027 & consensusBigBoard
@@ -1153,6 +1227,8 @@ async function callGeminiDirectStreamWithCascade({
   let lastStatus = 500;
   let hasPrimaryModelError = false;
   let hadPriorTimeout = false;
+  let timeoutCount = 0;
+  let firstTimedOutModel = null;
   const cascadeStartedMs = Date.now();
 
   const cacheKey = `${apiBase}:${key}`;
@@ -1191,7 +1267,7 @@ async function callGeminiDirectStreamWithCascade({
     const model = sanitizedCascade[i];
     attemptsRun++;
 
-    // Adaptive downgrade after a timeout so fallback completes fast instead of stacking 45s timeouts!
+    // Adaptive downgrade after a timeout so fallback completes fast instead of stacking long timeouts
     const attemptPreferredLevel =
       adaptiveTimeoutDowngrade && hadPriorTimeout ? 'LOW' : preferredThinkingLevel;
     const thinkingConfig = buildGeminiThinkingConfig(model, null, {
@@ -1200,14 +1276,16 @@ async function callGeminiDirectStreamWithCascade({
     let thinkingLevelUsed =
       thinkingConfig?.thinkingLevel || resolveGeminiThinkingLevelLabel(model, attemptPreferredLevel);
     const dropSearchForBudget =
-      adaptiveTimeoutDowngrade && hadPriorTimeout && preservePrimaryCascade && remainingBudgetMs < 14000;
+      adaptiveTimeoutDowngrade &&
+      hadPriorTimeout &&
+      (timeoutCount >= 2 || (preservePrimaryCascade && remainingBudgetMs < 18000));
     const effectiveUseSearch = Boolean(
       useGoogleSearch && !searchBlockedSet.has(model) && !dropSearchForBudget
     );
     const attemptTimeoutMs =
       attemptsRun === 1
         ? perAttemptTimeoutMs
-        : Math.min(perAttemptTimeoutMs, Math.max(6000, remainingBudgetMs));
+        : Math.min(perAttemptTimeoutMs, Math.max(10000, remainingBudgetMs));
 
     const payload = {
       systemInstruction: { parts: [{ text: systemInstructionText }] },
@@ -1227,21 +1305,39 @@ async function callGeminiDirectStreamWithCascade({
       res = await fetchPostJsonWithTimeout(activeUrl, payload, attemptTimeoutMs);
     } catch (netErr) {
       lastStatus = 504;
-      lastErrorText = netErr?.message || 'Request timed out';
+      lastErrorText = formatGeminiTransportError(netErr, 'Request timed out');
       hadPriorTimeout = true;
+      timeoutCount++;
+      if (!firstTimedOutModel) firstTimedOutModel = model;
       continue;
     }
 
-    // If an endpoint/proxy does not expose `:streamGenerateContent` (404/405), fall back cleanly to `:generateContent` on the same model
+    // If an endpoint/proxy does not expose `:streamGenerateContent` (404/405), fall back cleanly to `:generateContent` on the same model —
+    // EXCEPT when 404 explicitly indicates the model ID itself does not exist on this API key (avoid wasting a second round-trip!).
     if (res.status === 404 || res.status === 405) {
-      activeUrl = nonStreamUrl;
-      try {
-        res = await fetchPostJsonWithTimeout(activeUrl, payload, attemptTimeoutMs);
-      } catch (netErr) {
-        lastStatus = 504;
-        lastErrorText = netErr?.message || 'Request timed out';
-        hadPriorTimeout = true;
-        continue;
+      let streamMissText = '';
+      if (res.status === 404) {
+        try {
+          streamMissText = await res.clone().text();
+        } catch {}
+      }
+      const isMissingModel404 =
+        res.status === 404 &&
+        /models\/[^\s"']+.*not found|not found for api version|not supported for generateContent/i.test(
+          streamMissText
+        );
+      if (!isMissingModel404) {
+        activeUrl = nonStreamUrl;
+        try {
+          res = await fetchPostJsonWithTimeout(activeUrl, payload, attemptTimeoutMs);
+        } catch (netErr) {
+          lastStatus = 504;
+          lastErrorText = formatGeminiTransportError(netErr, 'Request timed out');
+          hadPriorTimeout = true;
+          timeoutCount++;
+          if (!firstTimedOutModel) firstTimedOutModel = model;
+          continue;
+        }
       }
     }
 
@@ -1274,8 +1370,10 @@ async function callGeminiDirectStreamWithCascade({
         }
       } catch (retryErr) {
         lastStatus = 504;
-        lastErrorText = retryErr?.message || 'Retry timed out';
+        lastErrorText = formatGeminiTransportError(retryErr, 'Retry timed out');
         hadPriorTimeout = true;
+        timeoutCount++;
+        if (!firstTimedOutModel) firstTimedOutModel = model;
         continue;
       }
     }
@@ -1332,8 +1430,10 @@ async function callGeminiDirectStreamWithCascade({
         });
       } catch (streamErr) {
         lastStatus = 504;
-        lastErrorText = streamErr?.message || 'Stream stalled';
+        lastErrorText = formatGeminiTransportError(streamErr, 'Stream stalled');
         hadPriorTimeout = true;
+        timeoutCount++;
+        if (!firstTimedOutModel) firstTimedOutModel = model;
         continue;
       }
       if (streamed.text) {
@@ -1384,6 +1484,11 @@ async function callGeminiDirectStreamWithCascade({
       if (isDailyOrHardModelExhaustion(res.status, errText)) {
         deadSet.add(model);
       }
+      // Fast 404 model-not-found misses on speculative newer model aliases must NOT burn `maxAttempts`
+      // and starve real available models further down the cascade!
+      if (res.status === 404) {
+        attemptsRun = Math.max(0, attemptsRun - 1);
+      }
 
       if (!hasPrimaryModelError || res.status !== 404) {
         lastStatus = res.status;
@@ -1399,13 +1504,66 @@ async function callGeminiDirectStreamWithCascade({
     }
   }
 
+  // Single-model / slow-search rescue: if every live attempt timed out and we still have >= 10s of
+  // budget, run one lean non-streaming LOW-thinking rescue without search on the first timed-out model.
+  const rescueRemainingMs = Math.max(0, Number(totalPreStreamBudgetMs || 50000) - (Date.now() - cascadeStartedMs));
+  if (
+    lastStatus === 504 &&
+    firstTimedOutModel &&
+    !deadSet.has(firstTimedOutModel) &&
+    rescueRemainingMs >= 10000 &&
+    (useGoogleSearch || preferredThinkingLevel !== 'LOW')
+  ) {
+    const rescueThinkingConfig = buildGeminiThinkingConfig(firstTimedOutModel, null, {
+      preferredThinkingLevel: 'LOW'
+    });
+    const rescueThinkingLabel =
+      rescueThinkingConfig?.thinkingLevel || resolveGeminiThinkingLevelLabel(firstTimedOutModel, 'LOW');
+    const rescuePayload = {
+      systemInstruction: { parts: [{ text: systemInstructionText }] },
+      generationConfig: {
+        temperature,
+        thinkingConfig: rescueThinkingConfig
+      },
+      contents: [{ role: 'user', parts: [{ text: userText }] }]
+    };
+    const rescueUrl = `${apiBase}/models/${encodeURIComponent(firstTimedOutModel)}:generateContent?key=${encodeURIComponent(key)}`;
+    try {
+      const rescueRes = await fetchPostJsonWithTimeout(
+        rescueUrl,
+        rescuePayload,
+        Math.min(20000, rescueRemainingMs)
+      );
+      if (rescueRes.ok) {
+        const rescueJson = await parseJsonResponseOrThrow(rescueRes);
+        const rescueText = extractGeminiResponseText(rescueJson);
+        if (rescueText) {
+          onTextChunk?.(rescueText, {
+            modelUsed: firstTimedOutModel,
+            thinkingLevelUsed: rescueThinkingLabel
+          });
+          return {
+            text: rescueText,
+            modelUsed: firstTimedOutModel,
+            thinkingLevelUsed: rescueThinkingLabel,
+            groundingChips: extractGroundingSourceChips(rescueJson)
+          };
+        }
+      }
+    } catch {}
+  }
+
   let parsedMsg = lastErrorText;
   try {
     parsedMsg = JSON.parse(lastErrorText)?.error?.message || lastErrorText;
   } catch {}
-  throw new Error(
-    `Gemini request failed (HTTP ${lastStatus}): ${String(parsedMsg || 'Service unavailable').slice(0, 220)}`
-  );
+  const cleanErrMsg = formatGeminiTransportError(parsedMsg, 'Service unavailable').slice(0, 220);
+  if (lastStatus === 504) {
+    throw new Error(
+      `Gemini timed out waiting for a response (HTTP 504): ${cleanErrMsg}. Please try again or switch between Fast and Deep mode.`
+    );
+  }
+  throw new Error(`Gemini request failed (HTTP ${lastStatus}): ${cleanErrMsg}`);
 }
 
 function resampleFloatMono(samples, fromRate, toRate = 24000) {
@@ -2862,7 +3020,7 @@ export async function runOnDemandDeepAnalysis({
           contextSummary: compactContext
         })
       },
-      48000
+      analysisMode === 'deep' ? 65000 : 48000
     );
     const json = await parseJsonResponseOrThrow(res);
     if (!res.ok) {
@@ -2948,9 +3106,9 @@ export async function runOnDemandDeepAnalysis({
       userText: compactUserPrompt,
       useGoogleSearch,
       temperature: 0.2,
-      perAttemptTimeoutMs: analysisMode === 'deep' ? 30000 : useGoogleSearch ? 15000 : 11000,
-      totalPreStreamBudgetMs: analysisMode === 'deep' ? 48000 : 22000,
-      chunkTimeoutMs: analysisMode === 'deep' ? 35000 : 22000,
+      perAttemptTimeoutMs: analysisMode === 'deep' ? 45000 : useGoogleSearch ? 26000 : 22000,
+      totalPreStreamBudgetMs: analysisMode === 'deep' ? 75000 : 50000,
+      chunkTimeoutMs: analysisMode === 'deep' ? 45000 : 30000,
       maxAttempts: analysisMode === 'deep' ? 4 : 4,
       preservePrimaryCascade: analysisMode === 'fast',
       adaptiveTimeoutDowngrade: true,
@@ -2967,9 +3125,13 @@ export async function runOnDemandDeepAnalysis({
         }
       }
     });
-    if (prefs && typeof prefs === 'object' && synthRes.modelUsed && analysisMode === 'deep') {
-      prefs.verifiedGeminiModel =
-        discoveredCascadeByKey.get(`${conn.apiBase}:${conn.key}`)?.bestModel || synthRes.modelUsed;
+    if (prefs && typeof prefs === 'object' && synthRes.modelUsed) {
+      if (analysisMode === 'deep') {
+        prefs.verifiedGeminiModel =
+          discoveredCascadeByKey.get(`${conn.apiBase}:${conn.key}`)?.bestModel || synthRes.modelUsed;
+      } else if (/\bflash\b/i.test(synthRes.modelUsed)) {
+        prefs.verifiedFastGeminiModel = synthRes.modelUsed;
+      }
     }
     groundingChips = synthRes.groundingChips || [];
     finalMarkdown = synthRes.text;

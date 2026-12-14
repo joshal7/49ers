@@ -34167,6 +34167,126 @@ await testAsync(
     } finally {
       globalThis.fetch = origFetch;
     }
+
+    // 7. Historical/uniform/franchise-trivia prompts (SF & non-SF) MUST enable Google Search in Fast mode & prune unrelated 53-man roster bloat
+    assert.equal(
+      shouldUseGoogleSearchForAnalysis('what is the niners record when wearing their black jerseys', sfData, 'fast'),
+      true,
+      'Uniform/jersey record query must enable Google Search in Fast mode'
+    );
+    assert.equal(
+      shouldUseGoogleSearchForAnalysis('What is the Eagles all-time record in Kelly Green throwbacks?', phiData, 'fast'),
+      true,
+      'Non-SF uniform/all-time trivia query must enable Google Search in Fast mode'
+    );
+    const blackJerseyCtx = buildDeduplicatedAnalysisContext({
+      appData: sfData,
+      question: 'what is the niners record when wearing their black jerseys',
+      mode: 'fast'
+    });
+    assert.ok(
+      !blackJerseyCtx.includes('ACTIVE 53-MAN ROSTER INDEX') && !blackJerseyCtx.includes('INJURY REPORT:'),
+      'Pure uniform/historical trivia prompt must prune unrelated 53-man roster and injury bloat'
+    );
+
+    // 8. Speculative 404 missing models must NOT burn `maxAttempts` or issue redundant `:generateContent` calls, and must reach `gemini-2.5-flash`
+    const origFetch2 = globalThis.fetch;
+    try {
+      const requestedUrls = [];
+      globalThis.fetch = async (url) => {
+        const u = String(url);
+        requestedUrls.push(u);
+        if (u.includes('/models?')) {
+          return new Response(JSON.stringify({ models: [] }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+        }
+        if (/gemini-3\.[5678]-flash|gemini-3-flash-preview/.test(u)) {
+          return new Response(
+            JSON.stringify({ error: { message: 'models/gemini-3.8-flash is not found for API version v1beta' } }),
+            { status: 404, headers: { 'Content-Type': 'application/json' } }
+          );
+        }
+        const enc = new TextEncoder();
+        const s = new ReadableStream({
+          start(c) {
+            c.enqueue(enc.encode(`data: ${JSON.stringify({ candidates: [{ content: { parts: [{ text: '### Black Jersey Record\nSan Francisco is verified via live search.' }] } }] })}\n\n`));
+            c.close();
+          }
+        });
+        return new Response(s, { status: 200, headers: { 'Content-Type': 'text/event-stream' } });
+      };
+
+      const coldPrefs = {
+        geminiApiKey: 'AIzaFast404CascadeKey',
+        geminiApiBaseUrl: 'https://mock-404-cascade.local/v1beta',
+        verifiedGeminiModel: 'gemini-4-hydrogen'
+      };
+      const coldFastRep = await runOnDemandDeepAnalysis({
+        prompt: 'what is the niners record when wearing their black jerseys',
+        mode: 'fast',
+        appData: sfData,
+        prefs: coldPrefs
+      });
+      assert.equal(coldFastRep.modelUsed, 'gemini-2.5-flash', 'Fast cascade must skip 5 missing 404 models without hitting maxAttempts');
+      assert.equal(coldPrefs.verifiedFastGeminiModel, 'gemini-2.5-flash', 'Fast success must cache verifiedFastGeminiModel for 0ms future cold starts');
+      assert.equal(
+        requestedUrls.filter(u => u.includes('gemini-3.8-flash:generateContent')).length,
+        0,
+        'Missing-model 404 on :streamGenerateContent must NOT trigger redundant :generateContent round-trip'
+      );
+    } finally {
+      globalThis.fetch = origFetch2;
+    }
+
+    // 9. Raw browser AbortError (`signal is aborted without reason`) must NEVER leak into the error banner & must failover cleanly
+    const origFetch3 = globalThis.fetch;
+    try {
+      let callCount = 0;
+      globalThis.fetch = async (url) => {
+        const u = String(url);
+        if (u.includes('/models?')) {
+          return new Response(
+            JSON.stringify({
+              models: [
+                { name: 'models/gemini-3.8-flash', supportedGenerationMethods: ['generateContent'] },
+                { name: 'models/gemini-2.5-flash', supportedGenerationMethods: ['generateContent'] }
+              ]
+            }),
+            { status: 200, headers: { 'Content-Type': 'application/json' } }
+          );
+        }
+        callCount++;
+        const abortErr = new Error('signal is aborted without reason');
+        abortErr.name = 'AbortError';
+        throw abortErr;
+      };
+
+      let caughtErr = null;
+      try {
+        await runOnDemandDeepAnalysis({
+          prompt: 'what is the niners record when wearing their black jerseys',
+          mode: 'fast',
+          appData: sfData,
+          prefs: {
+            geminiApiKey: 'AIzaAbortReasonKey',
+            geminiApiBaseUrl: 'https://mock-abort-error.local/v1beta'
+          }
+        });
+      } catch (e) {
+        caughtErr = e;
+      }
+      assert.ok(caughtErr, 'All-timeout cascade should reject cleanly');
+      assert.ok(
+        !/signal is aborted without reason/i.test(String(caughtErr.message || '')),
+        `Error message must NEVER leak raw browser DOMException text, got: ${caughtErr.message}`
+      );
+      assert.ok(
+        /timed out.*HTTP 504/i.test(String(caughtErr.message || '')),
+        `504 timeout error must present clean guidance, got: ${caughtErr.message}`
+      );
+      assert.ok(callCount >= 2, 'Timeout on primary model must attempt fallback before failing');
+    } finally {
+      globalThis.fetch = origFetch3;
+    }
   }
 );
 

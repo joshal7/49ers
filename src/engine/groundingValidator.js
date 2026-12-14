@@ -1322,6 +1322,17 @@ export function buildDeduplicatedAnalysisContext({
     dossier?.intent?.explicitlyNamedPlayers?.length || dossier?.intent?.matchedGroups?.length
   );
   const isPurePlayoffMath = qIntent.isPurePlayoffOrScheduleMath && !hasExplicitDossierFocus;
+  const isPureHistoricalOrTrivia =
+    Boolean(qIntent.isHistoricalOrTrivia) &&
+    !qIntent.isPlayoffOrTiebreaker &&
+    !qIntent.isSchedule &&
+    !qIntent.isCapOrContract &&
+    !qIntent.isTrade &&
+    !qIntent.isDraft &&
+    !qIntent.isHealth &&
+    !qIntent.isMatchup &&
+    !qIntent.isRosterOrFilm &&
+    !hasExplicitDossierFocus;
   const isFocusedCapOrDraft =
     (qIntent.isCapOrContract || qIntent.isDraft) &&
     !qIntent.isMatchup &&
@@ -1331,9 +1342,10 @@ export function buildDeduplicatedAnalysisContext({
   const needPlayoffScheduleBlock =
     qIntent.isPlayoffOrTiebreaker ||
     qIntent.isSchedule ||
-    (qIntent.nonUpcomingExternalTeams.length > 0 && !qIntent.isHealth && !qIntent.isCapOrContract && !qIntent.isDraft);
+    (qIntent.nonUpcomingExternalTeams.length > 0 && !qIntent.isHealth && !qIntent.isCapOrContract && !qIntent.isDraft && !isPureHistoricalOrTrivia);
   const needMatchupStatsBlock =
     !isPurePlayoffMath &&
+    !isPureHistoricalOrTrivia &&
     !isFocusedCapOrDraft &&
     (qIntent.isMatchup ||
       qIntent.isRosterOrFilm ||
@@ -1345,6 +1357,7 @@ export function buildDeduplicatedAnalysisContext({
     includeTradeMatrix;
   const needRosterHealthBlock =
     !isPurePlayoffMath &&
+    !isPureHistoricalOrTrivia &&
     !isFocusedCapOrDraft &&
     (qIntent.isRosterOrFilm ||
       qIntent.isHealth ||
@@ -1551,8 +1564,8 @@ export function buildDeduplicatedAnalysisContext({
     }
   }
 
-  // Top relevant beat wire items — skip unrelated beat noise on pure playoff/schedule math questions
-  if (!isPurePlayoffMath) {
+  // Top relevant beat wire items — skip unrelated beat noise on pure playoff/schedule math or historical trivia questions
+  if (!isPurePlayoffMath && !isPureHistoricalOrTrivia) {
     const wireItems = (dossier?.matchedNews || []).slice(0, isDeep ? 6 : 4);
     if (wireItems.length > 0) {
       lines.push(

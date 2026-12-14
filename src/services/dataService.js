@@ -506,6 +506,7 @@ export const DEFAULT_USER_PREFS = {
   passkeySyncEnabled: false,
   geminiNewsApiKey: '',
   verifiedGeminiModel: '',
+  verifiedFastGeminiModel: '',
   geminiApiBaseUrl: '',
   capSelectedYear: null,
   capMoves: {}, // playerId -> action (primary year backward-compatible)
@@ -554,6 +555,8 @@ export function loadUserPrefs() {
               : 3,
           verifiedGeminiModel:
             typeof parsed.verifiedGeminiModel === 'string' ? parsed.verifiedGeminiModel.trim() : '',
+          verifiedFastGeminiModel:
+            typeof parsed.verifiedFastGeminiModel === 'string' ? parsed.verifiedFastGeminiModel.trim() : '',
           geminiApiBaseUrl:
             typeof parsed.geminiApiBaseUrl === 'string' ? parsed.geminiApiBaseUrl.trim() : '',
           capSelectedYear: typeof parsed.capSelectedYear === 'string' ? parsed.capSelectedYear : null,

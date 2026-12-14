@@ -20,7 +20,7 @@ import {
   setCurrentNavigationContext
 } from './services/crossTeamLinkService.js';
 
-const RUNNING_APP_ASSET_VERSION = '226';
+const RUNNING_APP_ASSET_VERSION = '227';
 
 const ACTIVE_TEAM =
   typeof window !== 'undefined' && window.location
@@ -5916,6 +5916,7 @@ function bindEvents() {
         });
         state.prefs.geminiApiKey = '';
         state.prefs.verifiedGeminiModel = '';
+        state.prefs.verifiedFastGeminiModel = '';
         state.prefs.geminiApiKeyUpdatedAt = cleared.updatedAt;
         saveUserPrefs(state.prefs);
         state.geminiKeyNotice = '';
@@ -6296,6 +6297,7 @@ function bindEvents() {
           if (!nextKey) {
             state.prefs.geminiApiKey = '';
             state.prefs.verifiedGeminiModel = '';
+            state.prefs.verifiedFastGeminiModel = '';
             if (prevKey) {
               const cleared = await publishClearedSharedGeminiApiKey({
                 updatedAt: state.prefs.geminiApiKeyUpdatedAt || 0,
@@ -6306,9 +6308,11 @@ function bindEvents() {
             }
           } else {
             let nextModel = nextKey === prevKey ? state.prefs.verifiedGeminiModel || '' : '';
+            let nextFastModel = nextKey === prevKey ? state.prefs.verifiedFastGeminiModel || '' : '';
             try {
               const verified = await verifyGeminiApiKey(nextKey, state.prefs.geminiApiBaseUrl);
               nextModel = verified.bestModel || nextModel;
+              nextFastModel = verified.fastCascade?.[0] || nextFastModel;
             } catch {
               // Keep user's key saved even if offline or verifying later
             }
@@ -6320,6 +6324,7 @@ function bindEvents() {
             });
             state.prefs.geminiApiKey = published.apiKey;
             state.prefs.verifiedGeminiModel = published.verifiedModel;
+            state.prefs.verifiedFastGeminiModel = nextFastModel;
             state.prefs.geminiApiKeyUpdatedAt = published.updatedAt;
             didPublishExplicitKeyChange = true;
           }

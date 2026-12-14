@@ -140,7 +140,13 @@ export function classifyAnalysisQuestionIntent(rawQuestion = '', appData = null)
       qLower
     );
 
+  const isHistoricalOrTrivia =
+    /\b(jerseys?|uniforms?|helmets?|color\s+rush|throwbacks?|rivalries|wearing|wore|all[-\s]?black|all[-\s]?white|alternate\s+(?:jersey|uniform|helmet)|all[-\s]?time|franchise\s+(?:record|history|leader)|team\s+history|super\s+bowls?(?:\s+[ivxlcdm]+|\s+\d+)?|hall\s+of\s+fame|ring\s+of\s+honor|ever\s+(?:won|played|worn|beaten)|since\s+(?:19|20)\d\d|(?:19\d\d|20[01]\d|202[0-5])|primetime\s+record|monday\s+night\s+record|sunday\s+night\s+record|thursday\s+night\s+record|overtime\s+record|record\s+(?:when|wearing|in\s+(?:black|white|red|gold|blue|green|purple|orange|yellow|teal|silver|color\s+rush|throwback|primetime|overtime|domes?|cold|rain|snow|monday|thursday|sunday)|on\s+(?:grass|turf|monday|thursday|sunday)|since\s+(?:19|20)\d\d|under\s+[a-z]+))\b/i.test(
+      qLower
+    );
+
   const isHistoricalOrLeagueWide =
+    isHistoricalOrTrivia ||
     /\b(historical(?:ly)?|longer[-\s]?term|around\s+the\s+league|other\s+teams?|league[-\s]?wide|across\s+the\s+nfl|sports\s+science|stud(?:y|ies)|correlat(?:e|ed|es|ion)|past\s+\d+\s+years?|over\s+the\s+(?:last|past)\s+\d+|adjusted\s+games\s+lost|agl\b)\b/i.test(
       qLower
     );
@@ -186,6 +192,7 @@ export function classifyAnalysisQuestionIntent(rawQuestion = '', appData = null)
     isTrade,
     isDraft,
     isHealth,
+    isHistoricalOrTrivia,
     isHistoricalOrLeagueWide,
     isMatchup,
     isRosterOrFilm,
