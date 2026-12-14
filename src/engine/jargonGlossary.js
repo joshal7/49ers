@@ -1219,7 +1219,8 @@ const PHRASE_ALIASES = [
   ['creeper pressure', 'creeper'],
   ['creeper blitz', 'creeper'],
   ['Mesh concept', 'mesh_concept'],
-  ['RPO', 'rpo']
+  ['RPO', 'rpo'],
+  ['IR', 'ir']
 ];
 
 const STRICT_UPPERCASE_ACRONYMS = new Set([
@@ -1246,7 +1247,9 @@ const STRICT_UPPERCASE_ACRONYMS = new Set([
   'FP',
   'NIR',
   'PUP',
-  'IR'
+  'IR',
+  'RPO',
+  'SLWR'
 ]);
 
 const SORTED_ALIASES = [...PHRASE_ALIASES].sort((a, b) => b[0].length - a[0].length);
@@ -1258,7 +1261,7 @@ function escapeRegex(s) {
 }
 
 const JARGON_REGEX = new RegExp(
-  `(?<![A-Za-z0-9_])(${SORTED_ALIASES.map(([p]) => escapeRegex(p)).join('|')})(?![A-Za-z0-9_])`,
+  `(?<![A-Za-z0-9_@#-])(${SORTED_ALIASES.map(([p]) => escapeRegex(p)).join('|')})(?![A-Za-z0-9_-])`,
   'gi'
 );
 
@@ -1329,10 +1332,60 @@ export function annotateJargonPlainText(rawText, { maxTerms = 16, seenKeys = nul
 
     const lower = phrase.toLowerCase();
     const canonical = ALIAS_CANONICAL_BY_LOWER.get(lower);
-    const acronymMismatch = canonical && STRICT_UPPERCASE_ACRONYMS.has(canonical) && phrase !== canonical;
-    const insideUrl = /https?:\/\/\S*$/i.test(text.slice(0, mStart));
+    const acronymMismatch =
+      canonical &&
+      STRICT_UPPERCASE_ACRONYMS.has(canonical) &&
+      phrase !== canonical &&
+      !(canonical === 'UDFAs' && phrase === 'UDFAS');
+    const beforeSlice = text.slice(Math.max(0, mStart - 48), mStart);
+    const afterSlice = text.slice(mEnd, Math.min(text.length, mEnd + 48));
+    const insideUrl = /(?:https?:\/\/|www\.|[a-z0-9-]+\.(?:com|org|net|io|gov)\/)\S*$/i.test(beforeSlice);
 
-    const key = !acronymMismatch && !insideUrl ? ALIAS_TO_KEY.get(lower) : null;
+    // Contextual false-positive guards for everyday English homonyms (dates, game quarters, standouts, idioms)
+    let isEverydayFalsePositive = false;
+    if (lower === 'a gap' && !/^A\s+gap$/i.test(phrase) ? false : lower === 'a gap') {
+      // Only treat space-separated "a gap" (not hyphenated "A-gap") as trench jargon when capitalized "A gap"
+      // or accompanied by trench/run-lane vocabulary ("interior", "rush", "blitz", "tackle", "guard", "center", "nose", "b-gap")
+      const isCapAGap = phrase[0] === 'A';
+      const hasTrenchCtx = /\b(?:blitz|rush|run|trench|interior|center|guard|tackle|nose|linebacker|b[- ]gap|c[- ]gap|shade|technique|dt|nt|dl|ol)\b/i.test(
+        `${beforeSlice} ${afterSlice}`
+      );
+      if (!isCapAGap && !hasTrenchCtx) isEverydayFalsePositive = true;
+    } else if (lower === '12/21') {
+      // Calendar date guard ("on 12/21 vs. Rams")
+      if (/\b(?:on|by|from|since|through|dec|december|sunday|monday|thursday|saturday|week\s+\d+)\s*$/i.test(beforeSlice)) {
+        isEverydayFalsePositive = true;
+      }
+    } else if (lower === 'quarters') {
+      // Game-period guard ("four quarters", "first two quarters", "final quarters")
+      if (/\b(?:all|four|three|two|first|second|third|fourth|final|opening|closing|last|next|\d+)\s*$/i.test(beforeSlice)) {
+        isEverydayFalsePositive = true;
+      }
+    } else if (lower === 'duo') {
+      // Player-pairing guard ("pass-rush duo", "WR duo", "dynamic duo", "cornerback duo")
+      if (/\b(?:wr|rb|te|cb|lb|dl|de|dt|ol|edge|pass[- ]rush|receiver|backfield|tandem|dynamic|star|rookie|veteran|starting|top|elite|dangerous|explosive|talented|dominant|cornerback|safety|tackle|guard|linebacker)\s*$/i.test(beforeSlice) ||
+          /^\s+of\s+[A-Z]/.test(afterSlice)) {
+        isEverydayFalsePositive = true;
+      }
+    } else if (lower === 'counter') {
+      if (/\b(?:no|a|the|good|effective|strong)\s*$/i.test(beforeSlice) && !/\b(?:run|scheme|gap|pull|guard|tackle|play|blocking|rushing)\b/i.test(`${beforeSlice} ${afterSlice}`)) {
+        isEverydayFalsePositive = true;
+      }
+    } else if (lower === 'dagger') {
+      if (/\b(?:threw|throws|delivers|delivered|hit|hits|landed|sealed|sealing|late|game[- ]sealing|4th[- ]quarter)\s+(?:a\s+|the\s+)?$/i.test(beforeSlice)) {
+        isEverydayFalsePositive = true;
+      }
+    } else if (lower === 'brackets') {
+      if (/\b(?:playoff|postseason|tournament|march|ncaa|seed|seeding)\s*$/i.test(beforeSlice)) {
+        isEverydayFalsePositive = true;
+      }
+    } else if (lower === 'robber' && phrase[0] !== 'R') {
+      if (!/\b(?:coverage|safety|cover|shell|zone|middle|hole|buzz|lurk|rat|defender)\b/i.test(`${beforeSlice} ${afterSlice}`)) {
+        isEverydayFalsePositive = true;
+      }
+    }
+
+    const key = !acronymMismatch && !insideUrl && !isEverydayFalsePositive ? ALIAS_TO_KEY.get(lower) : null;
     const entry = key ? JARGON_GLOSSARY[key] : null;
     if (entry && !used.has(key) && count < maxTerms) {
       used.add(key);

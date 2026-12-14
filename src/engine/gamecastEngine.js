@@ -111,7 +111,9 @@ export function resolveGamecastGamesList(appData, mcSimResult = null) {
       !g.completed &&
       (st === 'in' ||
         Boolean(g.isLive) ||
-        /\b(q1|q2|q3|q4|1st|2nd|3rd|4th|halftime|in progress|ot|overtime)\b/i.test(String(g.statusDetail || '')));
+        /(?:(?<!\b(?:jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)\.?\s+)\b(?:1st|2nd|3rd|4th)\b(?!\s+(?:at\b|@|\d{4}))|\b(?:q1|q2|q3|q4|halftime|in progress|ot|overtime)\b)/i.test(
+          String(g.statusDetail || '')
+        ));
     const seasonType = g.seasonType || 'REG';
     const weekTag =
       seasonType === 'REG'
@@ -300,16 +302,17 @@ function parsePlayTextDestinationSpot(
       const explicitTb = parseSpotTextToFieldX(`${tbMatch[1]} ${tbMatch[2]}`, awayAbbr, homeAbbr);
       if (explicitTb != null) return explicitTb;
     }
-    if (isKickoff && receivingSide) return receivingSide === 'away' ? 30 : 70;
+    if (isKickoff && receivingSide) return receivingSide === 'away' ? 35 : 65;
     if (isPunt && receivingSide) return receivingSide === 'away' ? 20 : 80;
   }
 
-  // Scan all destination phrases and take the final valid field spot mentioned
+  // Scan all destination phrases and take the final valid field spot mentioned (skip "enforced at <SPOT>" pre-penalty marks)
+  const rawForSpot = raw.replace(/\benforced\s+at\s+(?:the\s+)?(?:[A-Z]{2,4}\s+\d{1,2}|50)\b/gi, ' ');
   const spotRe =
     /\b(?:to|at|pushed\s+ob\s+at|ran\s+ob\s+at|out\s+of\s+bounds\s+at|downed\s+at|fair\s+catch\b[^.]*?\bat|recovered\s+by\s+[A-Z]{2,4}-[^\s,]+\s+at)\s+(?:the\s+)?([A-Z]{2,4}\s+\d{1,2}|50)\b/gi;
   let lastValid = null;
   let m;
-  while ((m = spotRe.exec(raw)) !== null) {
+  while ((m = spotRe.exec(rawForSpot)) !== null) {
     const parsed = parseSpotTextToFieldX(m[1], awayAbbr, homeAbbr);
     if (parsed != null) lastValid = parsed;
   }
@@ -509,41 +512,68 @@ function normalizeDriveResultBadge(rawResult = '', isLiveDrive = false) {
   return { code: s.slice(0, 8), tone: 'neutral' };
 }
 
-function classifyPlayKind(play = {}) {
+function extractEffectivePlayText(rawPlayText = '') {
+  const s = String(rawPlayText || '').trim();
+  if (!s) return '';
+  // If a coach/booth challenge REVERSED/overturned the original ruling, isolate the post-reversal ruling sentence
+  const revMatch = s.match(/\b(?:play\s+was\s+REVERSED|ruling\s+(?:on\s+the\s+field\s+)?(?:is|was)\s+(?:REVERSED|overturned))\.\s*([\s\S]+)$/i);
+  return revMatch && revMatch[1]?.trim() ? revMatch[1].trim() : s;
+}
+
+function classifyPlayKind(play = {}, offenseAbbrInput = '') {
   const typeText = String(play?.type?.text || '').toLowerCase();
-  const text = String(play?.text || '').toLowerCase();
-  const isSack = /\bsack/.test(typeText) || /\bsacked\b/.test(text);
-  const isInterception = /\binterception\b/.test(typeText) || /\bintercepted\b/.test(text);
+  const rawTextExact = extractEffectivePlayText(play?.text || '');
+  const text = rawTextExact.toLowerCase();
+  const isNoPlayNullified = /-\s*no\s+play\b|\bnullified\b/i.test(text);
+  const isPenalty = /\bpenalty\b/.test(typeText) || /^penalty\b/.test(text) || (isNoPlayNullified && /\bpenalty\b/i.test(text));
+  const isSpike = /\bspike\b/.test(typeText) || /\bspiked?\s+the\s+ball\b/.test(text);
+  const isSack = !isNoPlayNullified && (/\bsack/.test(typeText) || /\bsacked\b/.test(text));
+  const isInterception = !isNoPlayNullified && (/\binterception\b/.test(typeText) || /\bintercepted\b/.test(text));
   const isIncomplete =
+    !isNoPlayNullified &&
     !isInterception &&
     !isSack &&
+    !isSpike &&
     (/\bincomplete\b/.test(typeText) || /\bpass\s+incomplete\b|\bincomplete\s+(?:short|deep|to)\b/.test(text));
   const isPass =
-    /\bpass\b|interception|sack/.test(typeText) ||
-    /\bpass\s+(?:short|deep|incomplete|complete|to\b)|sacked\b|intercepted\b/.test(text);
+    !isNoPlayNullified &&
+    (/\bpass\b|interception|sack/.test(typeText) ||
+      /\bpass\s+(?:short|deep|incomplete|complete|to\b)|sacked\b|intercepted\b/.test(text));
   const isRun =
+    !isNoPlayNullified &&
     !isPass &&
+    !isSpike &&
     (/\brush\b|scramble|kneel/.test(typeText) ||
       /\b(up the middle|left guard|right guard|left tackle|right tackle|left end|right end|scrambles|rush|rushed|kneels)\b/.test(
         text
       ));
-  const isFumble = /\bfumble/.test(typeText) || /\bfumbles?\b/.test(text);
+  const isFumble = !isNoPlayNullified && (/\bfumble/.test(typeText) || /\b(?:fumbles?|muffs?\s+catch)\b/.test(text));
   const isOwnFumbleRecoveryType = /\bfumble\s+recovery\s*\(own\)/i.test(typeText);
+  const recoveredByMatch = rawTextExact.match(/\bRECOVERED\s+by\s+([A-Z]{2,4})-/i);
+  const recoveredTeamAbbr = recoveredByMatch ? normalizeCanonicalTeamAbbr(recoveredByMatch[1]) : '';
+  const offenseCanon = normalizeCanonicalTeamAbbr(
+    offenseAbbrInput || play?.start?.team?.abbreviation || play?.team?.abbreviation || ''
+  );
+  const recoveredByOwnTeam = Boolean(
+    isOwnFumbleRecoveryType || (recoveredTeamAbbr && offenseCanon && recoveredTeamAbbr === offenseCanon)
+  );
   const isTurnover =
-    isInterception ||
-    /\b(fumble\s+recovery\s*\(opponent\)|fumble\s+return)/i.test(typeText) ||
-    (!isOwnFumbleRecoveryType && /\bfumbles.*recovered\s+by\b/i.test(text));
-  const isPenalty = /\bpenalty\b/.test(typeText) || /^penalty\b/.test(text);
-  const isFieldGoal = /\bfield\s+goal\b/.test(typeText) || /\bfield\s+goal\b/.test(text);
+    !isNoPlayNullified &&
+    (isInterception ||
+      /\b(fumble\s+recovery\s*\(opponent\)|fumble\s+return)/i.test(typeText) ||
+      (!recoveredByOwnTeam && /\b(?:fumbles?|muffs?\s+catch)[\s\S]*?recovered\s+by\b/i.test(text)));
+  const isFieldGoal = !isNoPlayNullified && (/\bfield\s+goal\b/.test(typeText) || /\bfield\s+goal\b/.test(text));
+  const isFieldGoalBlocked = isFieldGoal && /\bblocked\b/i.test(`${typeText} ${text}`);
   const isFieldGoalGood =
     isFieldGoal &&
+    !isFieldGoalBlocked &&
     (/is\s+good\b/i.test(text) || Boolean(play?.scoringPlay)) &&
     !/\b(?:no\s+good|missed|wide\s+(?:left|right)|short|blocked)\b/i.test(`${typeText} ${text}`);
   const isFieldGoalMissed = isFieldGoal && !isFieldGoalGood;
-  const isExtraPoint = /\bextra\s+point\b/.test(typeText) || /\bextra\s+point\b/.test(text);
-  const isTwoPoint = /\btwo-point\b/.test(typeText) || /\btwo-point\b/.test(text);
-  const isPunt = /\bpunt\b/.test(typeText) || /\bpunts\s+\d+\s+yard/.test(text);
-  const isKickoff = /\bkickoff\b/.test(typeText) || /\bkicks\s+\d+\s+yard/.test(text);
+  const isExtraPoint = !isNoPlayNullified && (/\bextra\s+point\b/.test(typeText) || /\bextra\s+point\b/.test(text));
+  const isTwoPoint = !isNoPlayNullified && (/\btwo-point\b/.test(typeText) || /\btwo-point\b/.test(text));
+  const isPunt = !isNoPlayNullified && (/\bpunt\b/.test(typeText) || /\bpunts\s+\d+\s+yard/.test(text));
+  const isKickoff = !isNoPlayNullified && (/\bkickoff\b/.test(typeText) || /\bkicks\s+\d+\s+yard/.test(text));
   const isTimeout = /\btimeout\b/.test(typeText) || /^timeout\s+#?\d/i.test(text);
   const isAdminStoppage =
     isTimeout ||
@@ -551,9 +581,9 @@ function classifyPlayKind(play = {}) {
       `${typeText} ${text}`
     );
   const isKickOrPunt = isFieldGoal || isExtraPoint || isTwoPoint || isPunt || isKickoff;
-  const isTouchdown = Boolean(play?.scoringPlay) && /\btouchdown\b/.test(`${typeText} ${text}`);
-  const rawTextExact = String(play?.text || '');
+  const isTouchdown = !isNoPlayNullified && Boolean(play?.scoringPlay) && /\btouchdown\b/.test(`${typeText} ${text}`);
   const isSafety =
+    !isNoPlayNullified &&
     !isTouchdown &&
     !isFieldGoal &&
     ((Boolean(play?.scoringPlay) && /\bsafety\b/i.test(`${typeText} ${rawTextExact}`)) ||
@@ -562,6 +592,8 @@ function classifyPlayKind(play = {}) {
         rawTextExact
       ));
   return {
+    isNoPlayNullified,
+    isSpike,
     isPass,
     isRun,
     isSack,
@@ -571,6 +603,7 @@ function classifyPlayKind(play = {}) {
     isTurnover,
     isPenalty,
     isFieldGoal,
+    isFieldGoalBlocked,
     isFieldGoalGood,
     isFieldGoalMissed,
     isExtraPoint,
@@ -591,7 +624,7 @@ function classifyPlayKind(play = {}) {
  */
 export function buildPlayHeadline(play = {}, kind = null, yardsInput = null) {
   const k = kind || classifyPlayKind(play);
-  const text = String(play?.text || '').trim();
+  const text = extractEffectivePlayText(play?.text || '');
   const typeText = String(play?.type?.text || '').trim();
   const rawYds = yardsInput != null ? Number(yardsInput) : Number(play?.statYardage);
   const yards = Number.isFinite(rawYds) ? rawYds : 0;
@@ -605,6 +638,59 @@ export function buildPlayHeadline(play = {}, kind = null, yardsInput = null) {
   if (/end (?:of )?(?:period|quarter|half|game)/i.test(`${typeText} ${text}`)) {
     return { headline: typeText || 'End of Quarter', tone: 'neu' };
   }
+  if (k.isNoPlayNullified && k.isPenalty) {
+    const penYds = Number((text.match(/,\s*(\d{1,2})\s+yard/i) || [])[1] || 0) || Math.abs(yards);
+    return { headline: penYds ? `Penalty (${penYds} yds • No Play)` : 'Penalty (No Play)', tone: 'neg' };
+  }
+  if (k.isTwoPoint) {
+    const failed = /\b(?:attempt\s+fails|fails|failed|no\s+good|incomplete|intercepted)\b/i.test(text);
+    const good = !failed && (Boolean(play?.scoringPlay) || /\b(?:succeeds|is\s+good|conversion\s+good)\b/i.test(text));
+    return { headline: good ? '2-Pt Conversion Good' : '2-Pt Conversion Failed', tone: good ? 'td' : 'neg' };
+  }
+  if (k.isSafety) {
+    return { headline: 'Safety', tone: 'td' };
+  }
+  if (k.isFieldGoal) {
+    const fgDist = Number((text.match(/(\d{2})[\s-]+yard\s+field\s+goal/i) || [])[1] || 0) || Math.abs(yards);
+    const isBlocked = Boolean(k.isFieldGoalBlocked) || /\bblocked\b/i.test(`${typeText} ${text}`);
+    if (isBlocked) {
+      return {
+        headline: k.isTouchdown
+          ? fgDist ? `Blocked ${fgDist}-yd FG Return TD` : 'Blocked FG Return TD'
+          : fgDist ? `Blocked ${fgDist}-yd FG` : 'Blocked FG',
+        tone: k.isTouchdown ? 'td' : 'neg'
+      };
+    }
+    if (k.isFieldGoalGood) return { headline: fgDist ? `${fgDist}-yd Field Goal` : 'Field Goal Good', tone: 'td' };
+    return { headline: fgDist ? `Missed ${fgDist}-yd FG` : 'Missed Field Goal', tone: 'neg' };
+  }
+  if (k.isExtraPoint) {
+    const isBlockedOrNoGood = /\b(?:no\s+good|missed|blocked|wide\s+(?:left|right)|failed)\b/i.test(`${typeText} ${text}`);
+    const isGood = !isBlockedOrNoGood && (/is\s+good\b/i.test(text) || Boolean(play?.scoringPlay));
+    if (/\bblocked\b/i.test(`${typeText} ${text}`) && Boolean(play?.scoringPlay)) {
+      return { headline: 'Blocked XP (Def. 2-Pt)', tone: 'td' };
+    }
+    return { headline: isGood ? 'Extra Point Good' : 'Extra Point Missed', tone: isGood ? 'pos' : 'neg' };
+  }
+  if (k.isKickoff) {
+    if (k.isTouchdown) return { headline: 'Kickoff Return TD', tone: 'td' };
+    if (/touchback/i.test(text)) return { headline: 'Kickoff (Touchback)', tone: 'neu' };
+    return { headline: 'Kickoff', tone: 'neu' };
+  }
+  if (k.isPunt) {
+    if (k.isTouchdown) return { headline: 'Punt Return TD', tone: 'td' };
+    const puntYds = Number((text.match(/punts\s+(\d{1,3})\s+yard/i) || [])[1] || 0);
+    return { headline: puntYds ? `${puntYds}-yd Punt` : 'Punt', tone: 'neu' };
+  }
+  if (k.isInterception) {
+    return { headline: k.isTouchdown ? 'Pick-Six TD' : 'Interception', tone: k.isTouchdown ? 'td' : 'neg' };
+  }
+  if (k.isTurnover && k.isFumble && k.isTouchdown) {
+    return { headline: 'Fumble Return TD', tone: 'td' };
+  }
+  if (k.isSpike) {
+    return { headline: 'QB Spike', tone: 'neu' };
+  }
   if (k.isSack) {
     const sackYds = yards !== 0 ? yards : -Math.abs(Number((text.match(/for\s+-?(\d+)\s+yard/i) || [])[1] || 0));
     return {
@@ -612,38 +698,8 @@ export function buildPlayHeadline(play = {}, kind = null, yardsInput = null) {
       tone: 'neg'
     };
   }
-  if (k.isInterception) {
-    return { headline: k.isTouchdown ? 'Pick-Six TD' : 'Interception', tone: k.isTouchdown ? 'td' : 'neg' };
-  }
   if (k.isIncomplete) {
     return { headline: 'Incomplete Pass', tone: 'neu' };
-  }
-  if (k.isSafety) {
-    return { headline: 'Safety', tone: 'td' };
-  }
-  if (k.isFieldGoal) {
-    const fgDist = Number((text.match(/(\d{2})\s+yard\s+field\s+goal/i) || [])[1] || 0) || Math.abs(yards);
-    const isGood = /is\s+good\b/i.test(text) || Boolean(play?.scoringPlay);
-    const isBlocked = /\bblocked\b/i.test(`${typeText} ${text}`);
-    if (isGood) return { headline: fgDist ? `${fgDist}-yd Field Goal` : 'Field Goal Good', tone: 'td' };
-    if (isBlocked) return { headline: fgDist ? `Blocked ${fgDist}-yd FG` : 'Blocked FG', tone: 'neg' };
-    return { headline: fgDist ? `Missed ${fgDist}-yd FG` : 'Missed Field Goal', tone: 'neg' };
-  }
-  if (k.isExtraPoint) {
-    const isGood = /is\s+good\b/i.test(text) || Boolean(play?.scoringPlay);
-    return { headline: isGood ? 'Extra Point Good' : 'Extra Point Missed', tone: isGood ? 'pos' : 'neg' };
-  }
-  if (k.isTwoPoint) {
-    const good = Boolean(play?.scoringPlay) || /succeeds|is good|good\b/i.test(text);
-    return { headline: good ? '2-Pt Conversion Good' : '2-Pt Conversion Failed', tone: good ? 'td' : 'neg' };
-  }
-  if (k.isPunt) {
-    const puntYds = Number((text.match(/punts\s+(\d{1,3})\s+yard/i) || [])[1] || 0);
-    return { headline: puntYds ? `${puntYds}-yd Punt` : 'Punt', tone: 'neu' };
-  }
-  if (k.isKickoff) {
-    if (/touchback/i.test(text)) return { headline: 'Kickoff (Touchback)', tone: 'neu' };
-    return { headline: 'Kickoff', tone: 'neu' };
   }
   if (k.isPenalty) {
     const penYds = Number((text.match(/,\s*(\d{1,2})\s+yard/i) || [])[1] || 0) || Math.abs(yards);
@@ -721,10 +777,12 @@ function matchVideoClipToPlay(playText, isScoring, isTurnover, clips = [], usedI
   const lowerPlay = String(playText || '').toLowerCase();
   if (!lowerPlay) return null;
 
-  // Extract capitalized surnames (e.g., "G.Kittle", "G. Kittle", "J. Jefferson")
-  const surnameMatches = [...String(playText || '').matchAll(/\b[A-Z]\.\s*([A-Z][a-zA-Z'-]{2,})\b/g)].map(m =>
-    m[1].toLowerCase()
-  );
+  // Extract capitalized surnames (e.g., "G.Kittle", "G. Kittle", "A.St. Brown", "DJ Moore")
+  const surnameMatches = [
+    ...[...String(playText || '').matchAll(/\b(?:[A-Z]\.\s*|[A-Z]{2}\s+)(?:(?:St\.|Van|Von|De|La)\s+)?([A-Z][a-zA-Z'-]{2,})\b/g)].map(
+      m => m[1].toLowerCase()
+    )
+  ];
   const ydsMatch = lowerPlay.match(/\bfor\s+(\d{1,3})\s+yard/);
   const playYds = ydsMatch ? ydsMatch[1] : '';
 
@@ -1215,15 +1273,18 @@ function inferTimeoutsRemainingFromDrives(drivesChrono = [], currentPeriod = 1, 
     for (const pl of drv?.plays || []) {
       if (!halfPeriods.includes(Number(pl.period || 1))) continue;
       const txt = String(pl.text || '');
-      if (!/\btimeout\b/i.test(txt) || /official|tv|injury|two-minute|booth/i.test(txt)) continue;
-      // ESPN format: "Timeout #1 by CIN at 04:12." or "Timeout #2 by SF at 01:08."
+      if (!/\btimeout\b/i.test(txt) || /^\s*(?:official|tv|injury|two-minute|booth)\s+timeout\b/i.test(txt)) continue;
+      // ESPN format: "Timeout #1 by CIN at 04:12." or "Timeout #2 by Minnesota at 01:08."
+      // Use exact / word-bound matching so 2-letter `NE` never matches inside `Minnesota` or `Tennessee`!
       const m = txt.match(/by\s+([A-Za-z0-9 .'-]{2,24}?)(?:\s+at\b|\.|,|$)/i);
       const who = String(m?.[1] || '').trim().toLowerCase();
       if (who) {
         const whoAbbr = normalizeCanonicalTeamAbbr(who).toLowerCase();
-        if (awayTokens.some(t => t === who || t === whoAbbr || who.includes(t))) {
+        const matchesSide = tokens =>
+          tokens.some(t => t === who || t === whoAbbr || (t.length >= 4 && new RegExp(`\\b${t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'i').test(who)));
+        if (matchesSide(awayTokens)) {
           awayUsed += 1;
-        } else if (homeTokens.some(t => t === who || t === whoAbbr || who.includes(t))) {
+        } else if (matchesSide(homeTokens)) {
           homeUsed += 1;
         }
       }
@@ -1534,7 +1595,7 @@ export function parseEspnSummaryToGamecast(summaryJson, { gameMeta = {}, activeT
           Math.abs(yards) >= 15;
 
         const fgDistance = kind.isFieldGoal
-          ? Number((text.match(/(\d{2})\s+yard\s+field\s+goal/i) || [])[1] || 0) || null
+          ? Number((text.match(/(\d{2})[\s-]+yard\s+field\s+goal/i) || [])[1] || 0) || null
           : null;
 
         const endDownNum = Number(pl?.end?.down || 0) || null;
@@ -2047,7 +2108,7 @@ export function parseEspnSummaryToGamecast(summaryJson, { gameMeta = {}, activeT
       if (sDown !== 4 || sDist <= 0) return false;
       const pTxt = String(effectivePlay.text || '');
       if (effectivePlay.isPenalty && /\bno\s+play\b/i.test(pTxt) && !/\bloss\s+of\s+down\b/i.test(pTxt)) return false;
-      if (/\b(?:automatic\s+first\s+down|first\s+down)\b/i.test(pTxt)) return false;
+      if (/\b(?:automatic\s+first\s+down|(?<!no\s+)(?<!short\s+of\s+the\s+)(?<!shy\s+of\s+the\s+)first\s+down)\b/i.test(pTxt)) return false;
       const gYds =
         effEndPos != null && effStartPos != null
           ? Math.round((effEndPos - effStartPos) * playDir)
@@ -2096,7 +2157,9 @@ export function parseEspnSummaryToGamecast(summaryJson, { gameMeta = {}, activeT
 
       if (startDown >= 1 && startDown <= 4 && startDist > 0) {
         const isNoPlayPenalty = effectivePlay.isPenalty && /\bno\s+play\b/i.test(playText);
-        const isAutoFirstDown = /\b(?:automatic\s+first\s+down|first\s+down)\b/i.test(playText);
+        const isAutoFirstDown =
+          /\b(?:automatic\s+first\s+down|first\s+down)\b/i.test(playText) &&
+          !/\b(?:short\s+of\s+(?:the\s+)?first\s+down|shy\s+of\s+(?:the\s+)?first\s+down|no\s+first\s+down)\b/i.test(playText);
         const isLossOfDown = effectivePlay.isPenalty && /\bloss\s+of\s+down\b/i.test(playText);
 
         if (isAutoFirstDown || (!isNoPlayPenalty && !effectivePlay.isIncomplete && gained >= startDist)) {

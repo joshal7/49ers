@@ -50,7 +50,7 @@ const PAYWALLED_HOST_RULES = [
 ];
 
 const PAYWALLED_OUTLET_NAME_REGEX =
-  /\b(the athletic|ny times|new york times|san francisco chronicle|sf chronicle|houston chronicle|mercury news|san jose mercury|east bay times|wall street journal|washington post|boston globe|los angeles times|la times|star tribune|philadelphia inquirer|dallas morning news|seattle times|baltimore sun|chicago tribune|financial times|bloomberg|business insider|espn\+|espn insider|pff\+|pff elite)\b/i;
+  /(?:\b(?:the athletic|ny times|new york times|san francisco chronicle|sf chronicle|houston chronicle|mercury news|san jose mercury|east bay times|wall street journal|washington post|boston globe|los angeles times|la times|star tribune|philadelphia inquirer|dallas morning news|seattle times|baltimore sun|chicago tribune|financial times|bloomberg|business insider|espn insider|pff elite)\b|\b(?:espn|pff)\+(?!\w))/i;
 
 const KNOWN_BROKEN_PATH_RULES = [
   { host: /(^|\.)nfl\.com$/i, path: /^\/news\/series\/power-rankings\/?$/i },
@@ -293,7 +293,7 @@ const OFF_TOPIC_LEAGUE_FILLER_HEADLINE_REGEX =
   /\b(survivor pool|survivor power rankings|fantasy football d\/st|fantasy spin|fantasy sleepers|fantasy tips|lineup help|waiver wire|trick plays in super bowl history|longest field goals in nfl history|redefine all-time sack list|jay-z['’]?s road to the super bowl|nfl practice squad updates|minor nfl transactions|nfl transactions:\s*(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)|poll:\s*who fared best|nfl week \d+ game picks|nfl week \d+ uniforms?|week \d+ uniforms?|which high school game do you want featured|metro['’]?s [‘'"]?gold line|double-digit favorites.*double-digit spreads)\b/i;
 
 const NON_NFL_OTHER_SPORT_HEADLINE_REGEX =
-  /\b(warriors|lakers|celtics|knicks|nuggets|mavericks|cavaliers|clippers|grizzlies|timberwolves|pelicans|raptors|pacers|blazers|sixers|76ers|sacramento kings|phoenix suns|miami heat|milwaukee bucks|okc thunder|san antonio spurs|houston rockets|orlando magic|utah jazz|brooklyn nets|atlanta hawks|charlotte hornets|keegan murray|steph curry|draymond|lebron|jokic|giannis|nba\b|wnba\b|sf giants|san francisco giants|ny mets|new york mets|chicago cubs|cubs and mets|yankees|red sox|white sox|phillies|dodgers|astros|padres|mariners|twins|orioles|brewers|blue jays|guardians|diamondbacks|marlins|pirates|mlb\b|spring training|world series|sharks|maple leafs|bruins|blackhawks|avalanche|oilers|golden knights|kraken|canucks|red wings|flyers|nhl\b|stanley cup|gophers|big ten|march madness|ncaa tournament|final four|high school (?:football )?game|premier league|champions league|pga tour|ufc\b|wwe\b|[‘'"]madden[’'"]\s+(?:movie|exclusive\s+interview)|return of the king|alfred hitchcock)\b/i;
+  /\b(warriors|lakers|celtics|knicks|nuggets|mavericks|cavaliers|clippers|grizzlies|timberwolves|pelicans|raptors|pacers|blazers|sixers|76ers|sacramento kings|phoenix suns|miami heat|milwaukee bucks|okc thunder|san antonio spurs|houston rockets|orlando magic|utah jazz|brooklyn nets|atlanta hawks|charlotte hornets|keegan murray|steph curry|draymond|lebron|jokic|giannis|nba\b|wnba\b|sf giants|san francisco giants|st\.?\s+louis cardinals|ny mets|new york mets|chicago cubs|cubs and mets|yankees|red sox|white sox|phillies|dodgers|astros|padres|mariners|twins|orioles|brewers|blue jays|guardians|diamondbacks|marlins|pirates|texas rangers|new york rangers|mlb\b|spring training|world series|sharks|florida panthers|winnipeg jets|maple leafs|bruins|blackhawks|avalanche|oilers|golden knights|kraken|canucks|red wings|flyers|nhl\b|stanley cup|cal bears|nittany lions|gophers|big ten|march madness|ncaa tournament|final four|high school (?:football )?game|premier league|champions league|pga tour|ufc\b|wwe\b|[‘'"]madden[’'"]\s+(?:movie|exclusive\s+interview)|return of the king|alfred hitchcock)\b/i;
 
 const COMMERCIAL_FOOD_RETAIL_BRAND_MENTION_PATTERN =
   '(?:@(?:mountainmikes|papajohns|dominos|littlecaesars|pizzahut|roundtablepizza|jackbox|mcdonalds|wendys|tacobell|dunkindonuts|dunkin|chickfila|wingstop|raisingcanes|chipotletweets|jerseymikes|subway|bojangles|whataburger|culvers|krispykreme|popeyes|sonicdrivein|starbucks|7eleven|wawa|sheetz|doordash|ubereats|instacart|budlight|coorslight|michelobultra|pepsi|cocacola|fanatics|nflshop)\\b|\\b(?:mountain\\s*mike[\'’]?s|papa\\s+john[\'’]?s|domino[\'’]?s|little\\s+caesars|pizza\\s+hut|round\\s+table\\s+pizza|jack\\s+in\\s+the\\s+box|mcdonald[\'’]?s|taco\\s+bell|dunkin[\'’]?|chick-fil-a|wingstop|raising\\s+cane[\'’]?s|jersey\\s+mike[\'’]?s|krispy\\s+kreme|whataburger|bojangles|culver[\'’]?s|doordash|uber\\s+eats|instacart|nfl\\s+shop|fanatics)\\b)';
@@ -301,8 +301,8 @@ const COMMERCIAL_FOOD_RETAIL_BRAND_MENTION_PATTERN =
 const PROMO_AD_HARD_TEXT_PATTERNS = [
   // Percentage-off retail/food/merch offers (e.g., "49% off @MountainMikes", "25% off gear")
   /\b\d{1,2}%\s+off\b(?!\s+(?:the\s+(?:snap|ball|line|edge|field|injury|bench|playbook|roster|field\s+goal)|his\s+(?:normal|usual|career|pace)))/i,
-  // Dollar-off / Save % / BOGO / Half-off / Free shipping (guards against "$10M off the cap")
-  /\b(?:save\s+(?:up\s+to\s+)?(?:\d{1,2}%|\$\d{1,3}(?:\.\d{2})?(?!\s*[mk]\b|\s*(?:million|thousand|cap|salary|dead\s+cap|payroll|space)))|\$\d{1,3}(?:\.\d{2})?\s+off\b(?!\s*(?:the\s+)?(?:cap|salary|payroll|books|dead\s+cap))|\b(?:buy\s+one\s+get\s+one|bogo|half[\s-]off|free\s+shipping)\b)/i,
+  // Dollar-off / Save % / BOGO / Half-off / Free shipping (guards against "$12.5M" / "$8.4 million" cap savings!)
+  /\b(?:save\s+(?:up\s+to\s+)?(?:\d{1,2}%|\$\d{1,3}(?:\.\d{1,2})?(?!\s*[mk]\b|\.\d|\s*(?:million|thousand|cap|salary|dead\s+cap|payroll|space)))|\$\d{1,3}(?:\.\d{1,2})?(?!\s*[mk]\b|\.\d)\s+off\b(?!\s*(?:the\s+)?(?:cap|salary|payroll|books|dead\s+cap))|\b(?:buy\s+one\s+get\s+one|bogo|half[\s-]off|free\s+shipping)\b)/i,
   // Promo/coupon/discount codes, app redemption, and commercial disclaimer boilerplate
   /\b(?:promo\s+code|coupon\s+code|discount\s+code|offer\s+code|(?:use|enter|with)\s+(?:app\s+)?(?:promo\s+)?code\s+[A-Z0-9]{3,}|redeem\s+(?:in\s+the\s+[\w'’\s]{0,20}app|your\s+(?:free|offer|reward|discount|deal))|(?:valid|available)\s+at\s+participating\s+(?:stores|locations|restaurants)|while\s+supplies\s+last|no\s+purchase\s+necessary|official\s+rules\s+apply|terms\s+(?:&|and)\s+conditions\s+apply)\b/i,
   // Explicit paid sponsorship / advertisement disclosures & hashtags
@@ -425,7 +425,7 @@ const CONFLICTING_LEADERSHIP_NAMES_REGEX =
   /\b(?:mike\s+shanahan|klint\s+kubiak|gary\s+kubiak|marshawn\s+lynch|paxton\s+lynch)\b/gi;
 
 const HISTORICAL_SF_BIO_SENTENCE_REGEX =
-  /\b(originally signed (?:on )?with (?:the )?(?:49ers|san francisco|niners)|(?:was )?(?:selected|drafted|taken) [\s\S]{0,55}by (?:the )?(?:49ers|san francisco|niners)|began (?:his|their) (?:nfl )?career with (?:the )?(?:49ers|san francisco|niners)|spent (?:time|his rookie|the \d{4} season|\d+ seasons?) with (?:the )?(?:49ers|san francisco|niners)|played (?:for|with) (?:the )?(?:49ers|san francisco|niners) (?:from|in) 20(?:0\d|1\d|2[0-4])|stint with (?:the )?(?:49ers|san francisco|niners)|entered the nfl [\s\S]{0,45}(?:49ers|san francisco|niners)|signed on with (?:the )?(?:49ers|san francisco|niners) as an undrafted|undrafted free agent [\s\S]{0,50}(?:49ers|san francisco|niners))\b/i;
+  /\b(originally signed (?:on )?with (?:the )?(?:49ers|san francisco|niners)|(?:was )?(?:selected|drafted|taken) [\s\S]{0,55}by (?:the )?(?:49ers|san francisco|niners)|began (?:his|their) (?:nfl )?career with (?:the )?(?:49ers|san francisco|niners)|spent (?:time|his rookie|the \d{4} season|\d+ seasons?) with (?:the )?(?:49ers|san francisco|niners)|played (?:for|with) (?:the )?(?:49ers|san francisco|niners) (?:from|in) 20(?:0\d|1\d|2[0-5])|stint with (?:the )?(?:49ers|san francisco|niners)|entered the nfl [\s\S]{0,45}(?:49ers|san francisco|niners)|signed on with (?:the )?(?:49ers|san francisco|niners) as an undrafted|undrafted free agent [\s\S]{0,50}(?:49ers|san francisco|niners))\b/i;
 
 /**
  * Canonical single-source-of-truth set of common English words and common NFL surnames
@@ -675,6 +675,10 @@ const NON_FIRST_NAME_PREFIXES = new Set([
   'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday',
   'today', 'yesterday', 'tomorrow', 'practice', 'status', 'update', 'report', 'notes', 'news',
   'niners', 'francisco', 'san', '49ers', 'nfl', 'nfc', 'afc', 'watch', 'see', 'look', 'like', 'than',
+  'cardinals', 'falcons', 'ravens', 'bills', 'panthers', 'bears', 'bengals', 'browns', 'cowboys',
+  'broncos', 'lions', 'packers', 'texans', 'colts', 'jaguars', 'chiefs', 'raiders', 'chargers',
+  'rams', 'dolphins', 'vikings', 'patriots', 'saints', 'giants', 'jets', 'eagles', 'steelers',
+  'seahawks', 'buccaneers', 'bucs', 'titans', 'commanders', 'jags', 'pats',
   'including', 'featuring', 'minus', 'plus', 'keep', 'keeps', 'keeping', 'made', 'make', 'makes',
   'signed', 'waived', 'traded', 'acquired', 'activated', 'designated', 'placed', 'released', 'named',
   'called', 'asked', 'gives', 'gave', 'takes', 'took', 'puts', 'put', 'sets', 'set', 'leads', 'led',
@@ -708,7 +712,7 @@ export function hasSafeStandaloneSurnameMatch(rawText = '', surname = '', player
     if (QUANTIFIER_BEFORE_WORD_REGEX.test(beforeTrim)) {
       continue;
     }
-    const prevCap = beforeTrim.match(/(?:^|[\s([{"'/,-])((?:[A-Z]\.){1,3}|[A-Z][a-z'-]{1,18})$/);
+    const prevCap = beforeTrim.match(/(?:^|[\s([{"'/,-])((?:[A-Z]\.){1,3}|[A-Z][A-Za-z'-]{1,18})$/);
     if (prevCap) {
       const prevTok = prevCap[1].replace(/\./g, '').toLowerCase();
       if (
@@ -1005,21 +1009,25 @@ function getTeamWireMatchers(team = null) {
   const nickList = Array.isArray(active.keywordRules?.requiredNicknames) && active.keywordRules.requiredNicknames.length > 0
     ? active.keywordRules.requiredNicknames
     : [active.nickname];
+  const SHARED_STADIUMS = new Set(['metlife stadium', 'sofi stadium']);
+  const AMBIGUOUS_ENGLISH_NICKNAMES = new Set(['boys', 'pack', 'birds', 'cards', 'hawks', 'bolts']);
+  const safeNickList = nickList.filter(n => !AMBIGUOUS_ENGLISH_NICKNAMES.has(String(n || '').trim().toLowerCase()));
+  const includeStadium = active.stadium && !SHARED_STADIUMS.has(String(active.stadium).trim().toLowerCase());
   const tokens = new Set([
     active.fullName,
-    ...nickList,
+    ...(safeNickList.length > 0 ? safeNickList : [active.nickname]),
     ...(includeCity ? [active.city] : []),
     active.clubDomain,
     active.coachesSeed?.hc,
     active.coachesSeed?.gm,
-    active.stadium
+    ...(includeStadium ? [active.stadium] : [])
   ].filter(Boolean).map(t => escapeLinkRegex(String(t).trim())));
   const hashtags = (TEAM_CANONICAL_HASHTAGS[active.abbr] || [])
     .map(h => escapeLinkRegex(String(h).replace(/^#/, '').trim()))
     .filter(Boolean);
   const hashtagPart = hashtags.length > 0 ? `|(?:^|[\\s([{"',|/-])#(?:${hashtags.join('|')})\\b` : '';
   const explicitEntityRe = new RegExp(`(?:\\b(?:${[...tokens].join('|')})\\b${hashtagPart})`, 'i');
-  const shortParts = [active.fullName, ...nickList, ...(includeCity ? [active.city] : [])].filter(Boolean);
+  const shortParts = [active.fullName, ...(safeNickList.length > 0 ? safeNickList : [active.nickname]), ...(includeCity ? [active.city] : [])].filter(Boolean);
   const teamShortRe = new RegExp(
     `\\b(${shortParts.map(t => escapeLinkRegex(t)).join('|')})\\b`,
     'i'
@@ -1130,7 +1138,7 @@ const COMMERCIAL_FANTASY_BETTING_URL_RE =
   /\/(?:news\/(?:bet-|fantasy-|free-pff-mock-draft-simulator)|fantasy\/|betting\/|sportsbook\/|odds\/|picks-and-predictions\/)/i;
 
 const COMMERCIAL_FANTASY_BETTING_TEXT_RE =
-  /\b(same[- ]game\s+parlay|best\s+bets?|prop\s+bets?|player\s+props?|against\s+the\s+spread|ats\s+picks?|moneyline\s+picks?|betting\s+odds|betting\s+picks?|parlay\s+picks?|fantasy\s+football|fantasy\s+worksheet|fantasy\s+rankings?|fantasy\s+sleepers?|fantasy\s+spin|fantasy\s+tips|fantasy\s+start|start\/sit|start-worthy|waiver\s+wire|lineup\s+help|survivor\s+pool|mock\s+draft\s+simulator|unlock\s+the\s+full\s+pff|draftsgiving|promo\s+code|sign[- ]?up\s+bonus|value\s+players\s+from\s+this\s+point\s+forward|for\s+production\s+or\s+trade\s+discussions|trade\s+value\s+chart|rest[- ]of[- ]season\s+(?:rankings?|value|outlook)|tough\s+flex\s+decision|flex\s+decision|flex\s+rankings?|eric\s+karabell|liz\s+loza|tristan\s+cockcroft|half[- ]ppr|\bppr\s+(?:rankings?|value|flex|wr|rb|te))\b/i;
+  /\b(same[- ]game\s+parlay|best\s+bets?|prop\s+bets?|player\s+props?|against\s+the\s+spread|ats\s+picks?|moneyline\s+picks?|betting\s+odds|betting\s+picks?|parlay\s+picks?|fantasy\s+football|fantasy\s+worksheet|fantasy\s+rankings?|fantasy\s+sleepers?|fantasy\s+spin|fantasy\s+tips|fantasy\s+start|start\/sit|start-worthy|fantasy\s+waiver\s+wire|waiver\s+wire\s+(?:adds?|pickups?|targets?|rankings?|gems?|week\s+\d+)|lineup\s+help|survivor\s+pool|mock\s+draft\s+simulator|unlock\s+the\s+full\s+pff|draftsgiving|promo\s+code|sign[- ]?up\s+bonus|value\s+players\s+from\s+this\s+point\s+forward|for\s+production\s+or\s+trade\s+discussions|fantasy\s+trade\s+value\s+chart|rest[- ]of[- ]season\s+(?:rankings?|value|outlook)|tough\s+flex\s+decision|flex\s+decision|flex\s+rankings?|eric\s+karabell|liz\s+loza|tristan\s+cockcroft|half[- ]ppr|\bppr\s+(?:rankings?|value|flex|wr|rb|te))\b/i;
 
 /**
  * Unconditionally identifies commercial betting/parlay, fantasy football, and SaaS tool-promo
@@ -1261,6 +1269,8 @@ const DIRECT_FREE_PUBLIC_HOST_REGEX =
  * at paywalled papers remain allowed because the linked post itself is free to read.
  */
 export function isPaywalledPublisher(outletName = '', sourceDomainUrl = '') {
+  const outletStr = String(outletName || '');
+  const isExplicitPremiumTierOutlet = /\b(?:espn\s+insider|pff\s+elite)\b|\b(?:espn|pff)\+(?!\w)/i.test(outletStr);
   if (sourceDomainUrl) {
     if (isPaywalledOrBlockedUrl(sourceDomainUrl)) return true;
     try {
@@ -1268,6 +1278,9 @@ export function isPaywalledPublisher(outletName = '', sourceDomainUrl = '') {
         ? `https://${sourceDomainUrl.trim().slice(7)}`
         : sourceDomainUrl.trim();
       const host = new URL(normalized).hostname.toLowerCase();
+      if (isExplicitPremiumTierOutlet && !/(^|\.)(?:x\.com|twitter\.com|bsky\.app|youtube\.com|youtu\.be)$/i.test(host)) {
+        return true;
+      }
       if (DIRECT_FREE_PUBLIC_HOST_REGEX.test(host)) {
         return false;
       }
@@ -1275,7 +1288,7 @@ export function isPaywalledPublisher(outletName = '', sourceDomainUrl = '') {
       // Fall through to outlet-name check if URL parsing fails
     }
   }
-  if (outletName && PAYWALLED_OUTLET_NAME_REGEX.test(String(outletName))) return true;
+  if (outletStr && PAYWALLED_OUTLET_NAME_REGEX.test(outletStr)) return true;
   return false;
 }
 
@@ -1338,8 +1351,8 @@ export function sanitizeTweetInlineLinkUrl(rawUrl, fallbackUrl = null) {
  * inner `)` or consuming outer prose parentheses wrapping `([Label](URL))`.
  */
 export const MARKDOWN_BALANCED_URL_BODY = '(?:[^\\s()]|\\((?:[^\\s()]|\\([^\\s()]*\\))*\\))+';
-export const MARKDOWN_HTTPS_INLINE_LINK_SOURCE = `\\[([^\\]]{1,80})\\]\\((https:\\/\\/${MARKDOWN_BALANCED_URL_BODY})\\)`;
-export const MARKDOWN_ANY_INLINE_LINK_SOURCE = `\\[([^\\]]{1,80})\\]\\((${MARKDOWN_BALANCED_URL_BODY})\\)`;
+export const MARKDOWN_HTTPS_INLINE_LINK_SOURCE = `\\[([^\\]]{1,160})\\]\\((https:\\/\\/${MARKDOWN_BALANCED_URL_BODY})\\)`;
+export const MARKDOWN_ANY_INLINE_LINK_SOURCE = `\\[([^\\]]{1,160})\\]\\((${MARKDOWN_BALANCED_URL_BODY})\\)`;
 
 /**
  * RFC-3986 percent-encodes literal `(` (`%28`) and `)` (`%29`) inside a URL before serializing it
@@ -1827,10 +1840,14 @@ export function isLeagueWideFilmAnalyticsTweet(
   const mentionsActiveTeam = matchers.explicitEntityRe.test(text);
 
   // Reject single-other-team, uppercase 2/3-letter team-abbreviation ("NE", "SEA"), or other-city posts
-  // unless the active team is explicitly mentioned.
+  // unless the active team is explicitly mentioned. Mask common ALL-CAPS chart words ("MIN 200 DROPBACKS", "TOP TEN", "NO DOUBT")!
+  const textForAbbrCheck = text.replace(
+    /\b(?:MIN\.?\s+\d+|TOP\s+TEN|NO\s+(?:DOUBT|LONGER|ONE|MORE|WAY|BETTER|WORSE)|WAS\s+(?:NOT|THE|A|AN|IN|ON)|CAR\s+(?:CRASH|ACCIDENT))\b/g,
+    ' '
+  );
   if (
     !mentionsActiveTeam &&
-    (matchers.otherTeamsRe.test(text) || matchers.otherAbbrRe.test(text) || matchers.otherCitiesRe.test(text))
+    (matchers.otherTeamsRe.test(text) || matchers.otherAbbrRe.test(textForAbbrCheck) || matchers.otherCitiesRe.test(text))
   ) {
     return false;
   }
@@ -1879,6 +1896,18 @@ export function isLocalBeatPostOffTopicForTeam(
 
   const active = resolveTeamConfig(team || getActiveTeamConfig());
   const matchers = getTeamWireMatchers(active);
+
+  // Check cross-sport & non-NFL filler BEFORE explicitEntityRe so "SF Giants open spring training",
+  // "Atlanta Hawks beat Celtics", "St. Louis Cardinals", "Florida Panthers", or "Winnipeg Jets"
+  // NEVER bypass the filter via shared mascot/nickname overlap!
+  if (
+    (NON_NFL_OTHER_SPORT_HEADLINE_REGEX.test(clean) || OFF_TOPIC_LEAGUE_FILLER_HEADLINE_REGEX.test(clean)) &&
+    !hasDirectTeamOrRosterMatch &&
+    !LOCAL_BEAT_FOOTBALL_CONTEXT_RE.test(clean)
+  ) {
+    return true;
+  }
+
   const directHit = hasDirectTeamOrRosterMatch || matchers.explicitEntityRe.test(clean);
   if (directHit) {
     return false;
@@ -2385,6 +2414,7 @@ export function stripHtmlAndDecodeEntities(str = '', { preserveNewlines = false 
     .replace(HTML_COMMENT_RE, ' ')
     .replace(IE_CONDITIONAL_COMMENT_RE, ' ')
     .replace(/<br\s*\/?>/gi, preserveNewlines ? '\n' : ' ')
+    .replace(/<\/(?:p|div|li|h[1-6]|blockquote|tr)>/gi, preserveNewlines ? '\n' : ' ')
     .replace(REAL_HTML_TAG_RE, ' ');
   if (out.includes('&')) {
     out = decodeHtmlEntities(out, { maxPasses: 2 });

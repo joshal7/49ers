@@ -128,8 +128,14 @@ export async function fetchYouTubeVideoDuration(videoId = '') {
 export function parseRelativePublishedAgoToIso(agoStr = '', nowMs = Date.now()) {
   const raw = String(agoStr || '').replace(/\s+/g, ' ').trim();
   if (!raw) return null;
-  const cleaned = raw.replace(/^(?:streamed|premiered|updated|published)\s+/i, '').trim();
+  const cleaned = raw
+    .replace(/^(?:streamed(?:\s+live)?|premiered|updated|published)(?:\s+on)?\s+/i, '')
+    .trim();
   if (!cleaned) return null;
+
+  if (/^(?:just\s+now|moments?\s+ago|now)$/i.test(cleaned)) {
+    return new Date(nowMs).toISOString();
+  }
 
   // Direct ISO or absolute date string (e.g. "Nov 18, 2026" or "2026-11-18T00:30:20Z")
   if (!/\bago\b/i.test(cleaned) && (/\d{4}/.test(cleaned) || /^[A-Z][a-z]{2,8}\s+\d{1,2},?\s+\d{4}/.test(cleaned))) {
@@ -140,10 +146,10 @@ export function parseRelativePublishedAgoToIso(agoStr = '', nowMs = Date.now()) 
   }
 
   const m = cleaned.match(
-    /^(\d+)\s*(s|sec|secs|second|seconds|m|min|mins|minute|minutes|h|hr|hrs|hour|hours|d|day|days|w|wk|wks|week|weeks|mo|mos|month|months|y|yr|yrs|year|years)\s*ago$/i
+    /^(\d+|an?)\s*(s|sec|secs|second|seconds|m|min|mins|minute|minutes|h|hr|hrs|hour|hours|d|day|days|w|wk|wks|week|weeks|mo|mos|month|months|y|yr|yrs|year|years)\s*ago$/i
   );
   if (m) {
-    const qty = Number(m[1]);
+    const qty = /^an?$/i.test(m[1]) ? 1 : Number(m[1]);
     const unit = m[2].toLowerCase();
     if (!Number.isFinite(qty) || qty < 0) return null;
     let deltaMs = 0;
@@ -154,7 +160,7 @@ export function parseRelativePublishedAgoToIso(agoStr = '', nowMs = Date.now()) 
     else if (unit.startsWith('d')) deltaMs = qty * 86_400_000;
     else if (unit.startsWith('w')) deltaMs = qty * 7 * 86_400_000;
     else if (unit.startsWith('y')) deltaMs = qty * 365 * 86_400_000;
-    if (deltaMs > 0) {
+    if (deltaMs >= 0) {
       return new Date(Math.max(0, nowMs - deltaMs)).toISOString();
     }
   }
@@ -904,7 +910,7 @@ export async function fetchLiveBeatSocialPosts({ rosterPlayers = [] } = {}) {
           const rawText = normalizeMultilineSocialText(
             String(rec?.text || '').replace(/\s*Original post\s*$/i, '')
           );
-          if (!rawText || rawText.length < 16) continue;
+          if (!rawText) continue;
           const pubIso = rec?.createdAt || new Date().toISOString();
           const pubMs = new Date(pubIso).getTime();
           if (Number.isFinite(pubMs) && pubMs < sevenDaysAgoMs) continue;
@@ -1656,9 +1662,10 @@ export async function harvestEmbeddedXStatusTweetsFromRss(
                 const mediaThumb = synMedia.imageUrl || pickSynCardImage(syn) || '';
                 const bestMp4 = synMedia.mp4Url;
                 const vidDurMs = synMedia.durationMs;
+                const vidDurSec = Math.round(vidDurMs / 1000);
                 const vidDurFmt =
                   !synMedia.isAnimatedGif && vidDurMs >= 4000
-                    ? `${Math.floor(vidDurMs / 60000)}:${String(Math.round((vidDurMs % 60000) / 1000)).padStart(2, '0')}`
+                    ? `${Math.floor(vidDurSec / 60)}:${String(vidDurSec % 60).padStart(2, '0')}`
                     : '';
                 const screenName = syn.user?.screen_name || cand.handle;
                 hydratedItem = buildHydratedTweetItem({
@@ -1694,9 +1701,10 @@ export async function harvestEmbeddedXStatusTweetsFromRss(
                     const qtMedia = extractXSyndicationMedia(qt);
                     const qtMp4 = qtMedia.mp4Url;
                     const qtDurMs = qtMedia.durationMs;
+                    const qtDurSec = Math.round(qtDurMs / 1000);
                     const qtDurFmt =
                       !qtMedia.isAnimatedGif && qtDurMs >= 4000
-                        ? `${Math.floor(qtDurMs / 60000)}:${String(Math.round((qtDurMs % 60000) / 1000)).padStart(2, '0')}`
+                        ? `${Math.floor(qtDurSec / 60)}:${String(qtDurSec % 60).padStart(2, '0')}`
                         : '';
                     const qtRawUrl = pickSynExternalUrl(qt);
                     const qtExpUrl = qtRawUrl ? await expandShortenerUrl(qtRawUrl) : '';
@@ -2264,11 +2272,21 @@ export async function buildClusteredNewsBriefs(liveVideos = [], rawItems = [], r
 
     const rawSpreadStr = String(um.betting?.spread || '');
     const rawOuNum = Number(um.betting?.overUnder);
-    const spMatch = rawSpreadStr.match(/([+-]?\d+(?:\.\d+)?)/);
+    const cleanedSpreadStr = rawSpreadStr.replace(/\b49ers\b/gi, 'SF');
+    const isPickEm = /\b(?:pk|pick(?:'em|\s*em)?|even)\b/i.test(cleanedSpreadStr);
+    const spMatch =
+      cleanedSpreadStr.match(/([+-]\d+(?:\.\d+)?)/) ||
+      cleanedSpreadStr.match(/(?:^|[\s:])(\d+(?:\.\d+)?)\b/);
     let impliedTotalsNote = '';
-    if (spMatch && Number.isFinite(rawOuNum) && rawOuNum > 25) {
-      const sv = Number(spMatch[1]);
-      const sfFav = /sf/i.test(rawSpreadStr) ? sv < 0 : sv > 0;
+    if ((isPickEm || spMatch) && Number.isFinite(rawOuNum) && rawOuNum > 25) {
+      const sv = isPickEm ? 0 : Number(spMatch[1]);
+      const sfMentioned = /\b(?:sf|niners|san francisco)\b/i.test(cleanedSpreadStr);
+      const oppMentioned =
+        !sfMentioned &&
+        new RegExp(`\\b(${escapeKwRegex(oppShort)}|${escapeKwRegex(um.oppAbbr || '')}|${escapeKwRegex(oppName)})\\b`, 'i').test(
+          cleanedSpreadStr
+        );
+      const sfFav = sfMentioned ? sv < 0 : oppMentioned ? sv > 0 : sv < 0;
       const absSv = Math.abs(sv);
       const sfImp = ((rawOuNum + (sfFav ? absSv : -absSv)) / 2).toFixed(1);
       const oppImp = ((rawOuNum - (sfFav ? absSv : -absSv)) / 2).toFixed(1);
@@ -2820,38 +2838,49 @@ export function buildTradeDeadlineWarRoom(
     washington: 'WAS', commanders: 'WAS'
   };
   for (const tx of extraContext?.transactions || []) {
-    const desc = String(tx?.description || '');
-    const m = desc.match(/Acquired\s+(?:(QB|RB|FB|WR|TE|OL|OT|OG|G|C|T|DL|DE|DT|NT|LB|ILB|OLB|MLB|DB|CB|S|SAF|K|P|LS)\s+)?([A-Z][A-Za-z'. -]{2,28}?)\s+from\s+([A-Za-z .']+?)(?:\s+for\s+([^.]+))?(?:\.|$)/i);
-    if (!m) continue;
-    const pos = (m[1] || 'VET').toUpperCase();
-    const pName = String(m[2] || '').trim();
-    if (/draft\s+pick|conditional|selection/i.test(pName)) continue;
-    const pKey = normLookup(pName);
-    if (!pKey || knownTradeNames.has(pKey)) continue;
-    if (activeRosterKeys.size > 0 && !activeRosterKeys.has(pKey)) continue;
-    knownTradeNames.add(pKey);
-    const rawFrom = String(m[3] || '').trim().toLowerCase();
-    const fromAbbr =
-      TEAM_NAME_TO_ABBR[rawFrom] ||
-      Object.entries(TEAM_NAME_TO_ABBR).find(([k]) => rawFrom.includes(k))?.[1] ||
-      'NFL';
-    const meta = lookupPlayerMeta(pName);
-    const txDateIso = tx.date || new Date().toISOString();
-    baseCompletedMoves.unshift({
-      player: pName,
-      playerId: meta?.playerId || '',
-      jersey: meta?.jersey ?? null,
-      headshotUrl: meta?.headshotUrl || '',
-      position: pos,
-      acquiredFrom: fromAbbr,
-      acquiredFromLogoUrl: lookupTeamLogo(fromAbbr),
-      tradeDateIso: txDateIso,
-      timing: `In-Season Trade (${new Date(txDateIso).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })})`,
-      costSummary: String(m[4] || 'DraftPick Compensation').trim(),
-      schemeGrade: 'B+',
-      sourceUrl: meta?.otcUrl || OTC_TEAM_CAP_URL,
-      analysis: `Official transaction wire trade acquisition (${desc.trim()}).`
-    });
+    const descRaw = String(tx?.description || '');
+    const clauses = descRaw
+      .replace(/\b(Jr|Sr|St)\./g, '$1__DOT__')
+      .split(/(?:;\s*|\.\s+(?=[A-Z]))/)
+      .map(c => c.replace(/__DOT__/g, '.').trim())
+      .filter(Boolean);
+    for (const desc of clauses) {
+      const m = desc.match(
+        /Acquired\s+(?:(QB|RB|FB|WR|TE|OL|OT|OG|G|C|T|DL|DE|DT|NT|EDGE|LB|ILB|OLB|MLB|DB|CB|S|FS|SS|SAF|K|P|LS)\s+)?([A-Z][A-Za-z0-9'’.-]+(?:\s+[A-Za-z0-9'’.-]+){1,4}?)(?:\s+and\s+(?:a|an|two|three|\d+)\s+[^.]+?pick(?:s)?)?\s+from\s+(?:the\s+)?([A-Za-z0-9 .'’-]+?)(?:\s+(?:in\s+exchange\s+for|for)\s+([^.;]+))?(?:\.|$)/i
+      );
+      if (!m) continue;
+      const pos = (m[1] || 'VET').toUpperCase();
+      const pName = String(m[2] || '')
+        .replace(/\s+and\s+(?:a|an|\d+)\s+.*$/i, '')
+        .trim();
+      if (/draft\s+pick|conditional|selection/i.test(pName)) continue;
+      const pKey = normLookup(pName);
+      if (!pKey || knownTradeNames.has(pKey)) continue;
+      if (activeRosterKeys.size > 0 && !activeRosterKeys.has(pKey)) continue;
+      knownTradeNames.add(pKey);
+      const rawFrom = String(m[3] || '').trim().toLowerCase();
+      const fromAbbr =
+        TEAM_NAME_TO_ABBR[rawFrom] ||
+        Object.entries(TEAM_NAME_TO_ABBR).find(([k]) => rawFrom.includes(k))?.[1] ||
+        'NFL';
+      const meta = lookupPlayerMeta(pName);
+      const txDateIso = tx.date || new Date().toISOString();
+      baseCompletedMoves.unshift({
+        player: pName,
+        playerId: meta?.playerId || '',
+        jersey: meta?.jersey ?? null,
+        headshotUrl: meta?.headshotUrl || '',
+        position: pos,
+        acquiredFrom: fromAbbr,
+        acquiredFromLogoUrl: lookupTeamLogo(fromAbbr),
+        tradeDateIso: txDateIso,
+        timing: `In-Season Trade (${new Date(txDateIso).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })})`,
+        costSummary: String(m[4] || 'Draft Pick Compensation').trim(),
+        schemeGrade: 'B+',
+        sourceUrl: meta?.otcUrl || OTC_TEAM_CAP_URL,
+        analysis: `Official transaction wire trade acquisition (${desc.trim()}).`
+      });
+    }
   }
 
   return {
@@ -4164,11 +4193,15 @@ export async function fetchLive2027ConsensusBigBoardAndMocks({
   );
   const nowIso = new Date(nowMs).toISOString();
 
-  // Live Tankathon Mock Draft 49ers Pick
+  // Live Tankathon Mock Draft 49ers Pick (skip navbar href="/nfl/49ers" links lacking mock-row-name)
   if (tkMockHtml && dy === 2027) {
-    const sfIdx = tkMockHtml.indexOf('href="/nfl/49ers"');
-    if (sfIdx > 0) {
-      const slice = tkMockHtml.slice(Math.max(0, sfIdx - 140), sfIdx + 650);
+    let searchFrom = 0;
+    while (searchFrom >= 0) {
+      const sfIdx = tkMockHtml.indexOf('href="/nfl/49ers"', searchFrom);
+      if (sfIdx < 0) break;
+      searchFrom = sfIdx + 17;
+      const slice = tkMockHtml.slice(Math.max(0, sfIdx - 180), sfIdx + 700);
+      if (!/mock-row-name/i.test(slice)) continue;
       const pickNum = Number(slice.match(/mock-row-pick-number[^>]*>(\d+)</)?.[1]) || sfPickOverall;
       const pName = decodeDraftHtmlEntities(slice.match(/mock-row-name[^>]*>([^<]+)</)?.[1] || '');
       const sp = decodeDraftHtmlEntities(slice.match(/mock-row-school-position[^>]*>([^<]+)</)?.[1] || '');
@@ -4188,11 +4221,12 @@ export async function fetchLive2027ConsensusBigBoardAndMocks({
           school: school || '',
           note: trait.note
         });
+        break;
       }
     }
   }
 
-  // Live DraftTek Round 1 Mock Draft 49ers Pick
+  // Live DraftTek Round 1 Mock Draft 49ers Pick (supports full Round 1 picks 1-32 and any FBS/FCS school)
   if (dtMockHtml && dy === 2027) {
     const dtDateTxt = dtMockHtml.match(
       /\b((?:January|February|March|April|May|June|July|August|September|October|November|December)\s+\d{1,2},\s+202\d)\b/i
@@ -4202,9 +4236,11 @@ export async function fetchLive2027ConsensusBigBoardAndMocks({
         ? new Date(Date.parse(`${dtDateTxt} 12:00:00 UTC`)).toISOString()
         : mockLedgerBySite.get('drafttek')?.publishedAt || nowIso;
     const dtClean = decodeDraftHtmlEntities(dtMockHtml.replace(/<[^>]+>/g, ' '));
-    const dtSfMatch = dtClean.match(
-      /\b(1[5-9]|2\d|3[0-2])\s+San Francisco\s+([A-Z][A-Za-z'. -]{2,26}?)\s+(Ohio State|Texas|Notre Dame|LSU|Indiana|Iowa|Georgia|Alabama|Oregon|Miami|Clemson|Ole Miss|Oklahoma|Missouri|Florida|Tennessee|Minnesota|Utah|Kentucky|South Carolina)\s*•\s*([A-Z]{1,4})\b/
-    );
+    const dtKnownSchoolsRe =
+      /\b([1-9]|[12]\d|3[0-2])\s+San Francisco\s+([A-Z][A-Za-z'’.-]+(?:\s+[A-Za-z'’.-]+){1,3}?)\s+(Ohio State|Penn State|Michigan State|Michigan|Texas A&M|Texas Tech|Texas|Notre Dame|LSU|Indiana|Iowa State|Iowa|Georgia Tech|Georgia|Alabama|Oregon State|Oregon|Miami|Clemson|Ole Miss|Oklahoma State|Oklahoma|Missouri|Florida State|Florida|Tennessee|Minnesota|Utah|Kentucky|South Carolina|North Carolina|NC State|USC|UCLA|Washington|Stanford|California|Cal|Arizona State|Arizona|Colorado|Nebraska|Wisconsin|Auburn|Arkansas|Louisville|Boise State|Virginia Tech|Virginia|Duke|Syracuse|Pittsburgh|Pitt|Maryland|Rutgers|Illinois|Purdue|Kansas State|Kansas|West Virginia|TCU|Baylor|SMU|BYU|Cincinnati|UCF|Houston|Tulane|Memphis|UNLV|Vanderbilt|Wake Forest|Boston College)\s*•\s*([A-Z]{1,4})\b/;
+    const dtGenericFallbackRe =
+      /\b([1-9]|[12]\d|3[0-2])\s+San Francisco\s+([A-Z][A-Za-z'’.-]+\s+[A-Z][A-Za-z'’.-]+(?:\s+(?:Jr\.?|Sr\.?|II|III|IV))?)\s+([A-Z][A-Za-z&'. -]{2,26}?)\s*•\s*([A-Z]{1,4})\b/;
+    const dtSfMatch = dtClean.match(dtKnownSchoolsRe) || dtClean.match(dtGenericFallbackRe);
     if (dtSfMatch) {
       const pickNum = Number(dtSfMatch[1]) || sfPickOverall;
       const pName = dtSfMatch[2].trim();
@@ -4229,11 +4265,11 @@ export async function fetchLive2027ConsensusBigBoardAndMocks({
     }
   }
 
-  // Live WalterFootball Round 1 (Picks 17-32) 49ers Pick
+  // Live WalterFootball Round 1 (Picks 1-32) 49ers Pick
   if (wfMockHtml && dy === 2027) {
     const wfClean = decodeDraftHtmlEntities(wfMockHtml.replace(/<[^>]+>/g, ' '));
     const wfMatch = wfClean.match(
-      /San Francisco 49ers\s+([A-Z][A-Za-z'. -]{3,28}?),\s*(QB|RB|WR|TE|OT|OG|IOL|C|OL|DE|DT|DL|EDGE|OLB|ILB|LB|CB|S),\s*([A-Z][A-Za-z &'.-]{2,22}?)\s+The 49ers/
+      /San Francisco 49ers\s+([A-Z][A-Za-z'’.-]+(?:\s+[A-Za-z'’.-]+){1,3}?),\s*(QB|RB|WR|TE|OT|OG|IOL|C|OL|DE|DT|DL|EDGE|OLB|ILB|LB|CB|S|FS|SS),\s*([A-Z][A-Za-z&'. -]{2,24}?)(?=\s+(?:The\s+49ers|San\s+Francisco|Kyle\s+Shanahan|John\s+Lynch|Here|With|After|If|This|Despite|Even|Although|While|Now|Pick\s+change|\())/
     );
     if (wfMatch) {
       const pName = wfMatch[1].trim();

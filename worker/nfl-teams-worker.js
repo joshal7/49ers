@@ -70,6 +70,7 @@ import {
 
 const withWorkerQuotaLock = createSerializedQuotaMutex();
 import {
+  AMBIGUOUS_PLAYER_SURNAMES,
   TEAM_CANONICAL_HASHTAGS,
   decodeHtmlEntities,
   extractXSyndicationMedia,
@@ -414,20 +415,49 @@ UNHURRIED HIGH-THINKING MANDATE — PRIORITIZE ACCURACY & ANALYTICAL QUALITY OVE
 4. STRICT EDITORIAL CHARTER: Zero clickbait, zero sensationalism, zero fluff. Ground every point in verified stats, All-22 scheme mechanics (personnel groupings, coverage shells, pass-rush fronts, EPA/play, CPOE, RYOE), and CBA salary cap math when relevant.`;
 }
 
-function isCacheableStructuredIntel(rawText = '', team = null, oppAbbr = '') {
+function extractFirstValidJsonObject(rawText = '') {
+  const s = String(rawText || '');
+  let idx = s.indexOf('{');
+  while (idx >= 0) {
+    let depth = 0;
+    let inString = false;
+    let escaped = false;
+    for (let i = idx; i < s.length; i += 1) {
+      const ch = s[i];
+      if (inString) {
+        if (escaped) escaped = false;
+        else if (ch === '\\') escaped = true;
+        else if (ch === '"') inString = false;
+        continue;
+      }
+      if (ch === '"') {
+        inString = true;
+      } else if (ch === '{') {
+        depth += 1;
+      } else if (ch === '}') {
+        depth -= 1;
+        if (depth === 0) {
+          try {
+            const parsed = JSON.parse(s.slice(idx, i + 1));
+            if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) return parsed;
+          } catch {
+            // Try next `{` candidate
+          }
+          break;
+        }
+      }
+    }
+    idx = s.indexOf('{', idx + 1);
+  }
+  return null;
+}
+
+function isCacheableStructuredIntel(rawText = '', team = null, oppAbbr = '', { checkOpponentCoach = true } = {}) {
   const s = String(rawText || '').trim();
   if (s.length < 80) return false;
   if (team && hasCrossTeam49ersLeak(s, team, oppAbbr)) return false;
-  if (team && oppAbbr && hasCrossOpponentCoachLeak(s, team, oppAbbr)) return false;
-  const start = s.indexOf('{');
-  const end = s.lastIndexOf('}');
-  if (start < 0 || end <= start) return false;
-  try {
-    const parsed = JSON.parse(s.slice(start, end + 1));
-    return Boolean(parsed && typeof parsed === 'object' && !Array.isArray(parsed));
-  } catch {
-    return false;
-  }
+  if (checkOpponentCoach && team && oppAbbr && hasCrossOpponentCoachLeak(s, team, oppAbbr)) return false;
+  return Boolean(extractFirstValidJsonObject(s));
 }
 
 async function loadAndRefreshWorkerQuotaState(env, apiKey) {
@@ -847,12 +877,8 @@ function decodeWorkerXml(str = '') {
 
 export { OFFICIAL_TEAM_X_HANDLES };
 
-const AMBIGUOUS_NFL_SURNAMES = new Set([
-  'allen', 'bell', 'brown', 'campbell', 'clark', 'cole', 'cook', 'davis', 'ford', 'gray',
-  'green', 'hall', 'harris', 'hill', 'jackson', 'johnson', 'jones', 'king', 'lee', 'lewis',
-  'long', 'martin', 'miller', 'moore', 'morris', 'reed', 'ross', 'smith', 'taylor', 'thomas',
-  'walker', 'ward', 'west', 'white', 'williams', 'wilson', 'wood', 'wright', 'young'
-]);
+const SCORING_PLAY_NON_PLAYER_PHRASES_RE =
+  /^(?:field goal|extra point|fumble return|interception return|kickoff return|punt return|two point|pass from|rush by|yard run|yard pass|safety by|end zone|touchdown pass|touchdown run|blocked punt|blocked kick|kick is|good by|no good|point after|conversion pass|conversion run|first down|fourth down|third down|second down|red zone|two minute|quarter back|running back|wide receiver|tight end|line backer)$/i;
 
 /**
  * Extracts active team player names, unique surnames, AND dynamic roster-derived player @handle tokens
@@ -871,6 +897,7 @@ export function buildActiveTeamGameDayMatchers(liveSummaryJson = null, team = nu
   const addName = (rawName, jerseyRaw = '') => {
     const clean = String(rawName || '').trim().replace(/\s+/g, ' ');
     if (clean.length < 5) return;
+    if (SCORING_PLAY_NON_PLAYER_PHRASES_RE.test(clean)) return;
     const fullLow = clean.toLowerCase();
     fullNames.add(fullLow);
     const stripped = clean.replace(/\s+(?:Jr\.?|Sr\.?|II|III|IV|V)$/i, '').trim();
@@ -885,7 +912,7 @@ export function buildActiveTeamGameDayMatchers(liveSummaryJson = null, team = nu
     const hyphenParts = last.includes('-')
       ? last.split('-').map(s => s.replace(/[^a-z]/g, '')).filter(s => s.length >= 5)
       : [];
-    if (last.length >= 4 && !AMBIGUOUS_NFL_SURNAMES.has(last)) {
+    if (last.length >= 4 && !AMBIGUOUS_PLAYER_SURNAMES.has(last)) {
       uniqueSurnames.add(last);
     }
     const key = `${first}|${compactLast}`;
@@ -899,7 +926,7 @@ export function buildActiveTeamGameDayMatchers(liveSummaryJson = null, team = nu
         hyphenParts,
         compactFull: `${first}${compoundTail || compactLast}`,
         jersey: String(jerseyRaw || '').replace(/[^0-9]/g, ''),
-        isAmbiguous: AMBIGUOUS_NFL_SURNAMES.has(last)
+        isAmbiguous: AMBIGUOUS_PLAYER_SURNAMES.has(last)
       });
     }
   };
@@ -930,7 +957,7 @@ export function buildActiveTeamGameDayMatchers(liveSummaryJson = null, team = nu
       const id = String(sp?.team?.id || '');
       if ((teamAbbrUpper && ab === teamAbbrUpper) || (teamEspnIdStr && id === teamEspnIdStr)) {
         const txt = String(sp?.text || '');
-        for (const m of txt.matchAll(/\b([A-Z][a-z'’-]{1,16}\s+[A-Z][A-Za-z'’-]{2,20})\b/g)) {
+        for (const m of txt.matchAll(/\b((?:[A-Z]\.|[A-Z][A-Za-z'’-]{1,16})\s+(?:St\.\s+)?[A-Z][A-Za-z'’-]{2,20})\b/g)) {
           addName(m[1]);
         }
       }
@@ -944,7 +971,14 @@ function matchesDynamicPlayerHandle(relevanceBlob = '', handleProfiles = []) {
   if (!relevanceBlob || !Array.isArray(handleProfiles) || handleProfiles.length === 0) return false;
   const atHandles = [...String(relevanceBlob).toLowerCase().matchAll(/@([a-z0-9_]{3,25})\b/g)].map(m => m[1]);
   if (atHandles.length === 0) return false;
+  const esc = s => String(s || '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   for (const h of atHandles) {
+    if (
+      WORKER_NATIONAL_HANDLE_SET.has(h) ||
+      /^(?:profootballtalk|breakingnews|nfl|espn|nflnetwork|pff|nextgenstats|mysportsupdate|nfl_dovkleiman|nbcsports)$/i.test(h)
+    ) {
+      continue;
+    }
     const hAlpha = h.replace(/[^a-z]/g, '');
     for (const prof of handleProfiles) {
       if (prof.compactFull.length >= 7 && hAlpha.includes(prof.compactFull)) return true;
@@ -954,20 +988,36 @@ function matchesDynamicPlayerHandle(relevanceBlob = '', handleProfiles = []) {
       ) {
         return true;
       }
-      if (prof.compactLast.length >= 5 && hAlpha.includes(prof.compactLast)) {
-        if (
-          !prof.isAmbiguous ||
-          (prof.first && (hAlpha.startsWith(prof.first[0]) || h.includes(`_${prof.first[0]}`) || (prof.jersey && h.endsWith(prof.jersey))))
-        ) {
-          return true;
+      if (prof.compactLast.length >= 5) {
+        const lastBounded =
+          hAlpha === prof.compactLast ||
+          new RegExp(
+            `(?:^|_|[0-9]|${prof.first ? esc(prof.first[0]) : '^'})${esc(prof.compactLast)}(?:$|_|[0-9]|qb|wr|rb|te|db|cb|lb|dl|ol|nfl)`,
+            'i'
+          ).test(h);
+        if (lastBounded) {
+          const hasTightJersey = Boolean(
+            prof.jersey &&
+              prof.jersey.length >= 1 &&
+              new RegExp(`${esc(prof.compactLast)}_?${esc(prof.jersey)}$`).test(h)
+          );
+          if (
+            !prof.isAmbiguous ||
+            (prof.first && (hAlpha.startsWith(prof.first[0]) || h.includes(`_${prof.first[0]}`) || hasTightJersey))
+          ) {
+            return true;
+          }
         }
       }
       if (prof.compactLast.length === 4 && hAlpha.includes(prof.compactLast)) {
         const hasFirstInit = Boolean(
-          prof.first && new RegExp(`^[a-z]{0,2}${prof.first[0]}[a-z_]*${prof.compactLast}`).test(h)
+          prof.first &&
+            new RegExp(`^[a-z]{0,2}${esc(prof.first[0])}[a-z_]*${esc(prof.compactLast)}(?:$|_|[0-9]|qb|wr|rb|te|nfl)`).test(h)
         );
-        const hasJersey = Boolean(prof.jersey && h.endsWith(prof.jersey));
-        if (hasFirstInit || (hasJersey && !prof.isAmbiguous)) return true;
+        const hasTightJersey = Boolean(
+          prof.jersey && new RegExp(`${esc(prof.compactLast)}_?${esc(prof.jersey)}$`).test(h)
+        );
+        if (hasFirstInit || (hasTightJersey && !prof.isAmbiguous)) return true;
       }
     }
   }
@@ -1068,7 +1118,7 @@ export function parseOfficialXSyndicationTimelineHtml(
   } = {}
 ) {
   if (!html || typeof html !== 'string') return [];
-  const nextDataMatch = html.match(/<script id="__NEXT_DATA__" type="application\/json">([\s\S]*?)<\/script>/);
+  const nextDataMatch = html.match(/<script\b[^>]*\bid=["']__NEXT_DATA__["'][^>]*>([\s\S]*?)<\/script>/i);
   if (!nextDataMatch) return [];
   let parsed = null;
   try {
@@ -1216,7 +1266,7 @@ export function parseOfficialXSyndicationTimelineHtml(
         Boolean(oppMatchupHashtagRe && oppMatchupHashtagRe.test(relevanceBlob));
       if (!matchesTeam && gameDayMatchers) {
         for (const fn of gameDayMatchers.fullNames) {
-          if (relLower.includes(fn)) {
+          if (new RegExp(`(?<![a-z0-9])${fn.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![a-z0-9])`, 'i').test(relLower)) {
             matchesTeam = true;
             break;
           }
@@ -1261,11 +1311,9 @@ export function parseOfficialXSyndicationTimelineHtml(
     const screenName = String(tw.user?.screen_name || handle).trim();
     const postUrl = `https://x.com/${screenName}/status/${idStr}`;
     const hasVideo = Boolean(mp4Url && (isAnimatedGif || durationMs === 0 || durationMs >= 3500));
-    const durFmt =
-      !isAnimatedGif && durationMs >= 4000
-        ? `${Math.floor(durationMs / 60000)}:${String(Math.round((durationMs % 60000) / 1000)).padStart(2, '0')}`
-        : '';
+    const durFmt = !isAnimatedGif && durationMs >= 4000 ? formatVideoDurationDisplay(Math.round(durationMs / 1000)) : '';
     const isHighlightVideo = hasVideo && (isAnimatedGif || durationMs >= 4000 || durationMs === 0 || isLeagueAccount || liveMode);
+    const tlInlineLinks = extractXEntityInlineLinks(tw?.entities, tw?.card);
 
     seenIds.add(idStr);
     results.push({
@@ -1275,6 +1323,7 @@ export function parseOfficialXSyndicationTimelineHtml(
       fullText: caption,
       summary: quotedText && quotedText !== caption ? quotedText.slice(0, 220) : '',
       url: postUrl,
+      ...(tlInlineLinks.length > 0 ? { inlineLinks: tlInlineLinks } : {}),
       imageUrl: /^https:\/\//i.test(thumbUrl) ? thumbUrl : '',
       ...(Array.isArray(imageUrls) && imageUrls.length > (hasVideo ? 0 : 1) ? { imageUrls } : {}),
       videoStreamUrl: hasVideo ? mp4Url : undefined,
@@ -2076,7 +2125,17 @@ export default {
         const items = [];
         const seenUrls = new Set();
         const nowEdgeMs = Date.now();
-        const teamTerms = [team.nickname, ...(team.keywordRules?.excludeGenericCity ? [] : [team.city]), ...(team.keywordRules?.requiredNicknames || []), ...(team.aliases || [])]
+        const SHARED_CITIES = new Set(['new york', 'los angeles']);
+        const allowCity =
+          Boolean(team.city) &&
+          !team.keywordRules?.excludeGenericCity &&
+          !SHARED_CITIES.has(String(team.city).toLowerCase());
+        const teamTerms = [
+          team.nickname,
+          ...(allowCity ? [team.city] : []),
+          ...(team.keywordRules?.requiredNicknames || []),
+          ...(team.aliases || [])
+        ]
           .filter(Boolean)
           .map(s => String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
         const teamMentionRe = teamTerms.length ? new RegExp(`\\b(?:${teamTerms.join('|')})\\b`, 'i') : null;
@@ -2177,7 +2236,7 @@ export default {
             let matchesActiveTeam = Boolean(teamMentionRe && teamMentionRe.test(blob));
             if (!matchesActiveTeam && gameDayMatchers) {
               for (const fn of gameDayMatchers.fullNames) {
-                if (blobLower.includes(fn)) {
+                if (new RegExp(`(?<![a-z0-9])${fn.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![a-z0-9])`, 'i').test(blobLower)) {
                   matchesActiveTeam = true;
                   break;
                 }
@@ -2225,7 +2284,7 @@ export default {
             if (!headline || !mp4Https.startsWith('https://') || seenUrls.has(webHttps)) continue;
             seenUrls.add(webHttps);
             const durNum = Number(vid?.duration || 0);
-            const durFmt = durNum > 0 ? `${Math.floor(durNum / 60)}:${String(Math.round(durNum % 60)).padStart(2, '0')}` : '';
+            const durFmt = durNum > 0 ? formatVideoDurationDisplay(Math.round(durNum)) : '';
             const thumbRaw = String(vid?.thumbnail || '');
             const thumbHttps = thumbRaw.startsWith('http://') ? `https://${thumbRaw.slice(7)}` : thumbRaw;
             items.push({
@@ -2271,18 +2330,42 @@ export default {
           });
         }
 
+        const extractWorkerRssLink = block => {
+          const altHref =
+            (block.match(/<link\b[^>]*\brel=["']alternate["'][^>]*\bhref=["']([^"']+)["']/i) || [])[1] ||
+            (block.match(/<link\b[^>]*\bhref=["']([^"']+)["'][^>]*\brel=["']alternate["']/i) || [])[1] ||
+            (block.match(/<link\b[^>]*\bhref=["']([^"']+)["']/i) || [])[1] ||
+            (block.match(/<link\b[^>]*>([\s\S]*?)<\/link>/i) || [])[1] ||
+            '';
+          return decodeWorkerXml(altHref);
+        };
+        const extractWorkerRssImg = block => {
+          const mediaTags = block.match(/<media:(?:content|thumbnail)\b[^>]*>/gi) || [];
+          for (const tag of mediaTags) {
+            if (/medium=["']video["']|type=["']video\//i.test(tag)) continue;
+            const u = (tag.match(/\burl=["']([^"']+)["']/i) || [])[1] || '';
+            if (/^https:\/\//i.test(u) && !/\.(?:mp4|m3u8|mov)(?:\?|$)/i.test(u)) {
+              return u.replace(/&amp;/g, '&');
+            }
+          }
+          const enc = (block.match(/<enclosure\b[^>]*\burl=["']([^"']+\.(?:jpg|jpeg|png|webp)[^"']*)["']/i) || [])[1] || '';
+          return enc.replace(/&amp;/g, '&');
+        };
+
         // Parse Official Club News RSS into live wire
         for (const m of (rssXml || '').matchAll(/<item\b[\s\S]*?<\/item>/gi)) {
           if (items.length >= 45) break;
           const b = m[0];
-          const title = decodeWorkerXml((b.match(/<title>([\s\S]*?)<\/title>/i) || [])[1] || '');
-          const link = decodeWorkerXml((b.match(/<link>([\s\S]*?)<\/link>/i) || [])[1] || '');
+          const title = decodeWorkerXml((b.match(/<title[^>]*>([\s\S]*?)<\/title>/i) || [])[1] || '');
+          const link = extractWorkerRssLink(b);
           if (!title || !link || !/^https:\/\//i.test(link) || seenUrls.has(link)) continue;
-          const summary = decodeWorkerXml((b.match(/<description>([\s\S]*?)<\/description>/i) || [])[1] || '').slice(0, 220);
+          const summary = decodeWorkerXml(
+            (b.match(/<(description|content:encoded)[^>]*>([\s\S]*?)<\/\1>/i) || [])[2] || ''
+          ).slice(0, 220);
           if (isPromotionalAdvertisement({ type: 'article', title, summary, url: link })) continue;
           seenUrls.add(link);
-          const pubRaw = decodeWorkerXml((b.match(/<pubDate>([\s\S]*?)<\/pubDate>/i) || [])[1] || '');
-          const img = ((b.match(/<media:content[^>]*url="([^"]+)"/i) || b.match(/<enclosure[^>]*url="([^"]+)"/i) || [])[1] || '').replace(/&amp;/g, '&');
+          const pubRaw = decodeWorkerXml((b.match(/<(pubDate|published|updated)[^>]*>([\s\S]*?)<\/\1>/i) || [])[2] || '');
+          const img = extractWorkerRssImg(b);
           const pubMs = pubRaw ? Date.parse(pubRaw) : nowEdgeMs;
           items.push({
             id: `${team.abbr.toLowerCase()}_clubrss_${items.length}`,
@@ -2312,14 +2395,16 @@ export default {
         for (const m of (clubVideosXml || '').matchAll(/<item\b[\s\S]*?<\/item>/gi)) {
           if (items.length >= 58) break;
           const b = m[0];
-          const title = decodeWorkerXml((b.match(/<title>([\s\S]*?)<\/title>/i) || [])[1] || '');
-          const link = decodeWorkerXml((b.match(/<link>([\s\S]*?)<\/link>/i) || [])[1] || '');
+          const title = decodeWorkerXml((b.match(/<title[^>]*>([\s\S]*?)<\/title>/i) || [])[1] || '');
+          const link = extractWorkerRssLink(b);
           if (!title || !link || !/^https:\/\//i.test(link) || seenUrls.has(link)) continue;
-          const summary = decodeWorkerXml((b.match(/<description>([\s\S]*?)<\/description>/i) || [])[1] || '').slice(0, 220);
+          const summary = decodeWorkerXml(
+            (b.match(/<(description|content:encoded)[^>]*>([\s\S]*?)<\/\1>/i) || [])[2] || ''
+          ).slice(0, 220);
           if (isPromotionalAdvertisement({ type: 'video', title, summary, url: link })) continue;
           seenUrls.add(link);
-          const pubRaw = decodeWorkerXml((b.match(/<pubDate>([\s\S]*?)<\/pubDate>/i) || [])[1] || '');
-          const img = ((b.match(/<media:content[^>]*url="([^"]+)"/i) || b.match(/<media:thumbnail[^>]*url="([^"]+)"/i) || b.match(/<enclosure[^>]*url="([^"]+\.(?:jpg|jpeg|png|webp)[^"]*)"/i) || [])[1] || '').replace(/&amp;/g, '&');
+          const pubRaw = decodeWorkerXml((b.match(/<(pubDate|published|updated)[^>]*>([\s\S]*?)<\/\1>/i) || [])[2] || '');
+          const img = extractWorkerRssImg(b);
           const pubMs = pubRaw ? Date.parse(pubRaw) : nowEdgeMs;
           const clubVidDur = clubVideoDurMap.get(link.replace(/\/+$/, '').toLowerCase()) || undefined;
           items.push({
@@ -2346,13 +2431,15 @@ export default {
         for (const m of (pfrXml || '').matchAll(/<item\b[\s\S]*?<\/item>/gi)) {
           if (items.length >= 68) break;
           const b = m[0];
-          const title = decodeWorkerXml((b.match(/<title>([\s\S]*?)<\/title>/i) || [])[1] || '');
-          const link = decodeWorkerXml((b.match(/<link>([\s\S]*?)<\/link>/i) || [])[1] || '');
+          const title = decodeWorkerXml((b.match(/<title[^>]*>([\s\S]*?)<\/title>/i) || [])[1] || '');
+          const link = extractWorkerRssLink(b);
           if (!title || !link || !/^https:\/\//i.test(link) || seenUrls.has(link)) continue;
-          const summary = decodeWorkerXml((b.match(/<description>([\s\S]*?)<\/description>/i) || [])[1] || '').slice(0, 220);
+          const summary = decodeWorkerXml(
+            (b.match(/<(description|content:encoded)[^>]*>([\s\S]*?)<\/\1>/i) || [])[2] || ''
+          ).slice(0, 220);
           if (isPromotionalAdvertisement({ type: 'article', title, summary, url: link })) continue;
           seenUrls.add(link);
-          const pubRaw = decodeWorkerXml((b.match(/<pubDate>([\s\S]*?)<\/pubDate>/i) || [])[1] || '');
+          const pubRaw = decodeWorkerXml((b.match(/<(pubDate|published|updated)[^>]*>([\s\S]*?)<\/\1>/i) || [])[2] || '');
           const pubMs = pubRaw ? Date.parse(pubRaw) : nowEdgeMs;
           items.push({
             id: `${team.abbr.toLowerCase()}_pfrlive_${items.length}`,
@@ -2410,27 +2497,18 @@ export default {
           for (const block of blocks.slice(0, 12)) {
             const title = decodeWorkerXml((block.match(/<title[^>]*>([\s\S]*?)<\/title>/i) || [])[1] || '');
             const summary = decodeWorkerXml(
-              (block.match(/<(?:description|summary|content)[^>]*>([\s\S]*?)<\/(?:description|summary|content)>/i) || [])[1] || ''
+              (block.match(/<(description|summary|content:encoded|content)[^>]*>([\s\S]*?)<\/\1>/i) || [])[2] || ''
             ).slice(0, 240);
-            const link = decodeWorkerXml(
-              (block.match(/<link[^>]*href="([^"]+)"/i) || [])[1] ||
-                (block.match(/<link>([\s\S]*?)<\/link>/i) || [])[1] ||
-                ''
-            );
+            const link = extractWorkerRssLink(block);
             const pubRaw = decodeWorkerXml(
-              (block.match(/<(?:pubDate|published|updated)>([\s\S]*?)<\/(?:pubDate|published|updated)>/i) || [])[1] || ''
+              (block.match(/<(pubDate|published|updated)[^>]*>([\s\S]*?)<\/\1>/i) || [])[2] || ''
             );
             const creator = decodeWorkerXml(
               (block.match(/<dc:creator[^>]*>([\s\S]*?)<\/dc:creator>/i) || [])[1] ||
                 (block.match(/<author>[\s\S]*?<name>([^<]+)<\/name>/i) || [])[1] ||
                 ''
             );
-            const img = (
-              (block.match(/<media:content[^>]*url="([^"]+)"/i) ||
-                block.match(/<media:thumbnail[^>]*url="([^"]+)"/i) ||
-                block.match(/<enclosure[^>]*url="([^"]+\.(?:jpg|jpeg|png|webp)[^"]*)"/i) ||
-                [])[1] || ''
-            ).replace(/&amp;/g, '&');
+            const img = extractWorkerRssImg(block);
             if (!title || !/^https:\/\//i.test(link) || seenUrls.has(link)) continue;
             if (isPromotionalAdvertisement({ type: 'article', title, summary, url: link })) continue;
             if (isCommercialFantasyOrBettingFiller(title, summary, link) || isStaleSeasonHeadline(title)) continue;
@@ -2474,7 +2552,12 @@ export default {
                 });
                 if (!sr.ok) return;
                 const syn = await sr.json();
-                const txt = typeof syn?.text === 'string' ? normalizeMultilineSocialText(decodeHtmlEntities(syn.text)) : '';
+                const txt =
+                  typeof syn?.text === 'string'
+                    ? normalizeMultilineSocialText(
+                        decodeHtmlEntities(syn.text).replace(/https?:\/\/t\.co\/[A-Za-z0-9]+/gi, '')
+                      )
+                    : '';
                 const synMedia = extractXSyndicationMedia(syn);
                 if (!txt || txt.length < (synMedia.mp4Url || synMedia.imageUrl ? 6 : 16)) return;
                 const synExpandedUrls = Array.isArray(syn?.entities?.urls)
@@ -2490,13 +2573,33 @@ export default {
                 // Reject stale embedded tweets (>14 days old) and off-team national-insider tweets (e.g. Schefter/Rapoport
                 // tweets about another club embedded inside a PFR/USA Today Wire roundup) before emitting to client!
                 if (Number.isFinite(snowMs) && nowEdgeMs - snowMs > 14 * 86_400_000) return;
-                if (isNationalEmbeddedHandle && teamMentionRe && !teamMentionRe.test(txt)) return;
+                if (isNationalEmbeddedHandle) {
+                  let hitsTeam = Boolean(teamMentionRe && teamMentionRe.test(txt));
+                  if (!hitsTeam && gameDayMatchers) {
+                    const txtLow = txt.toLowerCase();
+                    for (const fn of gameDayMatchers.fullNames) {
+                      if (new RegExp(`(?<![a-z0-9])${fn.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![a-z0-9])`, 'i').test(txtLow)) {
+                        hitsTeam = true;
+                        break;
+                      }
+                    }
+                    if (!hitsTeam && gameDayMatchers.handleProfiles?.length) {
+                      hitsTeam = matchesDynamicPlayerHandle(txt, gameDayMatchers.handleProfiles);
+                    }
+                    if (!hitsTeam) {
+                      for (const sn of gameDayMatchers.uniqueSurnames) {
+                        if (new RegExp(`\\b${sn.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'i').test(txt)) {
+                          hitsTeam = true;
+                          break;
+                        }
+                      }
+                    }
+                  }
+                  if (!hitsTeam) return;
+                }
                 const bestMp4 = synMedia.mp4Url;
                 const durMs = synMedia.durationMs;
-                const durFmt =
-                  !synMedia.isAnimatedGif && durMs >= 4000
-                    ? `${Math.floor(durMs / 60000)}:${String(Math.round((durMs % 60000) / 1000)).padStart(2, '0')}`
-                    : '';
+                const durFmt = !synMedia.isAnimatedGif && durMs >= 4000 ? formatVideoDurationDisplay(Math.round(durMs / 1000)) : '';
                 const thumb = synMedia.imageUrl || '';
                 const postUrl = `https://x.com/${handle}/status/${sid}`;
                 if (seenUrls.has(postUrl)) return;
@@ -2916,10 +3019,13 @@ export default {
         if (allowLatest) {
           const latest = await env.SHARED_CACHE?.get(latestKvKey, 'json');
           const requestedPostGame = /@postgame-/i.test(cycleKey);
+          const latestCycleStr = String(latest?.cycleKey || '');
+          const latestDateStr = latestCycleStr.slice(0, 10);
+          const reqDateStr = cycleKey.slice(0, 10);
           const latestIsSameOrNewerPostGame =
             !requestedPostGame ||
-            (/@postgame-/i.test(String(latest?.cycleKey || '')) &&
-              String(latest?.cycleKey || '').slice(0, 10) >= cycleKey.slice(0, 10));
+            latestDateStr > reqDateStr ||
+            (/@postgame-/i.test(latestCycleStr) && latestDateStr >= reqDateStr);
           const effectiveLatestOpp = oppAbbr || String(latest?.oppAbbr || '').toUpperCase();
           if (
             latest &&
@@ -3043,7 +3149,7 @@ export default {
             generatedAt: new Date().toISOString(),
             rawText: gen.rawText
           };
-          if (isCacheableStructuredIntel(gen.rawText, team, oppAbbr)) {
+          if (isCacheableStructuredIntel(gen.rawText, team, oppAbbr, { checkOpponentCoach: false })) {
             const serializedOut = JSON.stringify(payloadOut);
             const existingLatestGen = await env.SHARED_CACHE?.get(latestKvKey, 'json').catch(() => null);
             const shouldPromoteGenLatest = shouldAdvanceLatestBriefPointer(existingLatestGen, payloadOut);

@@ -130,9 +130,16 @@ export function validateNoHallucinatedRosterClaims(text = '', rosterPlayers = []
     'packers', 'green bay'
   ].filter(tok => !activeOwnTokens.has(tok));
   const historicalOrExternalContextRe = new RegExp(
-    `\\b(retired|former|departed|ex-${escapeRe(team.nickname || '49er')}|ex-49er|no longer|not currently on|not on the active|not on the 2026|not on the live|waived|released|signed elsewhere|free agency departure|dead\\s*cap|dead\\s*money|post-june|void\\s*year|trade\\s*target|trade\\s*candidate|trade\\s*fit|seller|${externalClubTokens.map(escapeRe).join('|')})\\b`,
+    `\\b(retired|former|departed|ex-${escapeRe(team.nickname || '49er')}|ex-49er|no longer|not currently on|not on the active|not on the 2026|not on the live|waived|released\\s+(?:by|from|in|last|this|earlier)|signed\\s+(?:with|by|elsewhere)|free agency departure|dead\\s*cap|dead\\s*money|post-june|void\\s*year|trade\\s*target|trade\\s*candidate|trade\\s*fit)\\b`,
     'i'
   );
+  const directExternalClubAttrRe =
+    externalClubTokens.length > 0
+      ? new RegExp(
+          `\\b(?:(?:${externalClubTokens.map(escapeRe).join('|')})(?:['’]s?)?\\s+(?:qb|rb|wr|te|ol|ot|og|c|dl|de|dt|nt|edge|lb|cb|db|s|fs|ss|k|p|ls|star|veteran|rookie|starter|defender|cornerback|safety|linebacker|lineman|receiver|rusher|coach|hc|oc|dc)?|(?:now\\s+(?:with|on|for)|plays?\\s+for|signed\\s+with|traded\\s+to|acquired\\s+by|joined|dealt\\s+to)\\s+(?:the\\s+)?(?:${externalClubTokens.map(escapeRe).join('|')}))\\b`,
+          'i'
+        )
+      : /$^/;
   const strictDisallowedOnlyRe =
     /\b(not on the|no longer|former|departed|disallowed|never on|ex-49er|previously)\b/i;
   const externalTeamCoachRoleRe =
@@ -143,20 +150,28 @@ export function validateNoHallucinatedRosterClaims(text = '', rosterPlayers = []
     const re = new RegExp(`\\b${escaped}\\b`, 'gi');
     let match;
     while ((match = re.exec(hay)) !== null) {
-      const start = Math.max(0, match.index - 130);
-      const end = Math.min(hay.length, match.index + formerName.length + 130);
+      const start = Math.max(0, match.index - 85);
+      const end = Math.min(hay.length, match.index + formerName.length + 85);
       const windowSlice = hay.slice(start, end);
+      // Narrow coach attribution check to immediate 42-char window around the coach's name so
+      // "Robert Saleh's defense faces the Titans' offensive coordinator" does NOT exempt Robert Saleh!
+      const tightStart = Math.max(0, match.index - 42);
+      const tightEnd = Math.min(hay.length, match.index + formerName.length + 42);
+      const tightSlice = hay.slice(tightStart, tightEnd);
       if (formerCoachSet.has(formerName)) {
         const isAllowedCoachMention =
-          strictDisallowedOnlyRe.test(windowSlice) || externalTeamCoachRoleRe.test(windowSlice);
+          strictDisallowedOnlyRe.test(windowSlice) || externalTeamCoachRoleRe.test(tightSlice);
         if (!isAllowedCoachMention) {
           violations.push(formerName);
           break;
         }
         continue;
       }
-      const allowedRe = formerName === 'Bryce Huff' ? strictDisallowedOnlyRe : historicalOrExternalContextRe;
-      if (!allowedRe.test(windowSlice)) {
+      const isAllowed =
+        formerName === 'Bryce Huff'
+          ? strictDisallowedOnlyRe.test(windowSlice)
+          : historicalOrExternalContextRe.test(windowSlice) || directExternalClubAttrRe.test(tightSlice);
+      if (!isAllowed) {
         violations.push(formerName);
         break;
       }
@@ -185,12 +200,19 @@ const FORMER_49ER_POSITION_GROUP = {
   'Danny Gray': 'WR',
   'Willie Snead': 'WR',
   'Ronnie Bell': 'WR',
+  'Jauan Jennings': 'WR',
+  'Chris Conley': 'WR',
   'Charlie Woerner': 'TE',
   'Cameron Latu': 'TE',
   'Ross Dwelley': 'TE',
   'Aaron Banks': 'OL',
   'Jaylon Moore': 'OL',
   'Jon Feliciano': 'OL',
+  'Spencer Burford': 'OL',
+  'Javon Hargrave': 'DL',
+  'Arik Armstead': 'DL',
+  'Maliek Collins': 'DL',
+  'Javon Kinlaw': 'DL',
   "De'Vondre Campbell": 'LB',
   'Oren Burks': 'LB',
   'Azeez Al-Shaair': 'LB',
@@ -201,9 +223,11 @@ const FORMER_49ER_POSITION_GROUP = {
   'Isaiah Oliver': 'DB',
   'Ambry Thomas': 'DB',
   'Isaac Yiadom': 'DB',
+  'Logan Ryan': 'DB',
   "Rock Ya-Sin": 'DB',
   'Jake Moody': 'ST',
   'Mitch Wishnowsky': 'ST',
+  'Taybor Pepper': 'ST',
   'Robert Saleh': 'DC',
   'Nick Sorensen': 'DC',
   'Steve Wilks': 'DC',
@@ -249,6 +273,7 @@ export function sanitizeHallucinatedRosterText(text = '', rosterPlayers = [], op
     if (grp === 'WR') return active.find(p => p.position === 'WR')?.name || 'Ricky Pearsall';
     if (grp === 'TE') return active.find(p => p.position === 'TE')?.name || 'George Kittle';
     if (grp === 'OL') return active.find(p => ['OT', 'T', 'G', 'C', 'OL', 'OG'].includes(p.position))?.name || 'Dominick Puni';
+    if (grp === 'DL') return active.find(p => ['DT', 'DL', 'NT'].includes(p.position))?.name || 'DeForest Buckner';
     if (grp === 'LB') return active.find(p => ['LB', 'ILB', 'MLB'].includes(p.position))?.name || 'Fred Warner';
     if (grp === 'DB') return active.find(p => ['CB', 'S', 'DB', 'FS', 'SS'].includes(p.position))?.name || 'Deommodore Lenoir';
     if (grp === 'ST') return active.find(p => ['K', 'P', 'LS'].includes(p.position))?.name || fallbackEdge;
@@ -297,18 +322,37 @@ export function describeSpreadCalibration(spreadStr = '', oppName = '', oppRecor
   if (/\b(?:pk|pick|even)\b/i.test(raw)) {
     sfMargin = 0;
   } else {
-    const m = raw.match(/([A-Z]{2,3})?\s*([+-]?\d+(?:\.\d+)?)/i);
+    // Strip leading "Week 10:" prefix and match a signed spread number (e.g., "49ers -3.5", "Lions -6.5", "LA -3.5", "SF +2.5", "-3.5")
+    const cleanedSpread = raw.replace(/^week\s+\d+\s*[:,-]?\s*/i, '').trim();
+    const m = cleanedSpread.match(/^(?:([A-Za-z0-9 .'-]{2,24}?)\s+)?([+-]\d+(?:\.\d+)?)$/) ||
+      cleanedSpread.match(/(?:^|\s)([A-Z]{2,3})\s*([+-]\d+(?:\.\d+)?)\b/i) ||
+      cleanedSpread.match(/^([+-]?\d+(?:\.\d+)?)$/);
     if (m) {
-      const teamToken = String(m[1] || '').toUpperCase();
-      const val = parseFloat(m[2]);
+      const teamTokenRaw = m.length === 3 ? String(m[1] || '').trim() : '';
+      const val = parseFloat(m.length === 3 ? m[2] : m[1]);
       if (Number.isFinite(val)) {
+        const tokUpper = teamTokenRaw.toUpperCase();
+        const tokLower = teamTokenRaw.toLowerCase();
+        const ourTokens = new Set(
+          [
+            teamAbbr,
+            String(team.espnAbbr || '').toUpperCase(),
+            String(team.pfrAbbr || '').toUpperCase(),
+            teamAbbr === 'LAR' ? 'LA' : '',
+            teamAbbr === 'WAS' ? 'WSH' : '',
+            teamAbbr === 'JAX' ? 'JAC' : '',
+            teamAbbr === 'LV' ? 'LVR' : ''
+          ].filter(Boolean)
+        );
+        const ourNames = [teamNick, teamCity, team.fullName, ...(teamAbbr === 'SF' ? ['niners'] : [])]
+          .filter(Boolean)
+          .map(s => String(s).toLowerCase());
         const isOurToken =
-          !teamToken ||
-          teamToken === teamAbbr ||
-          teamToken === String(team.espnAbbr || '').toUpperCase() ||
-          teamToken === String(team.pfrAbbr || '').toUpperCase();
+          !teamTokenRaw ||
+          ourTokens.has(tokUpper) ||
+          ourNames.some(nm => nm === tokLower || tokLower.endsWith(` ${nm}`));
         if (isOurToken) {
-          sfMargin = -val; // e.g., "BUF -3.5" -> +3.5 team margin; "BUF +3.5" -> -3.5 team margin
+          sfMargin = -val; // e.g., "BUF -3.5" / "49ers -3.5" -> +3.5 team margin; "SF +3.5" -> -3.5 team margin
         } else {
           sfMargin = val; // e.g., "KC -2.5" -> -2.5 team margin
         }
@@ -897,7 +941,7 @@ export function buildAuthoritativeLiveContextSnapshot(appData = {}, { compactFor
       : `COACHING STAFF: HC ${coaches.hc} | OC ${coaches.oc} | DC ${coaches.dc}${coaches.gm ? ` | GM ${coaches.gm}` : ''}`;
 
   const schedCtx = buildPromptScheduleAndRecordsLines(appData, team);
-  const preGameNoiseWireRe = /\b(injury\s+report|inactive|active\s+for\s+(?:sunday|monday|thursday)|ruled\s+out|questionable|doubtful|how\s+to\s+watch|tv\s+channel|keys\s+to\s+(?:victory|beat)|score\s+prediction|bold\s+prediction|game\s+preview|matchup\s+preview|betting\s+odds|point\s+spread)\b/i;
+  const preGameNoiseWireRe = /\b(injury\s+report|inactive|active\s+for\s+(?:sunday|monday|thursday)|ruled\s+out(?!\s+for\s+(?:the\s+)?(?:\d{4}\s+)?season)|questionable|doubtful|how\s+to\s+watch|tv\s+channel|keys\s+to\s+(?:victory|beat)|score\s+prediction|bold\s+prediction|game\s+preview|matchup\s+preview|betting\s+odds|point\s+spread)\b/i;
   const filteredWire = rawStream
     .filter(item => {
       if (!item) return false;
@@ -990,7 +1034,7 @@ function findMentionedPlayersInList(players = [], question = '') {
     const last = parts[parts.length - 1] || '';
     const fullRe = new RegExp(`\\b${full.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'i');
     const lastRe =
-      last.length >= 4 && !/^(rest|full|line|pass|rush|play|week|game|year|deal|team|west|east|high|good|best|back|long|hall|bell|ward|king|cook|ford|hill|rice|wood|moss|love|brown|white|green|black|young|smith|jones|allen|adams|davis|clark|lewis|moore|scott|henry|wilson|taylor|thomas|walker|harris|martin|miller|wilson|wright|carter|parker|turner|cooper|brooks|kelly|price|reed|gray|ross|bell|ward|cole|hunt|hart|long|rice|wood)$/i.test(last)
+      last.length >= 4 && !/^(rest|full|line|pass|rush|play|week|game|year|deal|team|west|east|high|good|best|back|long|hall|bell|ward|king|cook|ford|hill|rice|wood|moss|love|brown|white|green|black|young|smith|jones|allen|adams|davis|clark|lewis|moore|scott|henry|wilson|taylor|thomas|walker|harris|martin|miller|wright|carter|parker|turner|cooper|brooks|kelly|price|reed|gray|ross|cole|hunt|hart|williams|johnson|jackson|robinson|morris|jordan|chase|evans|campbell|mitchell|simmons|graham|weeks|stout|burns|fields|hurts|swift)$/i.test(last)
         ? new RegExp(`\\b${last.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'i')
         : null;
     if (fullRe.test(qNorm) || (lastRe && lastRe.test(qNorm))) {
@@ -1066,7 +1110,11 @@ function buildWeeklyPracticeHistoryBlock(players = [], question = '', teamAbbr =
   for (const p of players) {
     const hist = Array.isArray(p?.health?.weeklyHistory2026) ? p.health.weeklyHistory2026 : [];
     if (hist.length === 0) continue;
-    const restRows = hist.filter(h => /not\s+injury\s+related|rest/i.test(String(h?.injury || '')));
+    const isPureRestLabel = s =>
+      /^(?:not\s+injury\s+related|nir\s*[-–]?\s*rest|vet(?:eran)?\s*rest|rest(?:ing\s+player)?|load\s+management)$/i.test(
+        String(s || '').trim()
+      );
+    const restRows = hist.filter(h => isPureRestLabel(h?.injury));
     const isMentioned = mentioned.some(m => m.name === p.name);
     const isVetOrKey = Number(p.age || 0) >= 29 || Number(p.primarySnapPct || 0) >= 55;
     if (!isMentioned && restRows.length === 0 && !isVetOrKey) continue;
@@ -1079,7 +1127,7 @@ function buildWeeklyPracticeHistoryBlock(players = [], question = '', teamAbbr =
     const abbrStatus = s => (/did not participate/i.test(s) ? 'DNP' : /limited/i.test(s) ? 'LP' : /full/i.test(s) ? 'FP' : s || '—');
     const recent = hist
       .slice(-5)
-      .map(h => `Wk${h.week}:${/not\s+injury\s+related|rest/i.test(h.injury || '') ? 'VetRest' : h.injury || 'Inj'}(${abbrStatus(h.practiceStatus)})`)
+      .map(h => `Wk${h.week}:${/^(?:not\s+injury\s+related|nir\s*[-–]?\s*rest|vet(?:eran)?\s*rest|rest(?:ing\s+player)?)$/i.test(String(h.injury || '').trim()) ? 'VetRest' : h.injury || 'Inj'}(${abbrStatus(h.practiceStatus)})`)
       .join(', ');
     const arch = p?.health?.archetypeNote ? ` | ${String(p.health.archetypeNote).slice(0, 100)}` : '';
     return `  - ${p.name} (${p.position}, age ${p.age || '?'}, ${p.rosterBucket || 'active'}, ${restRows.length} VetRest wks): ${recent}${arch}`;
@@ -1202,7 +1250,11 @@ function buildExternalTeamsPreconditionedBlock(
       const pLines = mentionedExt.slice(0, 6).map(p => {
         const h = p.health || {};
         const hist = Array.isArray(h.weeklyHistory2026) ? h.weeklyHistory2026 : [];
-        const restWks = hist.filter(x => /not\s+injury\s+related|rest/i.test(String(x?.injury || '')));
+        const isPureVetRest = s =>
+          /^(?:not\s+injury\s+related|nir\s*[-–]?\s*rest|vet(?:eran)?\s*rest|rest(?:ing\s+player)?|load\s+management)$/i.test(
+            String(s || '').trim()
+          );
+        const restWks = hist.filter(x => isPureVetRest(x?.injury));
         const stat = p.stats2026?.passing?.attempts
           ? `${p.stats2026.passing.yards} pass yds, ${p.stats2026.passing.tds} TD/${p.stats2026.passing.ints} INT`
           : p.stats2026?.receiving?.targets
@@ -1216,7 +1268,7 @@ function buildExternalTeamsPreconditionedBlock(
           qIntent.isHealth && hist.length > 0
             ? ` | 2026 Log (${restWks.length} VetRest wks): ${hist
                 .slice(-4)
-                .map(x => `Wk${x.week}:${/rest/i.test(x.injury || '') ? 'VetRest' : x.injury || 'Inj'}(${/did not/i.test(x.practiceStatus || '') ? 'DNP' : /limited/i.test(x.practiceStatus || '') ? 'LP' : 'FP'})`)
+                .map(x => `Wk${x.week}:${isPureVetRest(x.injury) ? 'VetRest' : x.injury || 'Inj'}(${/did not/i.test(x.practiceStatus || '') ? 'DNP' : /limited/i.test(x.practiceStatus || '') ? 'LP' : 'FP'})`)
                 .join(', ')}`
             : '';
         return `    * ${p.name} (${p.position}, age ${p.age || '?'}, ${p.rosterBucket || 'active'}, ${p.primarySnapPct || 0}% snaps): ${h.playBadgeLabel || h.status || 'Active'}${h.injuryType ? ` [${h.injuryType}]` : ''}${stat ? ` | ${stat}` : ''}${histNote}`;

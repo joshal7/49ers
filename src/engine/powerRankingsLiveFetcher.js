@@ -176,27 +176,29 @@ export function parseInpredictableHtml(html, teamInput = 'SF') {
     const recParsed = parseRecordGamesCount(recCell);
 
     // GPF, oGPF (+rank), dGPF (+rank) from standard Inpredictable column layout
-    const gpfNum = Number(cells[4]);
-    const oGpfNum = Number(cells[6]);
-    const oGpfRank = Number(cells[7]);
-    const dGpfNum = Number(cells[9]);
-    const dGpfRank = Number(cells[10]);
+    const gpfNum = toFiniteNum(cells[4]);
+    const oGpfNum = toFiniteNum(cells[6]);
+    const oGpfRank = toFiniteNum(cells[7]);
+    const dGpfNum = toFiniteNum(cells[9]);
+    const dGpfRank = toFiniteNum(cells[10]);
 
     // Extract Past Schedule tooltip to confirm exact highest week included (e.g. "Wk 10: @DAL")
     let throughWeek = null;
-    const pastSchedMatch = tr.match(/<b>Past Schedule:<\/b>([\s\S]*?)(?:"|')/i);
-    if (pastSchedMatch) {
-      const wkNums = [...pastSchedMatch[1].matchAll(/Wk\s+(\d+)\s*:/gi)]
+    const pastSchedDouble = tr.match(/="[^"]*<b>Past Schedule:<\/b>([^"]*)"/i);
+    const pastSchedSingle = tr.match(/='[^']*<b>Past Schedule:<\/b>([^']*)'/i);
+    const pastSchedRaw = pastSchedDouble?.[1] || pastSchedSingle?.[1] || tr.match(/<b>Past Schedule:<\/b>([\s\S]{0,600}?)(?:<\/div>|"|\))/i)?.[1] || '';
+    if (pastSchedRaw) {
+      const wkNums = [...pastSchedRaw.matchAll(/Wk\s+(\d+)\s*:/gi)]
         .map(m => Number(m[1]))
         .filter(n => Number.isInteger(n) && n >= 1 && n <= 22);
       if (wkNums.length > 0) throughWeek = Math.max(...wkNums);
     }
 
     const metricBits = [];
-    if (Number.isFinite(gpfNum)) metricBits.push(`GPF ${formatSignedNum(gpfNum, 1)}`);
-    if (Number.isInteger(oGpfRank) && Number.isInteger(dGpfRank)) {
+    if (gpfNum != null) metricBits.push(`GPF ${formatSignedNum(gpfNum, 1)}`);
+    if (oGpfRank != null && dGpfRank != null && Number.isInteger(oGpfRank) && Number.isInteger(dGpfRank) && oGpfRank >= 1 && dGpfRank >= 1) {
       metricBits.push(`#${oGpfRank} Offense / #${dGpfRank} Defense`);
-    } else if (Number.isFinite(oGpfNum) && Number.isFinite(dGpfNum)) {
+    } else if (oGpfNum != null && dGpfNum != null) {
       metricBits.push(`Off ${formatSignedNum(oGpfNum, 1)} / Def ${formatSignedNum(dGpfNum, 1)}`);
     }
 
@@ -305,17 +307,21 @@ export function parseNfeloHtml(html, { seasonYear = null, teamAbbr = 'SF' } = {}
         : `${wins}-${losses}`
       : null;
 
-  const nfeloScore = Math.round(Number(sf.nfelo));
-  const spreadStr = Number.isFinite(Number(sf.spreadValue)) ? formatSignedNum(sf.spreadValue, 1) : null;
-  const offEpaRank = Number.isFinite(Number(sf.epaPerPlayRank)) ? `#${Math.round(sf.epaPerPlayRank)} Off EPA` : null;
-  const netEpaRank = Number.isFinite(Number(sf.netEpaPerPlayRank)) ? `#${Math.round(sf.netEpaPerPlayRank)} Net EPA` : null;
+  const nfeloNum = toFiniteNum(sf.nfelo);
+  const nfeloScore = nfeloNum != null ? Math.round(nfeloNum) : null;
+  const spreadNum = toFiniteNum(sf.spreadValue);
+  const spreadStr = spreadNum != null ? formatSignedNum(spreadNum, 1) : null;
+  const offEpaRankNum = toFiniteNum(sf.epaPerPlayRank);
+  const offEpaRank = offEpaRankNum != null && offEpaRankNum >= 1 ? `#${Math.round(offEpaRankNum)} Off EPA` : null;
+  const netEpaRankNum = toFiniteNum(sf.netEpaPerPlayRank);
+  const netEpaRank = netEpaRankNum != null && netEpaRankNum >= 1 ? `#${Math.round(netEpaRankNum)} Net EPA` : null;
   const details = [
     spreadStr ? `${spreadStr} spread value` : null,
     offEpaRank,
     netEpaRank
   ].filter(Boolean);
 
-  const blurb = `nfelo ${nfeloScore}${details.length ? ` (${details.join(', ')})` : ''}${reportedRecord ? ` at ${reportedRecord}` : ''}.`;
+  const blurb = `nfelo${nfeloScore != null ? ` ${nfeloScore}` : ''}${details.length ? ` (${details.join(', ')})` : ''}${reportedRecord ? ` at ${reportedRecord}` : ''}.`;
 
   return {
     id: 'nfelo',
@@ -445,17 +451,20 @@ export function parseCbsSportsHtml(html, teamInput = 'SF') {
 
     const blurbRaw = tdMatches[2] ? stripTagsClean(tdMatches[2][2]) : '';
     const chgAttrs = tdMatches[3]?.[1] || '';
-    const chgText = stripTagsClean(tdMatches[3]?.[2] || '');
-    const chgVal = Number(chgText);
+    const chgInnerHtml = tdMatches[3]?.[2] || '';
+    const chgSignal = `${chgAttrs} ${chgInnerHtml}`;
+    const chgText = stripTagsClean(chgInnerHtml);
+    const chgVal = toFiniteNum(chgText.replace(/[^\d.-]/g, ''));
     let delta = '0';
     let previousRank = rankNum;
-    if (Number.isFinite(chgVal) && chgVal > 0) {
-      if (/change-up|arrow-up|\bup\b/i.test(chgAttrs)) {
-        delta = `+${chgVal}`;
-        previousRank = Math.min(32, rankNum + chgVal);
-      } else if (/change-down|arrow-down|\bdown\b/i.test(chgAttrs)) {
-        delta = `-${chgVal}`;
-        previousRank = Math.max(1, rankNum - chgVal);
+    if (chgVal != null && Math.abs(chgVal) > 0) {
+      const absChg = Math.abs(Math.round(chgVal));
+      if (/change-up|arrow-up|icon-up|\bup\b/i.test(chgSignal)) {
+        delta = `+${absChg}`;
+        previousRank = Math.min(32, rankNum + absChg);
+      } else if (/change-down|arrow-down|icon-down|\bdown\b/i.test(chgSignal)) {
+        delta = `-${absChg}`;
+        previousRank = Math.max(1, rankNum - absChg);
       }
     }
 
@@ -477,7 +486,9 @@ export function parseCbsSportsHtml(html, teamInput = 'SF') {
       asOfIso,
       asOfLabel: forWeek != null ? `Week ${forWeek}` : null,
       verified: true,
-      blurb: blurbRaw ? truncateClean(blurbRaw, 200) : `Pete Prisco's CBS Sports Week ${forWeek || ''} power ranking.`
+      blurb: blurbRaw
+        ? truncateClean(blurbRaw, 200)
+        : `Pete Prisco's CBS Sports ${forWeek != null ? `Week ${forWeek} ` : ''}power ranking.`
     };
   }
   return null;
@@ -537,11 +548,16 @@ export function parseEspnFpiJson(fpiJson, teamInput = 'SF') {
   const throughWeek = toFiniteNum(fpiJson.currentSeason?.type?.week?.number);
   const asOfIso = fpiJson.lastUpdated || null;
 
-  const fpiRating = Number.isFinite(Number(fpiCat.fpi)) ? formatSignedNum(fpiCat.fpi, 1) : null;
-  const offRank = Number.isFinite(Number(effCat.offefficiencyrank)) ? `#${Math.round(effCat.offefficiencyrank)} Off` : null;
-  const defRank = Number.isFinite(Number(effCat.defefficiencyrank)) ? `#${Math.round(effCat.defefficiencyrank)} Def` : null;
-  const projW = Number.isFinite(Number(projCat.projectedw)) ? `${Number(projCat.projectedw).toFixed(1)} proj. wins` : null;
-  const sbPct = Number.isFinite(Number(projCat.probwintitle)) ? `${Number(projCat.probwintitle).toFixed(1)}% SB odds` : null;
+  const fpiVal = toFiniteNum(fpiCat.fpi);
+  const fpiRating = fpiVal != null ? formatSignedNum(fpiVal, 1) : null;
+  const offRankVal = toFiniteNum(effCat.offefficiencyrank);
+  const offRank = offRankVal != null && offRankVal >= 1 ? `#${Math.round(offRankVal)} Off` : null;
+  const defRankVal = toFiniteNum(effCat.defefficiencyrank);
+  const defRank = defRankVal != null && defRankVal >= 1 ? `#${Math.round(defRankVal)} Def` : null;
+  const projWVal = toFiniteNum(projCat.projectedw);
+  const projW = projWVal != null ? `${projWVal.toFixed(1)} proj. wins` : null;
+  const sbPctVal = toFiniteNum(projCat.probwintitle);
+  const sbPct = sbPctVal != null ? `${sbPctVal.toFixed(1)}% SB odds` : null;
 
   const bits = [
     offRank && defRank ? `${offRank} / ${defRank} efficiency` : null,
@@ -586,47 +602,73 @@ export function parseEspnPanelArticle(articleMeta = {}, storyHtml = '', teamInpu
   const forWeek = wkMatch ? Number(wkMatch[1]) : null;
   const throughWeek = forWeek != null && forWeek >= 1 ? forWeek - 1 : null;
 
-  const plain = stripTagsClean(storyHtml);
+  // Preserve block boundaries as newlines so heading lines ("1. San Francisco 49ers") are distinguishable from intro prose ("After Week 1. San Francisco 49ers...")
+  const blockText = String(storyHtml || '')
+    .replace(/<\/?(?:h[1-6]|p|div|li|tr|br|section|article|header)[^>]*>/gi, '\n')
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/&nbsp;/gi, ' ')
+    .replace(/&amp;/gi, '&')
+    .replace(/&#8217;|&rsquo;/gi, "'")
+    .replace(/&#8216;|&lsquo;/gi, "'")
+    .replace(/&#8220;|&ldquo;|&#8221;|&rdquo;/gi, '"')
+    .replace(/&#8211;|&ndash;|&#8212;|&mdash;/gi, '-')
+    .replace(/[ \t]+/g, ' ');
   const escFull = String(team.fullName || 'San Francisco 49ers').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  // Match e.g. "1. San Francisco 49ers (8-1)" or "7. Denver Broncos (7-2)" or "15. New York Giants (5-3-1)"
-  const teamMatch = plain.match(
+  // Match anchored heading first ("1. San Francisco 49ers (8-1)"), falling back to inline match that rejects "Week 1. San Francisco 49ers"
+  const anchoredMatch = blockText.match(
     new RegExp(
-      `(?:^|\\s)(\\d{1,2})\\.\\s*${escFull}\\s*(?:\\((\\d{1,2}-\\d{1,2}(?:-\\d{1,2})?)\\))?([\\s\\S]{0,650})`,
+      `(?:^|\\n)\\s*(\\d{1,2})\\.\\s*${escFull}\\s*(?:\\((\\d{1,2}-\\d{1,2}(?:-\\d{1,2})?)\\))?([\\s\\S]{0,750})`,
       'i'
     )
   );
+  const plain = stripTagsClean(storyHtml);
+  const teamMatch =
+    anchoredMatch ||
+    plain.match(
+      new RegExp(
+        `(?<!\\bweek\\s)(?<!\\bround\\s)(?:^|\\s)(\\d{1,2})\\.\\s*${escFull}\\s*(?:\\((\\d{1,2}-\\d{1,2}(?:-\\d{1,2})?)\\))?([\\s\\S]{0,650})`,
+        'i'
+      )
+    );
   if (!teamMatch) return null;
 
   const rankNum = Number(teamMatch[1]);
   if (!Number.isInteger(rankNum) || rankNum < 1 || rankNum > 32) return null;
 
   const recParsed = parseRecordGamesCount(teamMatch[2] || '');
-  const tail = teamMatch[3] || '';
+  const tail = String(teamMatch[3] || '').replace(/\s+/g, ' ').trim();
 
-  // Stop tail before next ranked team (e.g., "2. Buffalo Bills (", "5. San Francisco 49ers (")
-  const nextTeamIdx = tail.search(/\s\d{1,2}\.\s+[A-Z][A-Za-z.]+(?:\s+[A-Za-z0-9']+){1,2}\s*\(/);
-  const teamBody = nextTeamIdx > 20 ? tail.slice(0, nextTeamIdx).trim() : tail.trim();
+  // Stop tail before next ranked team (with or without "(W-L)" record)
+  const nextTeamIdx = tail.search(
+    /\s\d{1,2}\.\s+(?:Arizona|Atlanta|Baltimore|Buffalo|Carolina|Chicago|Cincinnati|Cleveland|Dallas|Denver|Detroit|Green Bay|Houston|Indianapolis|Jacksonville|Kansas City|Las Vegas|Los Angeles|Miami|Minnesota|New England|New Orleans|New York|Philadelphia|Pittsburgh|San Francisco|Seattle|Tampa Bay|Tennessee|Washington)\b/i
+  );
+  const teamBody = nextTeamIdx > 15 ? tail.slice(0, nextTeamIdx).trim() : tail.trim();
 
   const prevRankMatch = teamBody.match(/(?:Week\s+\d+\s+ranking|Previous\s+ranking|Last\s+week)\s*:\s*(\d{1,2})/i);
   const previousRank = prevRankMatch ? Number(prevRankMatch[1]) : null;
   const delta = previousRank != null ? formatRankDelta(previousRank - rankNum) : '0';
 
-  const resultMatch = teamBody.match(/Week\s+\d+\s+result\s*:\s*([^.]+?)(?=\s+Week\s+\d+\s+ranking|\s+Previous\s+ranking|$)/i);
-  const rawResultClause = resultMatch ? resultMatch[1].trim() : '';
+  // Protect abbreviations (L.A., N.Y., O.T., St., Jr., Sr.) so result clause isn't truncated mid-sentence
+  const maskedBody = teamBody.replace(/\b(L\.A|N\.Y|O\.T|St|Jr|Sr)\./gi, m => m.replace(/\./g, '__DOT__'));
+  const resultMatch = maskedBody.match(
+    /Week\s+\d+\s+result\s*:\s*([^.]+?)(?=\s+Week\s+\d+\s+ranking|\s+Previous\s+ranking|\s+Last\s+week|$)/i
+  );
+  const rawResultClause = resultMatch ? resultMatch[1].replace(/__DOT__/g, '.').trim() : '';
   const resultClause = /^bye$/i.test(rawResultClause)
     ? (throughWeek != null ? `Week ${throughWeek} bye` : 'Bye week')
     : rawResultClause;
 
-  // Strip structured lead-in fields to get the editorial takeaway sentence
-  const cleanedEditorial = teamBody
-    .replace(/Week\s+\d+\s+result\s*:[^:]*?(?=Week\s+\d+\s+ranking|Previous\s+ranking|$)/i, '')
-    .replace(/(?:Week\s+\d+\s+ranking|Previous\s+ranking)\s*:\s*\d{1,2}\s*/i, '')
+  // Strip structured lead-in fields cleanly without deleting the editorial takeaway
+  const cleanedEditorial = maskedBody
+    .replace(/Week\s+\d+\s+result\s*:[^.]+?(?:\.\s*|(?=\s*(?:Week\s+\d+\s+ranking|Previous\s+ranking|Last\s+week))|$)/i, '')
+    .replace(/(?:Week\s+\d+\s+ranking|Previous\s+ranking|Last\s+week)\s*:\s*\d{1,2}\.?\s*/i, '')
+    .replace(/__DOT__/g, '.')
     .trim();
 
   const blurb = truncateClean(
     resultClause && cleanedEditorial
       ? `${resultClause}. ${cleanedEditorial}`
-      : cleanedEditorial || resultClause || `ESPN NFL Nation panel Week ${forWeek || ''} ranking.`,
+      : cleanedEditorial || resultClause || `ESPN NFL Nation panel ${forWeek != null ? `Week ${forWeek} ` : ''}ranking.`,
     200
   );
 

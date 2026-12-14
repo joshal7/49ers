@@ -9,13 +9,20 @@ import { stripHtmlAndDecodeEntities } from '../../src/engine/linkIntegrity.js';
 
 export function parseDollarCell(str) {
   if (!str) return 0;
-  const cleaned = String(str).replace(/<[^>]+>/g, '').trim();
+  const cleaned = String(str)
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/[−–]/g, '-')
+    .replace(/\s+/g, ' ')
+    .trim();
   if (!cleaned || cleaned === '-' || cleaned === '—' || /^void$/i.test(cleaned)) return 0;
-  const isParenNegative = cleaned.startsWith('(') && cleaned.endsWith(')');
-  const isMinusNegative = cleaned.startsWith('-') || cleaned.includes('-$');
-  const digits = cleaned.replace(/[^0-9.]/g, '');
-  if (!digits) return 0;
-  const val = Math.round(Number(digits));
+  // Match ONLY the first dollar/numeric token so footnotes like "$12,500,000 (2026)" never concatenate into $125B
+  const tokenMatch = cleaned.match(/(\()?\s*(-)?\s*\$?\s*(-)?\s*(\d{1,3}(?:,\d{3})*(?:\.\d+)?|\d+(?:\.\d+)?)\s*(\))?/);
+  if (!tokenMatch) return 0;
+  const isParenNegative = Boolean(tokenMatch[1] && tokenMatch[5]);
+  const isMinusNegative = Boolean(tokenMatch[2] || tokenMatch[3]);
+  const numStr = tokenMatch[4].replace(/,/g, '');
+  const val = Math.round(Number(numStr));
+  if (!Number.isFinite(val)) return 0;
   return isParenNegative || isMinusNegative ? -val : val;
 }
 
@@ -48,7 +55,7 @@ export function parseOtcSalaryCapSpaceHtml(spaceHtml = '', teamOtcSlug = 'san-fr
 
     const topPlain = stripTags(block.slice(0, 900));
     const baseLeagueCap = parseDollarCell(
-      topPlain.match(/Base Salary Cap:\s*(-?\(?\$[0-9,]+\)?)/i)?.[1]
+      topPlain.match(/Base Salary Cap:\s*([-−]?\(?\$[-−]?[0-9,]+\)?)/i)?.[1]
     );
 
     let sfRowHtml = null;
@@ -159,19 +166,19 @@ export function parseOverTheCapHtml(html, baseYear = 2026, otcSpaceHtml = '', te
     const endIdx = html.indexOf(nextYrMarker, startIdx);
     const block = endIdx > startIdx ? html.slice(startIdx, endIdx) : html.slice(startIdx, startIdx + 95_000);
 
-    // Strip HTML tags from the top summary banner so `<span class="over-the-cap">($31,540,066)</span>` parses cleanly
+    // Strip HTML tags from the top summary banner so `<span class="over-the-cap">($31,540,066)</span>` or `$-31,540,066` parses cleanly
     const topBannerPlain = stripTags(block.slice(0, 1800));
     const totalLiabilities = parseDollarCell(
-      topBannerPlain.match(/Total Cap Liabilities:\s*(-?\(?\$[0-9,]+\)?)/i)?.[1]
+      topBannerPlain.match(/Total Cap Liabilities:\s*([-−]?\(?\$[-−]?[0-9,]+\)?)/i)?.[1]
     );
-    const top51 = parseDollarCell(topBannerPlain.match(/Top 51:\s*(-?\(?\$[0-9,]+\)?)/i)?.[1]);
+    const top51 = parseDollarCell(topBannerPlain.match(/Top 51:\s*([-−]?\(?\$[-−]?[0-9,]+\)?)/i)?.[1]);
     const hasTeamCapSpaceLabel = /Team Cap Space:/i.test(topBannerPlain);
     const otcRawTeamCapSpace = parseDollarCell(
-      topBannerPlain.match(/Team Cap Space:\s*(-?\(?\$[0-9,]+\)?)/i)?.[1]
+      topBannerPlain.match(/Team Cap Space:\s*([-−]?\(?\$[-−]?[0-9,]+\)?)/i)?.[1]
     );
-    const offenseSpend = parseDollarCell(topBannerPlain.match(/Offense:\s*(-?\(?\$[0-9,]+\)?)/i)?.[1]);
-    const defenseSpend = parseDollarCell(topBannerPlain.match(/Defense:\s*(-?\(?\$[0-9,]+\)?)/i)?.[1]);
-    const specialSpend = parseDollarCell(topBannerPlain.match(/Special:\s*(-?\(?\$[0-9,]+\)?)/i)?.[1]);
+    const offenseSpend = parseDollarCell(topBannerPlain.match(/Offense:\s*([-−]?\(?\$[-−]?[0-9,]+\)?)/i)?.[1]);
+    const defenseSpend = parseDollarCell(topBannerPlain.match(/Defense:\s*([-−]?\(?\$[-−]?[0-9,]+\)?)/i)?.[1]);
+    const specialSpend = parseDollarCell(topBannerPlain.match(/Special:\s*([-−]?\(?\$[-−]?[0-9,]+\)?)/i)?.[1]);
 
     const headerActiveCountMatch = block.match(/Active Roster\s*\((\d+)\s*total\)/i);
     const headerActiveCount = headerActiveCountMatch ? Number.parseInt(headerActiveCountMatch[1], 10) : null;
@@ -300,7 +307,7 @@ export function parseOverTheCapHtml(html, baseYear = 2026, otcSpaceHtml = '', te
     const recordNonActiveEntries = (entries, subtable, bucket) => {
       for (const e of entries || []) {
         const nk = String(e?.name || '').toLowerCase().replace(/[^a-z0-9]/g, '');
-        if (!nk || !Number.isFinite(Number(e.capCharge)) || Number(e.capCharge) <= 0) continue;
+        if (!nk || !Number.isFinite(Number(e.capCharge)) || Number(e.capCharge) === 0) continue;
         if (!nonActivePlayersByName.has(nk)) {
           nonActivePlayersByName.set(nk, {
             name: e.name,

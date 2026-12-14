@@ -129,6 +129,7 @@ import {
   detectOpen21DayIrWindowFromHistory,
   doesClauseMentionPlayer,
   evaluateRecentIrInjuryReportWindow,
+  extractInjuryBodyPartFromProse,
   extractPracticeDaysFromText,
   isRestOrPersonalInjuryLabel,
   parseOfficialClubInjuryReportHtml,
@@ -188,6 +189,7 @@ import {
   isOffTopicLeagueFiller,
   isPaywalledPublisher,
   isPaywalledSubstackOrNewsletterEntry,
+  isPromotionalAdvertisement,
   normalizeMultilineSocialText,
   normalizePlayerKey,
   sanitizeExternalUrl,
@@ -1552,8 +1554,8 @@ function filterRawBlueskyPostsForTeam(
       imageAlt: `${rep.name} post`,
       publishedAt: new Date(pubIso).toISOString(),
       url: bskyUrl,
-      externalUrl: !isTenorGif && extUrl && !isPaywalledPublisher(extUrl) ? extUrl : null,
-      externalTitle: !isTenorGif && extUrl && !isPaywalledPublisher(extUrl) ? (post.embed?.external?.title ? decodeHtmlEntities(post.embed.external.title) : null) : null,
+      externalUrl: !isTenorGif && extUrl && !isPaywalledPublisher('', extUrl) ? extUrl : null,
+      externalTitle: !isTenorGif && extUrl && !isPaywalledPublisher('', extUrl) ? (post.embed?.external?.title ? decodeHtmlEntities(post.embed.external.title) : null) : null,
       ...(bskyInlineLinks.length > 0 ? { inlineLinks: bskyInlineLinks } : {}),
       ...(vidEmbed?.playlist ? { _bskyPlaylistUrl: vidEmbed.playlist } : {}),
       outletId: rep.outletId,
@@ -1939,11 +1941,12 @@ async function buildTeamBundle(team, leagueCtx, { geminiApiKey = '', overflowApi
     const seasonType = stType === 1 ? 'PRE' : stType === 3 ? 'POST' : 'REG';
     if (seasonType === 'PRE') preSeqIdx += 1;
     const preNum = seasonType === 'PRE' ? preSeqIdx : null;
+    const postRoundIdx = wkRaw >= 5 ? 4 : wkRaw; // ESPN postseason wk 4 = Pro Bowl (skipped above), wk 5 = Super Bowl (week 22)
     const wk =
       seasonType === 'PRE'
         ? -(4 - Math.min(3, preNum || 1))
         : seasonType === 'POST'
-          ? 18 + wkRaw
+          ? 18 + postRoundIdx
           : wkRaw;
     if (seasonType === 'REG' && wk >= 1 && wk <= 18) seenRegWeeks.add(wk);
 
@@ -2005,7 +2008,7 @@ async function buildTeamBundle(team, leagueCtx, { geminiApiKey = '', overflowApi
           seasonType,
           preseasonWeek: seasonType === 'PRE' ? preNum : null,
           week: wk,
-          weekLabel: seasonType === 'PRE' ? `PRE ${preNum}` : seasonType === 'POST' ? ['WC', 'DIV', 'CON', 'SB'][wkRaw - 1] || 'POST' : `Wk ${wk}`,
+          weekLabel: seasonType === 'PRE' ? `PRE ${preNum}` : seasonType === 'POST' ? ['WC', 'DIV', 'CON', 'SB'][postRoundIdx - 1] || 'POST' : `Wk ${wk}`,
           gameUrl: ev.links?.[0]?.href || `https://www.espn.com/nfl/game/_/gameId/${ev.id}`,
           dateIso: ev.date || comp.date,
           statusDetail: comp.status?.type?.shortDetail || comp.status?.type?.description || '',
@@ -2490,16 +2493,21 @@ async function buildTeamBundle(team, leagueCtx, { geminiApiKey = '', overflowApi
         : '';
 
       const leadParenBodyPart = (() => {
-        const m = rawShortComment.match(/^([A-Z][A-Za-z'. -]{1,28})\s+\(([a-zA-Z /,-]{3,28})\)/);
+        const cleanShort = String(rawShortComment || '').replace(/[’‘]/g, "'");
+        const m = cleanShort.match(/^([A-Z][A-Za-z'. -]{1,36})\s+\(([a-zA-Z /,-]{3,28})\)/);
         if (!m) return '';
         const subj = m[1].trim().toLowerCase();
         const lastToken = String(fullName || '').trim().split(/\s+/).filter(w => !/^(jr\.?|sr\.?|ii|iii|iv|v)$/i.test(w)).pop()?.toLowerCase() || '';
         if (lastToken.length >= 3 && !subj.includes(lastToken)) return '';
         const cand = m[2].trim();
-        if (/\b(solo|tackle|yard|target|catch|carry|touchdown|sack|int|fumble|pat|attempt)\b/i.test(cand)) {
+        if (
+          /\b(?:solo|tackle|yard|target|catch|carry|touchdown|sack|int|fumble|pat|attempt|questionable|doubtful|out|active|inactive|day[- ]to[- ]day|pup|ir|nfi|qb|rb|fb|wr|te|ol|ot|og|dl|de|dt|nt|edge|lb|ilb|olb|mlb|cb|db|fs|ss|ls|pk)\b/i.test(
+            cand
+          )
+        ) {
           return '';
         }
-        return cand.charAt(0).toUpperCase() + cand.slice(1);
+        return extractInjuryBodyPartFromProse(`(${cand})`, '') || '';
       })();
 
       const secondaryMedicalInjury = isStaleActiveIrBlurb
@@ -2529,7 +2537,7 @@ async function buildTeamBundle(team, leagueCtx, { geminiApiKey = '', overflowApi
 
       const scopedIrActivationNote = scopeBeatTextToPlayer(`${rawShortComment} ${rawLongComment}`, fullName) || scopedShortComment || `${rawShortComment} ${rawLongComment}`;
       const notActivatedForCurrentWeek =
-        /not activated|didn't activate|did not activate|remains on injured reserve|ruled out|will miss /i.test(
+        /\b(?:not\s+activated|didn['’]?t\s+activate|did\s+not\s+activate|remains\s+on\s+injured\s+reserve|ruled\s+out|will\s+miss)\b/i.test(
           scopedIrActivationNote
         );
       const isIrReturnQuestionable =
@@ -3499,7 +3507,7 @@ async function buildTeamBundle(team, leagueCtx, { geminiApiKey = '', overflowApi
     const cleanUrl = sanitizeExternalUrl(item?.url || '', null);
     const normUrlKey = cleanUrl ? cleanUrl.toLowerCase() : '';
     const xSid = extractXSid(cleanUrl);
-    if (!cleanUrl || isPaywalledPublisher(cleanUrl) || seenNewsUrls.has(normUrlKey) || (xSid && seenXStatusIds.has(xSid))) return;
+    if (!cleanUrl || isPaywalledPublisher(item?.outletName || '', cleanUrl) || seenNewsUrls.has(normUrlKey) || (xSid && seenXStatusIds.has(xSid))) return;
     seenNewsUrls.add(normUrlKey);
     if (xSid) seenXStatusIds.add(xSid);
     if (isOpposingTeamOnlyInjuryOrRosterStory(item, team)) return;
@@ -3773,10 +3781,10 @@ async function buildTeamBundle(team, leagueCtx, { geminiApiKey = '', overflowApi
   }
 
   // 9e. Team-filtered RotoWire NFL RSS + Pro Football Rumors + ProFootballTalk + NFL Trade Rumors + YouTube Film/Highlights
-  const nextUnplayedForWire = (schedule || []).find(g => g && !g.completed && g.oppAbbr);
-  const recentCompletedForWire = (schedule || []).filter(g => g && g.completed && g.oppAbbr).slice(-1)[0];
-  const upcomingOppAbbrForWire = String(nextUnplayedForWire?.oppAbbr || '').toUpperCase();
-  const recentOppAbbrForWire = String(recentCompletedForWire?.oppAbbr || '').toUpperCase();
+  const nextUnplayedForWire = (schedule || []).find(g => g && !g.completed && (g.opponent?.abbr || g.oppAbbr));
+  const recentCompletedForWire = (schedule || []).filter(g => g && g.completed && (g.opponent?.abbr || g.oppAbbr)).slice(-1)[0];
+  const upcomingOppAbbrForWire = String(nextUnplayedForWire?.opponent?.abbr || nextUnplayedForWire?.oppAbbr || '').toUpperCase();
+  const recentOppAbbrForWire = String(recentCompletedForWire?.opponent?.abbr || recentCompletedForWire?.oppAbbr || '').toUpperCase();
   const teamMatchRe = new RegExp(`\\b(${team.keywordRules.requiredNicknames.join('|')})\\b`, 'i');
   const starterNamesForMedia = players
     .filter(p => p.rosterBucket === 'active' && (p.position === 'QB' || Number(p.primarySnapPct || 0) >= 65))
@@ -3791,17 +3799,17 @@ async function buildTeamBundle(team, leagueCtx, { geminiApiKey = '', overflowApi
   // 9e-1. Pro Football Rumors team feed (100% team-scoped)
   for (const m of (pfrTeamRssXml || '').matchAll(/<item\b[\s\S]*?<\/item>/gi)) {
     const b = m[0];
-    const title = decodeXmlEntities((b.match(/<title>([\s\S]*?)<\/title>/i) || [])[1] || '');
-    const desc = decodeXmlEntities((b.match(/<description>([\s\S]*?)<\/description>/i) || [])[1] || '')
+    const title = decodeXmlEntities((b.match(/<title[^>]*>([\s\S]*?)<\/title>/i) || [])[1] || '');
+    const desc = decodeXmlEntities((b.match(/<description[^>]*>([\s\S]*?)<\/description>/i) || [])[1] || '')
       .replace(/<[^>]+>/g, ' ')
       .replace(/\s+/g, ' ')
       .trim();
-    const link = decodeXmlEntities((b.match(/<link>([\s\S]*?)<\/link>/i) || [])[1] || '');
-    const pubRaw = decodeXmlEntities((b.match(/<pubDate>([\s\S]*?)<\/pubDate>/i) || [])[1] || '');
+    const link = decodeXmlEntities((b.match(/<link[^>]*>([\s\S]*?)<\/link>/i) || [])[1] || '');
+    const pubRaw = decodeXmlEntities((b.match(/<pubDate[^>]*>([\s\S]*?)<\/pubDate>/i) || [])[1] || '');
     if (!title || !link || isOpposingTeamSubjectLead(`${title} ${desc}`, {}, team)) continue;
     if (isCommercialFantasyOrBettingFiller(title, desc, link)) continue;
     if (isGenericLeagueWideRoundupWithoutTeam(title, desc, team)) continue;
-    const pubMs = pubRaw ? Date.parse(pubRaw) : Date.now();
+    const pubMs = pubRaw ? Date.parse(pubRaw) : NaN;
     if (!Number.isFinite(pubMs) || Date.now() - pubMs > 14 * 86_400_000) continue;
     pushNewsItem({
       id: `${team.abbr.toLowerCase()}_pfr_${hashShort(link)}`,
@@ -3846,20 +3854,20 @@ async function buildTeamBundle(team, leagueCtx, { geminiApiKey = '', overflowApi
   ]) {
     for (const m of (feedSpec.xml || '').matchAll(/<item\b[\s\S]*?<\/item>/gi)) {
       const b = m[0];
-      const title = decodeXmlEntities((b.match(/<title>([\s\S]*?)<\/title>/i) || [])[1] || '');
-      const desc = decodeXmlEntities((b.match(/<description>([\s\S]*?)<\/description>/i) || [])[1] || '')
+      const title = decodeXmlEntities((b.match(/<title[^>]*>([\s\S]*?)<\/title>/i) || [])[1] || '');
+      const desc = decodeXmlEntities((b.match(/<description[^>]*>([\s\S]*?)<\/description>/i) || [])[1] || '')
         .replace(/<[^>]+>/g, ' ')
         .replace(/\s+/g, ' ')
         .trim();
-      const link = decodeXmlEntities((b.match(/<link>([\s\S]*?)<\/link>/i) || [])[1] || '');
-      const pubRaw = decodeXmlEntities((b.match(/<pubDate>([\s\S]*?)<\/pubDate>/i) || [])[1] || '');
+      const link = decodeXmlEntities((b.match(/<link[^>]*>([\s\S]*?)<\/link>/i) || [])[1] || '');
+      const pubRaw = decodeXmlEntities((b.match(/<pubDate[^>]*>([\s\S]*?)<\/pubDate>/i) || [])[1] || '');
       if (!title || !link || !teamMatchRe.test(`${title} ${desc}`)) continue;
       if (isOpposingTeamSubjectLead(title, {}, team)) continue;
       if (isCommercialFantasyOrBettingFiller(title, desc, link)) continue;
       if (isGenericLeagueWideRoundupWithoutTeam(title, desc, team)) continue;
-      const pubMs = pubRaw ? Date.parse(pubRaw) : Date.now();
+      const pubMs = pubRaw ? Date.parse(pubRaw) : NaN;
       if (!Number.isFinite(pubMs) || Date.now() - pubMs > 12 * 86_400_000) continue;
-      const img = ((b.match(/<media:content[^>]*url="([^"]+)"/i) || b.match(/<enclosure[^>]*url="([^"]+)"/i) || [])[1] || '').replace(/&amp;/g, '&');
+      const img = ((b.match(/<media:content[^>]*url=["']([^"']+)["']/i) || b.match(/<enclosure[^>]*url=["']([^"']+)["']/i) || [])[1] || '').replace(/&amp;/g, '&');
       pushNewsItem({
         id: `${team.abbr.toLowerCase()}_${feedSpec.prefix}_${hashShort(link)}`,
         type: 'article',
@@ -3914,7 +3922,7 @@ async function buildTeamBundle(team, leagueCtx, { geminiApiKey = '', overflowApi
       if (!isDirectTeamMatch) {
         if (!aFeed.allowLeagueWideFilmOnly || leagueWideFilmArticlesAdded >= 2) continue;
         // Skip single-other-team deep dives on league-wide film feeds when active team isn't featured
-        if (isOpposingTeamOnlyInjuryOrRosterStory(title, rawDesc, team)) continue;
+        if (isOpposingTeamOnlyInjuryOrRosterStory({ title, summary: rawDesc }, team)) continue;
         filmOnlyScope = true;
         leagueWideFilmArticlesAdded += 1;
       }
@@ -4093,18 +4101,22 @@ async function buildTeamBundle(team, leagueCtx, { geminiApiKey = '', overflowApi
     for (const b of blocks) {
       const title = decodeXmlEntities((b.match(/<title[^>]*>([\s\S]*?)<\/title>/i) || [])[1] || '');
       const desc = decodeXmlEntities(
-        (b.match(/<(?:description|summary|content)[^>]*>([\s\S]*?)<\/(?:description|summary|content)>/i) || [])[1] || ''
+        (b.match(/<(description|summary|content)(?:\s[^>]*)?>([\s\S]*?)<\/\1>/i) || [])[2] ||
+          (b.match(/<content:encoded[^>]*>([\s\S]*?)<\/content:encoded>/i) || [])[1] ||
+          ''
       )
         .replace(/<[^>]+>/g, ' ')
         .replace(/\s+/g, ' ')
         .trim();
       const link = decodeXmlEntities(
-        (b.match(/<link[^>]*href="([^"]+)"/i) || [])[1] ||
-          (b.match(/<link>([\s\S]*?)<\/link>/i) || [])[1] ||
+        (b.match(/<link[^>]*rel=["']alternate["'][^>]*href=["']([^"']+)["']/i) || [])[1] ||
+          (b.match(/<link[^>]*href=["']([^"']+)["'][^>]*rel=["']alternate["']/i) || [])[1] ||
+          (b.match(/<link[^>]*href=["']([^"']+)["']/i) || [])[1] ||
+          (b.match(/<link[^>]*>([\s\S]*?)<\/link>/i) || [])[1] ||
           ''
       );
       const pubRaw = decodeXmlEntities(
-        (b.match(/<(?:pubDate|published|updated)>([\s\S]*?)<\/(?:pubDate|published|updated)>/i) || [])[1] || ''
+        (b.match(/<(pubDate|published|updated)[^>]*>([\s\S]*?)<\/\1>/i) || [])[2] || ''
       );
       const creator = decodeXmlEntities(
         (b.match(/<dc:creator[^>]*>([\s\S]*?)<\/dc:creator>/i) || [])[1] ||
@@ -4149,12 +4161,12 @@ async function buildTeamBundle(team, leagueCtx, { geminiApiKey = '', overflowApi
       ) {
         continue;
       }
-      const pubMs = pubRaw ? Date.parse(pubRaw) : Date.now();
+      const pubMs = pubRaw ? Date.parse(pubRaw) : NaN;
       if (!Number.isFinite(pubMs) || Date.now() - pubMs > 12 * 86_400_000) continue;
       const img = (
-        (b.match(/<media:content[^>]*url="([^"]+)"/i) ||
-          b.match(/<media:thumbnail[^>]*url="([^"]+)"/i) ||
-          b.match(/<enclosure[^>]*url="([^"]+\.(?:jpg|jpeg|png|webp)[^"]*)"/i) ||
+        (b.match(/<media:content[^>]*url=["']([^"']+)["']/i) ||
+          b.match(/<media:thumbnail[^>]*url=["']([^"']+)["']/i) ||
+          b.match(/<enclosure[^>]*url=["']([^"']+\.(?:jpg|jpeg|png|webp)[^"']*)["']/i) ||
           [])[1] || ''
       ).replace(/&amp;/g, '&');
       const repEntry = creator ? resolveReporterFromNameOrHandle(creator, team) : null;
@@ -4512,8 +4524,16 @@ async function buildTeamBundle(team, leagueCtx, { geminiApiKey = '', overflowApi
   const keyWirePlayers = players
     .filter(p => /^\d{4,10}$/.test(String(p.id || '')))
     .sort((a, b) => {
-      const aInj = a.health?.injuryStatus && a.health.injuryStatus !== 'Healthy' ? 1 : 0;
-      const bInj = b.health?.injuryStatus && b.health.injuryStatus !== 'Healthy' ? 1 : 0;
+      const aInj =
+        a.health?.isOnPracticeReport ||
+        (a.health?.status && !/^(?:active|healthy)$/i.test(String(a.health.status)))
+          ? 1
+          : 0;
+      const bInj =
+        b.health?.isOnPracticeReport ||
+        (b.health?.status && !/^(?:active|healthy)$/i.test(String(b.health.status)))
+          ? 1
+          : 0;
       const aSkill = ['QB', 'WR', 'RB', 'TE'].includes(String(a.position || '').toUpperCase()) ? 1 : 0;
       const bSkill = ['QB', 'WR', 'RB', 'TE'].includes(String(b.position || '').toUpperCase()) ? 1 : 0;
       return bInj - aInj || bSkill - aSkill || (Number(b.primarySnapPct) || 0) - (Number(a.primarySnapPct) || 0);
@@ -4816,7 +4836,7 @@ async function buildTeamBundle(team, leagueCtx, { geminiApiKey = '', overflowApi
       if (m) {
         const fav = normalizeAnyTeamAbbr(m[1]);
         const v = Number(m[2]);
-        if (Number.isFinite(v)) return fav === team.abbr ? -Math.abs(v) : Math.abs(v);
+        if (Number.isFinite(v)) return fav === team.abbr ? v : -v;
       }
       if (/^(?:pk|even)$/i.test(String(nextPickPrimary.details).trim())) return 0;
     }
@@ -5260,6 +5280,7 @@ async function buildTeamBundle(team, leagueCtx, { geminiApiKey = '', overflowApi
       ...(tradeIntel?.tradeWarRoom?.recentTrades || [])
     ];
     for (const tr of recentMovesList) {
+      if (String(tr?.direction || '').toLowerCase() === 'outgoing') continue;
       const cost = String(tr?.costSummary || '');
       const yrMatch = cost.match(new RegExp(`\\b${draftYrNum}\\b`));
       const rdMatch = cost.match(

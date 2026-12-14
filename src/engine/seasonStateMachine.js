@@ -404,12 +404,13 @@ export function partitionCompletedTradesByWindow(moves = [], referenceTime = und
         ? `${rawIso.trim()}T12:00:00Z`
         : rawIso;
     let tradeMs = normalizedIso ? Date.parse(normalizedIso) : NaN;
-    if (!Number.isFinite(tradeMs) && typeof m.compensation === 'string') {
-      const dateMatch = m.compensation.match(
-        /\b((?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\s+\d{1,2},\s*\d{4})/i
+    if (!Number.isFinite(tradeMs)) {
+      const dateSource = `${m.compensation || ''} ${m.timing || ''}`.trim();
+      const dateMatch = dateSource.match(
+        /\b((?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\.?\s+\d{1,2},\s*\d{4})/i
       );
       if (dateMatch) {
-        tradeMs = Date.parse(`${dateMatch[1]} 12:00:00 UTC`);
+        tradeMs = Date.parse(`${dateMatch[1].replace(/\bSept\./i, 'Sep').replace(/\./g, '')} 12:00:00 UTC`);
       }
     }
 
@@ -480,10 +481,11 @@ function inferPostseasonRoundCode(rawGame = {}) {
 
   const label = String(rawGame.weekLabel || rawGame.roundTitle || rawGame.statusDetail || '').toUpperCase();
   if (label.includes('BYE')) return 'WC_BYE';
-  if (label.includes('SUPER BOWL') || label === 'SB') return 'SB';
-  if (label.includes('CHAMP') || label.includes('CONF') || label === 'CON') return 'CON';
-  if (label.includes('DIV')) return 'DIV';
   if (label.includes('WILD') || label === 'WC') return 'WC';
+  if (label.includes('SUPER BOWL') && !label.includes('DEFENDING SUPER BOWL')) return 'SB';
+  if (label === 'SB') return 'SB';
+  if (label.includes('CHAMPIONSHIP') || label.includes('CONF') || label === 'CON' || label.includes('NFC CHAMP') || label.includes('AFC CHAMP')) return 'CON';
+  if (label.includes('DIVISIONAL') || label === 'DIV') return 'DIV';
 
   const wk = Number(rawGame.week || 0);
   if (wk === 22) return 'SB';
@@ -497,7 +499,7 @@ function inferPostseasonRoundCode(rawGame = {}) {
  * and Postseason ('POST') so UI views and engines have consistent week labels, round metadata,
  * and non-colliding numeric `week` values (`< 0` for Preseason, `1..18` for Regular Season, `19..22` for Postseason).
  */
-export function normalizeScheduleGameItem(rawGame = {}, seasonYear = 2026) {
+export function normalizeScheduleGameItem(rawGame = {}, seasonYear = 2026, teamInput = null) {
   if (!rawGame || typeof rawGame !== 'object') return null;
 
   const rawSt = String(rawGame.seasonType || '').trim().toUpperCase();
@@ -540,7 +542,7 @@ export function normalizeScheduleGameItem(rawGame = {}, seasonYear = 2026) {
       rawSt === '3' ||
       rawWk >= 19 ||
       Boolean(rawGame.postseasonRound) ||
-      Boolean(rawGame.isByeWeek) ||
+      (Boolean(rawGame.isByeWeek) && (rawWk >= 19 || /wc|wild|post|playoff|#1|seed/i.test(`${rawLabel} ${rawGame.statusDetail || ''}`))) ||
       /^(?:WC|DIV|CON|NFC CHAMP|AFC CHAMP|SUPER BOWL|POST)\b/i.test(rawLabel))
   ) {
     seasonType = 'POST';
@@ -575,7 +577,7 @@ export function normalizeScheduleGameItem(rawGame = {}, seasonYear = 2026) {
   }
 
   if (seasonType === 'POST') {
-    const activeTeam = getActiveTeamConfig();
+    const activeTeam = teamInput ? resolveTeamConfig(teamInput) : getActiveTeamConfig();
     const teamConf = activeTeam.conference || 'NFC';
     const oppConf = teamConf === 'AFC' ? 'NFC' : 'AFC';
     const localizeConf = s =>
@@ -738,8 +740,9 @@ export function resolveCompleteScheduleModel(appData = {}, mcSimResult = null) {
 
   const seenIds = new Set();
   const normalized = [];
+  const teamForNorm = appData?.meta?.teamAbbr ? resolveTeamConfig(appData.meta.teamAbbr) : getActiveTeamConfig();
   for (const item of combinedRaw) {
-    const norm = normalizeScheduleGameItem(item, seasonYear);
+    const norm = normalizeScheduleGameItem(item, seasonYear, teamForNorm);
     if (!norm) continue;
     const dedupKey = norm.id ? `id:${norm.id}` : `${norm.seasonType}:${norm.week}:${norm.postseasonRound || ''}`;
     if (seenIds.has(dedupKey)) continue;

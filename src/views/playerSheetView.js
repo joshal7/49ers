@@ -222,7 +222,7 @@ export function renderInjuryNewsItemCardHtml(
   const headlineText = n.headline || n.title || '';
 
   const nonTweetBadgeLabel =
-    n.wireSource === 'espn_player_wire' || String(n.id || '').startsWith('espn_pwire_')
+    n.wireSource === 'espn_player_wire' || /^(?:espn|[a-z0-9]{2,4})_pwire_\d+_/i.test(String(n.id || ''))
       ? 'Injury Wire'
       : 'Article';
   const formatTypeBadgeHtml =
@@ -388,7 +388,7 @@ export function renderInjuryNewsItemCardHtml(
 }
 
 function applyLiveGameDayPlayerOverlay(player, appData = null, teamContext = null) {
-  if (!player || !appData || player.rosterBucket === 'ir' || player.rosterBucket === 'suspended') {
+  if (!player || !appData || player.rosterBucket === 'suspended') {
     return { effectivePlayer: player, liveInGameItem: null };
   }
   const gameDayModel = resolveTeamGameDayModel(appData, {
@@ -400,6 +400,10 @@ function applyLiveGameDayPlayerOverlay(player, appData = null, teamContext = nul
   const pKey = normalizeLookupName(player.name || '');
   const sig = pKey && gameDayModel.inGameSignals?.byKey ? gameDayModel.inGameSignals.byKey.get(pKey) : null;
   if (!sig) {
+    return { effectivePlayer: player, liveInGameItem: null };
+  }
+  // If static bundle still had player on IR/PUP, only allow live in-game overlay when explicitly activated or actively injured in-game
+  if (player.rosterBucket === 'ir' && !gameDayModel.activeKeys?.has(pKey) && !sig.isConfirmedInGame) {
     return { effectivePlayer: player, liveInGameItem: null };
   }
 

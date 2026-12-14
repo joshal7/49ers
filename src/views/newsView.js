@@ -141,11 +141,13 @@ export function resolveDailyBriefSafeSources(dailyBrief, rawStream = [], appData
     String(dailyBrief?.summary || ''),
     ...(Array.isArray(dailyBrief?.bullets) ? dailyBrief.bullets : [])
   ];
-  const mdCiteRe = /\]\((https:\/\/[^)\s]+)\)/gi;
+  const mdCiteRe = new RegExp(MARKDOWN_HTTPS_INLINE_LINK_SOURCE, 'gi');
   for (const blk of proseBlocks) {
     let cm;
     while ((cm = mdCiteRe.exec(String(blk || ''))) !== null) {
-      inlineCitedUrls.add(String(cm[1]).trim().toLowerCase().replace(/\/+$/, ''));
+      const rawUrl = String(cm[2]).trim().toLowerCase().replace(/\/+$/, '');
+      inlineCitedUrls.add(rawUrl);
+      inlineCitedUrls.add(decodeMarkdownLinkUrlParens(rawUrl));
     }
   }
   const rosterNamesLower = Array.isArray(appData?.roster?.players)
@@ -322,20 +324,22 @@ function formatDailyBriefBulletHtml(bullet = '', seenJargon = null, urlUpgradeMa
   const raw = stripBulletPlaceholderPrefixes(bullet);
   if (!raw) return '';
   const colonIdx = raw.indexOf(':');
-  // Avoid splitting inside a markdown URL `https://` by checking `[` before colon
+  // Avoid splitting inside a markdown URL `https://` OR inside a wall-clock time like `1:05 PM`!
   const bracketBeforeColon = colonIdx > 0 ? raw.slice(0, colonIdx).includes('[') : false;
-  if (colonIdx > 0 && colonIdx <= 78 && !bracketBeforeColon) {
+  const isTimeColon =
+    colonIdx > 0 && /\d$/.test(raw.slice(0, colonIdx)) && /^\d{2}\b/.test(raw.slice(colonIdx + 1));
+  if (colonIdx > 0 && colonIdx <= 78 && !bracketBeforeColon && !isTimeColon) {
     const headClean = raw.slice(0, colonIdx).replace(/\*\*/g, '').trim();
     const bodyClean = stripBulletPlaceholderPrefixes(raw.slice(colonIdx + 1).replace(/^\*\*\s*/, '').trim());
     if (
       headClean &&
       !/^(?:bold\s+subtopic|subtopic|topic\s+title|section\s+title|bullet\s*\d+|topic)$/i.test(headClean)
     ) {
-      return `<li><strong>${escJargon(headClean, { maxTerms: 6, maxPlayers: 2, seenKeys: seenJargon })}:</strong> ${renderBriefProseWithInlineLinksHtml(bodyClean, seenJargon, urlUpgradeMap)}</li>`;
+      return `<li><strong>${escJargon(headClean, { maxTerms: 6, maxPlayers: 2, seenKeys: seenJargon })}:</strong> ${renderBriefProseWithInlineLinksHtml(bodyClean.replace(/\*\*([^*]+)\*\*/g, '$1'), seenJargon, urlUpgradeMap)}</li>`;
     }
-    return `<li>${renderBriefProseWithInlineLinksHtml(bodyClean, seenJargon, urlUpgradeMap)}</li>`;
+    return `<li>${renderBriefProseWithInlineLinksHtml(bodyClean.replace(/\*\*([^*]+)\*\*/g, '$1'), seenJargon, urlUpgradeMap)}</li>`;
   }
-  return `<li>${renderBriefProseWithInlineLinksHtml(raw, seenJargon, urlUpgradeMap)}</li>`;
+  return `<li>${renderBriefProseWithInlineLinksHtml(raw.replace(/\*\*([^*]+)\*\*/g, '$1'), seenJargon, urlUpgradeMap)}</li>`;
 }
 
 /**
@@ -586,7 +590,13 @@ export function renderWireSignalBadgeHtml(item, isVideo, isTweet) {
   if (badge === 'TRADE INTEL') {
     return `<span class="badge badge-gold"><span>${esc(badge)}</span></span>`;
   }
-  if (!isVideo && isSalientCapOrContractItem(item)) {
+  const isPureCapContractStory =
+    !isVideo &&
+    isSalientCapOrContractItem(item) &&
+    !/\b(?:waiv(?:ed|er)|claimed\s+off|practice\s+squad|elevat(?:ed|ion)|activated\s+from|placed\s+on\s+(?:ir|injured\s+reserve)|designated\s+(?:to|for)\s+return)\b/i.test(
+      `${item?.title || ''} ${item?.summary || ''}`
+    );
+  if (isPureCapContractStory) {
     return `<span class="badge badge-gold"><span>CAP &amp; CONTRACT</span></span>`;
   }
   if (badge === 'ROSTER MOVE') {
@@ -603,8 +613,11 @@ export function renderWireSignalBadgeHtml(item, isVideo, isTweet) {
     const hasPlayerFocus =
       (item?.mentionedPlayers?.length || 0) > 0 ||
       /\b(best plays|every completed pass|every throw|pick[- ]?6|interceptions?)\b/i.test(title);
+    const isNegativeTurnoverClip =
+      /\b(?:throws?\s+(?:\d+\s+|an?\s+)?interceptions?|picked\s+off|fumbled\s+away|costly\s+turnover)\b/i.test(title);
     if (
       !isInterviewClip &&
+      !isNegativeTurnoverClip &&
       hasPlayerFocus &&
       /\b(highlights|best plays|every completed pass|every throw|every catch|rushing|pick[- ]?6|interceptions?|touchdowns?|\btd\b|end zone|big catch|sacks?)\b/i.test(
         title
@@ -640,7 +653,13 @@ function isSummaryRedundantWithTitle(title = '', summary = '') {
   const t = norm(title);
   const s = norm(summary);
   if (!t || !s) return false;
-  if (s === t || t.includes(s) || s.startsWith(t.slice(0, Math.min(48, t.length)))) return true;
+  if (
+    s === t ||
+    t.includes(s) ||
+    (s.startsWith(t.slice(0, Math.min(48, t.length))) && s.length - t.length < 35)
+  ) {
+    return true;
+  }
   const tWords = new Set(t.split(' ').filter(w => w.length >= 4));
   const sWords = s.split(' ').filter(w => w.length >= 4);
   if (tWords.size >= 4 && sWords.length >= 4) {
@@ -711,7 +730,8 @@ function renderRelatedStoriesDrawerHtml(
             stripRedundantAuthorBoilerplate(cr?.fullText || cr?.title || cr?.headline || '', crAuthor)
           ).text
         : stripRedundantAuthorBoilerplate(cr?.title || cr?.headline || cr?.fullText || '', crAuthor);
-      const displayHeadline = rawBody.length > 165 ? `${rawBody.slice(0, 162)}…` : rawBody;
+      const displayHeadline =
+        rawBody.length > 165 ? formatTweetBodyForDisplay(rawBody, 165).text : rawBody;
       const crVisual = resolveSalientCardVisual(cr, {
         rosterPlayers,
         slot: 'thumb',
@@ -1261,6 +1281,7 @@ export function renderNewsViewHtml({
     teamScopedPrioritizedRaw.filter(
       i =>
         (i.type === 'video' ||
+          Boolean(i.videoId) ||
           Boolean(i.videoStreamUrl) ||
           Boolean(i.isHighlightClip && (i.videoStreamUrl || i.externalVideoUrl))) &&
         i.category !== 'film'
@@ -1478,7 +1499,7 @@ export function renderNewsViewHtml({
     // Keep ALL game-day news above yesterday's AI summary until a real post-game AI summary
     // (`live-gemini-daily` or `pipeline-gemini-daily`) has actually been created!
     const requireAiPostGameBrief = true;
-    const isNarrowedByTopicOrSearch = Boolean(cleanSearchQuery);
+    const isNarrowedByTopicOrSearch = Boolean(cleanSearchQuery || cleanSourceFilter);
     const scopedRaw = applyTopicAndSearch(dedupedRaw);
 
     if (isNarrowedByTopicOrSearch) {

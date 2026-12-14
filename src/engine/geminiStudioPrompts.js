@@ -204,7 +204,7 @@ export function scoreBestGeminiReasoningModel(modelEntryOrId) {
         ? 270
         : 80;
   const versionScore = Math.round(versionNum * 100);
-  const stabilityAdj = id.includes('exp') ? -18 : id.includes('preview') ? -6 : 10;
+  const stabilityAdj = /\bexp\b/.test(id) ? -18 : /\bpreview\b/.test(id) ? -6 : 10;
   const latestAliasPenalty = id.endsWith('-latest') ? -4 : 0;
 
   return tierBonus + versionScore + stabilityAdj + latestAliasPenalty;
@@ -322,7 +322,7 @@ export function resolveGeminiThinkingLevelLabel(modelId = '', preferredLevel = n
     /\bhydrogen\b/.test(clean) ||
     (() => {
       const verMatch = clean.match(/^gemini-(\d+(?:\.\d+)?)/);
-      const ver = verMatch ? parseFloat(verMatch[1]) : 4.0;
+      const ver = verMatch ? parseFloat(verMatch[1]) : 2.0;
       return ver >= 4.0;
     })();
   if (!isGen4OrHydrogen) {
@@ -362,7 +362,7 @@ export function buildGeminiThinkingConfig(modelId = '', customBudget = null, opt
     return { thinkingLevel: gen4Level };
   }
   const verMatch = clean.match(/^gemini-(\d+(?:\.\d+)?)/);
-  const ver = verMatch ? parseFloat(verMatch[1]) : 4.0;
+  const ver = verMatch ? parseFloat(verMatch[1]) : 2.0;
 
   if (ver >= 4.0) {
     return { thinkingLevel: gen4Level };
@@ -396,24 +396,50 @@ export function buildGeminiThinkingConfig(modelId = '', customBudget = null, opt
 export function prepareConversationalTextForModernNeuralTts(rawText = '', { engine = 'gemini' } = {}) {
   if (!rawText) return '';
   let text = String(rawText)
+    .replace(/\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)/g, '$1')
+    .replace(/https?:\/\/\S+/gi, '')
     .replace(/\*\*/g, '')
     .replace(/`/g, '')
     .replace(/\s*•\s*/g, ', ');
 
-  // Expand compact visual shorthand that humans speak as words (all 32 NFL clubs)
+  // Expand compact visual shorthand that humans speak as words (all 32 NFL clubs + common legacy aliases)
   const teamCityByAbbr = new Map(ALL_NFL_TEAMS.map(t => [t.abbr, t.city]));
-  const abbrPat = ALL_NFL_TEAMS.map(t => t.abbr).join('|');
+  teamCityByAbbr.set('WSH', 'Washington');
+  teamCityByAbbr.set('JAC', 'Jacksonville');
+  teamCityByAbbr.set('LA', 'Los Angeles');
+  teamCityByAbbr.set('LVR', 'Las Vegas');
+  const abbrPat = [...teamCityByAbbr.keys()].join('|');
   text = text
     .replace(new RegExp(`\\b(${abbrPat})\\s+([+-])(\\d+(?:\\.5)?)\\b`, 'g'), (_, abbr, sign, num) => {
       const city = teamCityByAbbr.get(abbr) || abbr;
       return `${city} ${sign === '-' ? 'minus' : 'plus'} ${num}`;
     })
     .replace(/\bO\/U\s*(\d+(?:\.5)?)\b/gi, 'over-under $1')
-    .replace(/([~+-]?)\$(\d+(?:\.\d+)?)\s*M(\+?)/gi, (_, pre, num, plus) => {
-      const lead = pre === '-' ? 'minus ' : pre === '~' ? 'roughly ' : plus === '+' ? 'over ' : '';
-      const val = parseFloat(num);
+    .replace(/([~+-]?)\$(\d+(?:,\d{3})*(?:\.\d+)?)\s*B(\+?)(?![a-z])/gi, (_, pre, num, plus) => {
+      const lead = pre === '-' ? 'minus ' : pre === '+' ? 'plus ' : pre === '~' ? 'roughly ' : plus === '+' ? 'over ' : '';
+      return `${lead}${num.replace(/,/g, '').replace(/\.0+$/, '')} billion dollars`;
+    })
+    .replace(/([~+-]?)\$(\d+(?:,\d{3})*(?:\.\d+)?)\s*M(\+?)(?![a-z])/gi, (_, pre, num, plus) => {
+      const lead =
+        pre === '-'
+          ? 'minus '
+          : pre === '+'
+            ? 'plus '
+            : pre === '~' && plus === '+'
+              ? 'roughly over '
+              : pre === '~'
+                ? 'roughly '
+                : plus === '+'
+                  ? 'over '
+                  : '';
+      const cleanRaw = num.replace(/,/g, '');
+      const val = parseFloat(cleanRaw);
       if (val > 0 && val < 1) return `${lead}${Math.round(val * 1000)} thousand dollars`;
-      return `${lead}${num.replace(/\.0+$/, '')} million dollars`;
+      return `${lead}${cleanRaw.replace(/\.0+$/, '')} million dollars`;
+    })
+    .replace(/([~+-]?)\$(\d+(?:,\d{3})*(?:\.\d+)?)\s*K(\+?)(?![a-z])/gi, (_, pre, num, plus) => {
+      const lead = pre === '-' ? 'minus ' : pre === '+' ? 'plus ' : pre === '~' ? 'roughly ' : plus === '+' ? 'over ' : '';
+      return `${lead}${num.replace(/,/g, '').replace(/\.0+$/, '')} thousand dollars`;
     })
     .replace(/\b9\/18ths\b/gi, 'nine eighteenths')
     .replace(/\b(\d+)\/18ths\b/gi, '$1 eighteenths')

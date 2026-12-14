@@ -23,6 +23,7 @@ import {
   evaluateCorroboratedNewsInjurySignal,
   evaluateRecentIrInjuryReportWindow,
   extractDepthChartSnapPctMap,
+  extractInjuryBodyPartFromProse,
   extractPracticeDaysFromText,
   hasConfirmedOpen21DayIrWindowSignal,
   hasPlacedOnIrSignal,
@@ -3774,8 +3775,8 @@ function getCompiledRosterMatchIndex(rosterPlayers) {
       player: p,
       surname,
       surnameLower,
-      isDeebo: p.name === 'Deebo Samuel Sr.',
-      isCmc: p.name === 'Christian McCaffrey',
+      isDeebo: /^deebo samuel\b/i.test(p.name),
+      isCmc: /^christian mccaffrey$/i.test(p.name),
       fullRe: new RegExp(`(?<![a-z0-9])${escapeClientRegex(fullLower)}(?![a-z0-9])`, 'i'),
       strippedRe:
         strippedLower.length >= 5 && strippedLower.includes(' ')
@@ -3787,7 +3788,7 @@ function getCompiledRosterMatchIndex(rosterPlayers) {
           : null,
       posPrefixRe: isUniqueSurname
         ? new RegExp(
-            `\\b(qb|rb|fb|wr|te|lt|lg|c|rg|rt|ot|og|ol|dt|de|dl|nt|edge|lb|ilb|olb|mlb|cb|nb|db|saf|k|pk|p|ls)s?\\s+${escSurname}\\b`,
+            `\\b(qb|rb|fb|wr|te|lt|lg|c|rg|rt|ot|og|ol|dt|de|dl|nt|edge|lb|ilb|olb|mlb|cb|nb|db|s|fs|ss|saf|k|pk|p|ls)s?\\s+${escSurname}\\b`,
             'i'
           )
         : null,
@@ -3883,10 +3884,11 @@ function propagateLiveItemsToPlayerMentions(newItems = [], rosterPlayers = [], a
   for (const it of newItems) {
     const pubMs = new Date(it.publishedAt || 0).getTime() || 0;
     if (nowMs - pubMs > sevenDaysMs) continue;
-    const isPlayerWireBlurb = String(it.id || '').startsWith('espn_pwire_') || it.wireSource === 'espn_player_wire';
+    const pwireMatch = String(it.id || '').match(/^(?:espn|[a-z0-9]{2,4})_pwire_(\d+)_/i);
+    const isPlayerWireBlurb = Boolean(pwireMatch) || it.wireSource === 'espn_player_wire';
     const primaryOwnerId = isPlayerWireBlurb
-      ? String(it.id || '').startsWith('espn_pwire_')
-        ? String(it.id).split('_')[2] || ''
+      ? pwireMatch
+        ? pwireMatch[1] || ''
         : String(it.mentionedPlayers?.[0]?.id || '')
       : '';
     const mentioned = it.mentionedPlayers || [];
@@ -7989,11 +7991,7 @@ export async function hydrateLiveGameDayRosters(appData, nowMs = Date.now(), opt
 }
 
 function normPlayerNameKey(s = '') {
-  return String(s || '')
-    .toLowerCase()
-    .replace(/\b(jr\.?|sr\.?|ii|iii|iv)\b/g, '')
-    .replace(/[^a-z0-9]/g, '')
-    .trim();
+  return canonicalInjuryPlayerKey(s);
 }
 
 function normalizeTeamAbbrClient(abbr = '') {
@@ -8004,13 +8002,19 @@ function normalizeTeamAbbrClient(abbr = '') {
 }
 
 function extractBodyPartSafe(shortComment = '') {
-  const m = String(shortComment || '').match(/^[A-Z][A-Za-z'. -]{1,28}\s+\(([a-zA-Z /,-]{3,28})\)/);
+  const clean = String(shortComment || '').replace(/[’‘]/g, "'").trim();
+  if (!clean) return '';
+  const m = clean.match(/^(?:[A-Z][A-Za-z'. -]{1,36})\s+\(([a-zA-Z /,-]{3,28})\)/);
   if (!m) return '';
   const cand = m[1].trim();
-  if (/\b(solo|tackle|yard|target|catch|carry|touchdown|sack|int|fumble|pat|attempt)\b/i.test(cand)) {
+  if (
+    /\b(?:solo|tackle|yard|target|catch|carry|touchdown|sack|int|fumble|pat|attempt|questionable|doubtful|out|active|inactive|day[- ]to[- ]day|week[- ]to[- ]week|pup|ir|nfi|qb|rb|fb|wr|te|ol|ot|og|dl|de|dt|nt|edge|lb|ilb|olb|mlb|cb|db|fs|ss|ls|pk)\b/i.test(
+      cand
+    )
+  ) {
     return '';
   }
-  return cand.charAt(0).toUpperCase() + cand.slice(1);
+  return extractInjuryBodyPartFromProse(`(${cand})`, '') || '';
 }
 
 const KNOWN_ESPN_STALE_GHOST_KEYS = new Set([
@@ -10303,7 +10307,8 @@ export async function hydrateLiveEspnOverlay(appData, { skipPostReconcile = fals
           const k = normPlayerNameKey(nm);
           const stL = String(item.status || '').toLowerCase();
           const bPart = item.details?.type || extractBodyPartSafe(item.shortComment || '') || '';
-          const isRest = /not injury related|nir\s*-?\s*rest|\brest\b|coach'?s decision|healthy scratch/i.test(bPart);
+          const isRest =
+            isRestOrPersonalInjuryLabel(bPart) || /coach['’]?s?\s+decision|healthy\s+scratch/i.test(bPart);
           if (k && !isRest && (['out', 'doubtful', 'questionable'].includes(stL) || Boolean(bPart))) {
             liveInjuredKeys.add(k);
           }
@@ -10313,8 +10318,9 @@ export async function hydrateLiveEspnOverlay(appData, { skipPostReconcile = fals
           if (!p?.health) continue;
           const k = normPlayerNameKey(p.name);
           const wasVetRest =
-            p.health.wed === 'Vet Rest' ||
-            /not injury related|nir\s*-?\s*rest|\brest\b|coach'?s decision|healthy scratch/i.test(p.health.injuryType || '');
+            (p.health.wed === 'Vet Rest' && isRestOrPersonalInjuryLabel(p.health.injuryType || '')) ||
+            isRestOrPersonalInjuryLabel(p.health.injuryType || '') ||
+            /coach['’]?s?\s+decision|healthy\s+scratch/i.test(p.health.injuryType || '');
           // Clear stale prior-week `sustainedInLastGame` / `exitedPriorGameWithoutReturn` flags when the player's
           // injury blurb/stamp predates the just-completed game (e.g. Week 12 Seahawks injuries after Week 13 Giants!).
           const blurbMsCheck = p.health.blurbDateIso ? Date.parse(p.health.blurbDateIso) : NaN;
@@ -10466,11 +10472,14 @@ export async function hydrateLiveEspnOverlay(appData, { skipPostReconcile = fals
           !rp.health.isSeasonEnding &&
           String(fantasyAbbr).toUpperCase() !== 'RESERVE-EX' &&
           !isFutureWeekActivationProse &&
-          (/(listed as questionable|questionable for sunday|questionable for monday|questionable for thursday|questionable for saturday)/i.test(
+          (/(listed as questionable|questionable for sunday|questionable for monday|questionable for thursday|questionable for saturday|questionable ahead of)/i.test(
             combinedText
           ) ||
             (Boolean(rp.health.isPracticeWindowOpen) &&
-              /(likely will be activated|expected to be activated)/i.test(combinedText)));
+              /(likely will be activated|expected to be activated)/i.test(combinedText))) &&
+          !/\b(?:not\s+activated|didn['’]?t\s+activate|did\s+not\s+activate|remains?\s+on\s+injured\s+reserve)\b/i.test(
+            combinedText
+          );
 
         const hasExplicitGameDesignation = ['out', 'doubtful', 'questionable'].includes(rawLower);
         const isEspnLiveIrStatus =
@@ -10865,7 +10874,7 @@ export async function hydrateLiveEspnOverlay(appData, { skipPostReconcile = fals
             if (!earlyWeekBlankPractice && !weekAdvancedFlag) return true;
             const stL = String(p.preGameStatus || p.gameStatus || '').toLowerCase();
             const injL = String(p.injuryType || '').toLowerCase();
-            if (/not injury related|nir\s*-?\s*rest|\brest\b/i.test(injL) || p.wed === 'Vet Rest') return false;
+            if (isRestOrPersonalInjuryLabel(injL) || (p.wed === 'Vet Rest' && isRestOrPersonalInjuryLabel(injL))) return false;
             return ['out', 'inactive', 'doubtful', 'questionable'].includes(stL) || Boolean(p.isIrReturnQuestionable);
           })
           .map(p => [
@@ -10935,9 +10944,11 @@ export async function hydrateLiveEspnOverlay(appData, { skipPostReconcile = fals
         const isIrRetQ =
           stLower.includes('injured reserve') &&
           !isOppFutureWeekActivation &&
-          (/listed as questionable|questionable for sunday|questionable ahead of/i.test(combinedLower) ||
+          (/listed as questionable|questionable for (?:sunday|monday|thursday|saturday)|questionable ahead of/i.test(
+            combinedLower
+          ) ||
             (oppHasOpenWindow && /expected to be activated|likely will be activated/i.test(combinedLower))) &&
-          !/not activated|didn't activate|did not activate|remains on injured reserve|ruled out|will miss/i.test(
+          !/\b(?:not\s+activated|didn['’]?t\s+activate|did\s+not\s+activate|remains?\s+on\s+injured\s+reserve|will\s+miss)\b/i.test(
             combinedLower
           );
         if (stLower.includes('injured reserve') && !isIrRetQ) continue;
@@ -11159,7 +11170,7 @@ export async function hydrateLiveEspnOverlay(appData, { skipPostReconcile = fals
       }
       const sfRosterPlayerNames = appData.roster.players.map(p => p.name).filter(Boolean);
       const DOWNGRADE_PROSE_RE =
-        /\b(?:downgraded\s+to\s+(?:out|doubtful|questionable)|ruled\s+out|did\s+not\s+travel|didn['’]?t\s+travel|added\s+to\s+(?:the\s+)?injury\s+report|suffered\s+a\s+setback|setback\s+(?:at|in|during)\s+practice|illness)\b/i;
+        /\b(?:downgraded\s+to\s+(?:out|doubtful|questionable)|(?<!not\s+)(?<!n['’]?t\s+(?:been\s+)?)ruled\s+out|did\s+not\s+travel|didn['’]?t\s+travel|added\s+to\s+(?:the\s+)?injury\s+report\s+(?:friday|saturday|late)|suffered\s+a\s+setback|setback\s+(?:at|in|during)\s+practice|(?:late[- ]week|friday|saturday)\s+illness)\b/i;
       for (const rp of appData.roster.players) {
         if (!rp?.health || !rp.name) continue;
         const sfCanonKey = canonicalInjuryPlayerKey(rp.name);
@@ -11462,7 +11473,7 @@ export async function hydrateLiveEspnOverlay(appData, { skipPostReconcile = fals
       );
 
       const oppDowngradeProseRe =
-        /\b(?:downgraded\s+to\s+(?:out|doubtful|questionable)|ruled\s+out|did\s+not\s+travel|didn['’]?t\s+travel|added\s+to\s+(?:the\s+)?injury\s+report|suffered\s+a\s+setback|setback\s+(?:at|in|during)\s+practice|illness)\b/i;
+        /\b(?:downgraded\s+to\s+(?:out|doubtful|questionable)|(?<!not\s+)(?<!n['’]?t\s+(?:been\s+)?)ruled\s+out|did\s+not\s+travel|didn['’]?t\s+travel|added\s+to\s+(?:the\s+)?injury\s+report\s+(?:friday|saturday|late)|suffered\s+a\s+setback|setback\s+(?:at|in|during)\s+practice|(?:late[- ]week|friday|saturday)\s+illness)\b/i;
 
       for (const [oppKey, offOppRec] of liveOfficial.oppByKey.entries()) {
         if (irKeySet.has(oppKey) && offOppRec.gameStatus !== 'Questionable') continue;

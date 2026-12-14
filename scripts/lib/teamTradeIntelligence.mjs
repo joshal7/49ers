@@ -38,25 +38,35 @@ const UA_HEADERS = {
 };
 
 const TEAM_NAME_ALIASES = (() => {
+  const SHARED_CITIES = new Set(['new york', 'los angeles']);
   const entries = [];
   for (const t of ALL_NFL_TEAMS) {
+    const cityLow = t.city.toLowerCase();
     const variants = new Set([
       t.fullName.toLowerCase(),
       t.nickname.toLowerCase(),
-      t.city.toLowerCase(),
+      ...(SHARED_CITIES.has(cityLow) ? [] : [cityLow]),
       t.abbr.toLowerCase()
     ]);
     if (t.abbr === 'NYJ') variants.add('new york jets');
     if (t.abbr === 'NYG') variants.add('new york giants');
     if (t.abbr === 'LAC') variants.add('los angeles chargers');
     if (t.abbr === 'LAR') variants.add('los angeles rams');
-    if (t.abbr === 'SF') variants.add('san francisco');
-    if (t.abbr === 'TB') variants.add('tampa bay');
+    if (t.abbr === 'SF') {
+      variants.add('san francisco');
+      variants.add('niners');
+    }
+    if (t.abbr === 'TB') {
+      variants.add('tampa bay');
+      variants.add('bucs');
+    }
     if (t.abbr === 'GB') variants.add('green bay');
     if (t.abbr === 'KC') variants.add('kansas city');
     if (t.abbr === 'NE') variants.add('new england');
     if (t.abbr === 'NO') variants.add('new orleans');
     if (t.abbr === 'LV') variants.add('las vegas');
+    if (t.abbr === 'JAX') variants.add('jags');
+    if (t.abbr === 'IND') variants.add('indy');
     for (const v of variants) {
       if (v && v.length >= 4) entries.push([v, t.abbr]);
     }
@@ -132,12 +142,24 @@ function stripTags(str = '') {
 }
 
 function resolveTeamAbbrFromText(text = '', excludeAbbr = '') {
-  const lower = String(text || '').toLowerCase();
+  const raw = String(text || '').trim();
+  if (!raw) return '';
+  const lower = raw.toLowerCase();
   const ex = normalizeAnyTeamAbbr(excludeAbbr);
+  // Direct 2-3 letter team abbreviation (e.g. "SF", "IND", "KC", "WSH", "LAR")
+  const exactAbbr = normalizeAnyTeamAbbr(raw.replace(/[^A-Za-z]/g, ''));
+  if (exactAbbr && exactAbbr !== ex && /^[A-Za-z]{2,3}$/.test(raw.replace(/\./g, ''))) {
+    return exactAbbr;
+  }
   for (const [alias, abbr] of TEAM_NAME_ALIASES) {
     if (abbr === ex) continue;
-    const re = new RegExp(`\\b${alias.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'i');
+    const re = new RegExp(`(?<![a-z0-9])${alias.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![a-z0-9])`, 'i');
     if (re.test(lower)) return abbr;
+  }
+  // Fallback: uppercase 2-3 letter NFL team code embedded in partner text (e.g. "(SF)" or "IND")
+  for (const m of raw.matchAll(/\b([A-Z]{2,3})\b/g)) {
+    const code = normalizeAnyTeamAbbr(m[1]);
+    if (code && code !== ex) return code;
   }
   return '';
 }
@@ -257,20 +279,27 @@ export function parseClubTransactionsTradesHtml(html = '', team, seasonYear = 20
     'july', 'august', 'september', 'october', 'november', 'december'
   ];
 
-  const text = cleaned.replace(/<[^>]+>/g, '\n').replace(/\r/g, '\n');
+  // Collapse inline tags inside cells BEFORE turning block tags into line breaks
+  // so multi-link trade descriptions in a single <td> are never split and truncated after 3 tags.
+  const text = cleaned
+    .replace(/<\/?(?:a|span|strong|em|b|i|u|small|sup|sub|abbr|time)\b[^>]*>/gi, ' ')
+    .replace(/<[^>]+>/g, '\n')
+    .replace(/\r/g, '\n');
   const lines = text.split('\n').map(s => stripTags(s)).filter(Boolean);
 
   const out = [];
   let inOtherYear = false;
   let sawTargetYear = false;
+  let activeYear = seasonYear;
 
   for (let i = 0; i < lines.length; i += 1) {
     const line = lines[i];
     if (/^20\d{2}$/.test(line)) {
       const y = Number(line);
-      if (y === seasonYear) {
+      if (y === seasonYear || y === seasonYear + 1) {
         sawTargetYear = true;
         inOtherYear = false;
+        activeYear = y;
       } else if (sawTargetYear && y < seasonYear) {
         const prevIsYear = i > 0 && /^20\d{2}$/.test(lines[i - 1]);
         const nextIsYear = i + 1 < lines.length && /^20\d{2}$/.test(lines[i + 1]);
@@ -287,8 +316,8 @@ export function parseClubTransactionsTradesHtml(html = '', team, seasonYear = 20
     if (mm < 1 || mm > 12 || dd < 1 || dd > 31) continue;
 
     const descParts = [];
-    for (let j = i + 1; j < Math.min(lines.length, i + 4); j += 1) {
-      if (/^\d{2}\/\d{2}$/.test(lines[j]) || months.includes(lines[j].toLowerCase())) break;
+    for (let j = i + 1; j < Math.min(lines.length, i + 6); j += 1) {
+      if (/^\d{2}\/\d{2}$/.test(lines[j]) || /^20\d{2}$/.test(lines[j]) || months.includes(lines[j].toLowerCase())) break;
       descParts.push(lines[j]);
     }
     const description = descParts.join(' ').trim();
@@ -296,7 +325,8 @@ export function parseClubTransactionsTradesHtml(html = '', team, seasonYear = 20
     if (!/\b(trad(?:e|ed|es|ing)|acquir(?:e|ed|es)\b.*\b(?:from|via trade|in exchange))\b/i.test(description)) {
       continue;
     }
-    const isoDate = `${seasonYear}-${String(mm).padStart(2, '0')}-${String(dd).padStart(2, '0')}T16:00:00Z`;
+    const entryYear = activeYear === seasonYear && mm <= 2 && sawTargetYear ? seasonYear + 1 : activeYear;
+    const isoDate = `${entryYear}-${String(mm).padStart(2, '0')}-${String(dd).padStart(2, '0')}T16:00:00Z`;
     out.push({
       dateIso: isoDate,
       dateLabel: `${String(mm).padStart(2, '0')}/${String(dd).padStart(2, '0')}`,
@@ -557,17 +587,32 @@ function formatPickSummary(picks = []) {
     .join(' + ');
 }
 
+const TRADE_POS_TOKEN_SRC =
+  '(?:QB|RB|HB|FB|WR|TE|OL|OT|OG|IOL|G|C|T|DL|DE|DT|NT|EDGE|ED|LB|ILB|OLB|MLB|DB|CB|S|FS|SS|SAF|K|P|LS|wide receiver|slot receiver|cornerback|nickelback|safety|defensive back|inside linebacker|outside linebacker|linebacker|center|offensive guard|guard|offensive tackle|tackle|offensive lineman|defensive lineman|defensive end|defensive tackle|nose tackle|edge rusher|pass rusher|tight end|running back|fullback|quarterback|kicker|punter|long snapper)';
+
 export function parseTradeSentenceForTeam(desc = '', team, dateIso = '', sourceUrl = '') {
-  const clean = stripTags(desc);
+  const clean = stripTags(desc).replace(/[‘’]/g, "'");
   if (!clean) return null;
 
-  const sentences = clean.split(/(?<=[.!])\s+/);
+  const masked = clean
+    .replace(/\b(Jr|Sr|St)\./g, '$1__DOT__')
+    .replace(/\b([A-Z])\.([A-Z])\./g, '$1__DOT__$2__DOT__');
+  const sentences = masked
+    .split(/(?:(?<=[.!])\s+|;\s*)/)
+    .map(s => s.replace(/__DOT__/g, '.').trim())
+    .filter(Boolean);
   const tradeClause = sentences.find(s => /\b(trad(?:e|ed|es)|acquir(?:e|ed|es))\b/i.test(s)) || clean;
-  const trimmedClause = tradeClause.replace(/\s+and\s+(?:waived?|released?|placed?)\b[\s\S]*$/i, '').trim();
+  const trimmedClause = tradeClause
+    .replace(/\s+and\s+(?:waived?|released?|placed?)\b[\s\S]*$/i, '')
+    .replace(/\s*\([^)]*(?:snap\s+share|cap\s+hit|tackles|sacks|rec,|yds,)[^)]*\)?$/i, '')
+    .trim();
 
   // Case 1: Acquired [POS] [Name] (and [picks]) from [Team] (for / in exchange for [cost])
   const acqMatch = trimmedClause.match(
-    /acquir(?:e|ed|es)\s+(?:([A-Z]{1,4}|wide receiver|cornerback|safety|defensive back|linebacker|center|guard|tackle|offensive lineman|defensive lineman|defensive end|defensive tackle|tight end|running back|quarterback)\s+)?([A-Z][A-Za-z'.-]+(?:\s+[A-Z][A-Za-z'.-]+){1,3}?)(?:\s+and\s+(?:a\s+)?([^.]+?))?\s+(?:from|via\s+trade\s+with)\s+(?:the\s+)?([A-Za-z .]+?)(?:\s+(?:for|in\s+exchange\s+for)\s+(.+?))?\.?$/i
+    new RegExp(
+      `acquir(?:e|ed|es)\\s+(?:(${TRADE_POS_TOKEN_SRC})\\s+)?([A-Z][A-Za-z'.-]+(?:\\s+[A-Za-z'.-]+){1,4}?)(?:\\s+and\\s+(?:a\\s+)?([^.]+?))?\\s+(?:from|via\\s+trade\\s+with)\\s+(?:the\\s+)?([A-Za-z0-9 .'()-]+?)(?:\\s+(?:for|in\\s+exchange\\s+for)\\s+(.+?))?\\.?$`,
+      'i'
+    )
   );
   if (acqMatch) {
     const rawPos = (acqMatch[1] || '').trim();
@@ -593,7 +638,10 @@ export function parseTradeSentenceForTeam(desc = '', team, dateIso = '', sourceU
 
   // Case 2: Traded [POS] [Name] (and [extra]) to [Team] (for [return])
   const trdMatch = trimmedClause.match(
-    /trad(?:e|ed|es)\s+(?:([A-Z]{1,4}|wide receiver|cornerback|safety|defensive back|linebacker|center|guard|tackle|offensive lineman|defensive lineman|defensive end|defensive tackle|tight end|running back|quarterback)\s+)?([A-Z][A-Za-z'.-]+(?:\s+[A-Z][A-Za-z'.-]+){1,3}?)(?:\s+and\s+(?:a\s+)?([^.]+?))?\s+to\s+(?:the\s+)?([A-Za-z .]+?)(?:\s+(?:for|in\s+exchange\s+for)\s+(.+?))?\.?$/i
+    new RegExp(
+      `trad(?:e|ed|es)\\s+(?:(${TRADE_POS_TOKEN_SRC})\\s+)?([A-Z][A-Za-z'.-]+(?:\\s+[A-Za-z'.-]+){1,4}?)(?:\\s+and\\s+(?:a\\s+)?([^.]+?))?\\s+to\\s+(?:the\\s+)?([A-Za-z0-9 .'()-]+?)(?:\\s+(?:for|in\\s+exchange\\s+for)\\s+(.+?))?\\.?$`,
+      'i'
+    )
   );
   if (trdMatch) {
     const rawPos = (trdMatch[1] || '').trim();
@@ -619,7 +667,10 @@ export function parseTradeSentenceForTeam(desc = '', team, dateIso = '', sourceU
 
   // Case 3: Acquired a [pick] from [Team] for [POS] [Name] (and [pick])
   const acqPickForPlayer = trimmedClause.match(
-    /acquir(?:e|ed|es)\s+(?:a\s+)?([^.]+?pick[^.]*?)\s+from\s+(?:the\s+)?([A-Za-z .]+?)\s+(?:for|in\s+exchange\s+for)\s+(?:([A-Z]{1,4}|wide receiver|cornerback|safety|defensive back|linebacker|center|guard|tackle)\s+)?([A-Z][A-Za-z'.-]+(?:\s+[A-Z][A-Za-z'.-]+){1,3}?)(?:\s+and\s+(.+?))?\.?$/i
+    new RegExp(
+      `acquir(?:e|ed|es)\\s+(?:a\\s+)?([^.]+?pick[^.]*?)\\s+from\\s+(?:the\\s+)?([A-Za-z0-9 .'()-]+?)\\s+(?:for|in\\s+exchange\\s+for)\\s+(?:(${TRADE_POS_TOKEN_SRC})\\s+)?([A-Z][A-Za-z'.-]+(?:\\s+[A-Za-z'.-]+){1,4}?)(?:\\s+and\\s+(.+?))?\\.?$`,
+      'i'
+    )
   );
   if (acqPickForPlayer) {
     const returnPick = (acqPickForPlayer[1] || '').trim();
@@ -649,20 +700,33 @@ function normalizePosWord(raw = '') {
   const s = String(raw || '').trim().toLowerCase();
   const map = {
     'wide receiver': 'WR',
+    'slot receiver': 'WR',
     'tight end': 'TE',
     'running back': 'RB',
+    'fullback': 'FB',
     'quarterback': 'QB',
     'center': 'C',
     'guard': 'G',
+    'offensive guard': 'G',
     'tackle': 'OT',
+    'offensive tackle': 'OT',
     'offensive lineman': 'OL',
     'defensive lineman': 'DL',
     'defensive end': 'DE',
+    'edge rusher': 'EDGE',
+    'pass rusher': 'EDGE',
     'defensive tackle': 'DT',
+    'nose tackle': 'NT',
     'linebacker': 'LB',
+    'inside linebacker': 'ILB',
+    'outside linebacker': 'OLB',
     'cornerback': 'CB',
+    'nickelback': 'CB',
     'safety': 'S',
-    'defensive back': 'DB'
+    'defensive back': 'DB',
+    'kicker': 'K',
+    'punter': 'P',
+    'long snapper': 'LS'
   };
   return map[s] || String(raw || '').toUpperCase();
 }
@@ -1293,22 +1357,36 @@ function buildTieredRumorsForTeam({
   const rumors = [];
   const seenSummaries = new Set();
 
+  const teamLeaderNames = [
+    team?.coachesSeed?.gm,
+    team?.coachesSeed?.hc,
+    team?.coachesSeed?.oc,
+    team?.coachesSeed?.dc
+  ]
+    .map(n => String(n || '').trim())
+    .filter(n => n.length >= 5)
+    .map(n => n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+  const leaderRolePattern = new RegExp(
+    `\\b(?:general\\s+manager|gm\\b|head\\s+coach|offensive\\s+coordinator|defensive\\s+coordinator${
+      teamLeaderNames.length ? `|${teamLeaderNames.join('|')}` : ''
+    })\\b[\\s\\S]{0,40}\\b(?:extension|extended|contract)\\b`,
+    'i'
+  );
+
   const tradeNews = (rawStream || []).filter(item => {
     const title = String(item.title || '');
     const text = `${title} ${item.summary || ''}`;
     if (/\bmock draft\b/i.test(title)) return false;
     // Never let IR return designations, injury reports, or GM/coach extensions masquerade as Trade Rumors!
     if (
-      /\b(?:designate[ds]?\s+[\s\S]{0,36}\s+for\s+return|practice\s+window|activated\s+from\s+(?:ir|injured\s+reserve)|placed\s+on\s+(?:ir|injured\s+reserve))\b/i.test(
+      /\b(?:designate[ds]?\s+[\s\S]{0,36}\s+(?:for|to)\s+return|practice\s+window|activated\s+from\s+(?:ir|injured\s+reserve)|placed\s+on\s+(?:ir|injured\s+reserve))\b/i.test(
         title
       )
     ) {
       return false;
     }
     if (
-      /\b(?:general\s+manager|gm\b|head\s+coach|offensive\s+coordinator|defensive\s+coordinator|john\s+lynch|kyle\s+shanahan)\b[\s\S]{0,40}\b(?:extension|extended|contract)\b/i.test(
-        title
-      ) &&
+      leaderRolePattern.test(title) &&
       !/\b(?:trade[ds]?|trading|trade\s+block|trade\s+deadline|acquir(?:ed|ing))\b/i.test(title)
     ) {
       return false;

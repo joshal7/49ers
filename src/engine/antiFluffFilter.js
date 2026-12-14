@@ -59,6 +59,21 @@ const SF_PRIMARY_BEAT_REPORTER_IDS = new Set([
   'kyle_shanahan'
 ]);
 
+const ALLOWED_CAPS_ACRONYMS = new Set([
+  'NFL', 'NFC', 'AFC', 'ESPN', 'CBS', 'NBC', 'FOX', 'NFLPA', 'NBCSBA', 'DVOA', 'CPOE', 'RYOE',
+  'WOPR', 'YPRR', 'PBWR', 'PRWR', 'RSWR', 'ADOT', 'OTAS', 'UDFA', 'EDGE', 'PFF', 'KNBR',
+  'TOUCHDOWN', 'FINAL', 'SCORE', 'NINERS', 'KITTLE', 'PURDY', 'WARNER', 'BOSA', 'WATCH', 'FIRST',
+  'INTERCEPTION', 'FUMBLE', 'PLAYOFFS', 'SUPER', 'GAMEDAY', 'KICKOFF', 'HALFTIME', 'OVERTIME',
+  'VICTORY', 'TRADE', 'SIGNED', 'ACTIVE', 'INACTIVE', 'UPDATE', 'REPORT', 'ALERT', 'CLUTCH',
+  'BREAKING', 'ROSTER', 'INJURY', 'QUESTIONABLE', 'DOUBTFUL', 'STATUS', 'OFFENSE', 'DEFENSE',
+  'CHIEFS', 'EAGLES', 'BILLS', 'RAVENS', 'LIONS', 'PACKERS', 'VIKINGS', 'COWBOYS', 'STEELERS',
+  'TEXANS', 'BRONCOS', 'CHARGERS', 'PATRIOTS', 'DOLPHINS', 'BENGALS', 'BROWNS', 'COLTS',
+  'TITANS', 'JAGUARS', 'RAIDERS', 'SAINTS', 'FALCONS', 'PANTHERS', 'BUCCANEERS', 'CARDINALS',
+  'SEAHAWKS', 'BEARS', 'GIANTS', 'COMMANDERS', 'RAMS', 'JETS'
+]);
+
+const ANALYTICAL_SIGNAL_GLOBAL_PATTERNS = ANALYTICAL_SIGNAL_PATTERNS.map(rx => new RegExp(rx.source, 'gi'));
+
 /**
  * Scores a headline + body text for sensationalism vs. football signal.
  * Returns { fluffScore (0..100), signalScore (0..100), isClickbait, matchedFlags }
@@ -89,67 +104,15 @@ export function scoreContentSignal(title = '', body = '', { url = '', externalUr
     }
   }
 
-  // Penalize excessive ALL-CAPS shouting words (5+ uppercase letters, excluding NFL/analytics/sports excitement words)
-  const allowedAcronyms = new Set([
-    'NFL',
-    'NFC',
-    'AFC',
-    'ESPN',
-    'CBS',
-    'NBC',
-    'NFLPA',
-    'NBCSBA',
-    'DVOA',
-    'CPOE',
-    'RYOE',
-    'WOPR',
-    'YPRR',
-    'PBWR',
-    'RSWR',
-    'ADOT',
-    'OTAs',
-    'UDFA',
-    'EDGE',
-    'PFF',
-    'KNBR',
-    'TOUCHDOWN',
-    'FINAL',
-    'SCORE',
-    'NINERS',
-    'KITTLE',
-    'PURDY',
-    'WARNER',
-    'BOSA',
-    'WATCH',
-    'FIRST',
-    'INTERCEPTION',
-    'FUMBLE',
-    'PLAYOFFS',
-    'SUPER',
-    'GAMEDAY',
-    'KICKOFF',
-    'HALFTIME',
-    'OVERTIME',
-    'VICTORY',
-    'TRADE',
-    'SIGNED',
-    'ACTIVE',
-    'INACTIVE',
-    'UPDATE',
-    'REPORT',
-    'ALERT',
-    'CLUTCH',
-    'BREAKING'
-  ]);
-  const shoutWords = (title.match(/\b[A-Z]{5,}\b/g) || []).filter(w => !allowedAcronyms.has(w));
+  const shoutWords = (title.match(/\b[A-Z]{5,}\b/g) || []).filter(w => !ALLOWED_CAPS_ACRONYMS.has(w));
   if (shoutWords.length >= 2) {
     fluffScore += Math.min(25, shoutWords.length * 10);
     matchedFlags.push(`ALL-CAPS: ${shoutWords.join(', ')}`);
   }
 
   let signalScore = 40; // neutral beat & interest-story baseline
-  for (const rx of ANALYTICAL_SIGNAL_PATTERNS) {
-    const matches = combined.match(new RegExp(rx.source, 'gi'));
+  for (const rx of ANALYTICAL_SIGNAL_GLOBAL_PATTERNS) {
+    const matches = combined.match(rx);
     if (matches) {
       signalScore += Math.min(25, matches.length * 10);
     }
@@ -184,7 +147,8 @@ export function scoreContentSignal(title = '', body = '', { url = '', externalUr
 export function cleanSensationalistText(rawText = '', { preserveNewlines = false } = {}) {
   const cleaned = stripHtmlAndDecodeEntities(rawText, { preserveNewlines })
     .replace(/\b(SHOCKING|BREAKING|UNBELIEVABLE|BOMBSHELL):\s*/gi, '')
-    .replace(/\s*(Subscribe|Click here|Follow us on|Download the app|Visit RotoWire\.com)[\s\S]*$/i, '')
+    // Only strip trailing commercial CTAs (never mid-sentence verbs like "doesn't subscribe to the idea")!
+    .replace(/(?:^|[.!?\n]\s*)(?:Subscribe(?:\s+(?:now|today|here|to\s+(?:the|our|get)))|Click here\b|Follow us on\b|Download the app\b|Visit RotoWire\.com\b)[\s\S]*$/i, '')
     .replace(/!{2,}/g, '.');
   return preserveNewlines ? normalizeMultilineSocialText(cleaned) : cleaned.replace(/\s+/g, ' ').trim();
 }
@@ -269,6 +233,10 @@ export function isItemAllowedByUserPrefs(
 
   if (strictAnalytics) {
     const cat = String(item.category || '').toLowerCase();
+    const effectiveSignal =
+      item.signalScore != null && Number.isFinite(Number(item.signalScore))
+        ? Number(item.signalScore)
+        : scoreContentSignal(item.title || item.fullText || '', item.summary || '').signalScore;
     const highSignal =
       cat === 'film' ||
       cat === 'cap' ||
@@ -276,7 +244,7 @@ export function isItemAllowedByUserPrefs(
       cat === 'injury' ||
       cat === 'scheme' ||
       cat === 'roster' ||
-      Number(item.signalScore || 65) >= 60;
+      effectiveSignal >= 60;
     if (!highSignal) return false;
   }
 

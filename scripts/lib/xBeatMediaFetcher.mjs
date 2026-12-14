@@ -43,6 +43,12 @@ import {
 import { cleanSensationalistText, scoreContentSignal } from '../../src/engine/antiFluffFilter.js';
 import { OFFICIAL_TEAM_X_HANDLES, resolveTeamConfig } from '../../src/config/teamRegistry.js';
 
+function formatXDuration(durationMs = 0, isAnimatedGif = false) {
+  if (isAnimatedGif || !Number.isFinite(durationMs) || durationMs < 4000) return '';
+  const totalSec = Math.round(durationMs / 1000);
+  return `${Math.floor(totalSec / 60)}:${String(totalSec % 60).padStart(2, '0')}`;
+}
+
 export const OFFICIAL_TEAM_X_HANDLES_BY_ABBR = OFFICIAL_TEAM_X_HANDLES;
 
 /**
@@ -218,7 +224,9 @@ export function parseXTimelineHtml(
   for (const tw of tweets) {
     if (results.length >= maxItems) break;
     // Skip pure retweets of unrelated third parties unless the author themselves posted/quoted
-    const baseTw = tw.retweeted_status && !tw.full_text ? tw.retweeted_status : tw;
+    const rawPreText = String(tw.full_text || tw.text || '').trim();
+    if (tw.retweeted_status || /^RT\s+@[A-Za-z0-9_]+:/i.test(rawPreText)) continue;
+    const baseTw = tw;
     const idStr = String(baseTw.id_str || baseTw.id || tw.id_str || '').trim();
     if (!idStr || seenIds.has(idStr)) continue;
     const pubMs = Date.parse(baseTw.created_at || tw.created_at || '');
@@ -263,10 +271,7 @@ export function parseXTimelineHtml(
     const userName = decodeHtmlEntities(String(baseTw.user?.name || tw.user?.name || `@${screenName}`)).trim();
     const nonSocialExt = expandedUrls.find(u => !/^https?:\/\/(?:www\.)?(?:x|twitter)\.com\//i.test(u)) || '';
     const inlineLinks = extractXEntityInlineLinks(baseTw?.entities, baseTw?.card);
-    const durFmt =
-      !media.isAnimatedGif && media.durationMs >= 4000
-        ? `${Math.floor(media.durationMs / 60000)}:${String(Math.round((media.durationMs % 60000) / 1000)).padStart(2, '0')}`
-        : '';
+    const durFmt = formatXDuration(media.durationMs, media.isAnimatedGif);
 
     seenIds.add(idStr);
     results.push({
@@ -342,10 +347,7 @@ async function fetchXTimelinesViaOfficialApiV2(
           const mp4Url = String(crisp?.url || '').trim();
           const isAnimatedGif = Boolean(mp4Url && (vid?.type === 'animated_gif' || /\/tweet_video\//i.test(mp4Url)));
           const durationMs = Number(vid?.duration_ms || 0);
-          const durFmt =
-            !isAnimatedGif && durationMs >= 4000
-              ? `${Math.floor(durationMs / 60000)}:${String(Math.round((durationMs % 60000) / 1000)).padStart(2, '0')}`
-              : '';
+          const durFmt = formatXDuration(durationMs, isAnimatedGif);
           const imageUrl = String(vid?.preview_image_url || photo?.url || '').trim();
           const distinctPhotos = mp4Url ? photos.filter(u => u !== imageUrl) : photos;
           if (!rawText || rawText.length < (mp4Url || imageUrl ? 6 : 16)) continue;
@@ -442,7 +444,7 @@ export async function fetchBeatArticleHtmlForXEmbeds(
     .filter(a => {
       const u = String(a?.url || '').trim();
       if (!u.startsWith('https://') || seenUrls.has(u)) return false;
-      if (isPaywalledPublisher(u)) return false;
+      if (isPaywalledPublisher(a?.outletName || '', u)) return false;
       if (/^https?:\/\/(?:www\.)?(?:x|twitter|bsky|youtube|youtu\.be)\./i.test(u)) return false;
       const pubMs = Date.parse(a?.publishedAt || '');
       if (Number.isFinite(pubMs) && nowMs - pubMs > maxAgeMs) return false;
@@ -755,6 +757,14 @@ function buildTeamRelevanceMatcher(team, rosterPlayers = []) {
       if (atHandles.length > 0) {
         let handleHit = false;
         for (const h of atHandles) {
+          // Never treat national media / aggregator handles as roster player handles
+          if (
+            /^(?:fieldyates|profootballtalk|breakingnews|adamschefter|rapsheet|tompelissero|mikegarafolo|jordan_schultz|danorlovsky7|baldynfl|pff|espn|nfl|nflnetwork|mysportsupdate|nfl_dovkleiman|nextgenstats|nbcsports)$/i.test(
+              h
+            )
+          ) {
+            continue;
+          }
           const hAlpha = h.replace(/[^a-z]/g, '');
           // 1. Concatenated full name inside handle (e.g. @patrickmahomes, @lamarjackson, @joshallenqb, @trevorlawrence)
           if (entry.compactFull.length >= 7 && hAlpha.includes(entry.compactFull)) {
@@ -769,8 +779,15 @@ function buildTeamRelevanceMatcher(team, rosterPlayers = []) {
             handleHit = true;
             break;
           }
-          // 3. 5+ letter surname inside handle (with first-initial guard if surname is ambiguous)
-          if (entry.compactLast.length >= 5 && hAlpha.includes(entry.compactLast)) {
+          // 3. 5+ letter surname inside handle (token-bounded so @fieldyates/@profootballtalk never false-match)
+          const lastBoundedInHandle =
+            entry.compactLast.length >= 5 &&
+            (hAlpha === entry.compactLast ||
+              new RegExp(
+                `(?:^|_|[0-9]|${entry.first ? escapeRe(entry.first[0]) : '^'})${escapeRe(entry.compactLast)}(?:$|_|[0-9]|qb|wr|rb|te|db|cb|lb|dl|ol|nfl)`,
+                'i'
+              ).test(h));
+          if (lastBoundedInHandle) {
             if (
               !AMBIGUOUS_PLAYER_SURNAMES.has(entry.last) ||
               (entry.first &&
@@ -786,9 +803,9 @@ function buildTeamRelevanceMatcher(team, rosterPlayers = []) {
           if (entry.compactLast.length === 4 && hAlpha.includes(entry.compactLast)) {
             const hasFirstInit = Boolean(
               entry.first &&
-                new RegExp(`^[a-z]{0,2}${escapeRe(entry.first[0])}[a-z_]*${escapeRe(entry.compactLast)}`).test(h)
+                new RegExp(`^[a-z]{0,2}${escapeRe(entry.first[0])}[a-z_]*${escapeRe(entry.compactLast)}(?:$|_|[0-9]|qb|wr|rb|te|nfl)`).test(h)
             );
-            const hasJersey = Boolean(entry.jersey && h.endsWith(entry.jersey));
+            const hasJersey = Boolean(entry.jersey && h.endsWith(entry.jersey) && new RegExp(`${escapeRe(entry.compactLast)}_?${escapeRe(entry.jersey)}$`).test(h));
             if (hasFirstInit || (hasJersey && !AMBIGUOUS_PLAYER_SURNAMES.has(entry.last))) {
               handleHit = true;
               break;
@@ -1068,7 +1085,11 @@ export async function harvestEmbeddedXForTeamRss(
   const candById = new Map();
   for (const raw of rawPayloads) {
     if (!raw || typeof raw !== 'string') continue;
-    const decoded = raw.replace(/\\\//g, '/').replace(/&amp;/gi, '&');
+    const decoded = raw
+      .replace(/\\\//g, '/')
+      .replace(/&amp;/gi, '&')
+      .replace(/%2f/gi, '/')
+      .replace(/%3a/gi, ':');
     for (const m of decoded.matchAll(statusRegex)) {
       const handle = m[1];
       const handleLow = handle.toLowerCase();
@@ -1119,10 +1140,7 @@ export async function harvestEmbeddedXForTeamRss(
                 const media = extractXSyndicationMedia(syn);
                 if (txt && txt.length >= (media.mp4Url || media.imageUrl ? 6 : 16)) {
                   const screenName = syn.user?.screen_name || cand.handle;
-                  const durFmt =
-                    !media.isAnimatedGif && media.durationMs >= 4000
-                      ? `${Math.floor(media.durationMs / 60000)}:${String(Math.round((media.durationMs % 60000) / 1000)).padStart(2, '0')}`
-                      : '';
+                  const durFmt = formatXDuration(media.durationMs, media.isAnimatedGif);
                   const extUrls = Array.isArray(syn?.entities?.urls)
                     ? syn.entities.urls.map(u => u?.expanded_url || '').filter(Boolean)
                     : [];
@@ -1177,10 +1195,7 @@ export async function harvestEmbeddedXForTeamRss(
                 fxVid?.url && /^https:\/\/video\.twimg\.com\//i.test(String(fxVid.url)) ? String(fxVid.url) : '';
               const isAnimatedGif = Boolean(mp4Url && (fxVid?.type === 'gif' || /\/tweet_video\//i.test(mp4Url)));
               const durationMs = Math.round(Number(fxVid?.duration || 0) * 1000);
-              const durFmt =
-                !isAnimatedGif && durationMs >= 4000
-                  ? `${Math.floor(durationMs / 60000)}:${String(Math.round((durationMs % 60000) / 1000)).padStart(2, '0')}`
-                  : '';
+              const durFmt = formatXDuration(durationMs, isAnimatedGif);
               const imageUrl = String(fxVid?.thumbnail_url || fxPhoto?.url || '').trim();
               const distinctFxPhotos = mp4Url ? fxPhotoUrls.filter(u => u !== imageUrl) : fxPhotoUrls;
               if (txt && txt.length >= (mp4Url || imageUrl ? 6 : 16)) {

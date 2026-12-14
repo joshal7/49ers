@@ -15,6 +15,7 @@
  *    ESPN active/IR rosters, Tankathon pick capital, and calibrated Monte Carlo odds.
  */
 
+import { resolveTeamConfig } from '../../src/config/teamRegistry.js';
 import {
   buildAuthoritativeLiveContextSnapshot,
   buildLiveGroundingSystemPrompt,
@@ -70,9 +71,9 @@ export function scoreFreeTierGeminiModel(modelEntryOrId) {
   const id = rawName.replace(/^models\//i, '').trim().toLowerCase();
   if (!id.startsWith('gemini-')) return -1;
 
-  // Exclude non-text, audio-only, image/video, embedding, or ultra-small lite/8b models
+  // Exclude non-text, audio-only, live-stream, image/video, embedding, or ultra-small lite/8b models
   if (
-    /\b(tts|audio|imagen|image|veo|video|embedding|aqa|vision|robotics|computer-use|learnlm|gemma|lite|8b|nano|customtools|thinking)\b/i.test(
+    /\b(tts|audio|imagen|image|veo|video|embedding|aqa|vision|robotics|computer-use|learnlm|gemma|lite|8b|nano|live|customtools|thinking)\b/i.test(
       id
     )
   ) {
@@ -115,7 +116,7 @@ export function scoreFreeTierGeminiModel(modelEntryOrId) {
         ? 270
         : 80;
   const versionScore = Math.round(versionNum * 100);
-  const stabilityAdj = id.includes('exp') ? -18 : id.includes('preview') ? -6 : 10;
+  const stabilityAdj = /\bexp\b/.test(id) ? -18 : /\bpreview\b/.test(id) ? -6 : 10;
   const latestAliasPenalty = id.endsWith('-latest') ? -4 : 0;
 
   return freeTierBonus + versionScore + stabilityAdj + latestAliasPenalty;
@@ -265,22 +266,28 @@ export function parseTankathonTeamPicksHtml(html = '', teamAbbr = 'SF') {
   const slice = html.slice(sectionIdx, endIdx > sectionIdx ? endIdx : sectionIdx + 14000);
   const normAbbr = a => {
     const u = String(a || '').trim().toUpperCase();
-    if (u === 'WSH') return 'WAS';
-    if (u === 'JAC') return 'JAX';
-    return u;
+    const map = { WSH: 'WAS', JAC: 'JAX', LA: 'LAR', LVR: 'LV', ARZ: 'ARI', BLT: 'BAL', CLV: 'CLE', HST: 'HOU' };
+    return map[u] || u;
   };
   const ownTeam = normAbbr(teamAbbr || 'SF');
 
   const picks = [];
-  const cardRe =
-    /<div class="pick-card-round">\s*(\d+)\.(\d+)(\s*Comp)?\s*<\/div>\s*(\d+)\s*<\/div>[\s\S]{0,420}?<div class="abbreviation">\s*([A-Z]{2,3})\s*<\/div>/gi;
-
-  let m;
-  while ((m = cardRe.exec(slice)) !== null) {
-    const round = Number(m[1]);
-    const isComp = Boolean(m[3] && /comp/i.test(m[3]));
-    const overall = Number(m[4]);
-    const origAbbr = normAbbr(m[5] || ownTeam);
+  // Slice strictly between consecutive pick cards so an own pick lacking `<div class="abbreviation">`
+  // NEVER spills across card boundaries and steals the next pick's traded-team abbreviation!
+  const cardStarts = [...slice.matchAll(/<div class="pick-card-round">/gi)].map(m => m.index);
+  for (let i = 0; i < cardStarts.length; i += 1) {
+    const start = cardStarts[i];
+    const end = i + 1 < cardStarts.length ? cardStarts[i + 1] : Math.min(slice.length, start + 600);
+    const cardHtml = slice.slice(start, end);
+    const headMatch = cardHtml.match(
+      /<div class="pick-card-round">\s*(\d+)\.(\d+)(\s*Comp)?\s*<\/div>\s*(\d+)\s*<\/div>/i
+    );
+    if (!headMatch) continue;
+    const round = Number(headMatch[1]);
+    const isComp = Boolean(headMatch[3] && /comp/i.test(headMatch[3]));
+    const overall = Number(headMatch[4]);
+    const abbrMatch = cardHtml.match(/<div class="abbreviation">\s*([A-Z]{2,3})\s*<\/div>/i);
+    const origAbbr = normAbbr(abbrMatch?.[1] || ownTeam);
     if (!Number.isFinite(round) || !Number.isFinite(overall)) continue;
 
     let origin;
@@ -339,19 +346,38 @@ export function parseGroundedJsonSafe(rawText = '', fallback = null) {
     return JSON.parse(cleaned);
   } catch {}
 
-  const firstArr = cleaned.indexOf('[');
-  const lastArr = cleaned.lastIndexOf(']');
-  const firstObj = cleaned.indexOf('{');
-  const lastObj = cleaned.lastIndexOf('}');
-
-  const candidates = [];
-  if (firstObj >= 0 && lastObj > firstObj) candidates.push(cleaned.slice(firstObj, lastObj + 1));
-  if (firstArr >= 0 && lastArr > firstArr) candidates.push(cleaned.slice(firstArr, lastArr + 1));
-
-  for (const cand of candidates) {
-    try {
-      return JSON.parse(cand);
-    } catch {}
+  // Scan balanced JSON objects/arrays in order of appearance so single-element arrays `[{"a":1}]`
+  // are preserved as arrays and trailing prose with stray `{`/`}` never corrupts the slice.
+  for (let start = 0; start < cleaned.length; start += 1) {
+    const openCh = cleaned[start];
+    if (openCh !== '{' && openCh !== '[') continue;
+    const closeCh = openCh === '{' ? '}' : ']';
+    let depth = 0;
+    let inString = false;
+    let escaped = false;
+    for (let i = start; i < cleaned.length; i += 1) {
+      const ch = cleaned[i];
+      if (inString) {
+        if (escaped) escaped = false;
+        else if (ch === '\\') escaped = true;
+        else if (ch === '"') inString = false;
+        continue;
+      }
+      if (ch === '"') {
+        inString = true;
+      } else if (ch === openCh) {
+        depth += 1;
+      } else if (ch === closeCh) {
+        depth -= 1;
+        if (depth === 0) {
+          try {
+            return JSON.parse(cleaned.slice(start, i + 1));
+          } catch {
+            break;
+          }
+        }
+      }
+    }
   }
   return fallback;
 }
@@ -611,7 +637,11 @@ export async function runVerifiedDeepGeminiSynthesis({
     const finalRaw = verCall.ok
       ? extractGeminiResponseText(verCall.json) || draftText
       : draftText;
-    const sanitizedRaw = auditAndSanitizeTextBlock(finalRaw, rosterPlayers);
+    const auditOpts = {
+      team: resolveTeamConfig(appData?.meta?.teamAbbr || appData?.meta?.teamSlug || 'SF'),
+      departedPlayers: appData?.roster?.departedPlayers || []
+    };
+    const sanitizedRaw = auditAndSanitizeTextBlock(finalRaw, rosterPlayers, auditOpts);
     const parsedData = expectJson ? parseGroundedJsonSafe(sanitizedRaw, null) : sanitizedRaw;
     return {
       ok: Boolean(parsedData),
@@ -695,7 +725,11 @@ export async function runSinglePassDailyGeminiSynthesis({
         }
       );
       if (genCall.ok && genCall.json) {
-        const rawText = auditAndSanitizeTextBlock(extractGeminiResponseText(genCall.json), rosterPlayers);
+        const auditOpts = {
+          team: resolveTeamConfig(appData?.meta?.teamAbbr || appData?.meta?.teamSlug || teamAbbr),
+          departedPlayers: appData?.roster?.departedPlayers || []
+        };
+        const rawText = auditAndSanitizeTextBlock(extractGeminiResponseText(genCall.json), rosterPlayers, auditOpts);
         if (rawText) {
           return { ok: true, rawText, modelUsed: genCall.modelUsed, grounded: Boolean(genCall.grounded), usedOverflow: false };
         }
@@ -743,7 +777,11 @@ export async function runSinglePassDailyGeminiSynthesis({
             teamAbbr,
             reason: 'free_tier_exhausted'
           });
-          const rawText = auditAndSanitizeTextBlock(extractGeminiResponseText(json), rosterPlayers);
+          const auditOpts = {
+            team: resolveTeamConfig(appData?.meta?.teamAbbr || appData?.meta?.teamSlug || teamAbbr),
+            departedPlayers: appData?.roster?.departedPlayers || []
+          };
+          const rawText = auditAndSanitizeTextBlock(extractGeminiResponseText(json), rosterPlayers, auditOpts);
           if (rawText) {
             return { ok: true, rawText, modelUsed: overflowModel, grounded: false, usedOverflow: true };
           }
@@ -767,9 +805,9 @@ export async function runSinglePassDailyGeminiSynthesis({
  * Deterministic post-synthesis auditor ensuring zero hallucinated active 49ers,
  * zero stale probability numbers, and zero forbidden terminology across text blocks.
  */
-export function auditAndSanitizeTextBlock(text = '', rosterPlayers = []) {
+export function auditAndSanitizeTextBlock(text = '', rosterPlayers = [], opts = {}) {
   const clean = String(text || '').trim();
   if (!clean) return clean;
-  const check = validateNoHallucinatedRosterClaims(clean, rosterPlayers);
-  return check.valid ? clean : sanitizeHallucinatedRosterText(clean, rosterPlayers);
+  const check = validateNoHallucinatedRosterClaims(clean, rosterPlayers, opts);
+  return check.valid ? clean : sanitizeHallucinatedRosterText(clean, rosterPlayers, opts);
 }

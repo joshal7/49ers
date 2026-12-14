@@ -46,7 +46,12 @@ const NFL_ABBR_SPOKEN = {
   NO: 'New Orleans',
   TB: 'Tampa Bay',
   ATL: 'Atlanta',
-  CAR: 'Carolina'
+  CAR: 'Carolina',
+  WSH: 'Washington',
+  JAC: 'Jacksonville',
+  LA: 'the Rams',
+  LVR: 'Las Vegas',
+  OAK: 'Las Vegas'
 };
 
 const SMALL_NUMBER_WORDS = {
@@ -122,16 +127,20 @@ function formatHalfPointSpoken(numStr) {
  */
 export function humanizeNflTextForTts(rawText = '') {
   if (!rawText) return '';
-  let text = String(rawText);
+  let text = String(rawText)
+    .replace(/\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)/g, '$1')
+    .replace(/https?:\/\/\S+/gi, '')
+    .replace(/\*\*/g, '')
+    .replace(/`/g, '');
 
   // 1. Clean visual-only parenthetical stat badges like "(1st in NFC West • #1 Seed in NFC)"
-  text = text.replace(/\(([^()]*•[^()]*)\)/g, (_, inner) => {
+  text = text.replace(/\s*\(([^()]*•[^()]*)\)/g, (_, inner) => {
     const cleanedInner = inner.replace(/\s*•\s*/g, ', and ').trim();
     return `, ${cleanedInner}, `;
   });
   text = text.replace(/\s*•\s*/g, ', ');
 
-  // 2. Implied scores & team spreads: "SF 30.5 – LV 21.0", "SF 30.5 to LV 21.0", "SF -9.5"
+  // 2. Implied scores & team spreads: "SF 30.5 – LV 21.0", "SF 30.5 to LV 21.0", "SF -9.5", "SF +3.5"
   text = text.replace(
     /\b([A-Z]{2,3})\s+(\d+(?:\.\d+)?)\s*(?:[–—-]|to)\s*([A-Z]{2,3})\s+(\d+(?:\.\d+)?)\b/g,
     (full, t1, s1, t2, s2) => {
@@ -141,39 +150,49 @@ export function humanizeNflTextForTts(rawText = '') {
     }
   );
 
-  text = text.replace(/\b([A-Z]{2,3})\s+-(\d+(?:\.5|\.0)?)\b/g, (full, abbr, line) => {
+  text = text.replace(/\b([A-Z]{2,3})\s+([+-])(\d+(?:\.5|\.0)?)\b/g, (full, abbr, sign, line) => {
     const team = NFL_ABBR_SPOKEN[abbr];
     if (!team) return full;
-    return `${team} minus ${formatHalfPointSpoken(line)}`;
+    return `${team} ${sign === '-' ? 'minus' : 'plus'} ${formatHalfPointSpoken(line)}`;
   });
 
-  text = text.replace(/\bminus\s+(\d+\.5)\b/gi, (_, line) => `minus ${formatHalfPointSpoken(line)}`);
+  text = text.replace(/\b(minus|plus)\s+(\d+\.5)\b/gi, (_, signWord, line) => `${signWord.toLowerCase()} ${formatHalfPointSpoken(line)}`);
   text = text.replace(/\b(\d+\.5)\s+total\b/gi, (_, tot) => `${formatHalfPointSpoken(tot)} total`);
   text = text.replace(/\bO\/U\s*(\d+(?:\.5|\.0)?)\b/gi, (_, tot) => `over under ${formatHalfPointSpoken(tot)}`);
 
-  // 3. Compact dollar & cap figures: "-$31.54M", "+$3.62M", "$35.16M", "~$0.79M", "$65M+"
-  text = text.replace(
-    /([~+-]?)\$(\d+(?:\.\d+)?)\s*M(\+?)/gi,
-    (_, prefix, numStr, plusSuffix) => {
-      const val = parseFloat(numStr);
-      const lead =
-        prefix === '-'
-          ? 'minus '
-          : prefix === '+'
-            ? 'plus '
-            : prefix === '~'
-              ? 'roughly '
-              : plusSuffix === '+'
-                ? 'over '
-                : '';
-      if (val > 0 && val < 1) {
-        const thousands = Math.round(val * 1000);
-        return `${lead}${thousands} thousand dollars`;
-      }
-      const cleanNum = numStr.replace(/\.0+$/, '');
-      return `${lead}${cleanNum} million dollars`;
+  // 3. Compact dollar & cap figures: "-$31.54M", "+$3.62M", "$35.16M", "~$0.79M", "$65M+", "$850K", "$1.2B"
+  // Guard `M`/`K`/`B` with `(?![a-z])` so "$35 million" is NEVER turned into "35 million dollarsillion"!
+  const buildDollarLead = (prefix, plusSuffix) =>
+    prefix === '-'
+      ? 'minus '
+      : prefix === '+'
+        ? 'plus '
+        : prefix === '~' && plusSuffix === '+'
+          ? 'roughly over '
+          : prefix === '~'
+            ? 'roughly '
+            : plusSuffix === '+'
+              ? 'over '
+              : '';
+  text = text.replace(/([~+-]?)\$(\d+(?:,\d{3})*(?:\.\d+)?)\s*B(\+?)(?![a-z])/gi, (_, prefix, numStr, plusSuffix) => {
+    const cleanNum = numStr.replace(/,/g, '').replace(/\.0+$/, '');
+    return `${buildDollarLead(prefix, plusSuffix)}${cleanNum} billion dollars`;
+  });
+  text = text.replace(/([~+-]?)\$(\d+(?:,\d{3})*(?:\.\d+)?)\s*M(\+?)(?![a-z])/gi, (_, prefix, numStr, plusSuffix) => {
+    const cleanRaw = numStr.replace(/,/g, '');
+    const val = parseFloat(cleanRaw);
+    const lead = buildDollarLead(prefix, plusSuffix);
+    if (val > 0 && val < 1) {
+      const thousands = Math.round(val * 1000);
+      return `${lead}${thousands} thousand dollars`;
     }
-  );
+    const cleanNum = cleanRaw.replace(/\.0+$/, '');
+    return `${lead}${cleanNum} million dollars`;
+  });
+  text = text.replace(/([~+-]?)\$(\d+(?:,\d{3})*(?:\.\d+)?)\s*K(\+?)(?![a-z])/gi, (_, prefix, numStr, plusSuffix) => {
+    const cleanNum = numStr.replace(/,/g, '').replace(/\.0+$/, '');
+    return `${buildDollarLead(prefix, plusSuffix)}${cleanNum} thousand dollars`;
+  });
 
   // 4. CBA Fractions & Post-June-1 notation
   text = text
@@ -184,19 +203,25 @@ export function humanizeNflTextForTts(rawText = '') {
     .replace(/\bPost-6\/1\b/gi, 'Post June first')
     .replace(/\b50\/50\b/g, 'fifty-fifty');
 
-  // 5. Football scheme & personnel hyphenations (before W-L record matching!)
+  // 5. Football scheme, down-and-distance & personnel hyphenations (before W-L record matching!)
   text = text
     .replace(/\bWide-9\b/gi, 'Wide nine')
-    .replace(/\bCover-(\d)\b/gi, (_, n) => `Cover ${intToSpoken(Number(n))}`)
+    .replace(/\bCover[- ](\d)\b/gi, (_, n) => `Cover ${intToSpoken(Number(n))}`)
     .replace(/\bDay-([123])\b/gi, (_, n) => `Day ${intToSpoken(Number(n))}`)
-    .replace(/\b([123])-technique\b/gi, (_, n) => `${intToSpoken(Number(n))} technique`)
-    .replace(/\b([123])-tech\b/gi, (_, n) => `${intToSpoken(Number(n))} tech`)
+    .replace(/\b([012345679])i-(?:technique|tech)\b/gi, (_, n) => `${intToSpoken(Number(n))} eye tech`)
+    .replace(/\b([012345679])-technique\b/gi, (_, n) => `${intToSpoken(Number(n))} technique`)
+    .replace(/\b([012345679])-tech\b/gi, (_, n) => `${intToSpoken(Number(n))} tech`)
+    .replace(/\b(1st|2nd|3rd|4th)-and-(\d{1,2}|goal|long|short|inches)\b/gi, (_, dn, dist) => {
+      const dnMap = { '1st': 'first', '2nd': 'second', '3rd': 'third', '4th': 'fourth' };
+      const distSpoken = /^\d+$/.test(dist) ? intToSpoken(Number(dist)) : dist.toLowerCase();
+      return `${dnMap[dn.toLowerCase()] || dn} and ${distSpoken}`;
+    })
     .replace(/\b(11|12|13|21|22)[- ]personnel\b/gi, (_, p) => `${intToSpoken(Number(p))} personnel`)
     .replace(/\bAll-22\b/gi, 'All twenty-two')
     .replace(/\bTop-51\b/gi, 'Top fifty-one')
     .replace(/\b53-man\b/gi, 'fifty-three man')
     .replace(/\b(\d{2})-snap\b/gi, (_, s) => `${intToSpoken(Number(s))} snap`)
-    .replace(/\b2i\b/g, 'two-eye')
+    .replace(/\b([24])i\b/g, (_, n) => `${intToSpoken(Number(n))}-eye`)
     .replace(/\bT-E\s+stunt/gi, 'T E stunt');
 
   // 6. Win-Loss(-Tie) records in football context across all 32 NFL clubs
@@ -208,8 +233,11 @@ export function humanizeNflTextForTts(rawText = '') {
         : `${intToSpoken(Number(w))} and ${intToSpoken(Number(l))}`
   );
   text = text.replace(
-    /\b(sits at|sitting at|enter at|entering at|currently|improved to|fell to|start|record of)\s+(\d{1,2})-(\d{1,2})\b/gi,
-    (_, verb, w, l) => `${verb} ${intToSpoken(Number(w))} and ${intToSpoken(Number(l))}`
+    /\b(sits at|sitting at|enter at|entering at|currently|improved to|fell to|start|record of)\s+(\d{1,2})-(\d{1,2})(?:-(\d))?\b(?!\s*(?:games?|weeks?|snaps?|plays?|yards?|years?|seasons?|months?|days?|points?|passes?|targets?|carries?|touches?|percent|%))/gi,
+    (_, verb, w, l, t) =>
+      t !== undefined
+        ? `${verb} ${intToSpoken(Number(w))}, ${intToSpoken(Number(l))}, and ${intToSpoken(Number(t))}`
+        : `${verb} ${intToSpoken(Number(w))} and ${intToSpoken(Number(l))}`
   );
 
   // 7. Hash seeds, draft picks, abbreviations & football initialisms
@@ -272,10 +300,12 @@ export function humanizeNflTextForTts(rawText = '') {
     .replace(/\bKubiak\b/gi, 'Koo-bee-ack')
     .replace(/\bJeanty\b/gi, 'Jen-tee');
 
-  // 9. Turn em-dashes and dense semicolons into natural spoken breath pauses
+  // 9. Turn em-dashes and dense semicolons into natural spoken breath pauses, collapsing stray double commas
   text = text
     .replace(/\s*—\s*/g, ', ')
     .replace(/\s*;\s*/g, '. ')
+    .replace(/,\s*([.,!?])/g, '$1')
+    .replace(/,\s*,+/g, ',')
     .replace(/\s{2,}/g, ' ')
     .trim();
 
@@ -283,7 +313,7 @@ export function humanizeNflTextForTts(rawText = '') {
 }
 
 const QUICK_LATCH_OPENERS_RE =
-  /^(yeah|right|exactly|spot on|100 percent|hundred percent|totally|not at all|no question|and look|hold on|wait|bingo|that's it|for sure)\b/i;
+  /^(yeah|yep|right|exactly|spot on|100 percent|hundred percent|totally|not at all|no question|no doubt|and look|hold on|wait|bingo|that['’]s it|for sure|mm-?hmm|uh-?huh|okay|ok\b|fair enough|true|good point|agreed)\b/i;
 
 /**
  * Computes human conversational prosody & inter-turn breath gaps so co-hosts latch

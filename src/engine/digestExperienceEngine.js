@@ -78,7 +78,7 @@ export function formatShortVisitTimestamp(isoStr = '', nowMs = Date.now()) {
 
   const dt = new Date(ms);
   const nowDt = new Date(nowMs);
-  const tz = 'America/Los_Angeles';
+  const tz = getActiveTeamConfig()?.timezone || 'America/Los_Angeles';
   try {
     const dayFmt = new Intl.DateTimeFormat('en-US', { month: 'numeric', day: 'numeric', timeZone: tz });
     const timeFmt = new Intl.DateTimeFormat('en-US', { hour: 'numeric', minute: '2-digit', timeZone: tz });
@@ -241,9 +241,14 @@ export function sortNewsFeedByMode(items = [], sortMode = 'top', { nowMs = Date.
 function itemMatchesTopicBucket(item = {}, topicKey = '') {
   const text = `${item.title || ''} ${item.summary || ''} ${item.fullText || ''} ${item.breakingBadge || ''}`.toLowerCase();
   if (topicKey === 'topic:injuries') {
+    if (/\b(?:practice\s+and\s+media\s+schedule|media\s+availability\s+schedule|practice\s+(?:photos?|gallery|facility|facilities))\b/i.test(text)) {
+      return false;
+    }
     return (
       item.category === 'injury' ||
-      /injury|injured|ir\b|practice|dnp|limited|questionable|doubtful|achilles|hamstring|knee|ankle|back|groin|concussion/i.test(text)
+      /\b(?:injur(?:y|ies|ed)|ir\b|injured\s+reserve|practice\s+(?:report|window)|return(?:s|ed|ing)?\s+to\s+practice|dnp\b|limited\s+(?:participant|practice|at\s+practice|in\s+practice)|questionable|doubtful|day-to-day|week-to-week|walking\s+boot|achilles|hamstring|knee|ankle|(?:lower\s+|upper\s+)?back\s+(?:injur\w*|spasms?|tightness|stiffness|pain|soreness|issue)|groin|concussion|mri\b|x-?rays?)\b|\(\s*back\s*\)/i.test(
+        text
+      )
     );
   }
   if (topicKey === 'topic:film') {
@@ -684,7 +689,7 @@ const PRESSER_SPEAKERS = [
 ];
 
 const PRESSER_VERB_RE =
-  /\b(said|says|told reporters|on\s+(?:the\s+)?podium|press conference|presser|conference call|spoke\s+(?:with|to)\s+reporters|confirmed|announced|updated|explained|noted|expects|optimistic|hopeful|ruled\s+out|day-to-day|week-to-week|addressed|discussed)\b/i;
+  /\b(said|says|told reporters|on\s+(?:the\s+)?podium|press conference|presser|conference call|spoke\s+(?:with|to)\s+reporters|confirmed|announced|updated|explained|noted|expects|optimistic|hopeful|addressed|discussed)\b/i;
 
 function normalizePresserTopicFingerprint(text = '') {
   const active = getActiveTeamConfig();
@@ -783,8 +788,13 @@ function getActivePresserSpeakers(team = null, rosterPlayers = []) {
         (Number(b.primarySnapPct || 0) - Number(a.primarySnapPct || 0))
     )
     .slice(0, 8);
+  const PLAYER_REJECT_MAP = {
+    'fred warner': /\bkurt\s+warner\b/i,
+    'nick bosa': /\bjoey\s+bosa\b/i
+  };
   for (const p of activePool) {
-    pushSpeaker(p.name);
+    const lowP = String(p.name || '').trim().toLowerCase();
+    pushSpeaker(p.name, { rejectRe: PLAYER_REJECT_MAP[lowP] || null });
   }
   // Preserve SF unit-test fallback when extractPresserTakeaways is called without rosterPlayers
   if (activePool.length === 0 && active?.abbr === 'SF') {
@@ -849,7 +859,19 @@ export function extractPresserTakeaways(
       continue;
     }
 
-    const speaker = speakers.find(s => s.re.test(rawBody) && (!s.rejectRe || !s.rejectRe.test(rawBody)));
+    // Pick the speaker who is actually quoted/speaking (earliest mention or directly preceding a speaking verb/colon),
+    // instead of always defaulting to HC/GM when a player talks about their coach!
+    const matchedSpeakers = speakers
+      .filter(s => s.re.test(rawBody) && (!s.rejectRe || !s.rejectRe.test(rawBody)))
+      .map(s => {
+        const m = s.re.exec(rawBody);
+        const idx = m ? m.index : 9999;
+        const after = rawBody.slice(idx, idx + 48);
+        const isDirectSpeaker = /^\s*[A-Za-z'. -]{2,26}(?::|\s+(?:said|says|told|confirmed|explained|noted|addressed|discussed|on\s+))/i.test(after);
+        return { s, idx, isDirectSpeaker };
+      })
+      .sort((a, b) => Number(b.isDirectSpeaker) - Number(a.isDirectSpeaker) || a.idx - b.idx);
+    const speaker = matchedSpeakers[0]?.s || null;
     if (!speaker) continue;
 
     const hasDirectQuote = /[“"][^”"]{14,}[”"]/.test(rawBody);
@@ -875,11 +897,11 @@ export function extractPresserTakeaways(
       .trim();
     const displayText = cleanSnippet.length > 185 ? `${cleanSnippet.slice(0, 182).replace(/\s+\S*$/, '')}…` : cleanSnippet;
 
-    const topicTag = /\b(injur|ir\b|practice|achilles|hamstring|knee|ankle|back|groin|calf|foot|concussion|day-to-day|window|return|out|questionable)\b/i.test(
+    const topicTag = /\b(injur(?:y|ies|ed)|ir\b|injured\s+reserve|practice\s+(?:report|window)|achilles|hamstring|knee|ankle|(?:lower\s+|upper\s+)?back\s+(?:injur\w*|spasms?|tightness|pain|issue)|groin|calf|foot\s+injur|concussion|day-to-day|21-day\s+window|ruled\s+out|questionable|doubtful)\b/i.test(
       cleanSnippet
     )
       ? 'Health'
-      : /\b(cap|contract|trade|sign|roster|activate|waive)\b/i.test(cleanSnippet)
+      : /\b(cap\s+space|salary\s+cap|contract|trade[sd]?|signed|signing|roster|activat(?:e|ed|ing)|waive[sd]?)\b/i.test(cleanSnippet)
         ? 'Roster'
         : /\b(offense|defense|scheme|blitz|cover|run game|pass rush|red zone|snap|play-call)\b/i.test(cleanSnippet)
           ? 'Scheme'

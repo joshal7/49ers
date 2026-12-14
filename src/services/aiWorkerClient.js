@@ -216,7 +216,7 @@ function isDailyOrHardModelExhaustion(status, errText = '') {
   if (status === 429) {
     if (/limit:\s*0\b|per_day|PerDay|daily/i.test(errText)) return true;
     // Do NOT blacklist a model for the day if it only hit a rolling 60-second per-minute RPM/TPM cap
-    if (/requests_per_minute|tokens_per_minute|per_minute|retry(?:\s+in|Delay)/i.test(errText)) {
+    if (/requests[\s_-]+per[\s_-]+minute|tokens[\s_-]+per[\s_-]+minute|per[\s_-]+minute|retry(?:\s+in|Delay)/i.test(errText)) {
       return false;
     }
     if (/exceeded your current quota|free_tier|RESOURCE_EXHAUSTED/i.test(errText)) return true;
@@ -608,14 +608,9 @@ async function resolveDirectGeminiCascades(prefs = {}, { allowBackgroundRefresh 
 function extractGeminiResponseText(geminiJson) {
   const parts = geminiJson?.candidates?.[0]?.content?.parts;
   if (!Array.isArray(parts) || parts.length === 0) return '';
-  const nonThought = parts
-    .filter(p => p && !p.thought && typeof p.text === 'string')
-    .map(p => p.text)
-    .join('\n')
-    .trim();
-  if (nonThought) return nonThought;
+  // NEVER fall back to returning `p.thought === true` reasoning tokens as user-facing output
   return parts
-    .filter(p => p && typeof p.text === 'string')
+    .filter(p => p && !p.thought && typeof p.text === 'string')
     .map(p => p.text)
     .join('\n')
     .trim();
@@ -653,8 +648,8 @@ function parseJsonTurnsSafe(rawText = '') {
     const arr = JSON.parse(cleaned);
     if (Array.isArray(arr) && arr.length > 0) return arr;
   } catch {
-    const startIdx = cleaned.indexOf('[');
-    if (startIdx >= 0) {
+    let startIdx = cleaned.indexOf('[');
+    while (startIdx >= 0) {
       let depth = 0;
       let inStr = false;
       let esc = false;
@@ -679,6 +674,7 @@ function parseJsonTurnsSafe(rawText = '') {
           }
         }
       }
+      startIdx = cleaned.indexOf('[', startIdx + 1);
     }
   }
   return null;
@@ -947,6 +943,15 @@ const NON_PERSON_CAPITALIZED_PHRASES = new Set([
   'cover three', 'cover two', 'cover four', 'two high', 'single high', 'man coverage'
 ]);
 
+const SENTENCE_STARTER_NON_PERSON_FIRST_WORDS = new Set([
+  'should', 'will', 'can', 'does', 'did', 'would', 'could', 'how', 'what', 'why', 'when', 'where',
+  'who', 'which', 'is', 'are', 'was', 'were', 'has', 'have', 'had', 'do', 'the', 'this', 'that',
+  'these', 'those', 'with', 'from', 'after', 'before', 'during', 'between', 'against', 'since',
+  'while', 'if', 'about', 'around', 'into', 'over', 'under', 'compare', 'comparing', 'explain',
+  'analyze', 'break', 'give', 'tell', 'show', 'list', 'rank', 'evaluate', 'assess', 'project',
+  'predict', 'will', 'may', 'might', 'must', 'let', 'make'
+]);
+
 /**
  * Decides whether an On-Demand AI Analysis query genuinely needs live `google_search` grounding:
  * - In `deep` mode: always true.
@@ -969,16 +974,22 @@ export function shouldUseGoogleSearchForAnalysis(rawQuestion = '', appData = nul
   );
 
   // 1. Explicit breaking/recency/post-game/rumor/external-market/historical-research cues
+  //    (guarding "practice/injury/scouting report", "signing bonus", "be fine", and verb "combine for/to")
+  const qRecencyScrubbed = qLower
+    .replace(/\b(?:practice|injury|scouting|health|status|game|snap)\s+reports?\b/g, ' ')
+    .replace(/\bsigning\s+bonus(?:es)?\b/g, ' ')
+    .replace(/\b(?:be|is|are|was|were|looks?|feel(?:s|ing)?|doing|seem(?:s|ed)?)\s+fine\b/g, ' ')
+    .replace(/\bcombine\s+(?:for|to|with)\b/g, ' ');
   if (
     /\b(latest|today|tonight|yesterday|breaking|just\s+happened|rumors?|reported|reports?|press\s+conference|presser|interview|quote|signed|signing|waived|waiver|claimed|suspension|suspended|arrest|fine|hearing|weather|forecast|referee|officiating|announcer|tv\s+broadcast|recap|box\s*score|post-?game|final\s+score|last\s+game|last\s+week|sunday(?:'s)?\s+game|monday(?:'s)?\s+game|thursday(?:'s)?\s+game|what\s+happened|who\s+won|did\s+they\s+win)\b/i.test(
-      qLower
+      qRecencyScrubbed
     )
   ) {
     return true;
   }
   if (
     /\b(free\s+agen(?:t|cy)|trade\s+target|trade\s+candidate|mock\s+draft|prospect|combine|college|ncaa|around\s+the\s+league|other\s+teams?|historical(?:ly)?|longer[-\s]?term|sports\s+science|stud(?:y|ies)|correlat(?:e|ed|es|ion)|mvp|all-?pro|pro\s+bowl|line\s+movement)\b/i.test(
-      qLower
+      qRecencyScrubbed
     )
   ) {
     return true;
@@ -1020,6 +1031,12 @@ export function shouldUseGoogleSearchForAnalysis(rawQuestion = '', appData = nul
   const activeTeam = resolveTeamConfig(appData?.meta?.teamAbbr || appData?.meta?.teamSlug || getActiveTeamConfig());
   const oppAbbr = String(appData?.scheduleMatchup?.upcomingMatchup?.oppAbbr || '').toUpperCase();
   const oppNameLower = String(appData?.scheduleMatchup?.upcomingMatchup?.oppName || '').toLowerCase();
+  const SHARED_CITIES_SEARCH = new Set(['new york', 'los angeles']);
+  for (const extAb of qIntent.nonUpcomingExternalTeams || []) {
+    if (extAb && !(preconditionedAbbrs.has(extAb) && has32TeamStats)) {
+      return true;
+    }
+  }
   for (const t of ALL_NFL_TEAMS) {
     if (t.abbr === activeTeam.abbr || (oppAbbr && t.abbr === oppAbbr)) continue;
     if (preconditionedAbbrs.has(t.abbr) && has32TeamStats) continue;
@@ -1027,7 +1044,14 @@ export function shouldUseGoogleSearchForAnalysis(rawQuestion = '', appData = nul
     const cityLower = String(t.city || '').toLowerCase();
     if (nickLower && oppNameLower.includes(nickLower)) continue;
     if (nickLower && new RegExp(`\\b${nickLower}\\b`, 'i').test(qLower)) return true;
-    if (cityLower && cityLower.length >= 5 && new RegExp(`\\b${cityLower}\\b`, 'i').test(qLower)) return true;
+    if (
+      cityLower &&
+      cityLower.length >= 5 &&
+      !SHARED_CITIES_SEARCH.has(cityLower) &&
+      new RegExp(`\\b${cityLower}\\b`, 'i').test(qLower)
+    ) {
+      return true;
+    }
   }
 
   // 3. Capitalized "First Last" name not already present in the live snapshot (active roster, cap,
@@ -1077,8 +1101,10 @@ export function shouldUseGoogleSearchForAnalysis(rawQuestion = '', appData = nul
   const knownHaystack = knownTextParts.join(' | ').toLowerCase();
 
   // Strip trailing possessives (`Nick Bosa's` -> `Nick Bosa`, `Trent Williams'` -> `Trent Williams`)
-  // so possessive phrasing about rostered players never triggers an unnecessary web search!
-  const namePairs = q.match(/\b[A-Z][a-z'’]{2,}\s+[A-Z][a-z'’]{2,}\b/g) || [];
+  // and support initial/internal-cap names (`AJ Brown`, `DeAndre Hopkins`, `Ja'Marr Chase`, `Amon-Ra St. Brown`)
+  // while excluding sentence-starter interrogatives/modals (`Should Purdy`, `How Kyle`, `Will Trent`).
+  const namePairs =
+    q.match(/\b(?:[A-Z]{2}|[A-Z]\.[A-Z]\.|[A-Z][A-Za-z'’-]{2,})\s+(?:St\.\s+|Van\s+|De\s+)?[A-Z][A-Za-z'’-]{2,}\b/g) || [];
   for (const pair of namePairs) {
     const pairLower = pair
       .replace(/['’]s$/i, '')
@@ -1086,6 +1112,8 @@ export function shouldUseGoogleSearchForAnalysis(rawQuestion = '', appData = nul
       .trim()
       .toLowerCase();
     if (!pairLower || NON_PERSON_CAPITALIZED_PHRASES.has(pairLower)) continue;
+    const firstWord = pairLower.split(/\s+/)[0] || '';
+    if (SENTENCE_STARTER_NON_PERSON_FIRST_WORDS.has(firstWord)) continue;
     if (!knownHaystack.includes(pairLower)) {
       return true;
     }
@@ -3742,31 +3770,33 @@ function extractBalancedJsonObject(rawText = '') {
     if (direct && typeof direct === 'object' && !Array.isArray(direct)) return direct;
   } catch {}
 
-  const startIdx = cleaned.indexOf('{');
-  if (startIdx < 0) return null;
-  let depth = 0;
-  let inStr = false;
-  let escCh = false;
-  for (let i = startIdx; i < cleaned.length; i++) {
-    const ch = cleaned[i];
-    if (inStr) {
-      if (escCh) escCh = false;
-      else if (ch === '\\') escCh = true;
-      else if (ch === '"') inStr = false;
-      continue;
-    }
-    if (ch === '"') inStr = true;
-    else if (ch === '{') depth++;
-    else if (ch === '}') {
-      depth--;
-      if (depth === 0) {
-        try {
-          const obj = JSON.parse(cleaned.slice(startIdx, i + 1));
-          if (obj && typeof obj === 'object' && !Array.isArray(obj)) return obj;
-        } catch {}
-        break;
+  let startIdx = cleaned.indexOf('{');
+  while (startIdx >= 0) {
+    let depth = 0;
+    let inStr = false;
+    let escCh = false;
+    for (let i = startIdx; i < cleaned.length; i++) {
+      const ch = cleaned[i];
+      if (inStr) {
+        if (escCh) escCh = false;
+        else if (ch === '\\') escCh = true;
+        else if (ch === '"') inStr = false;
+        continue;
+      }
+      if (ch === '"') inStr = true;
+      else if (ch === '{') depth++;
+      else if (ch === '}') {
+        depth--;
+        if (depth === 0) {
+          try {
+            const obj = JSON.parse(cleaned.slice(startIdx, i + 1));
+            if (obj && typeof obj === 'object' && !Array.isArray(obj)) return obj;
+          } catch {}
+          break;
+        }
       }
     }
+    startIdx = cleaned.indexOf('{', startIdx + 1);
   }
   return null;
 }
@@ -4428,7 +4458,9 @@ const ABBREV_DOT_PROTECT_RE =
 export function extractCompleteRssSentences(rawSummary = '') {
   const clean = stripEmojisAndUrls(rawSummary);
   if (!clean) return '';
-  const protectedText = clean.replace(ABBREV_DOT_PROTECT_RE, '$1__ABBRDOT__');
+  const protectedText = clean
+    .replace(/(\d)\.(\d)/g, '$1__DECDOT__$2')
+    .replace(ABBREV_DOT_PROTECT_RE, '$1__ABBRDOT__');
   if (/[.!?]["'”’)]?$/.test(protectedText)) {
     return clean;
   }
@@ -4437,6 +4469,7 @@ export function extractCompleteRssSentences(rawSummary = '') {
   if (!sentences || sentences.length === 0) return '';
   return sentences
     .join(' ')
+    .replace(/__DECDOT__/g, '.')
     .replace(/__ABBRDOT__/g, '.')
     .trim();
 }
@@ -4912,7 +4945,14 @@ const TEAM_RECORD_PATTERNS_CACHE = (() => {
     SF: ['Niners'],
     TB: ['Bucs'],
     NE: ['Pats'],
-    JAX: ['Jags']
+    JAX: ['Jags'],
+    MIN: ['Vikes'],
+    MIA: ['Phins', 'Fins'],
+    SEA: ['Hawks'],
+    CIN: ['Cincy'],
+    IND: ['Indy'],
+    PIT: ['Pitt'],
+    PHI: ['Philly']
   };
   return (ALL_NFL_TEAMS || []).map(t => {
     const cityClean = String(t.city || '').trim();
@@ -4937,6 +4977,12 @@ const TEAM_RECORD_PATTERNS_CACHE = (() => {
     };
   });
 })();
+
+const GAME_SCORE_AFTER_TEAM_RE =
+  /^\s+(?:win|loss|victory|defeat|lead|deficit|halftime|score|shutout|blowout|upset|thriller|shootout|opener|finale|rout|romp|comeback|game|matchup|finish)\b/i;
+
+const GAME_SCORE_BEFORE_REC_RE =
+  /\b(?:trailing|leading|down|up|won|lost|fell|beat|topped|defeated|edged|outlasted|score(?:d|s)?|halftime|quarter|q[1-4]|overtime|ot)\s*$/i;
 
 const PRE_GAME_RECORD_FRAMING_RE =
   /\b(?:entering(?:\s+(?:the\s+game|sunday|monday|thursday|saturday|week\s+\d+))?(?:\s+at)?|entered(?:\s+at)?|coming\s+in(?:\s+at)?|came\s+in(?:\s+at)?|prior\s+to|previously|previously\s+at|who\s+entered|who\s+were|formerly)\s*$/i;
@@ -5023,15 +5069,24 @@ export function repairHallucinatedTeamRecordsInText(text = '', appData = null, o
     };
 
     out = out.replace(tp.prefixRe, (m, lead, rec, tail, offset, fullStr) => {
-      if (!shouldReplace(rec, offset, fullStr)) return m;
+      const recIdx = offset + lead.length;
+      const afterFullMatch = String(fullStr || '').slice(offset + m.length, offset + m.length + 32);
+      const beforeLead = String(fullStr || '').slice(Math.max(0, offset - 32), offset + lead.length);
+      // Never overwrite game scores like "a 10-7 Rams loss" or "14-3 Eagles halftime lead"
+      if (GAME_SCORE_AFTER_TEAM_RE.test(afterFullMatch) || GAME_SCORE_BEFORE_REC_RE.test(beforeLead)) {
+        return m;
+      }
+      if (!shouldReplace(rec, recIdx, fullStr)) return m;
       return `${fixIndefiniteArticleBeforeRecord(lead, auth.display)}${auth.display}${tail}`;
     });
     out = out.replace(tp.parenRe, (m, lead, rec, tail, offset, fullStr) => {
-      if (!shouldReplace(rec, offset, fullStr)) return m;
+      const recIdx = offset + lead.length;
+      if (!shouldReplace(rec, recIdx, fullStr)) return m;
       return `${lead}${auth.display}${tail}`;
     });
     out = out.replace(tp.postVerbRe, (m, lead, rec, offset, fullStr) => {
-      if (!shouldReplace(rec, offset, fullStr)) return m;
+      const recIdx = offset + lead.length;
+      if (!shouldReplace(rec, recIdx, fullStr)) return m;
       return `${lead}${auth.display}`;
     });
   }
@@ -5366,7 +5421,11 @@ function sanitizeBriefInlineLinksAndRoster(
       }
     }
 
-    if (!resolvedUrl) return '';
+    if (!resolvedUrl) {
+      // Preserve prose label if the model linked actual prose words instead of a bare citation badge
+      const isBareCitationBadge = /^(?:S\d{1,2}|source|link|report|espn|nfl|pfr|49ers\.com|@[\w]+)$/i.test(cleanLabel);
+      return !isBareCitationBadge && cleanLabel.includes(' ') ? cleanLabel : '';
+    }
     const token = `__BRIEF_SRC_LINK_${linkPlaceholders.length}__`;
     linkPlaceholders.push(`[${tipLabel || 'Source'}](${encodeMarkdownLinkUrl(resolvedUrl)})`);
     return token;
@@ -5381,9 +5440,10 @@ function sanitizeBriefInlineLinksAndRoster(
   // 3. Sanitize prose against hallucinated departed/retired players while keeping link tokens intact
   text = sanitizeHallucinatedRosterText(text, rosterPlayers, rosterOptions);
 
-  // 4. Restore verified `[Label](https://...)` markdown tokens (with `%28`/`%29` encoded parens)
+  // 4. Restore verified `[Label](https://...)` markdown tokens (using a replacer fn so `$` in URLs/labels is never expanded!)
   for (let i = 0; i < linkPlaceholders.length; i++) {
-    text = text.replace(`__BRIEF_SRC_LINK_${i}__`, linkPlaceholders[i]);
+    const replacement = linkPlaceholders[i];
+    text = text.replace(`__BRIEF_SRC_LINK_${i}__`, () => replacement);
   }
   return text
     .replace(/\s+([,.;:!?])/g, '$1')
@@ -5400,22 +5460,40 @@ function countVisibleBriefWords(text = '') {
 
 function trimBulletToMaxWordsPreservingLinks(bullet = '', maxWords = 84) {
   if (countVisibleBriefWords(bullet) <= maxWords) return bullet;
-  // Split ONLY at complete sentence boundaries (never cut mid-sentence or append ellipses!)
-  const sentences = bullet.match(/[^.!?]+[.!?]+(?:\s+|$)|[^.!?]+$/g) || [bullet];
+  // Protect inline markdown links, decimals, and abbreviations before splitting at sentence boundaries
+  const savedLinks = [];
+  const masked = String(bullet)
+    .replace(new RegExp(MARKDOWN_HTTPS_INLINE_LINK_SOURCE, 'gi'), m => {
+      const tok = `__MDLINK_${savedLinks.length}__`;
+      savedLinks.push(m);
+      return tok;
+    })
+    .replace(/(\d)\.(\d)/g, '$1__DECDOT__$2')
+    .replace(ABBREV_DOT_PROTECT_RE, '$1__ABBRDOT__');
+  const sentences = masked.match(/[^.!?]+[.!?]+(?:\s+|$)|[^.!?]+$/g) || [masked];
+  const restore = s => {
+    let out = s.replace(/__DECDOT__/g, '.').replace(/__ABBRDOT__/g, '.');
+    for (let i = 0; i < savedLinks.length; i++) {
+      const linkVal = savedLinks[i];
+      out = out.replace(`__MDLINK_${i}__`, () => linkVal);
+    }
+    return out;
+  };
   if (sentences.length > 1) {
     let acc = '';
     for (const s of sentences) {
       const next = `${acc}${s}`;
-      if (acc && countVisibleBriefWords(next) > maxWords) break;
+      if (acc && countVisibleBriefWords(restore(next)) > maxWords) break;
       acc = next;
     }
-    if (acc.trim().length >= 45 && /[.!?]$/.test(acc.trim())) return acc.trim();
+    const restored = restore(acc).trim();
+    if (restored.length >= 45 && /[.!?]$/.test(restored)) return restored;
   }
   return bullet;
 }
 
 const LAZY_TEASER_OR_TRUNCATED_BRIEF_REGEX =
-  /\b(click here|read more|latest on [a-z]+|catch up on the latest|powered by cisco)\b|\.{3}|…/i;
+  /\b(click here|read more|catch up on the latest|powered by cisco)\b|^\s*latest on\b|\.{3}|…/i;
 
 function coerceBriefBulletEntryToString(entry) {
   if (typeof entry === 'string') {
@@ -5570,12 +5648,13 @@ export function parseAndSanitizeDailyTopNewsBrief(
   // Order expandable bottom `sources`: pre-resolved brief sources (from shared KV `data`) & inline-cited sources first, then remaining top StoryRank candidates (up to 12)
   const orderedSources = [];
   const seenSourceUrls = new Set();
-  const activeTeamBeatDefault = `${getActiveTeamConfig().nickname || '49ers'} Beat`;
+  const activeTeamBeatDefault = `${activeTeamBrief.nickname || '49ers'} Beat`;
   const addSrc = src => {
     const cleanUrl = sanitizeExternalUrl(src?.url || '');
-    if (!cleanUrl || isPaywalledPublisher(cleanUrl) || seenSourceUrls.has(cleanUrl) || orderedSources.length >= 12) return;
+    if (!cleanUrl || isPaywalledPublisher(src?.outlet || '', cleanUrl) || seenSourceUrls.has(cleanUrl) || orderedSources.length >= 12) return;
     seenSourceUrls.add(cleanUrl);
     orderedSources.push({
+      ...(src.refId ? { refId: src.refId } : {}),
       type: src.type || 'article',
       author: src.author || activeTeamBeatDefault,
       outlet: src.outlet || activeTeamBeatDefault,
@@ -5772,11 +5851,14 @@ export function buildDeterministicDailyTopNewsBrief(appData, nowMs = Date.now(),
     return Number.isFinite(ts) && nowMs - ts <= 10 * 86_400_000;
   });
 
+  const BRIEF_POS_UPPER_SRC = '(?:QB|RB|FB|WR|TE|OL|OT|OG|G|C|T|DL|DE|DT|NT|EDGE|LB|ILB|OLB|MLB|DB|CB|S|FS|SS|K|P|LS)';
   let restructureFact = null;
   for (const c of candidates) {
     const txt = `${c.title || ''} ${c.fullBody || ''}`;
     const rm = txt.match(
-      /restructured\s+(?:([A-Z]{1,3})\s+)?([A-Z][A-Za-z'.-]+(?:\s+[A-Z][A-Za-z'.-]+)+)[\s\S]{0,45}?\$(\d+(?:\.\d+)?)\s*M/i
+      new RegExp(
+        `[Rr]estructured\\s+(?:(${BRIEF_POS_UPPER_SRC})\\s+)?([A-Z][A-Za-z'’.-]+(?:\\s+[A-Z][A-Za-z'’.-]+)+)[\\s\\S]{0,45}?\\$(\\d+(?:\\.\\d+)?)\\s*[Mm]`
+      )
     );
     if (rm) {
       restructureFact = {
@@ -5788,7 +5870,9 @@ export function buildDeterministicDailyTopNewsBrief(appData, nowMs = Date.now(),
       break;
     }
     const convM = txt.match(
-      /converted\s+\$[\d.]+\s*M\s+of\s+(?:([A-Z]{1,3})\s+)?([A-Z][A-Za-z'.-]+(?:\s+[A-Z][A-Za-z'.-]+)+)['’]s[\s\S]{0,80}?(?:creating|opening|clearing)\s+\$(\d+(?:\.\d+)?)\s*M/i
+      new RegExp(
+        `[Cc]onverted\\s+\\$[\\d.]+\\s*[Mm]\\s+of\\s+(?:(${BRIEF_POS_UPPER_SRC})\\s+)?([A-Z][A-Za-z'’.-]+(?:\\s+[A-Z][A-Za-z'’.-]+)+)['’]s[\\s\\S]{0,80}?(?:creating|opening|clearing)\\s+\\$(\\d+(?:\\.\\d+)?)\\s*[Mm]`
+      )
     );
     if (convM) {
       restructureFact = {
@@ -5805,7 +5889,9 @@ export function buildDeterministicDailyTopNewsBrief(appData, nowMs = Date.now(),
   for (const c of candidates) {
     const txt = c.fullBody || c.title || '';
     const sm = txt.match(
-      /\bsigned\s+([A-Z]{1,3}\s+[A-Z][A-Za-z'.-]+(?:\s+[A-Z][A-Za-z'.-]+)+)\s+to\s+(?:the\s+)?(?:team['’]?s\s+)?(practice\s+squad|active\s+roster|\d+-year\s+deal)/i
+      new RegExp(
+        `\\b[Ss]igned\\s+(${BRIEF_POS_UPPER_SRC}\\s+[A-Z][A-Za-z'’.-]+(?:\\s+[A-Z][A-Za-z'’.-]+)+)\\s+to\\s+(?:the\\s+)?(?:team['’]?s\\s+)?(practice\\s+squad|active\\s+roster|\\d+-year\\s+deal)`
+      )
     );
     if (sm) {
       signingFact = { who: sm[1].trim(), bucket: sm[2].toLowerCase(), cand: c };
@@ -6028,8 +6114,13 @@ export function buildDeterministicDailyTopNewsBrief(appData, nowMs = Date.now(),
           `${oTeam.netPassingYards} passing yards${oTeam.passingTds ? `, ${oTeam.passingTds} TDs` : ''}`
         );
       }
-      if (/^[3-9]-[3-9]/.test(oTeam.fourthDownEff || '')) {
-        yieldedBits.push(`${oTeam.fourthDownEff.replace('-', '-of-')} fourth-down conversions`);
+      const fourthDownM = String(oTeam.fourthDownEff || '').match(/^(\d+)-(\d+)$/);
+      if (fourthDownM) {
+        const fdMade = Number(fourthDownM[1]);
+        const fdAtt = Number(fourthDownM[2]);
+        if (fdMade >= 2 && fdAtt >= 2 && fdMade / fdAtt >= 0.5) {
+          yieldedBits.push(`${fdMade}-of-${fdAtt} fourth-down conversions`);
+        }
       }
       if ((recap.oppFourthQuarterPts || 0) >= 14) {
         yieldedBits.push(`${recap.oppFourthQuarterPts} fourth-quarter points`);
@@ -6137,8 +6228,11 @@ export function buildDeterministicDailyTopNewsBrief(appData, nowMs = Date.now(),
         )
           .replace(/\s+/g, ' ')
           .trim();
-        const protectedTxt = rawTakeaway.replace(ABBREV_DOT_PROTECT_RE, '$1__ABBRDOT__');
+        const protectedTxt = rawTakeaway
+          .replace(/(\d)\.(\d)/g, '$1__DECDOT__$2')
+          .replace(ABBREV_DOT_PROTECT_RE, '$1__ABBRDOT__');
         const firstSentence = (protectedTxt.match(/^[^.!?]+[.!?]?/) || [protectedTxt])[0]
+          .replace(/__DECDOT__/g, '.')
           .replace(/__ABBRDOT__/g, '.')
           .trim()
           .replace(/[.!?]+$/, '');
@@ -6214,9 +6308,15 @@ export function buildDeterministicDailyTopNewsBrief(appData, nowMs = Date.now(),
     const hasHealthHeadlineFocus =
       dnpPlayers.length > 0 || activeEvalPlayers.length > 0 || irOpenList.length > 0;
 
+    const stripNameSuffixForSurname = nm =>
+      String(nm || '')
+        .replace(/\s+(?:Jr\.?|Sr\.?|II|III|IV|V)(?=$|[^A-Za-z])/gi, '')
+        .trim()
+        .split(/\s+/)
+        .pop() || '';
     const headlineTopics = [];
     if (topFreshTrade?.player) headlineTopics.push(`${topFreshTrade.player} Trade`);
-    if (restructureFact?.player) headlineTopics.push(`${restructureFact.player.split(' ').pop()} Restructure`);
+    if (restructureFact?.player) headlineTopics.push(`${stripNameSuffixForSurname(restructureFact.player)} Restructure`);
     if (hasPassRushStory) headlineTopics.push('Pass-Rush Review');
     if (latestDayInfo.key) {
       headlineTopics.push(`${latestDayInfo.label} Injury Report`);
@@ -6244,7 +6344,9 @@ export function buildDeterministicDailyTopNewsBrief(appData, nowMs = Date.now(),
           .replace(/\s*\(via [^)]+\)/i, '')
           .toLowerCase();
         const officialTradeCite = pickCite(
-          c => /acquire|trade/i.test(c.title) && new RegExp(topFreshTrade.player.split(' ').pop(), 'i').test(c.title)
+          c =>
+            /acquire|trade/i.test(c.title) &&
+            new RegExp(stripNameSuffixForSurname(topFreshTrade.player).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i').test(c.title)
         );
         const psClause = signingFact ? ` and signed ${signingFact.who} to the ${signingFact.bucket}` : '';
         rosterSentences.push(
@@ -6330,7 +6432,8 @@ export function buildDeterministicDailyTopNewsBrief(appData, nowMs = Date.now(),
         const evalSurnameRe = new RegExp(
           `\\b(${activeEvalPlayers
             .slice(0, 4)
-            .map(p => p.name.split(' ').pop().replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
+            .map(p => stripNameSuffixForSurname(p.name).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
+            .filter(Boolean)
             .join('|')})\\b`,
           'i'
         );
@@ -6351,7 +6454,8 @@ export function buildDeterministicDailyTopNewsBrief(appData, nowMs = Date.now(),
         const irNamesRe = new RegExp(
           irOpenList
             .slice(0, 3)
-            .map(p => p.name.split(' ').pop().replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
+            .map(p => stripNameSuffixForSurname(p.name).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
+            .filter(Boolean)
             .join('|') + '|21-day|injured reserve|injury updates|return to practice',
           'i'
         );
@@ -6362,7 +6466,9 @@ export function buildDeterministicDailyTopNewsBrief(appData, nowMs = Date.now(),
       }
     } else {
       if (irOpenList.length > 0) {
-        const irCite = pickCite(new RegExp(irOpenList[0].name.split(' ').pop(), 'i'));
+        const irCite = pickCite(
+          new RegExp(stripNameSuffixForSurname(irOpenList[0].name).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i')
+        );
         const nonIrLp = lpPlayers.filter(lp => !irOpenList.some(ir => ir.name === lp.name));
         const lpPart =
           nonIrLp.length > 0
@@ -6504,8 +6610,11 @@ export function buildDeterministicDailyTopNewsBrief(appData, nowMs = Date.now(),
             : unusedLead.title && unusedLead.title.length >= 42
               ? unusedLead.title
               : unusedLead.fullBody || unusedLead.title;
-        const protectedLead = String(rawLeadTxt || '').replace(ABBREV_DOT_PROTECT_RE, '$1__ABBRDOT__');
+        const protectedLead = String(rawLeadTxt || '')
+          .replace(/(\d)\.(\d)/g, '$1__DECDOT__$2')
+          .replace(ABBREV_DOT_PROTECT_RE, '$1__ABBRDOT__');
         let firstSent = (protectedLead.match(/^[^.!?]+[.!?]?/) || [protectedLead])[0]
+          .replace(/__DECDOT__/g, '.')
           .replace(/__ABBRDOT__/g, '.')
           .replace(/^\s*(49ers|Niners)\s+\1\b/i, '$1')
           .trim()
@@ -6660,9 +6769,12 @@ export function repairDailyTopNewsBriefLinks(brief) {
       cur = stripLiteralBoldSubtopicPrefix(cur);
     }
     cur = expandGroupedSourceBracketRefs(normalizeMarkdownInlineLinksInText(cur));
-    cur = cur.replace(/\[(S(\d{1,2}))\](?!\()/gi, (_, _full, numStr) => {
+    cur = cur.replace(/\[(S(\d{1,2}))\](?!\()/gi, (_, fullRef, numStr) => {
+      const refKey = String(fullRef || '').toUpperCase();
       const idx = parseInt(numStr, 10) - 1;
-      const src = idx >= 0 && idx < sourcesArr.length ? sourcesArr[idx] : null;
+      const src =
+        sourcesArr.find(s => String(s?.refId || '').toUpperCase() === refKey) ||
+        (idx >= 0 && idx < sourcesArr.length ? sourcesArr[idx] : null);
       if (!src?.url) return '';
       const label = src.author || src.outlet || 'Source';
       return `[${label}](${encodeMarkdownLinkUrl(src.url)})`;
@@ -7831,9 +7943,8 @@ Return ONLY valid JSON matching this schema:
       });
 
       const rawText = String(gen?.text || '').trim();
-      const jsonMatch = rawText.match(/\{[\s\S]*\}/);
-      if (!jsonMatch) return null;
-      const parsed = JSON.parse(jsonMatch[0]);
+      const parsed = extractBalancedJsonObject(rawText);
+      if (!parsed) return null;
 
       const sfValidMap = new Map(sfCandidatePlayers.map(p => [normInactivesKey(p.name), p]));
       const oppValidMap = new Map(oppCandidatePlayers.map(p => [normInactivesKey(p.name), p]));

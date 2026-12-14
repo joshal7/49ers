@@ -19,18 +19,18 @@ import {
 } from './playoffMonteCarlo.js';
 
 const EXTRA_TEAM_ALIASES = {
-  SF: ['niners', 'niner', 'san fran'],
+  SF: ['niners', 'niner', 'san fran', '49ers'],
   TB: ['bucs', 'buccaneers', 'tampa bay', 'tampa'],
   NE: ['pats', 'patriots', 'new england'],
   JAX: ['jags', 'jaguars', 'jacksonville'],
-  MIA: ['phins', 'dolphins', 'miami'],
+  MIA: ['phins', 'fins', 'dolphins', 'miami'],
   MIN: ['vikes', 'vikings', 'minnesota'],
-  LAC: ['bolts', 'chargers'],
-  ARI: ['cards', 'cardinals', 'arizona'],
-  GB: ['pack', 'packers', 'green bay'],
+  LAC: ['chargers'],
+  ARI: ['cardinals', 'arizona'],
+  GB: ['packers', 'green bay'],
   KC: ['chiefs', 'kansas city'],
-  NO: ['saints', 'new orleans'],
-  LV: ['raiders', 'las vegas', 'vegas'],
+  NO: ['saints', 'new orleans', 'nola'],
+  LV: ['raiders', 'las vegas'],
   WAS: ['commanders', 'washington'],
   PHI: ['eagles', 'philly', 'philadelphia'],
   CHI: ['bears', 'chicago'],
@@ -39,54 +39,106 @@ const EXTRA_TEAM_ALIASES = {
   NYG: ['giants'],
   NYJ: ['jets'],
   LAR: ['rams'],
-  SEA: ['seahawks', 'seattle'],
+  SEA: ['seahawks', 'hawks', 'seattle'],
   ATL: ['falcons', 'atlanta'],
   CAR: ['panthers', 'carolina'],
   BUF: ['bills', 'buffalo'],
   BAL: ['ravens', 'baltimore'],
-  CIN: ['bengals', 'cincinnati'],
+  CIN: ['bengals', 'cincinnati', 'cincy'],
   CLE: ['browns', 'cleveland'],
-  PIT: ['steelers', 'pittsburgh'],
+  PIT: ['steelers', 'pittsburgh', 'pitt'],
   HOU: ['texans', 'houston'],
-  IND: ['colts', 'indianapolis'],
+  IND: ['colts', 'indianapolis', 'indy'],
   TEN: ['titans', 'tennessee'],
   DEN: ['broncos', 'denver']
 };
 
-// Ambiguous 2-3 letter abbreviations that collide with common English words when lowercase
-const CASE_SENSITIVE_ABBRS = new Set(['NO', 'LA', 'IN', 'CAR', 'WAS', 'TEN', 'MIN', 'DEN', 'BUF', 'BAL', 'CIN', 'CLE', 'PIT', 'ATL', 'SEA', 'DET', 'CHI', 'PHI', 'DAL', 'MIA', 'NE', 'SF', 'GB', 'KC', 'LV', 'TB', 'NYG', 'NYJ', 'LAR', 'LAC', 'JAX', 'HOU', 'IND', 'ARI']);
+// Context-guarded short nicknames that collide with common phrases ("wild cards", "vegas spread", "middle of the pack", "nuts and bolts")
+const CONTEXT_GUARDED_ALIAS_RES = {
+  ARI: /(?<!wild\s)(?<!credit\s)(?<!yellow\s)(?<!red\s)\bcards\b/i,
+  LV: /\bvegas\b(?!\s*(?:spread|line|odds|total|over|under|favors?|favorite|books?|market))/i,
+  GB: /(?<!of\s+the\s)(?<!in\s+the\s)\bpack\b(?!\s+(?:of|it|in|up|the\s+box))/i,
+  LAC: /(?<!nuts\s+and\s)\bbolts\b/i
+};
+
+// Strictly uppercase-only 2-3 letter codes that collide with common English words when lowercase
+const UPPERCASE_ONLY_ABBRS = new Set(['NO', 'LA', 'IN', 'CAR', 'WAS', 'TEN', 'MIN', 'DEN', 'NE']);
+// Unambiguous abbreviations safe to match case-insensitively (e.g. "sf vs det tiebreaker", "kc", "lar")
+const CASE_INSENSITIVE_ABBR_ALIASES = {
+  SF: ['sf'],
+  KC: ['kc'],
+  GB: ['gb'],
+  TB: ['tb'],
+  LV: ['lv', 'lvr'],
+  DET: ['det'],
+  PHI: ['phi'],
+  BUF: ['buf'],
+  BAL: ['bal'],
+  CIN: ['cin'],
+  CLE: ['cle'],
+  PIT: ['pit'],
+  HOU: ['hou'],
+  IND: ['ind'],
+  JAX: ['jax', 'jac'],
+  NYG: ['nyg'],
+  NYJ: ['nyj'],
+  LAR: ['lar'],
+  LAC: ['lac'],
+  SEA: ['sea'],
+  CHI: ['chi'],
+  DAL: ['dal'],
+  MIA: ['mia'],
+  ATL: ['atl'],
+  ARI: ['ari'],
+  WAS: ['wsh']
+};
 
 const TEAM_MATCH_SPECS = (ALL_NFL_TEAMS || []).map(team => {
   const esc = s => String(s || '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '\\s+');
   const nick = String(team.nickname || '').toLowerCase();
   const full = String(team.fullName || '').toLowerCase();
-  const aliases = EXTRA_TEAM_ALIASES[team.abbr] || [];
+  const aliases = [...(EXTRA_TEAM_ALIASES[team.abbr] || []), ...(CASE_INSENSITIVE_ABBR_ALIASES[team.abbr] || [])];
   const lowerTerms = Array.from(new Set([full, nick, ...aliases].filter(Boolean)));
   const lowerRe = lowerTerms.length > 0 ? new RegExp(`\\b(?:${lowerTerms.map(esc).join('|')})\\b`, 'i') : null;
-  const upperAbbrRe = new RegExp(`(?:^|[^A-Za-z])${esc(team.abbr)}(?:$|[^A-Za-z])`);
+  const upperAbbrRe =
+    team.abbr === 'NO'
+      ? /(?:^|[^A-Za-z])NO(?![.\s]*(?:WAY|CHANCE|DOUBT|ONE|MORE|LONGER|MATTER|PROBLEM|IDEA|NEED|SHOT|SIGN|TIMETABLE|RETURN|UPDATE)\b)(?:$|[^A-Za-z.])/
+      : new RegExp(`(?:^|[^A-Za-z])${esc(team.abbr)}(?:$|[^A-Za-z])`);
+  const guardedRe = CONTEXT_GUARDED_ALIAS_RES[team.abbr] || null;
   return {
     abbr: team.abbr,
     lowerRe,
-    upperAbbrRe
+    upperAbbrRe,
+    guardedRe
   };
 });
 
 /**
- * Extracts all NFL team abbreviations explicitly referenced in a user's question.
+ * Extracts all NFL team abbreviations explicitly referenced in a user's question,
+ * ordered by earliest mention in the prompt (keeping `activeTeamInput` first when mentioned).
  */
 export function extractMentionedTeamsFromQuestion(question = '', activeTeamInput = null) {
   const q = String(question || '').trim();
   if (!q) return [];
   const activeAbbr = activeTeamInput ? resolveTeamConfig(activeTeamInput).abbr : null;
-  const found = [];
+  const hits = [];
   for (const spec of TEAM_MATCH_SPECS) {
-    if (spec.lowerRe?.test(q) || (CASE_SENSITIVE_ABBRS.has(spec.abbr) && spec.upperAbbrRe.test(q))) {
-      if (!found.includes(spec.abbr)) {
-        found.push(spec.abbr);
-      }
+    let bestIdx = Infinity;
+    const mLower = spec.lowerRe?.exec(q);
+    if (mLower && mLower.index < bestIdx) bestIdx = mLower.index;
+    const mGuarded = spec.guardedRe?.exec(q);
+    if (mGuarded && mGuarded.index < bestIdx) bestIdx = mGuarded.index;
+    if (UPPERCASE_ONLY_ABBRS.has(spec.abbr)) {
+      const mUpper = spec.upperAbbrRe.exec(q);
+      if (mUpper && mUpper.index < bestIdx) bestIdx = mUpper.index;
+    }
+    if (bestIdx < Infinity) {
+      hits.push({ abbr: spec.abbr, idx: bestIdx });
     }
   }
-  // Keep mentioned non-active teams in prompt order, preserving activeAbbr if present
+  hits.sort((a, b) => a.idx - b.idx);
+  const found = hits.map(h => h.abbr);
+  // Keep mentioned non-active teams in prompt order, preserving activeAbbr first if present
   if (activeAbbr && found.includes(activeAbbr)) {
     return [activeAbbr, ...found.filter(a => a !== activeAbbr)];
   }
@@ -111,17 +163,17 @@ export function classifyAnalysisQuestionIntent(rawQuestion = '', appData = null)
   const nonUpcomingExternalTeams = externalTeams.filter(ab => !oppAbbr || ab !== oppAbbr);
 
   const isPlayoffOrTiebreaker =
-    /\b(playoffs?|postseason|seed(?:ing|s)?|first[-\s]?round\s+bye|bye\s+(?:week\s+)?tie|tie[-\s]?break(?:er|ers|ing)?|clinch(?:es|ed|ing)?|eliminat(?:e|ed|ion)|magic\s+number|win\s+out|lose\s+out|standings?|wild\s*card|monte\s*carlo|rooting\s+guide|strength\s+of\s+(?:victory|schedule)|sov|sos|common\s+(?:games?|opponents?)|head[-\s]?to[-\s]?head|h2h|division\s+(?:title|crown|race|lead)|conference\s+(?:record|race|lead)|#\s*[1-7]\s*seed|top\s+seed|number\s+one\s+seed|home[-\s]?field\s+advantage)\b/i.test(
+    /\b(playoffs?|postseason|seed(?:ing|s)?|first[-\s]?round\s+bye|bye\s+(?:week\s+)?tie|tie[-\s]?break(?:er|ers|ing)?|clinch(?:es|ed|ing)?|eliminat(?:e|ed|ion)|magic\s+number|win\s+out|lose\s+out|standings?|wild\s*card|monte\s*carlo|rooting\s+guide|strength\s+of\s+(?:victory|schedule)|sov|sos|common\s+(?:games?|opponents?)|head[-\s]?to[-\s]?head|h2h|division\s+(?:title|crown|race|lead)|conference\s+(?:record|race|lead)|top\s+seed|number\s+one\s+seed|home[-\s]?field\s+advantage)\b/i.test(
       qLower
-    );
+    ) || /(?:^|[\s(])#\s*[1-7]\s*seed\b/i.test(qLower);
 
   const isSchedule =
-    /\b(schedule|remaining\s+games?|upcoming\s+games?|rest\s+of\s+(?:the\s+)?season|who\s+(?:do|does)\s+.+\s+play|week\s+\d+|this\s+week|next\s+week|after\s+this\s+week|rematch|beat\s+(?:the|each\s+other)|played\s+(?:the|each\s+other))\b/i.test(
+    /\b(schedule|remaining\s+games?|upcoming\s+games?|rest\s+of\s+(?:the\s+)?season|who\s+(?:do|does)\s+.+\s+play|week\s+\d+|after\s+this\s+week|rematch|beat\s+(?:the|each\s+other)|played\s+(?:the|each\s+other))\b/i.test(
       qLower
     );
 
   const isCapOrContract =
-    /\b(salary\s*cap|cap\s+(?:space|hit|savings|number|math|flexibility|situation|table)|contracts?|restructur(?:e|ing)|rollover|article\s*13|dead\s*(?:money|cap)|overthecap|otc|extension|extend|cut|waive|release|void\s+years?|prorat(?:e|ed|ion)|free\s+agen(?:t|cy)|afford(?:able|ing)?|pay\s+him|re-?sign)\b/i.test(
+    /\b(salary\s*cap|cap\s+(?:space|hit|savings|number|math|flexibility|situation|table)|contracts?|restructur(?:e|ing)|rollover|article\s*13|dead\s*(?:money|cap)|overthecap|otc|contract\s+extension|extension(?!\s+of\s+the\s+(?:drive|play))|extend(?!\s+(?:the\s+(?:drive|lead|play|streak)|their\s+(?:lead|streak)))|(?<!short\s)cut(?!\s*(?:down|back|block|the\s+lead|into|out\s+the))|waive|release|void\s+years?|prorat(?:e|ed|ion)|free\s+agen(?:t|cy)|afford(?:able|ing)?|pay\s+him|re-?sign)\b/i.test(
       qLower
     );
 
@@ -151,18 +203,20 @@ export function classifyAnalysisQuestionIntent(rawQuestion = '', appData = null)
       qLower
     );
 
+  const oppMascotToken = oppNameLower ? oppNameLower.split(' ').slice(-1)[0] : '';
   const isMatchup =
-    /\b(matchup|game\s*plan|scouting\s+breakdown|preview|keys\s+to\s+(?:victory|win|beat)|upset\s+script|spread|vegas|betting|over\/?under|line\s+movement|paths?\s+to\s+win)\b/i.test(
+    /\b(matchup|game\s*plan|scouting\s+breakdown|preview|keys\s+to\s+(?:victory|win|beat)|upset\s+script|spread|vegas|betting|over\/?under|line\s+movement|paths?\s+to\s+win|favored|underdog|moneyline)\b/i.test(
       qLower
     ) ||
     Boolean(
       oppAbbr &&
         (mentionedTeams.includes(oppAbbr) ||
-          (oppNameLower && oppNameLower.split(' ').slice(-1)[0] && qLower.includes(oppNameLower.split(' ').slice(-1)[0])))
+          (oppMascotToken &&
+            new RegExp(`\\b${oppMascotToken.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'i').test(qLower)))
     );
 
   const isRosterOrFilm =
-    /\b(roster|depth\s+chart|starter|starting|backup|rotation|snap\s*share|target\s*share|epa|cpoe|ryoe|all[-\s]?22|film|tape|scheme|coverage\s+shell|wide[-\s]?9|pass\s*rush|secondary|offense|defense|special\s+teams|unit\s+(?:rank|edge)|power\s+rankings?|stats?|rankings?|quarterback|qb|receiver|wr|running\s+back|rb|tight\s+end|te|o[-\s]?line|offensive\s+line|d[-\s]?line|defensive\s+line|linebacker|lb|cornerback|cb|safety|kicker|punter|coach|shanahan|coordinator|play[-\s]?calling)\b/i.test(
+    /\b(roster|depth\s+chart|starter|starting|backup|rotation|snap\s*share|target\s*share|epa|cpoe|ryoe|all[-\s]?22|film|tape|scheme|coverage\s+shell|wide[-\s]?9|pass\s*rush|secondary|offense|defense|special\s+teams|unit\s+(?:rank|edge)|power\s+rankings?|stats?|rankings?|quarterback|qb|receiver|wr|running\s+back|rb|tight\s+end|te|o[-\s]?line|offensive\s+line|d[-\s]?line|defensive\s+line|linebacker|lb|cornerback|cb|safety|kicker|punter|coach|shanahan|coordinator|play[-\s]?calling|zone\s+run|gap\s+scheme|man\s+coverage|cover\s*[0-6]|blitz|stunt|red\s*zone|third\s*down|play[-\s]?action|rpo|pre[-\s]?snap\s+motion|pass\s*pro(?:tection)?)\b/i.test(
       qLower
     );
 
@@ -790,7 +844,7 @@ export function buildAuthoritativePlayoffAndScheduleContext(
           afterLabel: `SCENARIO B — AFTER WEEK ${currentWeek} (${activeAbbr} L + ${rAbbr} W), BOTH TEAMS WIN OUT WEEKS ${currentWeek + 1}–18`
         });
       }
-      if (curRivalWins > curActiveWins) {
+      if (curRivalWins >= curActiveWins) {
         scenarios.push({
           tag: `SCENARIO A — WEEK ${currentWeek}: ${activeAbbr} WIN (over ${activeOpp}) + ${rAbbr} LOSS (to ${rivalOpp})`,
           wkGames: [

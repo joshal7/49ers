@@ -61,6 +61,12 @@ export function parseOfficial49ersRosterHtml(html = '') {
       statusOverride = 'Injured Reserve';
     } else if (caption.includes('practice squad')) {
       bucket = 'practice_squad';
+    } else if (caption.includes('reserve/suspended') || caption.includes('suspended')) {
+      bucket = 'suspended';
+      statusOverride = 'Reserve / Suspended';
+    } else if (caption.includes('reserve/retired') || caption.includes('reserve/future')) {
+      bucket = 'reserve_other';
+      statusOverride = stripTags(tableHtml.match(/<caption[^>]*>([\s\S]*?)<\/caption>/i)?.[1] || '');
     } else if (caption.includes('reserve/')) {
       bucket = 'ir';
       statusOverride = stripTags(tableHtml.match(/<caption[^>]*>([\s\S]*?)<\/caption>/i)?.[1] || '');
@@ -190,15 +196,21 @@ export function parseCbsTeamInjuriesHtml(html = '') {
 
   for (const trMatch of html.matchAll(/<tr[^>]*>([\s\S]*?)<\/tr>/gi)) {
     const rowHtml = trMatch[1];
-    // Prefer full name inside `CellPlayerName--long` when present
-    const longNameRaw = rowHtml.match(/CellPlayerName--long[^>]*>([\s\S]*?)<\/span>/i)?.[1];
+    // Prefer full name inside `CellPlayerName--long` when present (handles nested spans cleanly)
+    const longNameRaw =
+      rowHtml.match(/CellPlayerName--long[^>]*>([\s\S]*?<a\b[^>]*>[\s\S]*?<\/a>[\s\S]*?)<\/span>/i)?.[1] ||
+      rowHtml.match(/CellPlayerName--long[^>]*>([\s\S]*?)<\/span>/i)?.[1];
     const cells = [...rowHtml.matchAll(/<td[^>]*>([\s\S]*?)<\/td>/gi)].map(c => stripTags(c[1]));
     if (cells.length < 5) continue;
 
     let fullName = longNameRaw ? stripTags(longNameRaw) : cells[0];
-    if (!longNameRaw && /^[A-Z]\.\s+\S+\s+/.test(fullName)) {
-      // Strip leading "C. Kirk " short prefix from "C. Kirk Christian Kirk"
-      fullName = fullName.replace(/^[A-Z]\.\s+\S+\s+/, '').trim();
+    if (!longNameRaw && /^[A-Z]\.\s+(?:St\.\s+)?\S+\s+[A-Z]/i.test(fullName)) {
+      // Strip leading CBS short-name duplicate like "C. Kirk Christian Kirk" or "A. St. Brown Amon-Ra St. Brown"
+      // while NEVER stripping single-player initial names like "C. J. Stroud"!
+      const dupShortMatch = fullName.match(/^([A-Z]\.\s+(?:(?:St\.|Van|Von|De|La)\s+)?([A-Za-z'.-]+))\s+([A-Z][A-Za-z'.-]+(?:\s+[A-Za-z'.-]+)+)$/);
+      if (dupShortMatch && dupShortMatch[3].toLowerCase().includes(dupShortMatch[2].toLowerCase())) {
+        fullName = dupShortMatch[3].trim();
+      }
     }
     const key = canonicalPlayerKey(fullName);
     if (!key) continue;
@@ -261,9 +273,10 @@ export function analyzeTeamTransactions(transactions = [], seasonYear = 2026, op
     const dateIso = tx.date;
     const dateMs = Date.parse(dateIso);
     const sentences = String(tx.description || '')
+      .replace(/[’‘]/g, "'")
       .replace(/\b(Jr|Sr)\.(?=\s+(?:Re-?signed|Signed|Waived|Released|Placed|Activated|Elevated|Designated|Reinstated|Acquired|Traded|Claimed|Restored|Restructured|Terminated|Promoted|Reverted|Agreed|Exercised|Tendered|Announced|Assigned|Opened|Suspended)\b)/gi, '$1__SENT_BREAK__')
-      .replace(/\b([A-Za-z])\.([A-Za-z])\./g, '$1$2')
-      .replace(/\b(Jr|Sr)\./gi, '$1')
+      .replace(/\b([A-Za-z])\.\s*([A-Za-z])\./g, '$1$2')
+      .replace(/\b(Jr|Sr|St)\./gi, '$1')
       .split(/__SENT_BREAK__\s*|(?<![\s.][A-Za-z])\.\s+|\.$/)
       .map(s => s.replace(/__SENT_BREAK__/g, '').trim())
       .filter(Boolean);
@@ -309,13 +322,13 @@ export function analyzeTeamTransactions(transactions = [], seasonYear = 2026, op
         continue;
       }
 
-      // 3. Designated to return from injured reserve / NFI / PUP (or Opened the IR practice window for ...)
+      // 3. Designated to/for return from injured reserve / NFI / PUP (or Opened the IR practice window for ...)
       if (
         (m =
           sent.match(
-            /^Designated\s+(.+?)\s+to\s+return\s+(?:from|off|form|to)\s+(?:the\s+)?(?:(?:their\s+)?respective\s+)?(injured\s+reservel?|injured\s+lists?|PUP(?:\s+list)?|physically\s+unable\s+to\s+perform(?:\s+list)?|(?:reserve\/)?(?:NFI|non-football\s+(?:injury|illness))(?:\s+list)?)/i
+            /^Designated\s+(.+?)\s+(?:to|for)\s+return\s+(?:from|off|form|to)\s+(?:the\s+)?(?:(?:their\s+)?respective\s+)?(injured\s+reservel?|injured\s+lists?|PUP(?:\s+list)?|physically\s+unable\s+to\s+perform(?:\s+list)?|(?:reserve\/)?(?:NFI|non-football\s+(?:injury|illness))(?:\s+list)?)/i
           ) ||
-          sent.match(/^Designated\s+(.+?)\s+to\s+return\s+to\s+practice$/i) ||
+          sent.match(/^Designated\s+(.+?)\s+(?:to|for)\s+return\s+to\s+practice$/i) ||
           sent.match(/^Opened\s+the\s+(injured\s+reserve|IR|PUP|NFI|non-football\s+(?:injury|illness))\s+practice\s+window\s+for\s+(.+?)$/i))
       ) {
         const isOpenedAlt = /^Opened\s+the/i.test(sent);
@@ -390,9 +403,9 @@ export function analyzeTeamTransactions(transactions = [], seasonYear = 2026, op
         continue;
       }
 
-      // 7b. Acquired via trade ("Acquired DT DeForest Buckner from Indianapolis for ...", "Acquired WR Keenan Allen from Indianapolis ...")
-      if ((m = sent.match(/^Acquired\s+(.+?)\s+from\s+([A-Za-z .']+?)(?:\s+for\s+(.+?))?$/i))) {
-        const rawTarget = String(m[1] || '').trim();
+      // 7b. Acquired via trade ("Acquired DT DeForest Buckner from Indianapolis for ...", "Acquired WR Keenan Allen from Indianapolis in exchange for ...")
+      if ((m = sent.match(/^Acquired\s+(.+?)\s+from\s+([A-Za-z0-9 .']+?)(?:\s+(?:in\s+exchange\s+)?for\s+(.+?))?$/i))) {
+        const rawTarget = String(m[1] || '').trim().replace(/\s+and\s+(?:a\s+|an\s+|conditional\s+)?(?:\d{4}\s+)?(?:first|second|third|fourth|fifth|sixth|seventh|\d+(?:st|nd|rd|th))[- ]round\b[\s\S]*$/i, '').trim();
         if (!/\bdraft\s+picks?\b|\bconditional\b|\bselection\b/i.test(rawTarget)) {
           for (const nm of extractNamesFromClause(rawTarget)) {
             const st = ensurePlayer(nm, canonicalPlayerKey(nm));
@@ -409,11 +422,11 @@ export function analyzeTeamTransactions(transactions = [], seasonYear = 2026, op
         }
       }
 
-      // 7c. Claimed off waivers ("Claimed CB ... off waivers from ...") or direct active signing ("Signed WR ...")
+      // 7c. Claimed off waivers ("Claimed CB ... off waivers from ...") or direct active signing ("Signed WR ... to a one-year contract")
       if (
         (m =
-          sent.match(/^Claimed\s+(.+?)\s+off\s+waivers(?:\s+from\s+[A-Za-z .']+)?$/i) ||
-          sent.match(/^Signed\s+(.+?)$/i))
+          sent.match(/^Claimed\s+(.+?)\s+off\s+waivers(?:\s+from\s+[A-Za-z0-9 .']+)?$/i) ||
+          sent.match(/^Signed\s+(.+?)(?:\s+to\s+(?:a|an|his)\s+[^.;]+?(?:contract|deal|extension))?$/i))
       ) {
         const clause = String(m[1] || '').trim();
         if (!/\bpractice\s+squad\b|\breserve\/future\b|\bdraft\s+pick\b/i.test(clause)) {
@@ -440,12 +453,12 @@ export function analyzeTeamTransactions(transactions = [], seasonYear = 2026, op
         continue;
       }
 
-      // 8. Released / Waived / Terminated / Traded Away
+      // 8. Released / Waived / Waived-Injured / Terminated / Traded Away
       if (
         (m =
-          sent.match(/^(?:Released|Waived)\s+(.+?)(?:\s+from\s+the\s+practice\s+squad)?$/i) ||
+          sent.match(/^(?:Released|Waived(?:\/injured)?)\s+(.+?)(?:\s+(?:from\s+the\s+practice\s+squad|with\s+an?\s+injury\s+(?:designation|settlement)))?$/i) ||
           sent.match(/^Terminated\s+the\s+contract\s+of\s+(.+?)$/i) ||
-          sent.match(/^Traded\s+(.+?)\s+to\s+[A-Za-z .']+$/i))
+          sent.match(/^Traded\s+(.+?)\s+to\s+[A-Za-z0-9 .']+?(?:\s+(?:in\s+exchange\s+)?for\s+.+)?$/i))
       ) {
         const targetClause = String(m[1] || '').trim();
         if (!/\bdraft\s+picks?\b|\bselection\b/i.test(targetClause)) {

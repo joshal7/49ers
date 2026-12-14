@@ -361,8 +361,10 @@ export function normalizeSearchText(s = '') {
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
     .toLowerCase()
+    .replace(/[’‘`']s\b/g, '')
     .replace(/[’‘`']/g, '')
-    .replace(/[/\\|_,;:!?()[\]{}]+/g, ' ')
+    .replace(/\b([a-z])\.([a-z])\./g, '$1$2')
+    .replace(/[-./\\|_,;:!?()[\]{}]+/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
 }
@@ -925,26 +927,39 @@ function findBestTokenCorrection(rawTok, lexicon) {
 
 export function suggestSpellingCorrection(rawQuery = '', lexicon = null) {
   const parsed = tokenizeSearchQuery(rawQuery);
-  if (!parsed.raw || parsed.isJerseyQuery || parsed.rawTokens.length === 0 || !lexicon) {
+  if (!parsed.raw || parsed.isJerseyQuery || (parsed.rawTokens.length === 0 && parsed.phrases.length === 0) || !lexicon) {
     return null;
   }
 
   const corrections = [];
-  const rebuiltTokens = [];
+  const rebuiltParts = [];
+
+  for (const ph of parsed.phrases) {
+    const phToks = ph.split(/\s+/).filter(Boolean);
+    const fixedPh = phToks.map(t => {
+      const corr = findBestTokenCorrection(t, lexicon);
+      if (corr) {
+        corrections.push(corr);
+        return corr.to;
+      }
+      return t;
+    });
+    rebuiltParts.push(`"${fixedPh.join(' ')}"`);
+  }
 
   for (const rawTok of parsed.rawTokens) {
     const corr = findBestTokenCorrection(rawTok, lexicon);
     if (corr) {
       corrections.push(corr);
-      rebuiltTokens.push(corr.to);
+      rebuiltParts.push(corr.to);
     } else {
-      rebuiltTokens.push(rawTok);
+      rebuiltParts.push(rawTok);
     }
   }
 
   if (corrections.length === 0) return null;
 
-  const suggestedQuery = rebuiltTokens.join(' ').trim();
+  const suggestedQuery = rebuiltParts.join(' ').trim();
   if (!suggestedQuery || normalizeSearchText(suggestedQuery) === normalizeSearchText(parsed.raw)) {
     return null;
   }
@@ -1176,16 +1191,23 @@ function doesItemMatchSource(item = {}, sourceFilter = null) {
     `${item.author || ''} ${displayAuthor} ${item.reporterName || ''} ${item.outletName || ''} ${String(item.authorHandle || '').replace(/^@/, '')}`
   );
 
-  if (targetHandle && targetHandle.length >= 2 && hay.includes(targetHandle)) return true;
-  if (targetName && targetName.length >= 2 && hay.includes(targetName)) return true;
-  if (targetOutlet && targetOutlet.length >= 3 && hay.includes(targetOutlet)) return true;
+  const matchesWordOrPhrase = (hayStr, tok) => {
+    if (!tok || !hayStr) return false;
+    if (tok.length <= 3) {
+      return new RegExp(`(?:^|\\s)${escapeRegexChars(tok)}(?:\\s|$)`).test(hayStr);
+    }
+    return hayStr.includes(tok);
+  };
+  if (targetHandle && targetHandle.length >= 2 && matchesWordOrPhrase(hay, targetHandle)) return true;
+  if (targetName && targetName.length >= 2 && matchesWordOrPhrase(hay, targetName)) return true;
+  if (targetOutlet && targetOutlet.length >= 3 && matchesWordOrPhrase(hay, targetOutlet)) return true;
 
   // Check alias expansions (team-scoped so SF beat aliases never leak into other 31 clubs)
   const aliases = [
     ...getSourceAliasesForName(targetName),
     ...getSourceAliasesForName(targetOutlet)
   ];
-  if (aliases.some(al => hay.includes(normalizeSearchText(al)))) return true;
+  if (aliases.some(al => matchesWordOrPhrase(hay, normalizeSearchText(al)))) return true;
 
   return false;
 }
@@ -1223,6 +1245,16 @@ function extractMatchedSnippet(text = '', matchTokens = [], maxLen = 155) {
   return `${start > 0 ? '…' : ''}${slice}${start + maxLen < clean.length ? '…' : ''}`;
 }
 
+function buildFlexibleHighlightPattern(tok = '') {
+  // Allow optional apostrophes/hyphens/dots inside normalized tokens (e.g. "osullivan" -> "o['’]?sullivan")
+  const clean = String(tok || '').trim();
+  if (!clean) return '';
+  if (clean.length <= 3) {
+    return `\\b${escapeRegexChars(clean)}\\b`;
+  }
+  return escapeRegexChars(clean);
+}
+
 export function highlightSearchTextHtml(rawText = '', highlightTokens = [], escapeHtmlFn = s => String(s || '')) {
   const text = String(rawText || '');
   const cleanTokens = [...new Set((highlightTokens || []).map(t => String(t || '').trim()).filter(t => t.length >= 2))]
@@ -1230,7 +1262,7 @@ export function highlightSearchTextHtml(rawText = '', highlightTokens = [], esca
     .slice(0, 8);
   if (!text || cleanTokens.length === 0) return escapeHtmlFn(text);
 
-  const re = new RegExp(`(${cleanTokens.map(escapeRegexChars).join('|')})`, 'gi');
+  const re = new RegExp(`(${cleanTokens.map(buildFlexibleHighlightPattern).join('|')})`, 'gi');
   const parts = text.split(re);
   let out = '';
   for (let i = 0; i < parts.length; i++) {
@@ -1316,6 +1348,19 @@ export function matchNewsItemSearchQuery(item = {}, rawQuery = '', { sourceFilte
   let score = 0;
 
   const isSfSearch = getActiveTeamConfig()?.abbr === 'SF';
+  const fullQueryNorm = normalizeSearchText(parsed.raw);
+  const fullNickMatch = isSfSearch && PLAYER_NICKNAME_ALIASES[fullQueryNorm]
+    ? normalizeSearchText(PLAYER_NICKNAME_ALIASES[fullQueryNorm])
+    : '';
+  const matchTokenInHay = (hayStr, v) =>
+    v.length <= 3
+      ? new RegExp(`(?:^|\\s)${escapeRegexChars(v)}(?:\\s|$)`).test(hayStr)
+      : hayStr.includes(v);
+
+  if (fullNickMatch && fullHay.includes(fullNickMatch)) {
+    matchedTokens.push(fullNickMatch);
+    score += 24;
+  } else {
   for (const tok of parsed.tokens) {
     const nickExpansion =
       isSfSearch && PLAYER_NICKNAME_ALIASES[tok] ? normalizeSearchText(PLAYER_NICKNAME_ALIASES[tok]) : '';
@@ -1330,7 +1375,7 @@ export function matchNewsItemSearchQuery(item = {}, rawQuery = '', { sourceFilte
       tokenVariants.push(aliasExpansion);
     }
 
-    const hitVariant = tokenVariants.find(v => fullHay.includes(v));
+    const hitVariant = tokenVariants.find(v => matchTokenInHay(fullHay, v));
     if (!hitVariant) {
       return { matched: false, score: 0, matchedIn: '', snippet: '', matchedTokens: [] };
     }
@@ -1359,6 +1404,7 @@ export function matchNewsItemSearchQuery(item = {}, rawQuery = '', { sourceFilte
     if (normConfirming.includes(hitVariant)) {
       score += 5;
     }
+  }
   }
 
   // Exact full phrase boost
@@ -1425,8 +1471,16 @@ function executeSearchPass(
     if (tokens.length === 0 && parsed.phrases.length === 0) return Boolean(sourceFilter);
     const h = normalizeSearchText(haystack);
     if (parsed.phrases.some(ph => !h.includes(ph))) return false;
+    if (getActiveTeamConfig()?.abbr === 'SF') {
+      const fullNick = PLAYER_NICKNAME_ALIASES[qNorm];
+      if (fullNick && h.includes(normalizeSearchText(fullNick))) return true;
+    }
     return tokens.every(tok => {
-      if (h.includes(tok)) return true;
+      const matched =
+        tok.length <= 3
+          ? new RegExp(`(?:^|\\s)${escapeRegexChars(tok)}(?:\\s|$)`).test(h)
+          : h.includes(tok);
+      if (matched) return true;
       if (getActiveTeamConfig()?.abbr === 'SF') {
         const nick = PLAYER_NICKNAME_ALIASES[tok];
         if (nick && h.includes(normalizeSearchText(nick))) return true;

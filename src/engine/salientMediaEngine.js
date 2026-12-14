@@ -16,6 +16,12 @@
  */
 
 import { getActiveTeamConfig } from '../config/teamRegistry.js';
+import {
+  AMBIGUOUS_PLAYER_SURNAMES,
+  MARKDOWN_HTTPS_INLINE_LINK_SOURCE,
+  decodeMarkdownLinkUrlParens,
+  hasSafeStandaloneSurnameMatch
+} from './linkIntegrity.js';
 
 const ESPN_HEADSHOT_PATH_RE = /\/i\/headshots\/nfl\/players\/full\/(\d+)\.png/i;
 const ESPN_PHOTO_PATH_RE = /^https:\/\/a\.espncdn\.com(\/photo\/.+)$/i;
@@ -158,11 +164,13 @@ function extractInlineCitedUrlsFromBrief(dailyBrief = null) {
     String(dailyBrief.summary || ''),
     ...(Array.isArray(dailyBrief.bullets) ? dailyBrief.bullets : [])
   ];
-  const mdLinkRe = /\]\((https:\/\/[^)\s]+)\)/gi;
+  const mdLinkRe = new RegExp(MARKDOWN_HTTPS_INLINE_LINK_SOURCE, 'gi');
   for (const blk of blocks) {
     let m;
     while ((m = mdLinkRe.exec(String(blk || ''))) !== null) {
-      urls.add(String(m[1]).trim().toLowerCase().replace(/\/+$/, ''));
+      const rawUrl = String(m[2]).trim().toLowerCase().replace(/\/+$/, '');
+      urls.add(rawUrl);
+      urls.add(decodeMarkdownLinkUrlParens(rawUrl));
     }
   }
   return urls;
@@ -462,17 +470,24 @@ export function buildOptimizedTeamLogo(abbr = '', slot = 'logo') {
   return optimizeImageUrlForSlot(raw, slot);
 }
 
+const OPPONENT_COMMON_WORD_SCRUB_RE =
+  /\b(?:bears\s+watching|rams\s+(?:through|into|home)|dollar\s+bills|sf\s+giants|san\s+francisco\s+giants|st\.?\s+louis\s+cardinals|florida\s+panthers|winnipeg\s+jets|cal\s+bears|nittany\s+lions)\b/gi;
+
 export function detectMentionedOpponentTeam(text = '') {
-  const hay = String(text || '');
+  const hay = String(text || '').replace(OPPONENT_COMMON_WORD_SCRUB_RE, ' ');
   if (!hay) return null;
   const activeAbbr = getActiveTeamConfig().abbr;
+  let best = null;
+  let bestIdx = Infinity;
   for (const entry of OPPONENT_PATTERNS) {
     if (entry.abbr === activeAbbr) continue;
-    if (entry.re.test(hay)) {
-      return { abbr: entry.abbr, name: entry.name };
+    const m = entry.re.exec(hay);
+    if (m && m.index < bestIdx) {
+      bestIdx = m.index;
+      best = { abbr: entry.abbr, name: entry.name };
     }
   }
-  return null;
+  return best;
 }
 
 function stripNameSuffixLower(name = '') {
@@ -552,7 +567,11 @@ function getRosterLookupIndex(rosterPlayers = []) {
     if (last.length >= 3 && lastNameCounts.get(last) === 1) {
       byUniqueAnyLastName.set(last, entry);
       // Bare surname matching (outside explicit `<Surname> (<injury/pos>)` cues) stays strict
-      if (last.length >= 5 && !COMMON_BARE_SURNAME_BLOCKLIST_RE.test(last)) {
+      if (
+        last.length >= 5 &&
+        !COMMON_BARE_SURNAME_BLOCKLIST_RE.test(last) &&
+        !AMBIGUOUS_PLAYER_SURNAMES.has(last)
+      ) {
         byUniqueLastName.set(last, entry);
       }
     }
@@ -674,7 +693,11 @@ function findSalientRosterPlayer(item = {}, rosterPlayers = [], excludePlayerId 
         let tm;
         while ((tm = tokRe.exec(textLower)) !== null) {
           const entry = idx.byUniqueLastName.get(tm[0]);
-          if (entry && String(entry.player.id) !== excl) {
+          if (
+            entry &&
+            String(entry.player.id) !== excl &&
+            hasSafeStandaloneSurnameMatch(textRaw, entry.last, entry.player.name)
+          ) {
             recordHit(entry.player, tm.index, 1, entry.priority);
           }
         }
@@ -1389,8 +1412,9 @@ export function resolveAudioEpisodeVisual(episode = {}, { rosterPlayers = [] } =
     if (players.length < 2) {
       const tokens = lower.match(/[a-z]{5,}/g) || [];
       for (const tok of tokens) {
-        const p = idx.byUniqueLastName.get(tok);
-        if (p && !seenIds.has(p.id)) {
+        const entry = idx.byUniqueLastName.get(tok);
+        const p = entry?.player || null;
+        if (p && !seenIds.has(p.id) && hasSafeStandaloneSurnameMatch(text, entry.last, p.name)) {
           seenIds.add(p.id);
           players.push(p);
           if (players.length >= 2) break;

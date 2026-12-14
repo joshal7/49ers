@@ -194,7 +194,9 @@ function matchupAdvantageBadgeClass(advantage = '') {
   const s = String(advantage || '').trim();
   if (/\beven\b|\btoss[-\s]?up\b|\bpush\b|\bsplit\b|strength\s+vs\.?\s+strength/i.test(s)) return 'badge-gold';
   const t = getActiveTeamConfig();
-  const teamTokens = [t.abbr, t.nickname, t.city, ...(t.abbr === 'SF' ? ['niners'] : [])]
+  // Exclude shared/generic cities ("New York", "Los Angeles") so "New York Jets" never colors green on NYG!
+  const includeCity = !t?.keywordRules?.excludeGenericCity && t.city && !/^(?:new york|los angeles)$/i.test(t.city);
+  const teamTokens = [t.abbr, t.nickname, ...(includeCity ? [t.city] : []), ...(t.abbr === 'SF' ? ['niners'] : [])]
     .filter(Boolean)
     .map(tok => String(tok).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
   if (teamTokens.length > 0 && new RegExp(`\\b(?:${teamTokens.join('|')})\\b`, 'i').test(s)) {
@@ -220,12 +222,24 @@ function resolveKeyMatchupSfPlayers(matchupItem = {}, rosterPlayers = []) {
   }
   if (out.length > 0) return out.slice(0, 3);
 
-  const searchHaystack = `${matchupItem.unitMatchup || ''} ${matchupItem.tacticalDetail || ''}`.toLowerCase();
+  const rawHaystack = `${matchupItem.unitMatchup || ''} ${matchupItem.tacticalDetail || ''}`
+    .replace(/[’‘]/g, "'")
+    .replace(/\b([A-Za-z])\.\s*([A-Za-z])\./g, '$1$2')
+    .toLowerCase();
   for (const p of rosterPlayers) {
     if (!p?.name || p.name.length < 6) continue;
-    const lowerName = p.name.toLowerCase();
+    const lowerName = p.name
+      .replace(/[’‘]/g, "'")
+      .replace(/\b([A-Za-z])\.\s*([A-Za-z])\./g, '$1$2')
+      .toLowerCase();
     const noSuffix = lowerName.replace(/,?\s+\b(?:jr\.?|sr\.?|ii|iii|iv|v)\b\.?$/i, '').trim();
-    if (searchHaystack.includes(lowerName) || (noSuffix.length >= 6 && searchHaystack.includes(noSuffix))) {
+    const escRe = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const matched =
+      new RegExp(`(?<![a-z0-9])${escRe(lowerName)}(?![a-z0-9])`, 'i').test(rawHaystack) ||
+      (noSuffix.length >= 6 && new RegExp(`(?<![a-z0-9])${escRe(noSuffix)}(?![a-z0-9])`, 'i').test(rawHaystack)) ||
+      (/^christian mccaffrey$/i.test(noSuffix) && /\bcmc\b/i.test(rawHaystack)) ||
+      (/^deebo samuel$/i.test(noSuffix) && /\bdeebo\b/i.test(rawHaystack));
+    if (matched) {
       if (!seen.has(p.id)) {
         seen.add(p.id);
         out.push(p);
@@ -310,7 +324,11 @@ function renderGameDayRosterCard(
     : 'card temporal-highlight gameday-roster-card';
 
   const injuredInactiveCount = inactives.filter(
-    p => !p.isHealthyScratch && !/^(?:healthy\s*scratch|coach'?s?\s*decision|emergency\s*3rd\s*qb)/i.test(String(p.injuryType || p.reason || '').trim())
+    p =>
+      !p.isHealthyScratch &&
+      !/^(?:healthy\s*scratch|coach['’]?s?\s*decision|(?:emergency\s*)?(?:3rd|third)\s*qb)/i.test(
+        String(p.injuryType || p.reason || '').trim()
+      )
   ).length;
   const healthyScratchCount = inactives.length - injuredInactiveCount;
   const inactivesSplitHtml =
@@ -382,7 +400,7 @@ function renderGameDayRosterCard(
                     const rawReason = String(p.injuryType || p.reason || '').trim();
                     const isHealthyScratchChip =
                       Boolean(p.isHealthyScratch) ||
-                      /^(?:healthy\s*scratch|coach'?s?\s*decision|emergency\s*3rd\s*qb)/i.test(rawReason);
+                      /^(?:healthy\s*scratch|coach['’]?s?\s*decision|(?:emergency\s*)?(?:3rd|third)\s*qb)/i.test(rawReason);
                     const displayReason = isHealthyScratchChip
                       ? p.isEmergencyQb || /emergency\s*(?:3rd|third)\s*qb/i.test(rawReason)
                         ? 'Healthy Scratch (Emergency 3rd QB)'
@@ -1818,7 +1836,7 @@ function formatIrCardBadgeAndSubtitle(ir, seasonYear = 2026, { isOpponent = fals
     typeof ir.projectedReturnWeek === 'number'
       ? `Est. Week ${ir.projectedReturnWeek}`
       : String(ir.projectedReturnWeek || 'TBD').trim();
-  const isSeasonEnd = Boolean(ir.isSeasonEnding) || /^out for (?:the )?(?:\d{4} )?season$/i.test(projRaw);
+  const isSeasonEnd = Boolean(ir.isSeasonEnding) || /^out for (?:the )?(?:\d{4} )?season\b/i.test(projRaw);
   const cleanByeNote = isOpponent
     ? String(ir.byeWeekNote || '')
         .replace(/\b(?:[A-Z]{2,3}\s+)?Bye\s+Week\s+\d+\s*[•·-]\s*/gi, '')

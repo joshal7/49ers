@@ -292,6 +292,7 @@ function renderSingleDashboardCard({
       const homeDailyBriefHtml = renderDailyTopNewsBriefHtml(dailyBrief, {
         rawStream: prioritizedHomeStream,
         appData,
+        nowMs: nowHomeMs,
         asSubcard: true,
         readKeysSet
       });
@@ -315,7 +316,7 @@ function renderSingleDashboardCard({
                   .map((tw, idx) => {
                     const rawAuthorName = tw.author || tw.reporterName || tw.outletName || `${getActiveTeamConfig().nickname} Beat`;
                     const authorName = formatWireSourceDisplayName(rawAuthorName, tw);
-                    const resolvedTwUrl = sanitizeExternalUrl(resolveOriginalTweetUrl(tw, rawList), '#');
+                    const resolvedTwUrl = sanitizeExternalUrl(resolveOriginalTweetUrl(tw, prioritizedHomeStream), '#');
                     const cleanedTweetBody = stripRedundantAuthorBoilerplate(
                       tw.fullText || tw.title || '',
                       rawAuthorName
@@ -326,7 +327,7 @@ function renderSingleDashboardCard({
                     ).text;
                     const safeTwExt = sanitizeExternalUrl(tw.externalUrl, null);
                     const twLinkedPreview = resolveTweetLinkedArticlePreview(tw, {
-                      rawStream: rawList,
+                      rawStream: prioritizedHomeStream,
                       resolvedItemUrl: resolvedTwUrl !== '#' ? resolvedTwUrl : ''
                     });
                     const twReadKey = getItemReadKey(tw);

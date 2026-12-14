@@ -142,15 +142,11 @@ const BY_LOWER_HANDLE = new Map();
 const UNIQUE_SURNAME_MAP = new Map();
 
 const AMBIGUOUS_SURNAMES = new Set([
-  'williams',
-  'wilson',
-  'warren',
-  'ryan',
-  'sanchez',
-  'graham',
-  'chan',
-  'branch',
-  'cohn'
+  'williams', 'wilson', 'warren', 'ryan', 'sanchez', 'graham', 'chan', 'branch', 'cohn',
+  'warner', 'jackson', 'walker', 'watkins', 'henderson', 'drake', 'fowler', 'schultz',
+  'daniel', 'urban', 'yates', 'posey', 'smith', 'brown', 'johnson', 'jones', 'davis',
+  'miller', 'moore', 'taylor', 'morris', 'campbell', 'allen', 'clark', 'hill', 'king',
+  'green', 'white', 'black', 'thomas', 'martin', 'harris', 'lewis', 'robinson', 'wright'
 ]);
 
 (function indexDirectory() {
@@ -388,9 +384,11 @@ export function resolveReporterFromNameOrHandle(candidate = '', teamInput = null
 }
 
 const SOCIAL_PREFIX_PATTERNS = [
+  // Retweet / hat-tip prefixes: "RT @MaioccoNBCS: ..." or "H/T @nwagoner: ..."
+  /^(?:RT|H\/T)\s+@([A-Za-z0-9_]{2,28})[:,]?\s+([\s\S]+)$/i,
   // Emoji / alert / bracket prefixes on mirror or aggregator accounts:
   // e.g. "‼️ Schefter: ...", "🚨 Ian Rapoport: ...", "[Pelissero] ...", "BREAKING (Garafolo): ..."
-  /^[^\w@[\n]{0,10}\[?\(?(?:breaking\s*[-:•]?\s*)?@?([A-Za-z][A-Za-z.' -]{2,28})\)?\]?\s*:\s+([\s\S]+)$/i,
+  /^[^\w@[\n]{0,10}\[?\(?(?:breaking\s*[-:•]?\s*)?@?([A-Za-z][A-Za-z0-9_.' -]{2,28})\)?\]?\s*:\s+([\s\S]+)$/i,
   // Leading "Per @MaioccoNBCS, ..." or "Via Matt Barrows: ..."
   /^(?:per|via)\s+@?([A-Za-z0-9_.' -]{3,28})[,:]\s+([\s\S]+)$/i
 ];
@@ -402,8 +400,8 @@ const PROSE_CITATION_PATTERNS = [
   /\b(?:per|according to|via)\s+([A-Z][a-z'.-]+(?:\s+[A-Z][a-z'.-]+){1,2})\s+of\s+([A-Za-z0-9'.&\s-]+?)(?:[.,;]|$)/i,
   // "Nick Wagoner of ESPN.com reports that ..."
   /^([A-Z][a-z'.-]+(?:\s+[A-Z][a-z'.-]+){1,2})\s+of\s+([A-Za-z0-9'.&\s-]+?)\s+(?:reports|reported|notes|writes|confirmed)\b/i,
-  // "... , per Nick Wagoner." / "... , per @MaioccoNBCS"
-  /\b(?:per|via|according to)\s+@?([A-Z][a-zA-Z0-9_'.-]+(?:\s+[A-Z][a-z'.-]+){0,2})(?:[.,;)]|$)/
+  // "... , per Nick Wagoner." / "... , per @MaioccoNBCS" / "... per Matt Maiocco on KNBR" / "H/T @nwagoner"
+  /\b(?:per|via|according to|h\/t)\s+@?([A-Z][a-zA-Z0-9_'.-]+(?:\s+[A-Z][a-z'.-]+){0,2})(?:\s+on\s+[A-Za-z0-9'.&\s-]+)?(?:[.,;)]|$)/
 ];
 
 const NON_REPORTER_PREFIX_WORDS = new Set([
@@ -661,10 +659,15 @@ export function extractBeatAttributionFromText(rawText = '', fallback = {}) {
         return buildResult(matched, original, null, null, true);
       }
       // Valid 2-word capitalized reporter name from wire (e.g. "Brooke Evans", "Paul Gutierrez")
-      if (
-        /^[A-Z][a-z'.-]+\s+[A-Z][a-z'.-]+$/.test(candidatePerson) &&
-        !/\b(Head Coach|General Manager|San Francisco|Las Vegas|Kyle Shanahan|John Lynch|Robert Saleh|Raheem Morris|Brock Purdy)\b/i.test(candidatePerson)
-      ) {
+      // Guard against non-reporter phrases ("League Sources", "Team Sources", "Christian McCaffrey", NFL head coaches/GMs)
+      const isGenericOrNonReporterPhrase =
+        /\b(Head Coach|General Manager|Coordinator|League Sources?|Team Sources?|Multiple Sources?|NFL Sources?|Injury Report|Practice Report|Depth Chart|San Francisco|Las Vegas|New York|Los Angeles|New England|Green Bay|Kansas City|Tampa Bay|New Orleans|Kyle Shanahan|John Lynch|Robert Saleh|Raheem Morris|Andy Reid|Sean McVay|Dan Campbell|Mike Macdonald|Sean Payton|John Harbaugh|Jim Harbaugh|Mike Tomlin|Nick Sirianni|Kevin O'Connell|Matt LaFleur|Brock Purdy|Christian McCaffrey|George Kittle|Fred Warner|Nick Bosa|Patrick Mahomes|Josh Allen|Lamar Jackson)\b/i.test(
+          candidatePerson
+        ) ||
+        /\b(?:scored|rushed|passed|threw|caught|ran|yards|touchdowns?|td)\b[^.;]{0,28}\bvia\s+/i.test(
+          original.slice(Math.max(0, (m.index || 0) - 36), (m.index || 0) + 6)
+        );
+      if (/^[A-Z][a-z'.-]+\s+[A-Z][a-z'.-]+$/.test(candidatePerson) && !isGenericOrNonReporterPhrase) {
         return buildResult(null, original, candidatePerson, candidateOutlet, true);
       }
     }
@@ -680,7 +683,7 @@ const ACUTE_RETURN_TO_GAME_PHRASE_REGEX =
   /\b(?:returned to (?:the|tonight['’]?s|sunday['’]?s|monday['’]?s|thursday['’]?s|saturday['’]?s|today['’]?s)?\s*(?:game|action)|returning to the game|back in the game)\b/i;
 
 const TEAM_COMEBACK_RETURN_EXCLUSION_REGEX =
-  /\b(?:(?:let|lets|letting|get|gets|got|getting|put|puts|putting|bring|brings|brought|bringing|keep|keeps|kept|keeping|pull|pulls|pulled|pulling|lead|leads|led|leading|claw|claws|clawed|clawing|fight|fights|fought|fighting|way|right|still|stay|stays|stayed|staying)\s+(?:[a-z0-9#'’.-]+\s+){0,4}back\s+in\s+the\s+game|(?:them|us|themselves|they(?:'re|’re|\s+are)?|we(?:'re|’re|\s+are)?|(?:the\s+)?(?:offense|defense|team|squad|49ers|niners|cowboys|vikings|dallas|san\s+francisco|minnesota))\s+(?:is\s+|are\s+|'s\s+|’s\s+|'re\s+|’re\s+|right\s+)?(?:back\s+in\s+the\s+game|returning\s+to\s+the\s+game|returned\s+to\s+(?:the\s+)?game))\b/i;
+  /\b(?:(?:let|lets|letting|get|gets|got|getting|put|puts|putting|bring|brings|brought|bringing|keep|keeps|kept|keeping|pull|pulls|pulled|pulling|lead|leads|led|leading|claw|claws|clawed|clawing|fight|fights|fought|fighting|way|right|still|stay|stays|stayed|staying)\s+(?:[a-z0-9#'’.-]+\s+){0,4}back\s+in\s+the\s+game|(?:them|us|themselves|they(?:'re|’re|\s+are)?|we(?:'re|’re|\s+are)?|(?:the\s+)?(?:offense|defense|team|squad|49ers|niners|cardinals|falcons|ravens|bills|panthers|bears|bengals|browns|cowboys|broncos|lions|packers|texans|colts|jaguars|jags|chiefs|raiders|chargers|rams|dolphins|vikings|patriots|pats|saints|giants|jets|eagles|steelers|seahawks|buccaneers|bucs|titans|commanders|dallas|san\s+francisco|minnesota))\s+(?:is\s+|are\s+|'s\s+|’s\s+|'re\s+|’re\s+|right\s+)?(?:back\s+in\s+the\s+game|returning\s+to\s+the\s+game|returned\s+to\s+(?:the\s+)?game))\b/i;
 
 const ACUTE_LOCKER_ROOM_REGEX = /\blocker room\b/i;
 const ROUTINE_HALFTIME_OR_POSTGAME_LOCKER_ROOM_REGEX =
@@ -791,7 +794,24 @@ const NON_PLAYER_PROPER_NOUNS = new Set([
   'nfl network',
   'nbc sports',
   'associated press',
-  'levi stadium'
+  'levi stadium',
+  'monday night',
+  'sunday night',
+  'thursday night',
+  'free agency',
+  'free agent',
+  'draft pick',
+  'red zone',
+  'salary cap',
+  'practice squad',
+  'injured reserve',
+  'super bowl',
+  'wild card',
+  'trade deadline',
+  'training camp',
+  'head coach',
+  'general manager',
+  'pro bowl'
 ]);
 
 function extractFallbackPlayerKeys(text = '') {
@@ -1642,7 +1662,9 @@ export function resolveOriginalTweetUrl(item = {}, directSocialPosts = []) {
                 .replace(/\b(jr\.?|sr\.?|ii|iii|iv|v)\b/g, '')
                 .replace(/[^a-z0-9]/g, '') === normPlayer
           )) ||
-        (surname && surname.length >= 4 && dpTextLower.includes(surname));
+        (surname &&
+          surname.length >= 4 &&
+          new RegExp(`\\b${surname.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'i').test(dpTextLower));
 
       if (!mentionsSamePlayer && normPlayer && !sharesExactExternalArticle) continue;
 

@@ -45,7 +45,7 @@ export const POSITION_GROUP_DEFINITIONS = [
     label: 'Running Back & Backfield',
     singular: 'running back',
     positions: ['RB', 'FB'],
-    regex: /\b(running\s*backs?|rbs?|full\s*backs?|fbs?|backfield|tailbacks?|ground\s*game|run\s*game)\b/i,
+    regex: /\b(running\s*backs?|rbs?|full\s*backs?|fb|backfield|tailbacks?|ground\s*game|run\s*game)\b/i,
     schemeNote:
       'Zone and gap-scheme rushing efficiency paired with pass-protection reliability and checkdown/choice-route receiving mismatches out of the backfield.',
     sfSchemeNote:
@@ -65,7 +65,7 @@ export const POSITION_GROUP_DEFINITIONS = [
     label: 'Offensive Line & Trench Protection',
     singular: 'offensive lineman',
     positions: ['OT', 'OG', 'G', 'T', 'C', 'OL'],
-    regex: /\b(offensive\s*line(?:men)?|o[-\s]?line|tackles?|guards?|centers?|left\s*guard|right\s*tackle|left\s*tackle|pass\s*pro(?:tection)?|trenches)\b/i,
+    regex: /\b(offensive\s*line(?:men)?|o[-\s]?line|offensive\s*tackles?|left\s*tackle|right\s*tackle|(?<!defensive\s)(?<!nose\s)(?<!missed\s)(?<!missing\s)(?<!broken\s)(?<!solo\s)(?<!total\s)tackles?(?!\s+for\s+loss)|left\s*guard|right\s*guard|offensive\s*guards?|(?<!on\s)guards?(?!\s+against)|centers?(?!\s+(?:on|around))|pass\s*pro(?:tection)?|trenches)\b/i,
     schemeNote:
       'Run-blocking lateral movement and combo timing combined with interior pass-protection anchor strength against 3-technique and T-E stunt games.'
   },
@@ -75,7 +75,7 @@ export const POSITION_GROUP_DEFINITIONS = [
     sfLabel: 'Defensive Line & Wide-9 Pass Rush',
     singular: 'defensive lineman',
     positions: ['DE', 'DT', 'DL', 'EDGE', 'NT'],
-    regex: /\b(defensive\s*line(?:men)?|d[-\s]?line|pass\s*rush(?:ers?)?|edge\s*rush(?:ers?)?|defensive\s*tackles?|defensive\s*ends?|wide[-\s]?9|stunt\s*geometry|sacks?)\b/i,
+    regex: /\b(defensive\s*line(?:men)?|d[-\s]?line|pass\s*rush(?:ers?)?|edge\s*rush(?:ers?)?|defensive\s*tackles?|nose\s*tackles?|defensive\s*ends?|wide[-\s]?9|stunt\s*geometry|sacks?)\b/i,
     schemeNote:
       'Four-man pass-rush win rate, edge containment, and interior 3-technique penetration designed to generate consistent pressure without sacrificing seven-in-coverage shells.',
     sfSchemeNote:
@@ -86,7 +86,7 @@ export const POSITION_GROUP_DEFINITIONS = [
     label: 'Linebacker Corps',
     singular: 'linebacker',
     positions: ['LB', 'ILB', 'OLB', 'MLB'],
-    regex: /\b(line\s*backers?|lbs?|mike\s*backer|will\s*backer|second\s*level)\b/i,
+    regex: /\b(line\s*backers?|(?<!\d\s)lbs?|ilb|olb|mlb|mike\s*backer|will\s*backer|second\s*level)\b/i,
     schemeNote:
       'Sideline-to-sideline run-and-hit range plus deep middle zone carry and hook/curl responsibilities erasing intermediate seams.'
   },
@@ -95,7 +95,7 @@ export const POSITION_GROUP_DEFINITIONS = [
     label: 'Cornerback & Safety Secondary',
     singular: 'defensive back',
     positions: ['CB', 'S', 'FS', 'SS', 'DB'],
-    regex: /\b(secondary|defensive\s*backs?|dbs?|corner\s*backs?|corners?|cbs?|safet(?:y|ies)|nickel|slot\s*corner|coverage\s*shells?)\b/i,
+    regex: /\b(secondary|defensive\s*backs?|dbs?|corner\s*backs?|corners?|cbs?|(?<!player\s)(?<!for\s+a\s)safet(?:y(?!\s+valve)|ies)|nickel|slot\s*corner|coverage\s*shells?)\b/i,
     schemeNote:
       'Disguised two-high to single-high post-snap safety rotations, pattern-match Quarters/Cover-3 discipline, and physical nickel run support.',
     sfSchemeNote:
@@ -208,6 +208,21 @@ function escapeRegexLiteral(s = '') {
   return String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
+function extractLeadSentencesSafe(text = '', maxSentences = 1) {
+  const raw = String(text || '').replace(/\s+/g, ' ').trim();
+  if (!raw) return '';
+  const masked = raw
+    .replace(/(\d)\.(\d)/g, '$1__DEC__$2')
+    .replace(/\b(Jr|Sr|St|Dr|Mr|Ms|Mrs|vs|v|No|Inc|Corp|Est|Avg|Pct|Min|Max|Wk|Qtr)\./gi, '$1__DOT__')
+    .replace(/\b([A-Z])\.([A-Z])\./g, '$1__DOT__$2__DOT__')
+    .replace(/\b([ap])\.m\./gi, '$1__DOT__m__DOT__');
+  const parts = masked
+    .split(/(?<=[.!?])\s+(?=[A-Z0-9"'(])/)
+    .map(s => s.replace(/__DEC__/g, '.').replace(/__DOT__/g, '.').trim())
+    .filter(Boolean);
+  return parts.slice(0, maxSentences).join(' ').replace(/\.+$/, '');
+}
+
 export function parseTopicIntent(rawQuery = '', appData = {}) {
   const q = String(rawQuery || '').trim();
   const qLower = q.toLowerCase();
@@ -217,7 +232,7 @@ export function parseTopicIntent(rawQuery = '', appData = {}) {
   for (const p of players) {
     const cleanParts = String(p.name || '')
       .toLowerCase()
-      .replace(/\b(jr\.?|sr\.?|ii|iii|iv|v)\b/g, '')
+      .replace(/\s+(?:jr\.?|sr\.?|ii|iii|iv|v)(?=$|[^a-z])/gi, '')
       .trim()
       .split(/\s+/);
     const last = cleanParts[cleanParts.length - 1] || '';
@@ -227,19 +242,19 @@ export function parseTopicIntent(rawQuery = '', appData = {}) {
   const matchedGroups = POSITION_GROUP_DEFINITIONS.filter(g => g.regex.test(qLower));
   const explicitlyNamedPlayers = players.filter(p => {
     const full = String(p.name || '').toLowerCase().trim();
-    const strippedFull = full.replace(/\s+\b(jr\.?|sr\.?|ii|iii|iv|v)\b$/g, '').trim();
+    const strippedFull = full.replace(/\s+(?:jr\.?|sr\.?|ii|iii|iv|v)(?=$|[^a-z])/gi, '').trim();
     const parts = strippedFull.split(/\s+/);
     const last = parts[parts.length - 1] || '';
     if (
-      (full && new RegExp(`\\b${escapeRegexLiteral(full)}\\b`, 'i').test(qLower)) ||
-      (strippedFull.length >= 6 && new RegExp(`\\b${escapeRegexLiteral(strippedFull)}\\b`, 'i').test(qLower))
+      (full && new RegExp(`(?<![a-z0-9])${escapeRegexLiteral(full)}(?![a-z0-9])`, 'i').test(qLower)) ||
+      (strippedFull.length >= 6 && new RegExp(`(?<![a-z0-9])${escapeRegexLiteral(strippedFull)}(?![a-z0-9])`, 'i').test(qLower))
     ) {
       return true;
     }
     const isDistinctiveSurname =
       !COMMON_ENGLISH_SURNAME_STOPLIST.has(last) &&
       (last.length >= 5 || (last.length === 4 && surnameCounts.get(last) === 1));
-    if (isDistinctiveSurname && new RegExp(`\\b${escapeRegexLiteral(last)}\\b`, 'i').test(qLower)) {
+    if (isDistinctiveSurname && new RegExp(`(?<![a-z0-9])${escapeRegexLiteral(last)}(?![a-z0-9])`, 'i').test(qLower)) {
       return true;
     }
     return false;
@@ -251,18 +266,22 @@ export function parseTopicIntent(rawQuery = '', appData = {}) {
     departedPlayers: appData?.roster?.departedPlayers || []
   }).filter(nm => qLower.includes(nm.toLowerCase()));
 
-  const isTrade = /\b(trade|deadline|seller|buyer|target|acquire|rental|fit)\b/i.test(qLower);
-  const isCap = /\b(cap|contract|salary|restructure|rollover|dead\s*money|overthecap|extension|cut)\b/i.test(qLower);
+  const isTrade = /\b(trades?|trading|traded|trade\s+deadline|deadline|seller|buyer|trade\s+(?:target|fit|candidate)s?|external\s+target|acquir(?:e|ed|ing)|rental)\b/i.test(qLower);
+  const isCap = /\b(cap|contract|salary|restructur(?:e|ed|ing)|rollover|dead\s*money|overthecap|extension|cap\s+cut|cut\s+candidate|post[-\s]?june\s*1\s+cut|(?<!short\s)\bcut\b(?!\s*(?:down|back|block|the\s+lead|into|out\s+the)))\b/i.test(qLower);
   const isDraft = /\b(draft|2027\s*picks?|prospect|combine|tankathon|mock)\b/i.test(qLower);
   const isPlayoffs = /\b(playoff|postseason|seed|bye|nfc|afc|wild\s*card|standings|monte\s*carlo|odds|tiebreaker)\b/i.test(qLower);
   const isHealth = /\b(injur(?:y|ies)|health|ir|practice\s*report|questionable|return\s*timeline)\b/i.test(qLower);
   const oppName = appData?.scheduleMatchup?.upcomingMatchup?.oppName || '';
   const oppMascot = oppName.split(' ').slice(-1)[0]?.toLowerCase() || '';
+  const ownNickLow = String(activeTeamIntent?.nickname || '').toLowerCase();
+  const otherTeamNicks = ALL_NFL_TEAMS.map(t => t.nickname.toLowerCase()).filter(n => n && n !== ownNickLow);
   const allTeamNicknamesRe = new RegExp(
-    `\\b(matchup|game\\s*plan|preview|week\\s*\\d+|${ALL_NFL_TEAMS.map(t => t.nickname.toLowerCase()).join('|')})\\b`,
+    `\\b(matchup|game\\s*plan|preview|week\\s*\\d+|${otherTeamNicks.join('|')})\\b`,
     'i'
   );
-  const isMatchup = (oppMascot && qLower.includes(oppMascot)) || allTeamNicknamesRe.test(qLower);
+  const isMatchup =
+    (Boolean(oppMascot) && new RegExp(`\\b${escapeRegexLiteral(oppMascot)}\\b`, 'i').test(qLower)) ||
+    allTeamNicknamesRe.test(qLower);
 
   return {
     rawQuery: q,
@@ -371,7 +390,8 @@ export function compileDeepResearchDossier({ query = '', appData = {}, liveSearc
     .split(/[^a-z0-9]+/)
     .filter(w => w.length >= 3 && !['the', 'and', 'for', 'about', 'with', 'how', 'are', 'min', 'pod', 'podcast'].includes(w));
   for (const p of roomPlayers.slice(0, 6)) {
-    const last = p.name.split(' ').slice(-1)[0]?.toLowerCase();
+    const cleanPName = String(p.name || '').replace(/\s+(?:jr\.?|sr\.?|ii|iii|iv|v)(?=$|[^a-z])/gi, '').trim();
+    const last = cleanPName.split(/\s+/).slice(-1)[0]?.toLowerCase();
     if (last && last.length >= 4) keywords.push(last);
   }
 
@@ -694,7 +714,7 @@ export function buildNotebookLmPodcastScript({
         speaker: 'Marcus',
         text: `So let's look at who's healthy and carrying the load right now. ${lead.name} is logging a ${lead.snapPct} percent snap share${
           lead.spokenStat ? `, posting ${lead.spokenStat}` : ''
-        }.${lead.beatNote ? ` ${cleanSentence(lead.beatNote.split('.')[0])}.` : ''}`
+        }.${lead.beatNote ? ` ${cleanSentence(extractLeadSentencesSafe(lead.beatNote, 1))}.` : ''}`
       },
       ...(second
         ? [
@@ -837,7 +857,7 @@ export function buildNotebookLmPodcastScript({
   for (let i = 0; i < extraPlayers.length; i++) {
     const ep = extraPlayers[i];
     const statPhrase = ep.statLine ? ` with ${ep.statLine}` : '';
-    const notePhrase = ep.beatNote ? ` ${cleanSentence(ep.beatNote.split('.').slice(0, 2).join('.'))}.` : '';
+    const notePhrase = ep.beatNote ? ` ${cleanSentence(extractLeadSentencesSafe(ep.beatNote, 2))}.` : '';
     candidateModules.push([
       {
         speaker: i % 2 === 0 ? 'Marcus' : solo ? 'Marcus' : 'Elena',
@@ -1004,7 +1024,7 @@ export function buildDeepScoutingAnalysisMarkdown({
       const capStr = p.cap2026 ? `2026 Cap \`${formatCompactDollars(p.cap2026)}\`` : `Bucket \`${p.rosterBucket}\``;
       const rasStr = p.ras != null ? ` • RAS \`${p.ras}/10\`` : '';
       const statStr = p.statLine ? ` • **2026 Production**: ${p.statLine}` : '';
-      const noteStr = p.beatNote ? ` — *${cleanSentence(p.beatNote.split('.')[0])}.*` : '';
+      const noteStr = p.beatNote ? ` — *${cleanSentence(extractLeadSentencesSafe(p.beatNote, 1))}.*` : '';
       return `* **${p.name} (#${p.jersey ?? '—'}, ${p.position})**: \`${p.snapPct}%\` snaps${rasStr} • ${capStr} • Health \`${p.playBadge || p.healthStatus}\`${statStr}${noteStr}`;
     });
     sections.push(`#### 2. Active Available Rotation & 2026 Efficiency\n${activeBullets.join('\n')}`);
@@ -1081,11 +1101,27 @@ export function buildDeepScoutingAnalysisMarkdown({
     'Early-down efficiency, third-down protection, and red-zone execution on both sidelines will swing the game script.';
   const rawSpread = String(d.matchup?.betting?.spread || '');
   const rawOu = Number(d.matchup?.betting?.overUnder);
-  const spreadNumMatch = rawSpread.match(/([+-]?\d+(?:\.\d+)?)/);
+  const spreadCleaned = rawSpread.replace(/\b49ers\b/gi, 'SF');
+  const isSpreadPk = /\b(?:pk|pick(?:'em|\s*em)?|even)\b/i.test(spreadCleaned);
+  const spreadNumMatch =
+    spreadCleaned.match(/([+-]\d+(?:\.\d+)?)/) ||
+    spreadCleaned.match(/(?:^|[\s:])(\d+(?:\.\d+)?)\b/);
   let impliedScoreClause = '';
-  if (spreadNumMatch && Number.isFinite(rawOu) && rawOu > 25) {
-    const lineVal = Number(spreadNumMatch[1]);
-    const ourFav = new RegExp(`\\b${teamAbbr}\\b`, 'i').test(rawSpread) ? lineVal < 0 : lineVal > 0;
+  if ((isSpreadPk || spreadNumMatch) && Number.isFinite(rawOu) && rawOu > 25) {
+    const lineVal = isSpreadPk ? 0 : Number(spreadNumMatch[1]);
+    const teamAbbrAliases = [teamAbbr, teamNick, teamCity]
+      .concat(teamAbbr === 'WAS' ? ['WSH'] : teamAbbr === 'JAX' ? ['JAC'] : teamAbbr === 'LAR' ? ['LA'] : teamAbbr === 'LV' ? ['LVR'] : [])
+      .filter(Boolean)
+      .map(escapeRegexLiteral);
+    const ourMentioned = new RegExp(`\\b(?:${teamAbbrAliases.join('|')})\\b`, 'i').test(spreadCleaned);
+    const oppNickToken = oppName ? oppName.split(/\s+/).slice(-1)[0] : '';
+    const oppAbbrRaw = String(d.matchup?.oppAbbr || '').trim();
+    const oppAliases = [oppAbbrRaw, oppNickToken]
+      .concat(oppAbbrRaw === 'WAS' ? ['WSH'] : oppAbbrRaw === 'JAX' ? ['JAC'] : oppAbbrRaw === 'LAR' ? ['LA'] : oppAbbrRaw === 'LV' ? ['LVR'] : [])
+      .filter(Boolean)
+      .map(escapeRegexLiteral);
+    const oppMentioned = !ourMentioned && oppAliases.length > 0 && new RegExp(`\\b(?:${oppAliases.join('|')})\\b`, 'i').test(spreadCleaned);
+    const ourFav = ourMentioned ? lineVal < 0 : oppMentioned ? lineVal > 0 : lineVal < 0;
     const absSpread = Math.abs(lineVal);
     const ourImplied = ((rawOu + (ourFav ? absSpread : -absSpread)) / 2).toFixed(1);
     const oppImplied = ((rawOu - (ourFav ? absSpread : -absSpread)) / 2).toFixed(1);
