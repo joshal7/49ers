@@ -36,7 +36,10 @@ import {
   resolveExplicitQueryTeam
 } from '../src/config/teamRegistry.js';
 import {
+  extractRssCanonicalLink,
   extractRssChannelTzOffset,
+  extractRssHeroImageUrl,
+  extractRssPubDateRaw,
   parseRssPubDateMs,
   resolveTeamBeatRssFeeds
 } from '../scripts/lib/teamMediaFeeds.mjs';
@@ -2036,7 +2039,7 @@ export default {
           readLocalTeamJson('reporters.json'),
           readLocalTeamJson('roster.json')
         ]);
-        const teamExtraRssFeeds = resolveTeamBeatRssFeeds(team, teamReportersJson).slice(0, 6);
+        const teamExtraRssFeeds = resolveTeamBeatRssFeeds(team, teamReportersJson).slice(0, 7);
         const edgeFilmAndBeatXSpecs = selectEdgeLiveWireXSpecs(team, teamReportersJson, 4);
 
         let teamXStatus = 0;
@@ -2120,7 +2123,11 @@ export default {
           ),
           ...teamExtraRssFeeds.map(src =>
             fetch(src.url, {
-              headers: { 'User-Agent': 'NflTeamsEdge/2.1' },
+              headers: {
+                'User-Agent':
+                  'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
+                Accept: 'application/rss+xml, application/atom+xml, application/xml, text/xml;q=0.9, */*;q=0.8'
+              },
               signal: AbortSignal.timeout(3800)
             })
               .then(r => (r.ok ? r.text() : ''))
@@ -2504,21 +2511,20 @@ export default {
           scanXmlForX(xml);
           const channelTzOffset = extractRssChannelTzOffset(xml);
           const blocks = xml.match(/<(?:item|entry)\b[\s\S]*?<\/(?:item|entry)>/gi) || [];
-          for (const block of blocks.slice(0, 12)) {
+          const maxBlocks = Math.max(4, Math.min(14, Number(src.maxItems) || 12));
+          for (const block of blocks.slice(0, maxBlocks)) {
             const title = decodeWorkerXml((block.match(/<title[^>]*>([\s\S]*?)<\/title>/i) || [])[1] || '');
             const summary = decodeWorkerXml(
               (block.match(/<(description|summary|content:encoded|content)[^>]*>([\s\S]*?)<\/\1>/i) || [])[2] || ''
             ).slice(0, 240);
-            const link = extractWorkerRssLink(block);
-            const pubRaw = decodeWorkerXml(
-              (block.match(/<(pubDate|published|updated)[^>]*>([\s\S]*?)<\/\1>/i) || [])[2] || ''
-            );
+            const link = extractRssCanonicalLink(block, src);
+            const pubRaw = extractRssPubDateRaw(block);
             const creator = decodeWorkerXml(
               (block.match(/<dc:creator[^>]*>([\s\S]*?)<\/dc:creator>/i) || [])[1] ||
                 (block.match(/<author>[\s\S]*?<name>([^<]+)<\/name>/i) || [])[1] ||
                 ''
             );
-            const img = extractWorkerRssImg(block);
+            const img = extractRssHeroImageUrl(block);
             if (!title || !/^https:\/\//i.test(link) || seenUrls.has(link)) continue;
             if (isPromotionalAdvertisement({ type: 'article', title, summary, url: link })) continue;
             if (isCommercialFantasyOrBettingFiller(title, summary, link) || isStaleSeasonHeadline(title)) continue;
@@ -2537,7 +2543,8 @@ export default {
               outletId: src.outletId,
               outletName: src.outletName,
               author: creator || src.outletName,
-              trustTier: src.trustTier
+              trustTier: src.trustTier,
+              isOriginalAnalysis: Boolean(src.isOriginalAnalysis)
             });
           }
         });

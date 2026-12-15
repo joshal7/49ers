@@ -2,9 +2,10 @@
  * Unified 32-Team Local Beat RSS & Curated YouTube Film Channel Registry
  *
  * Gives ALL 32 NFL clubs equal high-SNR local beat article + embedded-X video/GIF coverage:
- *  - Verified SB Nation club blog RSS (`/rss/current.xml`, auto-derived from `config/reporters/<abbr>.json`)
- *  - Verified USA Today NFL Wire RSS (`https://<wireSlug>.usatoday.com/feed/`)
- *  - High-SNR regional TV/radio/independent beat RSS feeds where available
+ *  - Verified SB Nation club blog Atom feeds (`/rss/index.xml`, auto-derived from `config/reporters/<abbr>.json`)
+ *  - Verified USA Today NFL Wire feeds (site-scoped Bing News RSS cleanly unwrapped to direct `https://<wireSlug>.usatoday.com/...` URLs since Gannett discontinued `/feed/` with HTTP 402)
+ *  - Verified high-SNR regional TV/radio/independent beat & All-22 analysis RSS feeds across all 32 clubs
+ *  - Verified A to Z Sports per-team beat RSS feeds across all 32 clubs
  *  - Curated official & local All-22 film YouTube channel IDs
  */
 
@@ -34,7 +35,7 @@ export const USA_TODAY_WIRE_SLUG_BY_ABBR = Object.freeze({
   NO: 'saintswire',
   NYG: 'giantswire',
   NYJ: 'jetswire',
-  PHI: 'eagleswire',
+  PHI: 'theeagleswire',
   PIT: 'steelerswire',
   SEA: 'seahawkswire',
   SF: 'ninerswire',
@@ -44,23 +45,159 @@ export const USA_TODAY_WIRE_SLUG_BY_ABBR = Object.freeze({
 });
 
 /**
- * Additional high-SNR regional beat RSS feeds beyond Club Official, PFR, ESPN, SB Nation & USA Today Wire.
+ * Builds a fresh, date-sorted Bing News site-scoped RSS query URL for free publishers that
+ * discontinued native `/feed/` XML (e.g., Gannett's 32 USA Today NFL Wire subdomains) or gate
+ * direct RSS behind Cloudflare bot checks. Every item's `<link>` is unwrapped to its direct
+ * canonical `https://<siteHost>/...` publisher URL via `extractRssCanonicalLink`.
+ */
+export function buildBingNewsSiteRssUrl(siteHost = '', teamQuery = '') {
+  const host = String(siteHost || '').trim().replace(/^https?:\/\//i, '').replace(/\/.*$/, '');
+  const queryTerm = String(teamQuery || '').trim();
+  const q = queryTerm ? `site:${host} ${queryTerm}` : `site:${host}`;
+  return `https://www.bing.com/news/search?q=${encodeURIComponent(q)}&format=rss&qft=sortbydate%3d%221%22`;
+}
+
+/**
+ * Additional verified free, high-SNR regional beat, flagship radio/TV, and independent analysis RSS
+ * feeds beyond Club Official, PFR, ESPN, SB Nation, USA Today Wire, and A to Z Sports.
  */
 export const EXTRA_TEAM_BEAT_RSS_BY_ABBR = Object.freeze({
-  SF: [
-    { outletId: 'nbcsba', outletName: 'NBC Sports Bay Area', url: 'https://www.nbcsportsbayarea.com/nfl/san-francisco-49ers/?rss=1', trustTier: 1 },
-    { outletId: '49ers_webzone', outletName: '49ers Webzone', url: 'https://feeds.feedburner.com/49erswebzone', trustTier: 2 },
-    { outletId: 'sf_standard', outletName: 'The SF Standard', url: 'https://www.sfstandard.com/sports/feed/', trustTier: 2, filterByTeam: true },
-    { outletId: 'knbr_radio', outletName: 'KNBR', url: 'https://www.knbr.com/category/49ers/feed/', trustTier: 2 }
+  ARI: [
+    { outletId: 'arizona_sports', outletName: 'Arizona Sports 98.7', url: 'https://arizonasports.com/category/arizona-cardinals/feed/', trustTier: 1 }
   ],
-  PHI: [
-    { outletId: 'nbcs_phi', outletName: 'NBC Sports Philadelphia', url: 'https://www.nbcsportsphiladelphia.com/nfl/philadelphia-eagles/?rss=1', trustTier: 1 }
+  ATL: [
+    { outletId: 'sportstalkatl', outletName: 'SportsTalkATL', url: 'https://www.sportstalkatl.com/feed/', trustTier: 2, filterByTeam: true }
   ],
-  NE: [
-    { outletId: 'nbcs_bos', outletName: 'NBC Sports Boston', url: 'https://www.nbcsportsboston.com/nfl/new-england-patriots/?rss=1', trustTier: 1 }
+  BAL: [
+    { outletId: 'russell_street_report', outletName: 'Russell Street Report', url: 'https://russellstreetreport.com/feed/', trustTier: 2, isOriginalAnalysis: true }
+  ],
+  CAR: [
+    { outletId: 'wcnc_panthers', outletName: 'WCNC Charlotte', url: 'https://www.wcnc.com/feeds/syndication/rss/sports/nfl/panthers', trustTier: 2 }
   ],
   CHI: [
-    { outletId: 'nbcs_chi', outletName: 'NBC Sports Chicago', url: 'https://www.nbcsportschicago.com/nfl/chicago-bears/?rss=1', trustTier: 1 }
+    { outletId: 'bleacher_nation_bears', outletName: 'Bleacher Nation', url: 'https://www.bleachernation.com/bears/feed/', trustTier: 2, filterByTeam: true, isOriginalAnalysis: true }
+  ],
+  CIN: [
+    { outletId: 'wcpo_bengals', outletName: 'WCPO 9 Cincinnati', url: 'https://www.wcpo.com/sports/football/bengals.rss', trustTier: 2 },
+    { outletId: 'local12_bengals', outletName: 'Local 12 Cincinnati', url: 'https://local12.com/sports/bengals.rss', trustTier: 2 }
+  ],
+  CLE: [
+    { outletId: 'browns_nation', outletName: 'Browns Nation', url: 'https://www.brownsnation.com/feed/', trustTier: 2 }
+  ],
+  DAL: [
+    { outletId: 'inside_the_star', outletName: 'Inside The Star', url: 'https://insidethestar.com/feed/', trustTier: 2, isOriginalAnalysis: true }
+  ],
+  DEN: [
+    { outletId: 'dnvr_broncos', outletName: 'DNVR Sports', url: 'https://thednvr.com/category/broncos/feed/', trustTier: 2, isOriginalAnalysis: true },
+    { outletId: 'mile_high_sports', outletName: 'Mile High Sports', url: 'https://milehighsports.com/category/broncos/feed/', trustTier: 2 }
+  ],
+  GB: [
+    { outletId: 'cheesehead_tv', outletName: 'Cheesehead TV', url: 'https://cheeseheadtv.com/rss.xml', trustTier: 2, isOriginalAnalysis: true },
+    { outletId: 'packers_talk', outletName: 'Packers Talk', url: 'https://packerstalk.com/feed/', trustTier: 2 }
+  ],
+  HOU: [
+    { outletId: 'khou_texans', outletName: 'KHOU 11 Houston', url: 'https://www.khou.com/feeds/syndication/rss/sports/nfl/texans', trustTier: 2 }
+  ],
+  IND: [
+    { outletId: '1075_the_fan', outletName: '107.5 The Fan', url: 'https://1075thefan.com/category/colts/feed/', trustTier: 2 }
+  ],
+  JAX: [
+    { outletId: 'news4jax_jaguars', outletName: 'News4JAX', url: 'https://www.news4jax.com/arc/outboundfeeds/rss/category/sports/?outputType=xml', trustTier: 2, filterByTeam: true }
+  ],
+  KC: [
+    { outletId: 'kshb_chiefs', outletName: 'KSHB 41 Kansas City', url: 'https://www.kshb.com/sports/football/chiefs.rss', trustTier: 2 }
+  ],
+  LAC: [
+    {
+      outletId: 'lafb_chargers',
+      outletName: 'LAFB Network',
+      url: buildBingNewsSiteRssUrl('lafbnetwork.com', 'Chargers'),
+      trustTier: 2,
+      filterByTeam: true,
+      isBingNewsFeed: true,
+      expectedHostSuffix: 'lafbnetwork.com'
+    }
+  ],
+  LAR: [
+    { outletId: 'rams_newswire', outletName: 'Rams Newswire', url: 'https://ramsnewswire.com/feed/', trustTier: 2 },
+    {
+      outletId: 'lafb_rams',
+      outletName: 'LAFB Network',
+      url: buildBingNewsSiteRssUrl('lafbnetwork.com', 'Rams'),
+      trustTier: 2,
+      filterByTeam: true,
+      isBingNewsFeed: true,
+      expectedHostSuffix: 'lafbnetwork.com'
+    }
+  ],
+  LV: [
+    { outletId: 'raiders_beat', outletName: 'Raiders Beat', url: 'https://www.raidersbeat.com/feed/', trustTier: 2 }
+  ],
+  MIA: [
+    { outletId: 'dolphins_talk', outletName: 'DolphinsTalk', url: 'https://dolphinstalk.com/feed/', trustTier: 2 }
+  ],
+  MIN: [
+    { outletId: 'vikings_territory', outletName: 'Vikings Territory', url: 'https://vikingsterritory.com/feed/', trustTier: 2 },
+    { outletId: 'zone_coverage', outletName: 'Zone Coverage', url: 'https://zonecoverage.com/feed/', trustTier: 2, filterByTeam: true, isOriginalAnalysis: true },
+    { outletId: 'purple_ptsd', outletName: 'PurplePTSD', url: 'https://purpleptsd.com/feed/', trustTier: 2 }
+  ],
+  NE: [
+    { outletId: 'nbcs_bos', outletName: 'NBC Sports Boston', url: 'https://www.nbcsportsboston.com/nfl/new-england-patriots/?rss=1', trustTier: 1 },
+    { outletId: 'boston_com_patriots', outletName: 'Boston.com', url: 'https://www.boston.com/tag/new-england-patriots/feed/', trustTier: 1 }
+  ],
+  NO: [
+    { outletId: 'crescent_city_sports', outletName: 'Crescent City Sports', url: 'https://crescentcitysports.com/category/new-orleans-saints/feed/', trustTier: 2 }
+  ],
+  NYG: [
+    { outletId: 'big_blue_interactive', outletName: 'Big Blue Interactive', url: 'https://www.bigblueinteractive.com/feed/', trustTier: 2, isOriginalAnalysis: true }
+  ],
+  NYJ: [
+    { outletId: 'jet_nation', outletName: 'JetNation', url: 'https://www.jetnation.com/feed/', trustTier: 2 }
+  ],
+  PHI: [
+    { outletId: 'nbcs_phi', outletName: 'NBC Sports Philadelphia', url: 'https://www.nbcsportsphiladelphia.com/nfl/philadelphia-eagles/?rss=1', trustTier: 1 },
+    {
+      outletId: 'phillyvoice_eagles',
+      outletName: 'PhillyVoice',
+      url: buildBingNewsSiteRssUrl('phillyvoice.com', 'Eagles'),
+      trustTier: 1,
+      filterByTeam: true,
+      isBingNewsFeed: true,
+      isOriginalAnalysis: true,
+      expectedHostSuffix: 'phillyvoice.com'
+    },
+    { outletId: 'iggles_blitz', outletName: 'Iggles Blitz', url: 'https://igglesblitz.com/feed/', trustTier: 2, isOriginalAnalysis: true }
+  ],
+  PIT: [
+    { outletId: 'steelers_depot', outletName: 'Steelers Depot', url: 'https://steelersdepot.com/feed/', trustTier: 1, isOriginalAnalysis: true },
+    { outletId: 'steelers_now', outletName: 'Steelers Now', url: 'https://steelersnow.com/feed/', trustTier: 2 }
+  ],
+  SEA: [
+    { outletId: 'hawk_blogger', outletName: 'Hawk Blogger', url: 'https://www.hawkblogger.com/feed/', trustTier: 2, isOriginalAnalysis: true },
+    { outletId: 'seahawks_draft_blog', outletName: 'Seahawks Draft Blog', url: 'https://seahawksdraftblog.com/feed/', trustTier: 2, isOriginalAnalysis: true },
+    { outletId: 'seattle_sports_710', outletName: 'Seattle Sports 710', url: 'https://sports.mynorthwest.com/feed/', trustTier: 1, filterByTeam: true }
+  ],
+  SF: [
+    { outletId: 'nbcsba', outletName: 'NBC Sports Bay Area', url: 'https://www.nbcsportsbayarea.com/nfl/san-francisco-49ers/?rss=1', trustTier: 1 },
+    { outletId: 'sf_standard', outletName: 'The SF Standard', url: 'https://www.sfstandard.com/sports/feed/', trustTier: 2, filterByTeam: true },
+    { outletId: '49ers_webzone', outletName: '49ers Webzone', url: 'https://feeds.feedburner.com/49erswebzone', trustTier: 2, maxItems: 10 },
+    { outletId: 'knbr_radio', outletName: 'KNBR', url: 'https://www.knbr.com/category/49ers/feed/', trustTier: 2 }
+  ],
+  TB: [
+    {
+      outletId: 'pewter_report',
+      outletName: 'Pewter Report',
+      url: buildBingNewsSiteRssUrl('pewterreport.com', 'Buccaneers'),
+      trustTier: 1,
+      filterByTeam: true,
+      isBingNewsFeed: true,
+      isOriginalAnalysis: true,
+      expectedHostSuffix: 'pewterreport.com'
+    },
+    { outletId: 'joe_bucs_fan', outletName: 'JoeBucsFan', url: 'https://www.joebucsfan.com/feed/', trustTier: 2 }
+  ],
+  TEN: [
+    { outletId: 'wkrn_titans', outletName: 'WKRN News 2', url: 'https://www.wkrn.com/sports/tennessee-titans/feed/', trustTier: 2 }
   ],
   WAS: [
     { outletId: 'nbcs_was', outletName: 'NBC4 Washington', url: 'https://www.nbcwashington.com/tag/washington-commanders/feed/', trustTier: 1, filterByTeam: true }
@@ -212,7 +349,56 @@ export const TEAM_CURATED_YOUTUBE_CHANNELS_BY_ABBR = Object.freeze({
 });
 
 /**
+ * Canonical SB Nation club analysis blog registry for all 32 NFL clubs.
+ * Ensures SB Nation `/rss/index.xml` is ALWAYS resolved even if `reportersData` is omitted.
+ */
+export const SB_NATION_BLOG_BY_ABBR = Object.freeze({
+  ARI: { outletId: 'revenge_of_the_birds', outletName: 'Revenge of the Birds', baseUrl: 'https://www.revengeofthebirds.com' },
+  ATL: { outletId: 'the_falcoholic', outletName: 'The Falcoholic', baseUrl: 'https://www.thefalcoholic.com' },
+  BAL: { outletId: 'baltimore_beatdown', outletName: 'Baltimore Beatdown', baseUrl: 'https://www.baltimorebeatdown.com' },
+  BUF: { outletId: 'buffalo_rumblings', outletName: 'Buffalo Rumblings', baseUrl: 'https://www.buffalorumblings.com' },
+  CAR: { outletId: 'cat_scratch_reader', outletName: 'Cat Scratch Reader', baseUrl: 'https://www.catscratchreader.com' },
+  CHI: { outletId: 'windy_city_gridiron', outletName: 'Windy City Gridiron', baseUrl: 'https://www.windycitygridiron.com' },
+  CIN: { outletId: 'cincy_jungle', outletName: 'Cincy Jungle', baseUrl: 'https://www.cincyjungle.com' },
+  CLE: { outletId: 'dawgs_by_nature', outletName: 'Dawgs By Nature', baseUrl: 'https://www.dawgsbynature.com' },
+  DAL: { outletId: 'blogging_the_boys', outletName: 'Blogging The Boys', baseUrl: 'https://www.bloggingtheboys.com' },
+  DEN: { outletId: 'mile_high_report', outletName: 'Mile High Report', baseUrl: 'https://www.milehighreport.com' },
+  DET: { outletId: 'pride_of_detroit', outletName: 'Pride of Detroit', baseUrl: 'https://www.prideofdetroit.com' },
+  GB: { outletId: 'acme_packing_company', outletName: 'Acme Packing Company', baseUrl: 'https://www.acmepackingcompany.com' },
+  HOU: { outletId: 'battle_red_blog', outletName: 'Battle Red Blog', baseUrl: 'https://www.battleredblog.com' },
+  IND: { outletId: 'stampede_blue', outletName: 'Stampede Blue', baseUrl: 'https://www.stampedeblue.com' },
+  JAX: { outletId: 'big_cat_country', outletName: 'Big Cat Country', baseUrl: 'https://www.bigcatcountry.com' },
+  KC: { outletId: 'arrowhead_pride', outletName: 'Arrowhead Pride', baseUrl: 'https://www.arrowheadpride.com' },
+  LAC: { outletId: 'bolts_from_the_blue', outletName: 'Bolts From The Blue', baseUrl: 'https://www.boltsfromtheblue.com' },
+  LAR: { outletId: 'turf_show_times', outletName: 'Turf Show Times', baseUrl: 'https://www.turfshowtimes.com' },
+  LV: { outletId: 'silver_and_black_pride', outletName: 'Silver And Black Pride', baseUrl: 'https://www.silverandblackpride.com' },
+  MIA: { outletId: 'the_phinsider', outletName: 'The Phinsider', baseUrl: 'https://www.thephinsider.com' },
+  MIN: { outletId: 'daily_norseman', outletName: 'Daily Norseman', baseUrl: 'https://www.dailynorseman.com' },
+  NE: { outletId: 'pats_pulpit', outletName: 'Pats Pulpit', baseUrl: 'https://www.patspulpit.com' },
+  NO: { outletId: 'canal_street_chronicles', outletName: 'Canal Street Chronicles', baseUrl: 'https://www.canalstreetchronicles.com' },
+  NYG: { outletId: 'big_blue_view', outletName: 'Big Blue View', baseUrl: 'https://www.bigblueview.com' },
+  NYJ: { outletId: 'gang_green_nation', outletName: 'Gang Green Nation', baseUrl: 'https://www.ganggreennation.com' },
+  PHI: { outletId: 'bleeding_green_nation', outletName: 'Bleeding Green Nation', baseUrl: 'https://www.bleedinggreennation.com' },
+  PIT: { outletId: 'behind_the_steel_curtain', outletName: 'Behind The Steel Curtain', baseUrl: 'https://www.behindthesteelcurtain.com' },
+  SEA: { outletId: 'field_gulls', outletName: 'Field Gulls', baseUrl: 'https://www.fieldgulls.com' },
+  SF: { outletId: 'niners_nation', outletName: 'Niners Nation', baseUrl: 'https://www.ninersnation.com' },
+  TB: { outletId: 'bucs_nation', outletName: 'Bucs Nation', baseUrl: 'https://www.bucsnation.com' },
+  TEN: { outletId: 'music_city_miracles', outletName: 'Music City Miracles', baseUrl: 'https://www.musiccitymiracles.com' },
+  WAS: { outletId: 'hogs_haven', outletName: 'Hogs Haven', baseUrl: 'https://www.hogshaven.com' }
+});
+
+const USA_TODAY_WIRE_DISPLAY_NAME_OVERRIDES = Object.freeze({
+  SF: 'Niners Wire',
+  TB: 'Bucs Wire'
+});
+
+/**
  * Resolves all high-SNR local beat RSS feeds for any of the 32 NFL clubs.
+ * Ordering is intentional so Edge Worker slices always prioritize:
+ *   1. SB Nation club analysis blog (`/rss/index.xml`, original film/analytics)
+ *   2. USA Today NFL Wire (site-scoped Bing News RSS unwrapped to direct `*.usatoday.com` URLs)
+ *   3. Regional high-SNR TV/radio/independent beat & All-22 analysis sites
+ *   4. A to Z Sports per-team beat RSS (verified 32/32 active)
  */
 export function resolveTeamBeatRssFeeds(team, reportersData = null) {
   const abbr = String(team?.abbr || '').toUpperCase();
@@ -224,43 +410,222 @@ export function resolveTeamBeatRssFeeds(team, reportersData = null) {
     feeds.push(f);
   };
 
-  // 1. SB Nation team blog RSS (auto-discovered from `config/reporters/<abbr>.json` `blog_analysis` outlet)
+  // 1. SB Nation team blog Atom RSS (direct `/rss/index.xml` avoids `/rss/current.xml` 301 redirect)
   const outlets = Array.isArray(reportersData?.outlets) ? reportersData.outlets : [];
   const sbNationOutlet = outlets.find(
     o =>
       o?.type === 'blog_analysis' &&
       /^https:\/\/(?:www\.)?[a-z0-9-]+\.com\/?$/i.test(String(o.url || '').trim())
   );
-  if (sbNationOutlet) {
-    const base = String(sbNationOutlet.url).trim().replace(/\/+$/, '');
+  const sbFallback = SB_NATION_BLOG_BY_ABBR[abbr];
+  if (sbNationOutlet || sbFallback) {
+    const base = String(sbNationOutlet?.url || sbFallback.baseUrl).trim().replace(/\/+$/, '');
     push({
-      outletId: sbNationOutlet.id,
-      outletName: sbNationOutlet.name.replace(/\s*\(SB Nation\)\s*$/i, '').trim(),
-      url: `${base}/rss/current.xml`,
-      trustTier: Number(sbNationOutlet.tier) || 2
+      outletId: sbNationOutlet?.id || sbFallback.outletId,
+      outletName: String(sbNationOutlet?.name || sbFallback.outletName).replace(/\s*\(SB Nation\)\s*$/i, '').trim(),
+      url: `${base}/rss/index.xml`,
+      trustTier: Number(sbNationOutlet?.tier) || 2,
+      isOriginalAnalysis: true
     });
   }
 
-  // 2. USA Today NFL Wire RSS (all 32 teams)
+  // 2. USA Today NFL Wire (all 32 teams via date-sorted Bing News site-scoped RSS, unwrapped to direct canonical URLs)
   const wireSlug = USA_TODAY_WIRE_SLUG_BY_ABBR[abbr];
   if (wireSlug) {
+    const wireHost = `${wireSlug}.usatoday.com`;
+    const wireDisplayName = USA_TODAY_WIRE_DISPLAY_NAME_OVERRIDES[abbr] || `${team?.nickname || abbr} Wire`;
     push({
-      outletId: `${wireSlug}_rss`,
-      outletName: `${team.nickname} Wire`,
-      url: `https://${wireSlug}.usatoday.com/feed/`,
-      trustTier: 2
+      outletId: abbr === 'SF' ? 'niners_wire' : `${wireSlug}_rss`,
+      outletName: wireDisplayName,
+      url: buildBingNewsSiteRssUrl(wireHost, team?.nickname || ''),
+      trustTier: 2,
+      filterByTeam: true,
+      isBingNewsFeed: true,
+      expectedHostSuffix: wireHost
     });
   }
 
-  // 3. Regional high-SNR TV/radio/beat RSS feeds
+  // 3. Regional high-SNR TV/radio/independent beat & analysis RSS feeds
   for (const extra of EXTRA_TEAM_BEAT_RSS_BY_ABBR[abbr] || []) {
     push(extra);
+  }
+
+  // 4. A to Z Sports per-team beat RSS (verified 32/32 free WordPress RSS)
+  const fullNameSlug = String(team?.fullName || '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-|-$/g, '');
+  if (fullNameSlug) {
+    push({
+      outletId: `atoz_${abbr.toLowerCase()}`,
+      outletName: 'A to Z Sports',
+      url: `https://atozsports.com/nfl/${fullNameSlug}-news/feed/`,
+      trustTier: 2
+    });
   }
 
   return feeds;
 }
 
 const EXPLICIT_TZ_RE = /(?:[+-]\d{2}:?\d{2}|Z|\b(?:GMT|UTC|EST|EDT|CST|CDT|MST|MDT|PST|PDT)\b)\s*$/i;
+
+function decodeBasicXmlEntities(str = '') {
+  return String(str || '')
+    .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1')
+    .replace(/&amp;/g, '&')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;/g, "'")
+    .trim();
+}
+
+/**
+ * Unwraps a Bing News RSS `apiclick.aspx?...&url=...` redirect link into its direct canonical
+ * `https://` publisher URL, validating an optional expected hostname suffix.
+ */
+export function unwrapBingNewsLink(rawLink = '', expectedHostSuffix = '') {
+  const s = decodeBasicXmlEntities(rawLink);
+  if (!s) return '';
+  let candidate = s;
+  try {
+    const parsed = new URL(s.startsWith('http://') ? `https://${s.slice(7)}` : s);
+    if (/(?:^|\.)bing\.com$/i.test(parsed.hostname) && /\/news\/apiclick/i.test(parsed.pathname)) {
+      const inner = parsed.searchParams.get('url');
+      if (!inner) return '';
+      candidate = inner.trim();
+    }
+  } catch {
+    return '';
+  }
+  if (candidate.startsWith('http://')) candidate = `https://${candidate.slice(7)}`;
+  if (!/^https:\/\//i.test(candidate)) return '';
+  if (expectedHostSuffix) {
+    try {
+      const host = new URL(candidate).hostname.toLowerCase();
+      const suffix = String(expectedHostSuffix).toLowerCase().replace(/^\.+/, '');
+      if (host !== suffix && !host.endsWith(`.${suffix}`)) return '';
+    } catch {
+      return '';
+    }
+  }
+  return candidate;
+}
+
+/**
+ * Extracts the canonical direct `https://` article link from an RSS 2.0 `<item>` or Atom `<entry>`,
+ * cleanly unwrapping Bing News RSS redirect URLs when `spec.isBingNewsFeed` is enabled.
+ */
+export function extractRssCanonicalLink(block = '', spec = null) {
+  const raw =
+    (block.match(/<link\b[^>]*\brel=["']alternate["'][^>]*\bhref=["']([^"']+)["']/i) || [])[1] ||
+    (block.match(/<link\b[^>]*\bhref=["']([^"']+)["'][^>]*\brel=["']alternate["']/i) || [])[1] ||
+    (block.match(/<link\b[^>]*\bhref=["']([^"']+)["']/i) || [])[1] ||
+    (block.match(/<link\b[^>]*>([\s\S]*?)<\/link>/i) || [])[1] ||
+    '';
+  const decoded = decodeBasicXmlEntities(raw);
+  if (!decoded) return '';
+  if (spec?.isBingNewsFeed || /bing\.com\/news\/apiclick/i.test(decoded)) {
+    return unwrapBingNewsLink(decoded, spec?.expectedHostSuffix || '');
+  }
+  const normalized = decoded.startsWith('http://') ? `https://${decoded.slice(7)}` : decoded;
+  return /^https:\/\//i.test(normalized) ? normalized : '';
+}
+
+/**
+ * Extracts the best publication timestamp string from an RSS/Atom entry.
+ * Crucially prefers `<pubDate>` (RSS 2.0) and `<published>` (Atom) over pre-publish draft `<updated>`
+ * timestamps (Vox Media / SB Nation WordPress VIP Atom feeds emit `<updated>` BEFORE `<published>`,
+ * where scheduled morning posts carry the prior evening's draft save in `<updated>` — 2 to 17h stale!).
+ * When both `<published>` and `<updated>` exist, returns whichever is newer (respecting genuine
+ * post-publish updates while preventing pre-publish drafts from backdating articles).
+ */
+export function extractRssPubDateRaw(block = '') {
+  const pubDate = decodeBasicXmlEntities((block.match(/<pubDate[^>]*>([\s\S]*?)<\/pubDate>/i) || [])[1] || '');
+  if (pubDate) return pubDate;
+  const published = decodeBasicXmlEntities((block.match(/<published[^>]*>([\s\S]*?)<\/published>/i) || [])[1] || '');
+  const updated = decodeBasicXmlEntities((block.match(/<updated[^>]*>([\s\S]*?)<\/updated>/i) || [])[1] || '');
+  if (published && updated) {
+    const pubMs = Date.parse(published);
+    const updMs = Date.parse(updated);
+    if (Number.isFinite(pubMs) && Number.isFinite(updMs)) {
+      return updMs > pubMs ? updated : published;
+    }
+    return published;
+  }
+  return published || updated || '';
+}
+
+const RSS_IMG_TRACKER_OR_ICON_RE =
+  /(?:pixel|tracker|beacon|1x1|fb-og-image|gravatar|emoji|s\.w\.org\/images\/core|doubleclick|googlesyndication|scorecardresearch|feeds\.feedburner\.com\/~|\/avatars?\/|\/icons?\/|logo[_-]?small|favicon)/i;
+
+/**
+ * Upgrades Bing News `<News:Image>` URLs (`http://www.bing.com/th?id=...&pid=News`) to crisp HTTPS
+ * 16:9 editorial thumbnails (`w=660&h=372&c=14`).
+ */
+export function normalizeBingNewsThumb(rawImg = '') {
+  const s = decodeBasicXmlEntities(rawImg);
+  if (!s) return '';
+  let u = s.startsWith('http://') ? `https://${s.slice(7)}` : s;
+  if (!/^https:\/\//i.test(u)) return '';
+  if (/^https:\/\/(?:www\.)?bing\.com\/th\?/i.test(u) && !/[?&]w=\d+/i.test(u)) {
+    u = `${u}&w=660&h=372&c=14`;
+  }
+  return u;
+}
+
+/**
+ * Extracts a clean HTTPS editorial hero image URL from an RSS/Atom `<item>` or `<entry>`:
+ *  1. `<media:content>` / `<media:thumbnail>` (excluding video streams)
+ *  2. `<enclosure>` image URLs
+ *  3. `<News:Image>` (Bing News RSS thumbnails, upgraded to HTTPS 660x372)
+ *  4. First editorial `<img src="https://...">` inside `<content>` / `<content:encoded>` / `<description>`
+ *     (restores Getty/USA Today/Imagn hero photos for ALL 32 SB Nation WordPress VIP Atom feeds!)
+ */
+export function extractRssHeroImageUrl(block = '') {
+  const mediaTags = block.match(/<media:(?:content|thumbnail)\b[^>]*>/gi) || [];
+  for (const tag of mediaTags) {
+    if (/medium=["']video["']|type=["']video\//i.test(tag)) continue;
+    const raw = (tag.match(/\burl=["']([^"']+)["']/i) || [])[1] || '';
+    const u = decodeBasicXmlEntities(raw).replace(/^http:\/\//i, 'https://');
+    if (/^https:\/\//i.test(u) && !/\.(?:mp4|m3u8|mov)(?:\?|$)/i.test(u) && !RSS_IMG_TRACKER_OR_ICON_RE.test(u)) {
+      return u;
+    }
+  }
+
+  const enc = (block.match(/<enclosure\b[^>]*\burl=["']([^"']+\.(?:jpg|jpeg|png|webp)[^"']*)["']/i) || [])[1] || '';
+  if (enc) {
+    const u = decodeBasicXmlEntities(enc).replace(/^http:\/\//i, 'https://');
+    if (/^https:\/\//i.test(u) && !RSS_IMG_TRACKER_OR_ICON_RE.test(u)) return u;
+  }
+
+  const bingImg = (block.match(/<News:Image[^>]*>([\s\S]*?)<\/News:Image>/i) || [])[1] || '';
+  if (bingImg) {
+    const u = normalizeBingNewsThumb(bingImg);
+    if (u && !RSS_IMG_TRACKER_OR_ICON_RE.test(u)) return u;
+  }
+
+  // Fallback: extract editorial hero `<img src="...">` embedded inside Atom `<content>` or RSS `<content:encoded>` / `<description>`
+  const htmlBodies = [
+    (block.match(/<content:encoded[^>]*>([\s\S]*?)<\/content:encoded>/i) || [])[1] || '',
+    (block.match(/<content(?:\s[^>]*)?>([\s\S]*?)<\/content>/i) || [])[1] || '',
+    (block.match(/<description[^>]*>([\s\S]*?)<\/description>/i) || [])[1] || ''
+  ].filter(Boolean);
+  for (const rawHtml of htmlBodies) {
+    const html = decodeBasicXmlEntities(rawHtml);
+    for (const m of html.matchAll(/<img\b[^>]*?\bsrc=["']([^"']+)["'][^>]*>/gi)) {
+      const tag = m[0];
+      const u = decodeBasicXmlEntities(m[1]).replace(/^http:\/\//i, 'https://');
+      if (!/^https:\/\//i.test(u)) continue;
+      if (RSS_IMG_TRACKER_OR_ICON_RE.test(u)) continue;
+      if (/\b(?:width|height)=["']?(?:1|2|16|24|32)["']?(?:\s|\/|>)/i.test(tag)) continue;
+      if (/\.(?:gif|svg)(?:\?|$)/i.test(u)) continue;
+      return u;
+    }
+  }
+
+  return '';
+}
 
 /**
  * Extracts the channel-level timezone offset/abbreviation (e.g. `-0800`, `-0500`, `PST`, `GMT`)

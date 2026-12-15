@@ -132,7 +132,7 @@ const SEEDED_REPORTERS = [
 async function fetchLiveMentionCounts() {
   const counts = new Map();
   const urls = [
-    'https://www.ninersnation.com/rss/current.xml',
+    'https://www.ninersnation.com/rss/index.xml',
     'https://www.nbcsportsbayarea.com/nfl/san-francisco-49ers/?rss=1',
     'https://www.rotowire.com/rss/news.php?sport=NFL',
     'https://news.google.com/rss/search?q=%2249ers%22+when:7d&hl=en-US&gl=US&ceid=US:en',

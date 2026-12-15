@@ -20043,9 +20043,10 @@ await testAsync(
       nflTeamsWorkerSrc.includes('const edgeTtlSec = liveMode ? 10 : 25;') &&
         nflTeamsWorkerSrc.includes('syndication.twitter.com/srv/timeline-profile/screen-name/') &&
         nflTeamsWorkerSrc.includes('resolveTeamBeatRssFeeds') &&
-        sfBeatFeeds.some(f => f.url.includes('ninerswire.usatoday.com/feed/')) &&
+        sfBeatFeeds.some(f => f.expectedHostSuffix === 'ninerswire.usatoday.com' && f.isBingNewsFeed) &&
+        sfBeatFeeds.some(f => f.url === 'https://www.ninersnation.com/rss/index.xml') &&
         sfBeatFeeds.some(f => f.url.includes('knbr.com/category/49ers/feed/')) &&
-        chiBeatFeeds.some(f => f.url.includes('bearswire.usatoday.com/feed/')),
+        chiBeatFeeds.some(f => f.expectedHostSuffix === 'bearswire.usatoday.com' && f.isBingNewsFeed),
       'worker/nfl-teams-worker.js /api/live-wire must use 10s/25s edge TTL, pull official team/@NFL X video timelines, and ingest unified 32-team beat RSS feeds'
     );
     const dataServiceSrc = fs.readFileSync(path.join(rootDir, 'src', 'services', 'dataService.js'), 'utf8');
@@ -34952,6 +34953,205 @@ await testAsync(
     assert.ok(
       snapMatrixHtml.includes('>W14<') && snapMatrixHtml.includes('data-snap-pending="true"') && snapMatrixHtml.includes('W14 TBD (snaps pending)'),
       'Weekly Snap Matrix UI must show W14 column with TBD pills and legend note while snaps propagate'
+    );
+  }
+);
+
+const { ALL_NFL_TEAMS: ALL_TEAMS_FOR_RSS_QA, getTeamByAbbr: getTeamByAbbrForRssQa } = await import(
+  '../src/config/teamRegistry.js'
+);
+const {
+  USA_TODAY_WIRE_SLUG_BY_ABBR,
+  extractRssCanonicalLink,
+  extractRssHeroImageUrl,
+  extractRssPubDateRaw,
+  resolveTeamBeatRssFeeds,
+  unwrapBingNewsLink
+} = await import('../scripts/lib/teamMediaFeeds.mjs');
+
+test(
+  '32-Team Beat RSS Parity: Niners Nation Atom Date/Hero Fix, USA Today Wire Bing Unwrap, Independent Beat Sites & Analysis Ranking',
+  () => {
+    const ALL_NFL_TEAMS = ALL_TEAMS_FOR_RSS_QA;
+    const getTeamByAbbr = getTeamByAbbrForRssQa;
+
+    // 1. All 32 teams resolve >= 3 live beat RSS feeds (SB Nation /rss/index.xml + USA Today Wire + A to Z Sports + regional beats)
+    assert.equal(USA_TODAY_WIRE_SLUG_BY_ABBR.PHI, 'theeagleswire', 'PHI USA Today Wire slug must be theeagleswire');
+    for (const team of ALL_NFL_TEAMS) {
+      const repPath = path.join(rootDir, 'config', 'reporters', `${team.abbr.toLowerCase()}.json`);
+      const rep = JSON.parse(fs.readFileSync(repPath, 'utf8'));
+      const feeds = resolveTeamBeatRssFeeds(team, rep);
+      assert.ok(feeds.length >= 3, `${team.abbr} must resolve >=3 local beat RSS feeds, got ${feeds.length}`);
+      assert.ok(
+        feeds[0].url.endsWith('/rss/index.xml') && feeds[0].isOriginalAnalysis === true,
+        `${team.abbr} feed #1 must be direct SB Nation /rss/index.xml with isOriginalAnalysis=true, got ${feeds[0].url}`
+      );
+      assert.ok(
+        feeds[1].isBingNewsFeed && feeds[1].expectedHostSuffix === `${USA_TODAY_WIRE_SLUG_BY_ABBR[team.abbr]}.usatoday.com`,
+        `${team.abbr} feed #2 must be USA Today Wire Bing News RSS for ${USA_TODAY_WIRE_SLUG_BY_ABBR[team.abbr]}.usatoday.com`
+      );
+      assert.ok(
+        !feeds.some(f => /\.usatoday\.com\/feed\/?$/i.test(f.url)),
+        `${team.abbr} must NOT use deprecated HTTP 402 *.usatoday.com/feed/ URLs`
+      );
+      assert.ok(
+        !feeds.some(f => /nbcsportschicago\.com/i.test(f.url)),
+        `${team.abbr} must NOT include defunct nbcsportschicago.com RSS`
+      );
+      assert.ok(
+        feeds.some(f => f.outletName === 'A to Z Sports' && f.url.includes('atozsports.com/nfl/')),
+        `${team.abbr} must include A to Z Sports team beat RSS`
+      );
+    }
+
+    // 2. SF explicitly includes Niners Nation (#1), Niners Wire (#2), and verified regional outlets even with null reportersData
+    const sfFallbackFeeds = resolveTeamBeatRssFeeds(getTeamByAbbr('SF'), null);
+    assert.equal(sfFallbackFeeds[0].outletId, 'niners_nation', 'SF feed #1 must be Niners Nation even when reportersData is null');
+    assert.equal(sfFallbackFeeds[1].outletId, 'niners_wire', 'SF feed #2 must be niners_wire');
+    assert.equal(sfFallbackFeeds[1].outletName, 'Niners Wire', 'SF Wire display name must be Niners Wire (not 49ers Wire)');
+    const tbFeeds = resolveTeamBeatRssFeeds(getTeamByAbbr('TB'), null);
+    assert.equal(tbFeeds[1].outletName, 'Bucs Wire', 'TB Wire display name must be Bucs Wire');
+    assert.ok(tbFeeds.some(f => f.outletId === 'pewter_report'), 'TB must include Pewter Report');
+    assert.ok(resolveTeamBeatRssFeeds(getTeamByAbbr('PIT'), null).some(f => f.outletId === 'steelers_depot'), 'PIT must include Steelers Depot');
+    assert.ok(resolveTeamBeatRssFeeds(getTeamByAbbr('BAL'), null).some(f => f.outletId === 'russell_street_report'), 'BAL must include Russell Street Report');
+    assert.ok(resolveTeamBeatRssFeeds(getTeamByAbbr('CHI'), null).some(f => f.outletId === 'bleacher_nation_bears'), 'CHI must include Bleacher Nation');
+    assert.ok(resolveTeamBeatRssFeeds(getTeamByAbbr('SEA'), null).some(f => f.outletId === 'hawk_blogger'), 'SEA must include Hawk Blogger');
+    assert.ok(resolveTeamBeatRssFeeds(getTeamByAbbr('GB'), null).some(f => f.outletId === 'cheesehead_tv'), 'GB must include Cheesehead TV');
+    assert.ok(resolveTeamBeatRssFeeds(getTeamByAbbr('PHI'), null).some(f => f.outletId === 'phillyvoice_eagles'), 'PHI must include PhillyVoice');
+
+    // 3. SB Nation Atom XML: prefer <published> over earlier draft <updated>, and extract hero <img> from <content>
+    const nnAtomScheduled = `<entry>
+      <title><![CDATA[The 49ers made a change vs. the Rams that may stick]]></title>
+      <link rel="alternate" type="text/html" href="https://www.ninersnation.com/san-francisco-49ers-analysis/167165/rams-adjustment" />
+      <updated>2026-12-14T16:49:32-05:00</updated>
+      <published>2026-12-15T09:30:00-05:00</published>
+      <content type="html"><![CDATA[<figure><img src="https://platform.ninersnation.com/wp-content/uploads/sites/115/2026/12/gettyimages-12345.jpg" alt="49ers" /></figure><p>Breakdown.</p>]]></content>
+    </entry>`;
+    assert.equal(
+      extractRssPubDateRaw(nnAtomScheduled),
+      '2026-12-15T09:30:00-05:00',
+      'Scheduled SB Nation Atom entry must use newer <published> instead of previous-evening draft <updated>'
+    );
+    assert.equal(
+      extractRssHeroImageUrl(nnAtomScheduled),
+      'https://platform.ninersnation.com/wp-content/uploads/sites/115/2026/12/gettyimages-12345.jpg',
+      'SB Nation Atom entry must extract editorial hero <img> from <content> when <media:content> is absent'
+    );
+    const nnAtomPostPublishUpdate = `<entry>
+      <updated>2026-12-15T11:45:00-05:00</updated>
+      <published>2026-12-15T08:00:00-05:00</published>
+    </entry>`;
+    assert.equal(
+      extractRssPubDateRaw(nnAtomPostPublishUpdate),
+      '2026-12-15T11:45:00-05:00',
+      'Genuine post-publish <updated> newer than <published> should be preserved'
+    );
+
+    // 4. Bing News RSS unwrap for Niners Wire: direct canonical URL + HTTPS 660x372 thumbnail + off-domain rejection
+    const nwBingItem = `<item>
+      <title>49ers start short week with 2 concerning injury updates</title>
+      <link>http://www.bing.com/news/apiclick.aspx?ref=FexRss&amp;url=https%3a%2f%2fninerswire.usatoday.com%2fstory%2fsports%2fnfl%2fniners%2f2026%2f12%2f14%2f49ers-injury-updates%2f93237933007%2f&amp;mkt=en-us</link>
+      <pubDate>Mon, 14 Dec 2026 15:03:00 GMT</pubDate>
+      <News:Image>http://www.bing.com/th?id=ONUT.QtVrGU1BVoMsLLmUy8ySzQ&amp;pid=News</News:Image>
+    </item>`;
+    const unwrappedNw = extractRssCanonicalLink(nwBingItem, {
+      isBingNewsFeed: true,
+      expectedHostSuffix: 'ninerswire.usatoday.com'
+    });
+    assert.equal(
+      unwrappedNw,
+      'https://ninerswire.usatoday.com/story/sports/nfl/niners/2026/12/14/49ers-injury-updates/93237933007/',
+      'Bing News RSS link must cleanly unwrap to canonical https://ninerswire.usatoday.com URL'
+    );
+    assert.equal(
+      unwrapBingNewsLink(
+        'http://www.bing.com/news/apiclick.aspx?url=https%3a%2f%2fexample.com%2fwrong-site',
+        'ninerswire.usatoday.com'
+      ),
+      '',
+      'unwrapBingNewsLink must reject links outside expectedHostSuffix'
+    );
+    assert.equal(
+      extractRssHeroImageUrl(nwBingItem),
+      'https://www.bing.com/th?id=ONUT.QtVrGU1BVoMsLLmUy8ySzQ&pid=News&w=660&h=372&c=14',
+      'Bing News <News:Image> must be upgraded to HTTPS 660x372 editorial thumbnail'
+    );
+
+    // 5. Free publisher allowlist: Niners Wire & new independent beat sites are never falsely flagged as paywalled
+    for (const [outlet, u] of [
+      ['Niners Wire', 'https://ninerswire.usatoday.com/story/sports/nfl/niners/2026/12/14/49ers-injury-updates/93237933007/'],
+      ['Niners Nation', 'https://www.ninersnation.com/san-francisco-49ers-analysis/167165/rams-adjustment'],
+      ['Steelers Depot', 'https://steelersdepot.com/2026/12/kozora-film-room/'],
+      ['Russell Street Report', 'https://russellstreetreport.com/2026/12/15/ravens-cap-notes/'],
+      ['Pewter Report', 'https://www.pewterreport.com/bucs-roster-move/'],
+      ['A to Z Sports', 'https://atozsports.com/nfl/san-francisco-49ers-news/purdy-mvp/']
+    ]) {
+      assert.equal(isPaywalledPublisher(outlet, u), false, `${outlet} (${u}) must be recognized as free public journalism`);
+    }
+
+    // 6. Ranking & cluster-lead parity: Niners Nation outranks 49ers Webzone on equal-age stories and wins cluster leads
+    const nowMs = Date.parse('2026-12-15T15:00:00Z');
+    const nnStory = {
+      id: 'nn_1',
+      type: 'article',
+      title: 'How the 49ers adjusted their defensive front against the Rams in Week 14',
+      summary: 'Film breakdown of Kyle Shanahan and Robert Saleh scheme adjustments against Los Angeles.',
+      url: 'https://www.ninersnation.com/san-francisco-49ers-analysis/167200/rams-defensive-front',
+      imageUrl: 'https://platform.ninersnation.com/wp-content/uploads/sites/115/2026/12/rams.jpg',
+      publishedAt: new Date(nowMs - 2 * 3_600_000).toISOString(),
+      outletId: 'niners_nation',
+      outletName: 'Niners Nation',
+      author: 'Kyle Posey',
+      trustTier: 2,
+      isOriginalAnalysis: true
+    };
+    const wzStory = {
+      id: 'wz_1',
+      type: 'article',
+      title: 'How the 49ers adjusted their defensive front against the Rams in Week 14',
+      summary: 'Quick summary of the 49ers defensive front adjustments against Los Angeles.',
+      url: 'https://www.49erswebzone.com/articles/206200-49ers-adjusted-defensive-front-rams/',
+      imageUrl: 'https://cdn.49erswebzone.com/images/rams.jpg',
+      publishedAt: new Date(nowMs - 2 * 3_600_000).toISOString(),
+      outletId: '49ers_webzone',
+      outletName: '49ers Webzone',
+      author: 'David Bonilla',
+      trustTier: 2
+    };
+    const nnRank = computeWireStoryRank(nnStory, nowMs);
+    const wzRank = computeWireStoryRank(wzStory, nowMs);
+    assert.ok(
+      nnRank > wzRank,
+      `Niners Nation original analysis (${nnRank.toFixed(2)}) must outrank equal-age 49ers Webzone (${wzRank.toFixed(2)})`
+    );
+    const clustered = deduplicateAndGroupWireItems([wzStory, nnStory], { nowMs });
+    assert.equal(clustered.length, 1, 'Duplicate Niners Nation + Webzone coverage should cluster into 1 card');
+    assert.equal(clustered[0].outletId, 'niners_nation', 'Niners Nation must win cluster lead over 49ers Webzone');
+
+    // 7. Top-window diversity: multiple 49ers Webzone staffers collapse onto one outlet diversity key so they cannot flood above Niners Nation & Niners Wire
+    const wzFlood = [
+      { ...wzStory, id: 'wz_a', title: '49ers notebook: Brock Purdy speaks to media', author: 'David Bonilla', reporterId: 'david_bonilla', publishedAt: new Date(nowMs - 1.0 * 3_600_000).toISOString() },
+      { ...wzStory, id: 'wz_b', title: '49ers notebook: George Kittle talks Chargers prep', author: 'Al Sacco', reporterId: 'al_sacco', publishedAt: new Date(nowMs - 1.1 * 3_600_000).toISOString() },
+      { ...wzStory, id: 'wz_c', title: '49ers notebook: Trent Williams locker room quotes', author: '49ers Webzone', reporterId: '49ers_webzone', publishedAt: new Date(nowMs - 1.2 * 3_600_000).toISOString() },
+      { ...nnStory, id: 'nn_d', title: 'All-22 Film Room: Brock Purdy blitz beaters vs. Rams', publishedAt: new Date(nowMs - 1.5 * 3_600_000).toISOString() },
+      {
+        id: 'nw_e',
+        type: 'article',
+        title: '49ers start short week with 2 concerning injury updates',
+        summary: 'Estimated practice report ahead of TNF against Chargers.',
+        url: 'https://ninerswire.usatoday.com/story/sports/nfl/niners/2026/12/15/injury-updates/93237933007/',
+        publishedAt: new Date(nowMs - 1.6 * 3_600_000).toISOString(),
+        outletId: 'niners_wire',
+        outletName: 'Niners Wire',
+        author: 'Kyle Madson',
+        trustTier: 2
+      }
+    ];
+    const balancedFlood = balanceFeedTopSalience(wzFlood, { nowMs });
+    const firstThreeWebzoneCount = balancedFlood.slice(0, 3).filter(x => x.outletId === '49ers_webzone').length;
+    assert.ok(
+      firstThreeWebzoneCount <= 2,
+      `49ers Webzone across different writers must not occupy all top 3 slots when Niners Nation/Wire sit right below (got ${firstThreeWebzoneCount})`
     );
   }
 );

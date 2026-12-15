@@ -1258,7 +1258,7 @@ export function resolveDailyBriefHeroMedia(
     const isEspnPhoto = /a\.espncdn\.com\/photo\//i.test(rawUrl);
     const isEspnWirePhoto = ESPN_WIRE_PHOTO_RE.test(rawUrl);
     const isEspnMediaStill = /espnmedia-cdn\.akamaized\.net/i.test(rawUrl);
-    const isTrustedBeatPhoto = /platform\.[a-z0-9-]+\.com\/wp-content\/uploads\/|cdn\.49erswebzone\.com|nbcsports|pbs\.twimg\.com\/media\//i.test(
+    const isTrustedBeatPhoto = /platform\.[a-z0-9-]+\.com\/wp-content\/uploads\/|cdn\.49erswebzone\.com|nbcsports|pbs\.twimg\.com\/media\/|(?:www\.)?bing\.com\/th\?|atozsports\.com|steelersdepot\.com|gannett-cdn\.com|usatoday\.com/i.test(
       rawUrl
     );
     const isCustomEspnGraphic = isEspnPhoto && !isEspnWirePhoto;

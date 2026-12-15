@@ -64,6 +64,13 @@
       "url": "https://www.ninersnation.com/"
     },
     {
+      "id": "niners_wire",
+      "name": "Niners Wire (USA Today)",
+      "tier": 2,
+      "type": "blog_news",
+      "url": "https://ninerswire.usatoday.com/"
+    },
+    {
       "id": "49ers_webzone",
       "name": "49ers Webzone",
       "tier": 2,

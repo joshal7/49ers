@@ -83,7 +83,10 @@ import {
   NATIONAL_YOUTUBE_FEEDS,
   TEAM_CURATED_YOUTUBE_CHANNELS_BY_ABBR,
   buildYouTubeFeedUrl,
+  extractRssCanonicalLink,
   extractRssChannelTzOffset,
+  extractRssHeroImageUrl,
+  extractRssPubDateRaw,
   parseRssPubDateMs,
   resolveTeamBeatRssFeeds
 } from './lib/teamMediaFeeds.mjs';
@@ -4098,7 +4101,8 @@ async function buildTeamBundle(team, leagueCtx, { geminiApiKey = '', overflowApi
     const xml = localBeatRssXmls[idx] || '';
     if (!xml) return;
     const channelTzOffset = extractRssChannelTzOffset(xml);
-    const blocks = (xml.match(/<(?:item|entry)\b[\s\S]*?<\/(?:item|entry)>/gi) || []).slice(0, 14);
+    const maxFeedBlocks = Math.max(4, Number(spec.maxItems) || 14);
+    const blocks = (xml.match(/<(?:item|entry)\b[\s\S]*?<\/(?:item|entry)>/gi) || []).slice(0, maxFeedBlocks);
     const parsedEntries = [];
     const descFreq = new Map();
     for (const b of blocks) {
@@ -4111,16 +4115,8 @@ async function buildTeamBundle(team, leagueCtx, { geminiApiKey = '', overflowApi
         .replace(/<[^>]+>/g, ' ')
         .replace(/\s+/g, ' ')
         .trim();
-      const link = decodeXmlEntities(
-        (b.match(/<link[^>]*rel=["']alternate["'][^>]*href=["']([^"']+)["']/i) || [])[1] ||
-          (b.match(/<link[^>]*href=["']([^"']+)["'][^>]*rel=["']alternate["']/i) || [])[1] ||
-          (b.match(/<link[^>]*href=["']([^"']+)["']/i) || [])[1] ||
-          (b.match(/<link[^>]*>([\s\S]*?)<\/link>/i) || [])[1] ||
-          ''
-      );
-      const pubRaw = decodeXmlEntities(
-        (b.match(/<(pubDate|published|updated)[^>]*>([\s\S]*?)<\/\1>/i) || [])[2] || ''
-      );
+      const link = extractRssCanonicalLink(b, spec);
+      const pubRaw = extractRssPubDateRaw(b);
       const creator = decodeXmlEntities(
         (b.match(/<dc:creator[^>]*>([\s\S]*?)<\/dc:creator>/i) || [])[1] ||
           (b.match(/<author>[\s\S]*?<name>([^<]+)<\/name>/i) || [])[1] ||
@@ -4166,12 +4162,7 @@ async function buildTeamBundle(team, leagueCtx, { geminiApiKey = '', overflowApi
       }
       const pubMs = parseRssPubDateMs(pubRaw, channelTzOffset, NaN);
       if (!Number.isFinite(pubMs) || Date.now() - pubMs > 12 * 86_400_000) continue;
-      const img = (
-        (b.match(/<media:content[^>]*url=["']([^"']+)["']/i) ||
-          b.match(/<media:thumbnail[^>]*url=["']([^"']+)["']/i) ||
-          b.match(/<enclosure[^>]*url=["']([^"']+\.(?:jpg|jpeg|png|webp)[^"']*)["']/i) ||
-          [])[1] || ''
-      ).replace(/&amp;/g, '&');
+      const img = extractRssHeroImageUrl(b);
       const repEntry = creator ? resolveReporterFromNameOrHandle(creator, team) : null;
       const validRep = repEntry && !isPodiumSubjectId(repEntry.id) ? repEntry : null;
       pushNewsItem({
@@ -4191,6 +4182,7 @@ async function buildTeamBundle(team, leagueCtx, { geminiApiKey = '', overflowApi
         authorHandle: validRep?.handle || '',
         authorProfileUrl: validRep?.xUrl || link,
         trustTier: validRep?.trustTier || spec.trustTier || 2,
+        isOriginalAnalysis: Boolean(spec.isOriginalAnalysis),
         wireSource: 'local_beat_rss'
       });
     }

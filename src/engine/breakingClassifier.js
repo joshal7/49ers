@@ -300,6 +300,19 @@ const HUMAN_INTEREST_SIDE_NOTE_REGEX =
 
 const AGGREGATOR_REWRITE_OUTLET_REGEX = /\b(heavy on [a-z0-9]+|heavy\.com|clutchpoints|athlon|yardbarker|total pro sports)\b/i;
 
+/**
+ * Original long-form team analysis & film-study blogs across all 32 NFL clubs
+ * (all 32 SB Nation communities + flagship independent All-22/cap/beat sites).
+ */
+const ORIGINAL_TEAM_ANALYSIS_OUTLET_REGEX =
+  /\b(ninersnation\.com|niners nation|arrowheadpride\.com|arrowhead pride|bleedinggreennation\.com|bleeding green nation|bloggingtheboys\.com|blogging the boys|prideofdetroit\.com|pride of detroit|fieldgulls\.com|field gulls|buffalorumblings\.com|buffalo rumblings|acmepackingcompany\.com|acme packing company|baltimorebeatdown\.com|baltimore beatdown|bigblueview\.com|big blue view|patspulpit\.com|pats pulpit|windycitygridiron\.com|windy city gridiron|dailynorseman\.com|daily norseman|hogshaven\.com|hogs haven|milehighreport\.com|mile high report|behindthesteelcurtain\.com|behind the steel curtain|cincyjungle\.com|cincy jungle|dawgsbynature\.com|dawgs by nature|battleredblog\.com|battle red blog|stampedeblue\.com|stampede blue|bigcatcountry\.com|big cat country|musiccitymiracles\.com|music city miracles|boltsfromtheblue\.com|bolts from the blue|turfshowtimes\.com|turf show times|silverandblackpride\.com|silver and black pride|revengeofthebirds\.com|revenge of the birds|thefalcoholic\.com|the falcoholic|catscratchreader\.com|cat scratch reader|canalstreetchronicles\.com|canal street chronicles|bucsnation\.com|bucs nation|ganggreennation\.com|gang green nation|thephinsider\.com|the phinsider|steelersdepot\.com|steelers depot|russellstreetreport\.com|russell street report|pewterreport\.com|pewter report|hawkblogger\.com|hawk blogger|seahawksdraftblog\.com|seahawks draft blog|cheeseheadtv\.com|cheesehead tv|bleachernation\.com|bleacher nation|phillyvoice\.com|phillyvoice|igglesblitz\.com|iggles blitz|insidethestar\.com|inside the star|thednvr\.com|dnvr sports|bigblueinteractive\.com|big blue interactive|zonecoverage\.com|zone coverage)\b/i;
+
+/**
+ * High-volume link/transcript aggregation blogs that remain useful for quick hits
+ * but should yield cluster lead & top-window prominence to original team analysis.
+ */
+const LIGHT_LINK_AGGREGATOR_OUTLET_REGEX = /\b(49erswebzone\.com|49ers webzone|49ers_webzone)\b/i;
+
 const NON_TRANSACTION_RELEASE_REGEX =
   /\breleased\s+(?:(?:a|an|their|the|its|his|her|new|official|final|initial|updated|202\d|regular[- ]season|preseason|week\s+\d+|wednesday['’]?s|thursday['’]?s|friday['’]?s)\s+){0,5}(?:statement|video|hype video|trailer|podcast|episode|schedule|depth chart|uniform|uniforms|jersey|renderings|injury\s+report|practice\s+report|report|rankings|grades|mock|list|photos|highlights|mic['’]?d up)\b/i;
 
@@ -2107,11 +2120,16 @@ export function computeWireStoryRank(item = {}, nowMs = Date.now(), ctx = null) 
     ctx?.teamConfig
   );
   const trustTier = repAuthEntry?.isOtherTeamBeat ? 3 : Number(item.trustTier) || repAuthEntry?.trustTier || 2;
-  const isRewriteAggregator = AGGREGATOR_REWRITE_OUTLET_REGEX.test(
-    `${item.outletName || ''} ${item.url || ''}`
-  );
-  // Balanced authority weighting: avoid burying Tier 2 & Tier 3 team beat voices behind Tier 1 reporters
-  const authorityBonus = isRewriteAggregator
+  const outletSigStr = `${item.outletId || ''} ${item.outletName || ''} ${item.url || ''}`;
+  const isRewriteAggregator = AGGREGATOR_REWRITE_OUTLET_REGEX.test(outletSigStr);
+  const isOriginalTeamAnalysis =
+    !isRewriteAggregator &&
+    (Boolean(item.isOriginalAnalysis) || ORIGINAL_TEAM_ANALYSIS_OUTLET_REGEX.test(outletSigStr)) &&
+    !/^(?:49ers\s+podcast|podcast):/i.test(String(item.title || '').trim());
+  const isLightLinkAggregator = !isOriginalTeamAnalysis && LIGHT_LINK_AGGREGATOR_OUTLET_REGEX.test(outletSigStr);
+  // Balanced authority weighting: avoid burying Tier 2 & Tier 3 team beat voices behind Tier 1 reporters,
+  // while elevating original film/analytics club sites (e.g. Niners Nation & 31 SB Nation/indy peers) above quick-hit link aggregators.
+  const baseAuthorityBonus = isRewriteAggregator
     ? -10
     : repAuthEntry?.isOtherTeamBeat
       ? -2
@@ -2120,6 +2138,7 @@ export function computeWireStoryRank(item = {}, nowMs = Date.now(), ctx = null) 
         : trustTier === 2
           ? 6
           : 3;
+  const authorityBonus = baseAuthorityBonus + (isOriginalTeamAnalysis ? 5 : isLightLinkAggregator ? -3 : 0);
 
   const totalSources = Math.max(
     1,
@@ -2730,6 +2749,10 @@ function isPureInjuryCard(item) {
 }
 
 function resolveAuthorDiversityKey(item = {}) {
+  const outletSig = `${item?.outletId || ''} ${item?.outletName || ''} ${item?.url || ''} ${item?.externalUrl || ''}`;
+  if (LIGHT_LINK_AGGREGATOR_OUTLET_REGEX.test(outletSig)) {
+    return 'outlet:49ers_webzone';
+  }
   const raw = String(item?.reporterId || item?.authorHandle || item?.reporterName || item?.author || '')
     .toLowerCase()
     .replace(/^@/, '')
@@ -4369,7 +4392,11 @@ function scoreClusterLeadQuality(item = {}, sagaInfo = null) {
   const fullOrTitle = String(item.fullText || item.title || item.headline || '').trim();
   const isPromoLinkTweet = !isArticle && /\bread:\s*$/i.test(titleText);
   const isConversationalAside = /^(?:if it helps|pretty interesting|fwiw|fun fact)\b/i.test(titleText);
-  const isRewriteAgg = AGGREGATOR_REWRITE_OUTLET_REGEX.test(`${item.outletName || ''} ${item.url || ''}`);
+  const leadOutletSig = `${item.outletId || ''} ${item.outletName || ''} ${item.url || ''}`;
+  const isRewriteAgg = AGGREGATOR_REWRITE_OUTLET_REGEX.test(leadOutletSig);
+  const isOriginalAnalysisOutlet =
+    !isRewriteAgg && (Boolean(item.isOriginalAnalysis) || ORIGINAL_TEAM_ANALYSIS_OUTLET_REGEX.test(leadOutletSig));
+  const isLightLinkAggOutlet = !isOriginalAnalysisOutlet && LIGHT_LINK_AGGREGATOR_OUTLET_REGEX.test(leadOutletSig);
   const isTruncatedPaywallTeaser =
     !isArticle &&
     (TRUNCATED_PAYWALL_TEASER_RE.test(fullOrTitle) ||
@@ -4387,7 +4414,9 @@ function scoreClusterLeadQuality(item = {}, sagaInfo = null) {
     Boolean(sagaInfo?.destTeamAbbr) &&
     (sagaInfo?.facet === 'team_visit_pursuit' || sagaInfo?.facet === 'fa_signing_deal');
 
-  const tierScore = isRewriteAgg ? 8 : trustTier === 1 ? 29 : trustTier === 2 ? 23 : 19;
+  const tierScore =
+    (isRewriteAgg ? 8 : trustTier === 1 ? 29 : trustTier === 2 ? 23 : 19) +
+    (isOriginalAnalysisOutlet ? 5 : isLightLinkAggOutlet ? -3 : 0);
   const formatScore = isPlayerBioBlurb
     ? 6
     : isArticle
@@ -6321,8 +6350,70 @@ const LINKED_ARTICLE_PUBLISHER_MAP = {
   'spotrac.com': 'Spotrac',
   'si.com': 'Sports Illustrated',
   'ninerswire.usatoday.com': 'Niners Wire',
+  'cardswire.usatoday.com': 'Cards Wire',
+  'thefalconswire.usatoday.com': 'Falcons Wire',
+  'ravenswire.usatoday.com': 'Ravens Wire',
+  'billswire.usatoday.com': 'Bills Wire',
+  'pantherswire.usatoday.com': 'Panthers Wire',
+  'bearswire.usatoday.com': 'Bears Wire',
+  'bengalswire.usatoday.com': 'Bengals Wire',
+  'brownswire.usatoday.com': 'Browns Wire',
+  'cowboyswire.usatoday.com': 'Cowboys Wire',
+  'broncoswire.usatoday.com': 'Broncos Wire',
+  'lionswire.usatoday.com': 'Lions Wire',
+  'packerswire.usatoday.com': 'Packers Wire',
+  'texanswire.usatoday.com': 'Texans Wire',
+  'coltswire.usatoday.com': 'Colts Wire',
+  'jaguarswire.usatoday.com': 'Jaguars Wire',
+  'chiefswire.usatoday.com': 'Chiefs Wire',
+  'chargerswire.usatoday.com': 'Chargers Wire',
+  'theramswire.usatoday.com': 'Rams Wire',
+  'raiderswire.usatoday.com': 'Raiders Wire',
+  'dolphinswire.usatoday.com': 'Dolphins Wire',
+  'vikingswire.usatoday.com': 'Vikings Wire',
+  'patriotswire.usatoday.com': 'Patriots Wire',
+  'saintswire.usatoday.com': 'Saints Wire',
+  'giantswire.usatoday.com': 'Giants Wire',
+  'jetswire.usatoday.com': 'Jets Wire',
+  'theeagleswire.usatoday.com': 'Eagles Wire',
+  'steelerswire.usatoday.com': 'Steelers Wire',
+  'seahawkswire.usatoday.com': 'Seahawks Wire',
+  'bucswire.usatoday.com': 'Bucs Wire',
+  'titanswire.usatoday.com': 'Titans Wire',
+  'commanderswire.usatoday.com': 'Commanders Wire',
   'usatoday.com': 'USA Today',
+  'atozsports.com': 'A to Z Sports',
+  'steelersdepot.com': 'Steelers Depot',
+  'steelersnow.com': 'Steelers Now',
+  'russellstreetreport.com': 'Russell Street Report',
+  'pewterreport.com': 'Pewter Report',
+  'joebucsfan.com': 'JoeBucsFan',
+  'hawkblogger.com': 'Hawk Blogger',
+  'seahawksdraftblog.com': 'Seahawks Draft Blog',
+  'cheeseheadtv.com': 'Cheesehead TV',
+  'packerstalk.com': 'Packers Talk',
+  'bleachernation.com': 'Bleacher Nation',
+  'phillyvoice.com': 'PhillyVoice',
+  'igglesblitz.com': 'Iggles Blitz',
+  'insidethestar.com': 'Inside The Star',
+  'thednvr.com': 'DNVR Sports',
+  'milehighsports.com': 'Mile High Sports',
+  'arizonasports.com': 'Arizona Sports 98.7',
+  'boston.com': 'Boston.com',
+  'bigblueinteractive.com': 'Big Blue Interactive',
+  'jetnation.com': 'JetNation',
+  'raidersbeat.com': 'Raiders Beat',
+  'dolphinstalk.com': 'DolphinsTalk',
+  'vikingsterritory.com': 'Vikings Territory',
+  'purpleptsd.com': 'PurplePTSD',
+  'zonecoverage.com': 'Zone Coverage',
+  'crescentcitysports.com': 'Crescent City Sports',
+  '1075thefan.com': '107.5 The Fan',
+  'ramsnewswire.com': 'Rams Newswire',
+  'lafbnetwork.com': 'LAFB Network',
+  'brownsnation.com': 'Browns Nation',
   'knbr.com': 'KNBR',
+  'thesportsleader.com': 'KNBR',
   'foxsports.com': 'FOX Sports',
   'bleacherreport.com': 'Bleacher Report',
   'sports.yahoo.com': 'Yahoo Sports',

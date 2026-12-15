@@ -483,6 +483,7 @@ const OUTLET_DEFAULT_HUB_URLS = {
   nbcsba: 'https://www.nbcsportsbayarea.com/nfl/san-francisco-49ers/',
   sf_standard: 'https://sfstandard.com/sports/',
   niners_nation: 'https://www.ninersnation.com/',
+  niners_wire: 'https://ninerswire.usatoday.com/',
   '49ers_webzone': 'https://www.49erswebzone.com/',
   pfrumors: 'https://www.profootballrumors.com/san-francisco-49ers',
   nfl_trade_rumors: 'https://nfltraderumors.co/',
