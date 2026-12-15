@@ -1329,9 +1329,9 @@ function splitTextIntoInjuryClauses(text = '') {
   const masked = maskAbbreviationsForClauseSplit(text);
   return masked
     .split(
-      /(?:(?<![0-9])[.!]+(?=\s|$)|[;\n]+|\s+[-•*]\s+(?=(?:QB|RB|FB|WR|TE|OL|OT|OG|C|G|T|DL|DE|DT|NT|EDGE|LB|ILB|OLB|CB|DB|S|FS|SS|K|P|LS)\s+[A-Z]|[A-Z][A-Za-z'.\u0001-]+\s+[A-Z])|\b(?:while|whereas|however|meanwhile)\b|\bbut\b(?!\s+(?:returned|came\s+back|re-?entered|stayed\s+in|finished))|,\s+(?:so|as)\s+|,\s*(?=[A-Z][A-Za-z'.\u0001-]+\s+[A-Z][A-Za-z'.\u0001-]+\s+(?:is|was|now)\s+(?:in\s+(?:at|for)|replacing|stepping\s+in|filling\s+in|playing|taking\s+over)))/i
+      /(?:(?<![0-9])[.!]+(?=\s|$)|[;\n]+|\s+[-•*]\s+(?=(?:QB|RB|FB|WR|TE|OL|OT|OG|C|G|T|DL|DE|DT|NT|EDGE|LB|ILB|OLB|CB|DB|S|FS|SS|K|P|LS)\s+[A-Z]|[A-Z][A-Za-z'.\u0001-]+\s+[A-Z])|\b(?:while|whereas|however|meanwhile)\b|,?\s*\bbut\b(?=\s+(?:(?:QB|RB|FB|WR|TE|OL|OT|OG|C|G|T|DL|DE|DT|NT|EDGE|LB|ILB|OLB|CB|DB|S|FS|SS|K|P|LS)\s+[A-Z]|[A-Z][A-Za-z'.\u0001-]+\s+[A-Za-z]|[a-z]+['’]s\s+(?:in|out|back)|(?:he|she|they)\s+(?:did(?:n['’]?t|\s+not)\s+return|will\s+not\s+return|won['’]?t\s+return|is\s+(?:out|doubtful|questionable|cleared|fine|ok|okay)|was\s+(?:ruled|cleared))))|,\s+(?:so|as)\s+|,\s*(?=[A-Z][A-Za-z'.\u0001-]+\s+[A-Z][A-Za-z'.\u0001-]+\s+(?:is|was|now)\s+(?:in\s+(?:at|for)|replacing|stepping\s+in|filling\s+in|playing|taking\s+over)))/i
     )
-    .map(c => c.replace(/\u0001/g, '.').trim())
+    .map(c => c.replace(/\u0001/g, '.').replace(/[,;:\-–—]+\s*$/, '').trim())
     .filter(Boolean);
 }
 
@@ -4901,12 +4901,13 @@ function cleanPostGameSummaryText(raw = '', maxLen = 175) {
     .replace(/https?:\/\/\S+/gi, '')
     .replace(/^\s*[-•*]\s+/, '')
     .replace(/\s+/g, ' ')
+    .replace(/[,;:\-–—]+\s*$/, '')
     .trim();
   if (!clean) return '';
   if (clean.length <= maxLen) return clean;
   const cut = clean.slice(0, maxLen - 1);
   const lastSpace = cut.lastIndexOf(' ');
-  return `${(lastSpace > 80 ? cut.slice(0, lastSpace) : cut).trim()}…`;
+  return `${(lastSpace > 80 ? cut.slice(0, lastSpace) : cut).replace(/[,;:\-–—]+\s*$/, '').trim()}…`;
 }
 
 function extractPostGameSourceMeta(item = {}, fallbackLabel = 'Beat Wire') {
@@ -4917,7 +4918,7 @@ function extractPostGameSourceMeta(item = {}, fallbackLabel = 'Beat Wire') {
   return { sourceName, sourceHandle, sourceUrl };
 }
 
-export const POST_GAME_SNAPSHOT_VERSION = 6;
+export const POST_GAME_SNAPSHOT_VERSION = 7;
 
 // Mask football game-clock ("with :08 left in the first half", "2:15 left in the 3rd quarter",
 // "two timeouts left in the first half") and directional play-by-play ("rolled left in the 1st quarter",

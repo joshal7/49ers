@@ -1161,7 +1161,8 @@ const TEAM_LOGO_SLUGS = {
   NE: 'ne',
   TB: 'tb',
   KC: 'kc',
-  JAX: 'jax'
+  JAX: 'jax',
+  JAC: 'jax'
 };
 
 export function espnTeamLogoUrl(abbr = '', explicitUrl = '') {

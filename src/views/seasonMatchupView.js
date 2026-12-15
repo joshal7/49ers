@@ -102,7 +102,8 @@ import {
   computeOpponentPriorDayPlayProbability,
   computeTeamHealthSummary,
   isEffectiveOffDefStarter,
-  isMidWeekHealthyAdditionRow
+  isMidWeekHealthyAdditionRow,
+  resolvePracticeDayColumnLabels
 } from '../engine/injuryProbabilityModel.js';
 import { renderInjuryNewsItemCardHtml } from './playerSheetView.js';
 import {
@@ -1459,7 +1460,10 @@ function renderUpcomingMatchup(appData, matchupStatsUnit = 'offense', userPrefs 
                   <tr>
                     <th class="sticky-first-col">${esc(um.oppAbbr || 'OPP')} Player</th>
                     <th>Injury</th>
-                    <th class="mono">${jargonTerm('W', 'dnp')} / ${jargonTerm('T', 'lp')} / ${jargonTerm('F', 'fp')}</th>
+                    ${(() => {
+                      const oppDayCols = resolvePracticeDayColumnLabels(um.kickoffIso || um.dateIso || '');
+                      return `<th class="mono" title="${esc(oppDayCols.full.join(' / '))} practice participation">${jargonTerm(oppDayCols.short[0], 'dnp')} / ${jargonTerm(oppDayCols.short[1], 'lp')} / ${jargonTerm(oppDayCols.short[2], 'fp')}</th>`;
+                    })()}
                     <th>Play Likelihood</th>
                   </tr>
                 </thead>
@@ -2044,7 +2048,14 @@ function renderTeamHealthAndIr(appData, userPrefs = null, reportersById = null, 
             <tr>
               <th class="sticky-first-col">Player</th>
               <th>Injury</th>
-              <th class="mono">W / T / F</th>
+              ${(() => {
+                const sfDayCols = resolvePracticeDayColumnLabels(
+                  appData?.scheduleMatchup?.upcomingMatchup?.kickoffIso ||
+                    appData?.scheduleMatchup?.upcomingMatchup?.dateIso ||
+                    ''
+                );
+                return `<th class="mono" data-practice-day-header title="${esc(sfDayCols.full.join(' / '))} practice participation">${esc(sfDayCols.headerText)}</th>`;
+              })()}
               <th>Play Likelihood</th>
             </tr>
           </thead>

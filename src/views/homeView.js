@@ -66,7 +66,11 @@ import {
   resolveGameDayInjuryRows,
   resolveTeamGameDayModel
 } from '../engine/gameDayRosterEngine.js';
-import { computeTeamHealthSummary } from '../engine/injuryProbabilityModel.js';
+import {
+  HOME_HEALTH_CONCERN_THRESHOLD_PCT,
+  computeTeamHealthSummary,
+  selectHomeHealthConcernRows
+} from '../engine/injuryProbabilityModel.js';
 import {
   buildXBeatListSearchUrl,
   resolveItemAuthorProfileUrl,
@@ -429,7 +433,9 @@ function renderSingleDashboardCard({
       const resolvedOppInjAll = oppGameDay?.isActive
         ? resolveGameDayInjuryRows(rawOppInj, oppGameDay, { activeRosterPlayers: oppActivePool })
         : rawOppInj;
-      const oppInj = resolvedOppInjAll.slice(0, 3);
+      const oppInj = selectHomeHealthConcernRows(resolvedOppInjAll, {
+        thresholdPct: HOME_HEALTH_CONCERN_THRESHOLD_PCT
+      });
       const homeOppSummary = computeTeamHealthSummary({
         injuryReport: resolvedOppInjAll,
         irReserve: oppHealth.irReserve || [],
@@ -597,15 +603,23 @@ function renderSingleDashboardCard({
         ? appData?.health?._preGamePracticeReport || appData?.health?.practiceReport || []
         : appData?.health?.practiceReport || [];
       const sfActive53 = (appData?.roster?.players || []).filter(p => !p.rosterBucket || p.rosterBucket === 'active');
-      const pr = (
-        sfGameDay?.isActive
-          ? resolveGameDayInjuryRows(rawPr, sfGameDay, { activeRosterPlayers: sfActive53 })
-          : rawPr
-      ).slice(0, 4);
-      const healthSnapMap = userPrefs?.deltaSnapshots?.healthByPlayer || {};
-      const activeTeamHealth = getActiveTeamConfig();
-      bodyHtml = `
-        <div style="display:flex;flex-direction:column;gap:6px">
+      const resolvedPr = sfGameDay?.isActive
+        ? resolveGameDayInjuryRows(rawPr, sfGameDay, { activeRosterPlayers: sfActive53 })
+        : rawPr;
+      const pr = selectHomeHealthConcernRows(resolvedPr, {
+        thresholdPct: HOME_HEALTH_CONCERN_THRESHOLD_PCT
+      });
+      const snapWeek = Number(userPrefs?.deltaSnapshots?.healthWeek || 0);
+      const curHealthWeek = Number(appData?.health?.week || 0);
+      const snapMatchesWeek = !curHealthWeek || !snapWeek || snapWeek === curHealthWeek;
+      const healthSnapMap =
+        snapMatchesWeek && !sfGameDay?.isActive ? userPrefs?.deltaSnapshots?.healthByPlayer || {} : {};
+      const irTrackerCount = Array.isArray(appData?.health?.irAndReserveTracker)
+        ? appData.health.irAndReserveTracker.length
+        : 0;
+      bodyHtml = pr.length > 0
+        ? `
+        <div style="display:flex;flex-direction:column;gap:6px" data-home-health-list data-health-threshold-pct="${HOME_HEALTH_CONCERN_THRESHOLD_PCT}">
           ${pr
             .map(p => {
               const delta = computePracticeTrajectoryDelta(p, healthSnapMap[String(p.playerId)] || null);
@@ -613,7 +627,7 @@ function renderSingleDashboardCard({
                 ? `<span class="delta-chip ${delta.tone} mono" data-health-delta title="${esc(delta.tooltipLabel || delta.displayLabel)}">${esc(delta.displayLabel)}</span>`
                 : '';
               return `
-            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:12.5px;padding:6px 9px;border-radius:9px;background:var(--bg-card-alt);border:1px solid var(--border-subtle);cursor:pointer" data-action="open-player-sheet" data-player-id="${esc(p.playerId)}">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:12.5px;padding:6px 9px;border-radius:9px;background:var(--bg-card-alt);border:1px solid var(--border-subtle);cursor:pointer" data-action="open-player-sheet" data-player-id="${esc(p.playerId)}" data-home-health-row>
               <div style="display:flex;align-items:center;gap:8px;min-width:0">
                 ${renderPlayerAvatarHtml(p, 28)}
                 <span style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">
@@ -632,6 +646,15 @@ function renderSingleDashboardCard({
           `;
             })
             .join('')}
+        </div>
+      `
+        : `
+        <div class="subcard-panel" style="font-size:12px;color:var(--text-muted)" data-home-health-all-clear>
+          ${
+            resolvedPr.length > 0
+              ? `All ${resolvedPr.length} listed active players cleared (${HOME_HEALTH_CONCERN_THRESHOLD_PCT}%+)${irTrackerCount > 0 ? ` • ${irTrackerCount} on IR` : ''}`
+              : `No active-roster injury concerns below ${HOME_HEALTH_CONCERN_THRESHOLD_PCT}%${irTrackerCount > 0 ? ` • ${irTrackerCount} on IR` : ''}`
+          }
         </div>
       `;
       deepDiveAttr = `data-action="jump-season-sub" data-season-sub="health"`;

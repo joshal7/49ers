@@ -20,7 +20,7 @@ import {
   setCurrentNavigationContext
 } from './services/crossTeamLinkService.js';
 
-const RUNNING_APP_ASSET_VERSION = '236';
+const RUNNING_APP_ASSET_VERSION = '239';
 
 const ACTIVE_TEAM =
   typeof window !== 'undefined' && window.location
@@ -183,7 +183,7 @@ import {
   normalizeBigBoardLens,
   normalizeBigBoardSort
 } from './engine/draftBigBoardEngine.js';
-import { resolveLeaderboardModalModel } from './engine/statsLeaderboardEngine.js';
+import { resolveLeaderboardModalModel, TEAM_STAT_UNITS_SCHEMA } from './engine/statsLeaderboardEngine.js';
 import { iconSvg } from './views/icons.js';
 import { renderHomeDashboardHtml } from './views/homeView.js';
 import {
@@ -829,6 +829,7 @@ const SESSION_NAV_SNAPSHOT_KEY = `nfl_nav_restore_v1:${ACTIVE_TEAM.slug || '49er
 const SESSION_NAV_SNAPSHOT_TTL_MS = 30_000;
 const SW_BACKGROUND_RESUME_RELOAD_MIN_HIDDEN_MS = 60_000;
 const VALID_NAV_TABS = new Set(['home', 'news', 'season', 'roster', 'audio']);
+const VALID_TEAM_STATS_UNITS = new Set(TEAM_STAT_UNITS_SCHEMA.map(u => u.id));
 let userNavigatedSinceBoot = false;
 let pendingEarlyBootTap = null;
 let swUpdateControllerState = {
@@ -961,8 +962,11 @@ function applyRestoredSessionNavSnapshot(snap) {
   if (snap.newsSourceFilter && typeof snap.newsSourceFilter === 'object') {
     state.newsSourceFilter = snap.newsSourceFilter;
   }
-  if (typeof snap.matchupStatsUnit === 'string' && snap.matchupStatsUnit) {
+  if (typeof snap.matchupStatsUnit === 'string' && VALID_TEAM_STATS_UNITS.has(snap.matchupStatsUnit)) {
     state.matchupStatsUnit = snap.matchupStatsUnit;
+  }
+  if (typeof snap.teamStatsUnit === 'string' && VALID_TEAM_STATS_UNITS.has(snap.teamStatsUnit)) {
+    state.teamStatsUnit = snap.teamStatsUnit;
   }
   if (typeof snap.statsSubMode === 'string' && snap.statsSubMode) state.statsSubMode = snap.statsSubMode;
   if (typeof snap.teamPlayersCat === 'string' && snap.teamPlayersCat) state.teamPlayersCat = snap.teamPlayersCat;
@@ -5107,7 +5111,11 @@ function bindEvents() {
       e.target?.hasAttribute?.('data-action')
     ) {
       e.preventDefault();
-      e.target.click();
+      if (typeof e.target.click === 'function') {
+        e.target.click();
+      } else {
+        e.target.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+      }
       return;
     }
     if (e.key === 'Enter' && e.target?.id === 'inlineGeminiApiKeyInput') {
@@ -6344,14 +6352,15 @@ function bindEvents() {
       }
 
       case 'set-matchup-stats-unit': {
-        state.matchupStatsUnit = btn.getAttribute('data-unit-id') || 'offense';
+        const nextUnit = btn.getAttribute('data-unit-id') || 'offense';
+        state.matchupStatsUnit = VALID_TEAM_STATS_UNITS.has(nextUnit) ? nextUnit : 'offense';
         renderMain();
         break;
       }
 
       case 'set-team-stats-unit': {
         const nextUnit = btn.getAttribute('data-unit-id') || 'offense';
-        state.teamStatsUnit = ['offense', 'defense', 'special_teams', 'discipline'].includes(nextUnit) ? nextUnit : 'offense';
+        state.teamStatsUnit = VALID_TEAM_STATS_UNITS.has(nextUnit) ? nextUnit : 'offense';
         renderMain({ preserveScrollAnchor: true });
         break;
       }
@@ -7791,6 +7800,17 @@ function bindEvents() {
         );
         if (wrap) wrap.classList.add('img-error');
         recordFailedImageUrl(target.getAttribute('src'));
+      } else if (target && String(target.tagName || '').toLowerCase() === 'image') {
+        const curHref = target.getAttribute('href') || '';
+        const fallbackSrc = target.getAttribute('data-fallback-src');
+        if (fallbackSrc && /^https:\/\//i.test(fallbackSrc) && curHref !== fallbackSrc) {
+          target.removeAttribute('data-fallback-src');
+          target.setAttribute('href', fallbackSrc);
+          return;
+        }
+        const wrap = target.closest('.epa-quad-node');
+        if (wrap) wrap.classList.add('img-error');
+        recordFailedImageUrl(curHref);
       }
     },
     true

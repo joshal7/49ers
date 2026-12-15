@@ -25,6 +25,7 @@ import {
   clearRemoteTeamCache
 } from '../src/services/remoteTeamDossierService.js';
 import { renderPlayerDossierSheetHtml } from '../src/views/playerSheetView.js';
+import { TEAM_STAT_UNITS_SCHEMA } from '../src/engine/statsLeaderboardEngine.js';
 
 import {
   ALL_DASHBOARD_BLOCKS,
@@ -3085,22 +3086,45 @@ test('SEASON_NAV_CLUSTERS groups Matchup/Gamecast/Health/Schedule in Bar 1 and S
   );
 });
 
-test('Team Stats view omits Category (Advanced/Standard Offense) column while preserving all 11 NFL rankings', () => {
+test('Team Stats view omits Category (Advanced/Standard Offense) column while rendering all 4 schema units including Margin', () => {
   const scheduleMatchup = JSON.parse(fs.readFileSync(path.join(rootDir, 'data', 'teams', '49ers', 'schedule-matchup.json'), 'utf8'));
-  const allUnitStatsHtml = ['offense', 'defense', 'special_teams', 'discipline']
-    .map(unitId =>
-      renderSeasonMatchupViewHtml({
+  const schemaUnitIds = TEAM_STAT_UNITS_SCHEMA.map(u => u.id);
+  assert.deepEqual(schemaUnitIds, ['offense', 'defense', 'special_teams', 'margin']);
+  const unitHtmlById = Object.fromEntries(
+    TEAM_STAT_UNITS_SCHEMA.map(unit => {
+      const html = renderSeasonMatchupViewHtml({
         seasonSub: 'stats',
-        teamStatsUnit: unitId,
+        teamStatsUnit: unit.id,
         activePhases: ['YEAR_ROUND', 'IN_SEASON', 'TRADE_WINDOW'],
         appData: {
           meta: { seasonYear: 2026 },
           scheduleMatchup
         },
         activeVideosSet: new Set()
-      })
-    )
-    .join('\n');
+      });
+      assert.ok(
+        html.includes(`data-team-stats-unit="${unit.id}"`),
+        `Expected Team Stats card to switch to unit "${unit.id}"`
+      );
+      assert.ok(
+        html.includes(`${unit.shortLabel} Overall`),
+        `Expected Team Stats overall banner to render "${unit.shortLabel} Overall"`
+      );
+      return [unit.id, html];
+    })
+  );
+  assert.ok(
+    unitHtmlById.margin.includes('Turnover Differential') && unitHtmlById.margin.includes('Point Differential / Gm'),
+    'Margin unit must render Turnover Differential & Point Differential / Gm'
+  );
+  const appSource = fs.readFileSync(path.join(rootDir, 'src', 'app.js'), 'utf8');
+  assert.ok(
+    appSource.includes('VALID_TEAM_STATS_UNITS') &&
+      appSource.includes('TEAM_STAT_UNITS_SCHEMA') &&
+      !appSource.includes("['offense', 'defense', 'special_teams', 'discipline']"),
+    'src/app.js must derive set-team-stats-unit validation from TEAM_STAT_UNITS_SCHEMA (never stale "discipline")'
+  );
+  const allUnitStatsHtml = Object.values(unitHtmlById).join('\n');
   assert.ok(!allUnitStatsHtml.includes('<th>Category</th>'), 'Team Stats table must not render Category header');
   assert.ok(!allUnitStatsHtml.includes('Advanced Offense'), 'Team Stats table must hide Advanced Offense category text');
   assert.ok(!allUnitStatsHtml.includes('Standard Offense'), 'Team Stats table must hide Standard Offense category text');
@@ -35897,6 +35921,13 @@ await testAsync(
     assert.ok(statsHtml.includes('data-epa-quadrant="true"'), 'Stats tab must render 32-team EPA quadrant plot');
     const quadSvg = renderLeagueEpaQuadrantSvg(sfData, { mode: 'epa', selectedTeamAbbr: 'KC' });
     assert.ok(quadSvg.includes('KC') && quadSvg.includes('data-action="select-quadrant-team"'), 'EPA Quadrant must render clickable 32-team nodes');
+    assert.ok(quadSvg.includes('Tap any team logo to inspect'), 'EPA Quadrant subtitle must reference team logos');
+    assert.ok(!quadSvg.includes('class="epa-quad-dot"'), 'EPA Quadrant must render team logos instead of legacy dots');
+    const quadLogoMatches = quadSvg.match(/<image class="epa-quad-logo" href="https:\/\/a\.espncdn\.com\/[^"]+"/g) || [];
+    assert.equal(quadLogoMatches.length, 32, 'EPA Quadrant must render all 32 NFL team logos');
+    assert.ok(quadSvg.includes('/500/sf.png') && quadSvg.includes('/500/wsh.png') && quadSvg.includes('/500/lar.png'), 'EPA Quadrant must resolve canonical ESPN team logo slugs for all clubs including WAS/LAR/SF');
+    assert.ok(quadSvg.includes('data-fallback-src="https://a.espncdn.com/i/teamlogos/nfl/500/kc.png"'), 'EPA Quadrant logos must include full-res fallback URLs');
+    assert.ok(quadSvg.includes('epa-quad-fallback-abbr') && quadSvg.includes('epa-quad-readout-left'), 'EPA Quadrant must include offline abbr fallback and readout team logo');
 
     // 4. Matchup Mirrored Split-Bars
     const matchupHtml = renderSeasonMatchupViewHtml({ seasonSub: 'matchup', appData: sfData });
@@ -35942,6 +35973,370 @@ await testAsync(
       const balDefField = renderTacticalDepthFieldHtml(balDepth.units.find(u => /defense/i.test(u.unitName || '')), { depthMode: 'projected' });
       assert.ok(balDefField.includes('tactical-field-pitch') && balDefField.includes('tactical-node'), '3-4 Defense (Ravens) must render 2D tactical field nodes');
     }
+  }
+);
+
+await testAsync(
+  'Lenoir acute MCL / short-week estimated-LP calibration, Post-Game clause preservation, dynamic practice headers & threshold-based Home Health (All 32 Teams)',
+  async () => {
+    const {
+      HOME_HEALTH_CONCERN_THRESHOLD_PCT,
+      computePlayerPlayProbability,
+      reconcileRosterAndHealthWithNews,
+      resolvePracticeDayColumnLabels,
+      selectHomeHealthConcernRows
+    } = await import('../src/engine/injuryProbabilityModel.js');
+    const { buildPostGameInjuryReportModel, evaluatePostGameInjuryWindow } = await import(
+      '../src/engine/gameDayRosterEngine.js'
+    );
+    const { renderHomeDashboardHtml } = await import('../src/views/homeView.js');
+    const { renderSeasonMatchupViewHtml } = await import('../src/views/seasonMatchupView.js');
+
+    const thuKickoff = '2026-12-18T01:15:00Z';
+    const sunKickoffMs = Date.parse('2026-12-13T21:25:00Z');
+    const tueNowMs = Date.parse('2026-12-15T21:20:55Z');
+    const lenoirNote =
+      "Lenoir (knee) was a limited participant in Monday's estimated practice, Cam Inman of The San Jose Mercury News reports. Lenoir sustained a knee injury in the fourth quarter of Sunday's win over the Rams. The cornerback initially appeared to have an MCL sprain, but it remains unclear how serious the injury is. Tuesday and Wednesday's practice sessions should make it clearer if Lenoir will be able to suit up for Thursday's clash with the Chargers.";
+
+    // 1. Acute MCL + Did Not Return + Awaiting MRI + Monday estimated LP on Thursday short week must NEVER show Cleared (93%)
+    const lenoirDnr = computePlayerPlayProbability({
+      name: 'Deommodore Lenoir',
+      position: 'CB',
+      injuryType: 'Knee - MCL',
+      wed: 'LP',
+      thu: '-',
+      fri: '-',
+      estimatedSlots: { wed: true },
+      gameStatus: 'Questionable',
+      kickoffIso: thuKickoff,
+      lastCompletedGameKickoffMs: sunKickoffMs,
+      nowMs: tueNowMs,
+      sustainedInLastGame: true,
+      exitedPriorGameWithoutReturn: true,
+      postGameDiagnosticLabel: 'Awaiting MRI',
+      beatNote: lenoirNote
+    });
+    assert.ok(
+      lenoirDnr.probabilityPct >= 35 && lenoirDnr.probabilityPct <= 58,
+      `Lenoir acute MCL + DNR + Awaiting MRI + Est LP on TNF short week must be 35..58%, got ${lenoirDnr.badgeLabel}`
+    );
+    assert.ok(!/cleared/i.test(lenoirDnr.badgeLabel), `Must not label Lenoir Cleared, got ${lenoirDnr.badgeLabel}`);
+
+    // Cold-boot prose-only (no Post-Game snapshot) must STILL catch acute MCL + short week + unclear severity
+    const lenoirProseOnly = computePlayerPlayProbability({
+      name: 'Deommodore Lenoir',
+      position: 'CB',
+      injuryType: 'Knee - MCL',
+      wed: 'LP',
+      thu: '-',
+      fri: '-',
+      estimatedSlots: { wed: true },
+      gameStatus: 'Questionable',
+      kickoffIso: thuKickoff,
+      lastCompletedGameKickoffMs: sunKickoffMs,
+      nowMs: tueNowMs,
+      beatNote: lenoirNote
+    });
+    assert.ok(
+      lenoirProseOnly.probabilityPct >= 40 && lenoirProseOnly.probabilityPct <= 64,
+      `Lenoir prose-only acute MCL + Est LP on TNF must be 40..64%, got ${lenoirProseOnly.badgeLabel}`
+    );
+
+    // Non-SF ironman prior (Maxx Crosby, 95% career Q rate) with acute MCL + DNR + Est LP on TNF short week must ALSO apply structural/short-week/MRI caution
+    const crosbyMcl = computePlayerPlayProbability({
+      name: 'Maxx Crosby',
+      position: 'DE',
+      injuryType: 'Knee - MCL',
+      wed: 'LP',
+      thu: '-',
+      fri: '-',
+      estimatedSlots: { wed: true },
+      gameStatus: 'Questionable',
+      kickoffIso: thuKickoff,
+      lastCompletedGameKickoffMs: sunKickoffMs,
+      nowMs: tueNowMs,
+      sustainedInLastGame: true,
+      exitedPriorGameWithoutReturn: true,
+      postGameDiagnosticLabel: 'Awaiting MRI',
+      beatNote: "Crosby sustained a knee injury in the fourth quarter of Sunday's game. Initial fear is an MCL sprain and it remains unclear how serious the injury is."
+    });
+    assert.ok(
+      crosbyMcl.probabilityPct <= 60,
+      `Non-SF high-prior starter (Maxx Crosby) with acute MCL + DNR + Est LP on TNF must stay <= 60%, got ${crosbyMcl.badgeLabel}`
+    );
+
+    // Rebounds cleanly once MRI is negative and real FP / No Designation arrives
+    const lenoirCleared = computePlayerPlayProbability({
+      name: 'Deommodore Lenoir',
+      position: 'CB',
+      injuryType: 'Knee - MCL',
+      wed: 'LP',
+      thu: 'LP',
+      fri: 'FP',
+      estimatedSlots: { wed: true, thu: false, fri: false },
+      gameStatus: 'Active',
+      kickoffIso: thuKickoff,
+      lastCompletedGameKickoffMs: sunKickoffMs,
+      nowMs: tueNowMs,
+      sustainedInLastGame: true,
+      exitedPriorGameWithoutReturn: true,
+      beatNote: 'MRI came back negative with no structural damage. Lenoir logged a full practice Wednesday and carries no injury designation.'
+    });
+    assert.ok(lenoirCleared.probabilityPct >= 92, `Lenoir cleared after negative MRI + FP must rebound >= 92%, got ${lenoirCleared.badgeLabel}`);
+
+    // 2. Unpracticed Questionable player with minor pain-tolerance body part (Upton Stout Shoulder -/-/-) must NOT be stamped Cleared (>=85%)
+    const stoutUnpracticed = computePlayerPlayProbability({
+      name: 'Upton Stout',
+      position: 'CB',
+      injuryType: 'Shoulder',
+      wed: '-',
+      thu: '-',
+      fri: '-',
+      gameStatus: 'Questionable',
+      kickoffIso: thuKickoff,
+      nowMs: tueNowMs,
+      beatNote: 'questionable'
+    });
+    assert.ok(
+      stoutUnpracticed.probabilityPct <= 84 && !/cleared/i.test(stoutUnpracticed.badgeLabel),
+      `Unpracticed Questionable player must cap <= 84% (GTD), got ${stoutUnpracticed.badgeLabel}`
+    );
+
+    // 3. reconcileRosterAndHealthWithNews propagates Post-Game snapshot DNR + Awaiting MRI onto ALREADY-listed practiceReport rows
+    const mockReconcile = {
+      meta: { teamAbbr: 'SF', currentWeek: 15, seasonYear: 2026 },
+      scheduleMatchup: {
+        schedule: [
+          {
+            id: '401772900',
+            week: 14,
+            seasonType: 'REG',
+            completed: true,
+            statusState: 'post',
+            dateIso: '2026-12-13T21:25:00Z',
+            completedAt: '2026-12-14T00:45:00Z',
+            opponent: { abbr: 'LAR', name: 'Rams' }
+          },
+          {
+            id: '401772915',
+            week: 15,
+            seasonType: 'REG',
+            completed: false,
+            dateIso: thuKickoff,
+            opponent: { abbr: 'LAC', name: 'Chargers' }
+          }
+        ],
+        upcomingMatchup: {
+          week: 15,
+          oppAbbr: 'LAC',
+          oppName: 'Los Angeles Chargers',
+          kickoffIso: thuKickoff,
+          opponentHealth: { injuryReport: [], irReserve: [], keyStartersHealthy: [] }
+        }
+      },
+      health: {
+        week: 15,
+        byeWeek: 10,
+        _postGameInjurySnapshot: {
+          snapshotVersion: 7,
+          week: 14,
+          gameId: '401772900',
+          entries: [
+            {
+              key: 'deommodore lenoir',
+              playerId: '4242214',
+              name: 'Deommodore Lenoir',
+              injuryType: 'Left Knee · MCL Sprain',
+              returnOutcome: 'did_not_return',
+              diagnosticLabel: 'Awaiting MRI'
+            }
+          ]
+        },
+        practiceReport: [],
+        irAndReserveTracker: []
+      },
+      roster: {
+        players: [
+          {
+            id: '4242214',
+            name: 'Deommodore Lenoir',
+            position: 'CB',
+            jersey: 2,
+            rosterBucket: 'active',
+            primarySnapPct: 98,
+            health: {
+              status: 'Questionable',
+              injuryType: 'Knee - MCL',
+              isOnPracticeReport: true,
+              wed: 'LP',
+              thu: '-',
+              fri: '-',
+              _estimatedSlots: { wed: true, thu: false, fri: false },
+              shortComment: "Lenoir (knee) was a limited participant in Monday's estimated practice.",
+              longComment: lenoirNote,
+              playProbabilityPct: 93,
+              playTier: 'LIKELY',
+              playBadgeLabel: '93% • Cleared'
+            }
+          }
+        ],
+        transactions: []
+      },
+      news: { rawStream: [] }
+    };
+    reconcileRosterAndHealthWithNews(mockReconcile, { nowMs: tueNowMs });
+    const recLenoir = mockReconcile.roster.players[0];
+    assert.equal(recLenoir.health.exitedPriorGameWithoutReturn, true, 'Must propagate did_not_return from Post-Game snapshot onto already-listed practiceReport player');
+    assert.ok(
+      recLenoir.health.playProbabilityPct <= 58,
+      `Reconciled Lenoir must drop from 93% to <= 58%, got ${recLenoir.health.playBadgeLabel}`
+    );
+
+    // 4. Post-Game Injury Report preserves single-player ", but it remains unclear..." clause without dangling comma truncation
+    const pgNowMs = Date.parse('2026-12-15T20:00:00Z');
+    const pgSchedule = [
+      {
+        id: '401772900',
+        week: 14,
+        seasonType: 'REG',
+        completed: true,
+        statusState: 'post',
+        dateIso: '2026-12-13T21:25:00Z',
+        completedAt: '2026-12-14T00:45:00Z',
+        opponent: { abbr: 'LAR', name: 'Rams' },
+        homeAway: 'home',
+        sfScore: 27,
+        oppScore: 12,
+        result: 'W'
+      }
+    ];
+    const pgWindow = evaluatePostGameInjuryWindow(pgSchedule, null, pgNowMs);
+    const pgModel = buildPostGameInjuryReportModel({
+      windowState: pgWindow,
+      teamAbbr: 'SF',
+      teamName: '49ers',
+      rosterPlayers: [
+        { id: '4242214', name: 'Deommodore Lenoir', position: 'CB', jersey: 2, rosterBucket: 'active', isStarter: true, primarySnapPct: 98 },
+        { id: '4426354', name: 'Nate Hobbs', position: 'CB', jersey: 23, rosterBucket: 'active', isStarter: false, primarySnapPct: 35 }
+      ],
+      newsItems: [
+        {
+          id: 'inman_1',
+          type: 'article',
+          author: 'Cam Inman',
+          publishedAt: '2026-12-15T00:31:00Z',
+          title: "Lenoir sustained a knee injury in Sunday's win over the Rams.",
+          summary: 'The cornerback initially appeared to have an MCL sprain, but it remains unclear how serious the injury is.'
+        },
+        {
+          id: 'beat_2',
+          type: 'tweet',
+          author: 'Matt Barrows',
+          publishedAt: '2026-12-13T23:55:00Z',
+          title: 'Deommodore Lenoir left with a knee injury and did not return, but Nate Hobbs is in at CB.'
+        }
+      ],
+      nowMs: pgNowMs
+    });
+    assert.equal(pgModel.isActive, true, 'Post-Game window must be active at T+43h (<48h)');
+    const pgLenoir = pgModel.entries.find(e => e.name === 'Deommodore Lenoir');
+    assert.ok(pgLenoir, 'Lenoir must appear in Post-Game Injury Report');
+    assert.ok(!pgModel.entries.some(e => e.name === 'Nate Hobbs'), 'Healthy replacement Nate Hobbs must not appear in Post-Game Injury Report');
+    assert.ok(
+      !pgLenoir.latestSummary.endsWith(','),
+      `Post-Game summary must never end with a dangling comma, got: ${pgLenoir.latestSummary}`
+    );
+    assert.ok(
+      /unclear how serious/i.test(pgLenoir.latestSummary),
+      `Post-Game summary must keep the ", but it remains unclear how serious" clause intact, got: ${pgLenoir.latestSummary}`
+    );
+
+    // 5. Home Team Health & Opponent Health include EVERY player below 85% (not capped at 4 or 3) and handle all-clear cleanly
+    const testRepoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+    const loadSfJson = rel => JSON.parse(fs.readFileSync(path.join(testRepoRoot, 'data/teams/49ers', rel), 'utf8'));
+    const sfData = {
+      meta: loadSfJson('meta.json'),
+      health: loadSfJson('health.json'),
+      roster: loadSfJson('roster.json'),
+      scheduleMatchup: loadSfJson('schedule-matchup.json'),
+      news: loadSfJson('news.json')
+    };
+    const syntheticPr = [
+      { playerId: 'p1', name: 'Deommodore Lenoir', position: 'CB', injuryType: 'Knee - MCL', playProbabilityPct: 47, playBadgeLabel: '47% • Long Shot' },
+      { playerId: 'p2', name: 'Mike Evans', position: 'WR', injuryType: 'Achilles', playProbabilityPct: 48, playBadgeLabel: '48% • Long Shot' },
+      { playerId: 'p3', name: 'Luke Gifford', position: 'LB', injuryType: 'Neck', playProbabilityPct: 68, playBadgeLabel: '68% • GTD' },
+      { playerId: 'p4', name: 'Dominick Puni', position: 'G', injuryType: 'Knee', playProbabilityPct: 68, playBadgeLabel: '68% • GTD' },
+      { playerId: 'p5', name: 'Mac Jones', position: 'QB', injuryType: 'Ankle', playProbabilityPct: 70, playBadgeLabel: '70% • GTD' },
+      { playerId: 'p6', name: 'Deebo Samuel Sr.', position: 'WR', injuryType: 'Shoulder', playProbabilityPct: 77, playBadgeLabel: '77% • GTD' },
+      { playerId: 'p7', name: 'Dre Greenlaw', position: 'LB', injuryType: 'Neck', playProbabilityPct: 81, playBadgeLabel: '81% • GTD' },
+      { playerId: 'p8', name: 'Trent Williams', position: 'LT', injuryType: 'NIR - Rest', playProbabilityPct: 98, playBadgeLabel: '98% • Vet Rest (Full Go)' }
+    ];
+    const filteredHomeRows = selectHomeHealthConcernRows(syntheticPr);
+    assert.equal(HOME_HEALTH_CONCERN_THRESHOLD_PCT, 85, 'Home health threshold must be 85%');
+    assert.equal(filteredHomeRows.length, 7, 'Must include all 7 players strictly below 85% (not sliced to 4)');
+    assert.ok(!filteredHomeRows.some(r => r.name === 'Trent Williams'), 'Must exclude >=85% Cleared/Full Go players');
+
+    const homeDataWith7 = {
+      ...sfData,
+      health: { ...sfData.health, week: 15, practiceReport: syntheticPr, gameDayRoster: { isActive: false } },
+      scheduleMatchup: {
+        ...sfData.scheduleMatchup,
+        upcomingMatchup: {
+          ...sfData.scheduleMatchup.upcomingMatchup,
+          kickoffIso: thuKickoff,
+          completed: false,
+          isGameInProgress: false,
+          opponentHealth: {
+            ...sfData.scheduleMatchup.upcomingMatchup?.opponentHealth,
+            injuryReport: syntheticPr.slice(0, 5)
+          }
+        }
+      }
+    };
+    const homeHtml7 = renderHomeDashboardHtml({
+      orderedBlocks: [
+        { id: 'team_health', title: 'Team Health', category: 'core' },
+        { id: 'upcoming_matchup', title: 'Upcoming Matchup', category: 'core' }
+      ],
+      appData: homeDataWith7,
+      nowMs: tueNowMs
+    });
+    const renderedHomeHealthRows = (homeHtml7.match(/data-home-health-row/g) || []).length;
+    assert.equal(renderedHomeHealthRows, 7, `Home Team Health card must render all 7 players < 85%, got ${renderedHomeHealthRows}`);
+    assert.ok(homeHtml7.includes('Deommodore Lenoir') && homeHtml7.includes('Dre Greenlaw'), 'Home Team Health must render both 1st and 7th players < 85%');
+    assert.ok(!homeHtml7.includes('Trent Williams'), 'Home Team Health must omit 98% Full Go players');
+    assert.ok(homeHtml7.includes('Mac Jones'), 'Home Opponent Health must include all 5 opponent players < 85% (not sliced to 3)');
+
+    // All-clear Home Team Health state (0 players < 85%)
+    const homeDataAllClear = {
+      ...homeDataWith7,
+      health: {
+        ...sfData.health,
+        week: 15,
+        practiceReport: [syntheticPr[7]],
+        irAndReserveTracker: [{ name: 'IR Player' }],
+        gameDayRoster: { isActive: false }
+      }
+    };
+    const homeHtmlClear = renderHomeDashboardHtml({
+      orderedBlocks: [{ id: 'team_health', title: 'Team Health', category: 'core' }],
+      appData: homeDataAllClear,
+      nowMs: tueNowMs
+    });
+    assert.ok(homeHtmlClear.includes('data-home-health-all-clear'), 'Home Team Health must render clean all-clear state when 0 players < 85%');
+
+    // 6. Dynamic Practice Day Column Labels across Thursday/Sunday/Monday/Saturday kickoffs
+    assert.equal(resolvePracticeDayColumnLabels('2026-12-18T01:15:00Z').headerText, 'M / T / W', 'Thursday Night kickoff must display M / T / W');
+    assert.equal(resolvePracticeDayColumnLabels('2026-12-13T21:25:00Z').headerText, 'W / T / F', 'Sunday kickoff must display W / T / F');
+    assert.equal(resolvePracticeDayColumnLabels('2026-12-22T01:15:00Z').headerText, 'T / F / S', 'Monday Night kickoff must display T / F / S');
+    assert.equal(resolvePracticeDayColumnLabels('2026-12-19T21:30:00Z').headerText, 'T / W / T', 'Saturday kickoff must display T / W / T');
+
+    const thuHealthHtml = renderSeasonMatchupViewHtml({
+      seasonSub: 'health',
+      appData: homeDataWith7,
+      nowMs: tueNowMs
+    });
+    assert.ok(thuHealthHtml.includes('>M / T / W<'), 'Health table header must display M / T / W for Thursday short-week games');
   }
 );
 

@@ -10905,6 +10905,35 @@ export async function hydrateLiveEspnOverlay(appData, { skipPostReconcile = fals
                   ? 'Questionable'
                   : rp.health.status || rawStatus;
 
+        const pgSnapOverlay = appData.health?._postGameInjurySnapshot || null;
+        const pgSnapMatchesOverlayWk =
+          Boolean(pgSnapOverlay && Array.isArray(pgSnapOverlay.entries) && pgSnapOverlay.entries.length > 0) &&
+          (!latestCompletedSchedGame?.week ||
+            !pgSnapOverlay.week ||
+            Number(pgSnapOverlay.week) === Number(latestCompletedSchedGame.week));
+        const pgSnapOverlayEntry = pgSnapMatchesOverlayWk
+          ? pgSnapOverlay.entries.find(
+              e =>
+                e &&
+                e.returnOutcome !== 'returned' &&
+                ((e.playerId && rp.id && String(e.playerId) === String(rp.id)) ||
+                  (e.key && normPlayerNameKey(rp.name) === normPlayerNameKey(e.name || e.key)))
+            ) || null
+          : null;
+        const overlaySustainedInLastGame = sfEarlyRoll?.missedPriorGame
+          ? false
+          : Boolean(sfEarlyRoll?.sustainedInLastGame || rp.health.sustainedInLastGame || pgSnapOverlayEntry);
+        const overlayExitedWithoutReturn = sfEarlyRoll?.missedPriorGame
+          ? false
+          : Boolean(
+              sfEarlyRoll?.exitedWithoutReturn ||
+                postKoSig?.exitedWithoutReturn ||
+                rp.health.exitedPriorGameWithoutReturn ||
+                pgSnapOverlayEntry?.returnOutcome === 'did_not_return'
+            );
+        const overlayPostGameDiag =
+          rp.health.postGameDiagnosticLabel || pgSnapOverlayEntry?.diagnosticLabel || '';
+
         const playProb = computePlayerPlayProbability({
           name: rp.name,
           position: rp.position,
@@ -10929,14 +10958,9 @@ export async function hydrateLiveEspnOverlay(appData, { skipPostReconcile = fals
               : undefined
             : undefined,
           priorWeekPracticed: sfEarlyRoll ? sfEarlyRoll.priorWeekPracticed : undefined,
-          sustainedInLastGame: sfEarlyRoll?.missedPriorGame
-            ? false
-            : Boolean(sfEarlyRoll?.sustainedInLastGame || rp.health.sustainedInLastGame),
-          exitedPriorGameWithoutReturn: sfEarlyRoll?.missedPriorGame
-            ? false
-            : Boolean(
-                sfEarlyRoll?.exitedWithoutReturn || postKoSig?.exitedWithoutReturn || rp.health.exitedPriorGameWithoutReturn
-              ),
+          sustainedInLastGame: overlaySustainedInLastGame,
+          exitedPriorGameWithoutReturn: overlayExitedWithoutReturn,
+          postGameDiagnosticLabel: overlayPostGameDiag,
           weeklyHistory: rp.health.weeklyHistory2026 || [],
           weeklyLog: rp.weeklyLog2026 || [],
           currentWeek: appData.scheduleMatchup.upcomingMatchup?.week,
@@ -10975,9 +10999,11 @@ export async function hydrateLiveEspnOverlay(appData, { skipPostReconcile = fals
           rp.health.sustainedInLastGame = true;
           if (latestCompletedSchedGame?.week) rp.health.sustainedInWeek = Number(latestCompletedSchedGame.week);
           if (postKoSig?.exitedWithoutReturn) rp.health.exitedPriorGameWithoutReturn = true;
-        } else if (sfEarlyRoll?.sustainedInLastGame && latestCompletedSchedGame?.week) {
+        } else if (overlaySustainedInLastGame) {
           rp.health.sustainedInLastGame = true;
-          rp.health.sustainedInWeek = Number(latestCompletedSchedGame.week);
+          if (latestCompletedSchedGame?.week) rp.health.sustainedInWeek = Number(latestCompletedSchedGame.week);
+          if (overlayExitedWithoutReturn) rp.health.exitedPriorGameWithoutReturn = true;
+          if (overlayPostGameDiag) rp.health.postGameDiagnosticLabel = overlayPostGameDiag;
         }
         if (sfEarlyRoll?.missedPriorGameKnown) {
           rp.health.missedPriorGame = Boolean(sfEarlyRoll.missedPriorGame);
@@ -11335,6 +11361,8 @@ export async function hydrateLiveEspnOverlay(appData, { skipPostReconcile = fals
           snapPct: prevEntry?.snapPct ?? null,
           gameStatus: effectiveOppGameSt,
           priorWeekStatus: rawSt,
+          kickoffIso: nextGameKickoffIso,
+          lastCompletedGameKickoffMs: latestCompletedKickoffMsForOverlay,
           missedPriorGame: oppEarlyRoll
             ? oppEarlyRoll.missedPriorGameKnown
               ? oppEarlyRoll.missedPriorGame
@@ -11348,6 +11376,7 @@ export async function hydrateLiveEspnOverlay(appData, { skipPostReconcile = fals
           wed,
           thu,
           fri,
+          estimatedSlots: oppEspnEstimatedSlots,
           beatNote: oppEarlyRoll ? oppEarlyRoll.beatNoteForModel : `${shortC} ${longC}`
         });
 

@@ -4,7 +4,16 @@
  * Zero external charting libraries — pure deterministic inline SVG + semantic HTML.
  */
 
-import { esc, escJargon, renderPlayerAvatarHtml, renderTeamLogoHtml, playProbBadgeClass, rankBadgeClass } from '../views/uiHelpers.js';
+import {
+  esc,
+  escJargon,
+  espnTeamLogoUrl,
+  renderPlayerAvatarHtml,
+  renderTeamLogoHtml,
+  playProbBadgeClass,
+  rankBadgeClass
+} from '../views/uiHelpers.js';
+import { optimizeImageUrlForSlot } from '../engine/salientMediaEngine.js';
 import { iconSvg } from '../views/icons.js';
 import { getActiveTeamConfig, getTeamByAbbr } from '../config/teamRegistry.js';
 import { formatCompactDollars, simulateCapScenario } from '../engine/capSimulator.js';
@@ -377,11 +386,11 @@ export function renderLeagueEpaQuadrantSvg(
   const offMax = Math.max(...offVals);
   const defMin = Math.min(...defVals);
   const defMax = Math.max(...defVals);
-  const offPad = Math.max(0.5, (offMax - offMin) * 0.1);
-  const defPad = Math.max(0.5, (defMax - defMin) * 0.1);
+  const offPad = Math.max(0.5, (offMax - offMin) * 0.11);
+  const defPad = Math.max(0.5, (defMax - defMin) * 0.14);
 
   const svgW = 360;
-  const svgH = 214;
+  const svgH = 232;
   const padL = 28;
   const padR = 14;
   const padT = 18;
@@ -396,7 +405,7 @@ export function renderLeagueEpaQuadrantSvg(
   const avgX = mapX(offAvg);
   const avgY = mapY(defAvg);
 
-  // Order dots so active, opponent, and selected render last (on top)
+  // Order team logos so active, opponent, and selected render last (on top)
   const sortedPts = [...points].sort((a, b) => {
     const rankPrio = abbr => (abbr === selected ? 4 : abbr === activeTeam.abbr ? 3 : abbr === oppAbbr ? 2 : 1);
     return rankPrio(a.abbr) - rankPrio(b.abbr);
@@ -414,7 +423,7 @@ export function renderLeagueEpaQuadrantSvg(
       <div class="epa-quadrant-head">
         <div>
           <span class="sub-label" style="margin:0">32-Team ${usePpg ? 'Scoring vs. Defense' : 'EPA Efficiency'} Tiers</span>
-          <div class="epa-quadrant-sub">Tap any team dot to inspect • Top-right = Contenders</div>
+          <div class="epa-quadrant-sub">Tap any team logo to inspect • Top-right = Contenders</div>
         </div>
         <div class="segmented-control compact-seg epa-quad-toggle" role="group" aria-label="Quadrant Metric">
           <button type="button" class="pill-btn seg-btn ${!usePpg ? 'active' : ''}" data-action="set-stats-quadrant-mode" data-quad-mode="epa">EPA/Gm</button>
@@ -422,7 +431,7 @@ export function renderLeagueEpaQuadrantSvg(
         </div>
       </div>
 
-      <svg viewBox="0 0 ${svgW} ${svgH}" class="epa-quadrant-svg" role="img" aria-label="32-team NFL Offense vs Defense scatter plot">
+      <svg viewBox="0 0 ${svgW} ${svgH}" class="epa-quadrant-svg" role="img" aria-label="32-team NFL Offense vs Defense team logo scatter plot">
         <!-- Quadrant shading for elite top-right zone -->
         <rect x="${avgX.toFixed(1)}" y="${padT}" width="${Math.max(0, svgW - padR - avgX).toFixed(1)}" height="${Math.max(0, avgY - padT).toFixed(1)}" fill="var(--emerald)" fill-opacity="0.06"/>
         <rect x="${padL}" y="${padT}" width="${plotW}" height="${plotH}" fill="none" stroke="var(--border-subtle)" stroke-width="1" rx="6"/>
@@ -448,17 +457,34 @@ export function renderLeagueEpaQuadrantSvg(
                 : isSel
                   ? 'is-selected'
                   : 'is-other';
-            const r = isAct ? 6.2 : isOpp || isSel ? 5.2 : 3.5;
+            const ringR = isAct ? 11.5 : isOpp || isSel ? 10.2 : 8.5;
+            const logoSz = isAct ? 19.5 : isOpp || isSel ? 17.2 : 14.8;
+            const halfSz = logoSz / 2;
             const showLbl = isAct || isOpp || isSel;
+            const placeLblBelow = cy - ringR - 10 < padT;
+            const lblY = placeLblBelow ? cy + ringR + 8.5 : cy - ringR - 3.2;
+            const resolvedLogo = espnTeamLogoUrl(p.abbr);
+            const optLogo = optimizeImageUrlForSlot(resolvedLogo, 'logo');
+            const logoSrc = optLogo.src || resolvedLogo;
+            const tmCfg = getTeamByAbbr(p.abbr);
+            const tmName = tmCfg?.nickname || p.abbr;
+            const tooltip = `${tmName} (${p.abbr}): Off #${p.offRank} (${p.offDisp}), Def #${p.defRank} (${p.defDisp})`;
             return `
-              <g class="epa-quad-node ${dotCls}" role="button" tabindex="0"
+              <g class="epa-quad-node ${dotCls}${isSel ? ' is-inspected' : ''}" role="button" tabindex="0"
                  data-action="select-quadrant-team" data-quad-team="${esc(p.abbr)}"
                  aria-label="${esc(`${p.abbr}: Off #${p.offRank} (${p.offDisp}), Def #${p.defRank} (${p.defDisp})`)}">
-                ${isAct ? `<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="10.5" class="epa-quad-pulse"/>` : ''}
-                <circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${r}" class="epa-quad-dot"/>
+                <title>${esc(tooltip)}</title>
+                ${isAct ? `<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="15" class="epa-quad-pulse"/>` : ''}
+                ${isSel && !isAct ? `<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="13.2" class="epa-quad-sel-ring"/>` : ''}
+                <circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${ringR.toFixed(1)}" class="epa-quad-logo-bg"/>
+                <text x="${cx.toFixed(1)}" y="${(cy + 2.4).toFixed(1)}" text-anchor="middle" class="epa-quad-fallback-abbr" aria-hidden="true">${esc(p.abbr)}</text>
+                <image class="epa-quad-logo" href="${esc(logoSrc)}" ${optLogo.fallbackSrc ? `data-fallback-src="${esc(optLogo.fallbackSrc)}"` : ''}
+                       x="${(cx - halfSz).toFixed(1)}" y="${(cy - halfSz).toFixed(1)}"
+                       width="${logoSz.toFixed(1)}" height="${logoSz.toFixed(1)}"
+                       preserveAspectRatio="xMidYMid meet"/>
                 ${
                   showLbl
-                    ? `<text x="${cx.toFixed(1)}" y="${(cy - r - 3.5).toFixed(1)}" text-anchor="middle" class="epa-quad-lbl ${isAct ? 'is-active' : ''}">${esc(p.abbr)}</text>`
+                    ? `<text x="${cx.toFixed(1)}" y="${lblY.toFixed(1)}" text-anchor="middle" class="epa-quad-lbl ${isAct ? 'is-active' : ''}">${esc(p.abbr)}</text>`
                     : ''
                 }
               </g>
@@ -475,6 +501,7 @@ export function renderLeagueEpaQuadrantSvg(
           ? `
         <div class="epa-quad-readout mono" data-quad-readout="${esc(selPoint.abbr)}">
           <div class="epa-quad-readout-left">
+            ${renderTeamLogoHtml(selPoint.abbr, '', 18)}
             <strong>${esc(selCfg?.nickname || selPoint.abbr)}</strong>
             <span>Off <strong>#${selPoint.offRank}</strong> (${esc(selPoint.offDisp)})</span>
             <span>·</span>

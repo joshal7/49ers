@@ -13842,54 +13842,103 @@ tr.is-pulsing,
 
 .epa-quad-node {
   cursor: pointer;
+  outline: none;
 }
 
-.epa-quad-dot {
-  fill: var(--text-muted);
-  fill-opacity: 0.52;
-  stroke: var(--bg-card);
-  stroke-width: 0.9;
-  transition: r 0.14s ease, fill-opacity 0.14s ease;
+.epa-quad-logo-bg {
+  fill: rgba(255, 255, 255, 0.14);
+  stroke: rgba(255, 255, 255, 0.2);
+  stroke-width: 0.65;
+  transition: fill 0.14s ease, stroke 0.14s ease, stroke-width 0.14s ease;
 }
 
-.epa-quad-node:hover .epa-quad-dot {
-  fill-opacity: 0.92;
+[data-theme="light"] .epa-quad-logo-bg {
+  fill: rgba(255, 255, 255, 0.86);
+  stroke: rgba(15, 23, 42, 0.11);
 }
 
-.epa-quad-node.is-active .epa-quad-dot {
-  fill: var(--scarlet-bright);
-  fill-opacity: 1;
-  stroke: #ffffff;
-  stroke-width: 1.8;
+.epa-quad-logo {
+  opacity: 0.88;
+  transition: opacity 0.14s ease;
 }
 
-.epa-quad-node.is-opp .epa-quad-dot {
-  fill: var(--gold-bright);
-  fill-opacity: 1;
-  stroke: #ffffff;
-  stroke-width: 1.5;
+.epa-quad-node:hover .epa-quad-logo,
+.epa-quad-node:focus-visible .epa-quad-logo,
+.epa-quad-node.is-active .epa-quad-logo,
+.epa-quad-node.is-opp .epa-quad-logo,
+.epa-quad-node.is-selected .epa-quad-logo {
+  opacity: 1;
 }
 
-.epa-quad-node.is-selected .epa-quad-dot {
-  fill: var(--link-accent);
-  fill-opacity: 1;
-  stroke: #ffffff;
-  stroke-width: 1.5;
+.epa-quad-node:hover .epa-quad-logo-bg,
+.epa-quad-node:focus-visible .epa-quad-logo-bg {
+  stroke: var(--text-primary);
+  stroke-width: 1.1;
+}
+
+.epa-quad-node.is-active .epa-quad-logo-bg {
+  fill: rgba(255, 255, 255, 0.96);
+  stroke: var(--scarlet-bright);
+  stroke-width: 1.85;
+}
+
+.epa-quad-node.is-opp .epa-quad-logo-bg {
+  fill: rgba(255, 255, 255, 0.94);
+  stroke: var(--gold-bright);
+  stroke-width: 1.65;
+}
+
+.epa-quad-node.is-selected .epa-quad-logo-bg {
+  fill: rgba(255, 255, 255, 0.95);
+  stroke: var(--link-accent);
+  stroke-width: 1.65;
+}
+
+.epa-quad-fallback-abbr {
+  font-size: 6px;
+  font-weight: 800;
+  fill: var(--text-primary);
+  opacity: 0;
+  pointer-events: none;
+}
+
+.epa-quad-node.img-error .epa-quad-logo {
+  display: none;
+}
+
+.epa-quad-node.img-error .epa-quad-fallback-abbr {
+  opacity: 1;
+}
+
+.epa-quad-node.img-error .epa-quad-logo-bg {
+  fill: var(--bg-card-alt);
 }
 
 .epa-quad-pulse {
   fill: var(--scarlet-bright);
   fill-opacity: 0.18;
   stroke: var(--scarlet-bright);
-  stroke-opacity: 0.45;
+  stroke-opacity: 0.48;
   stroke-width: 1;
+}
+
+.epa-quad-sel-ring {
+  fill: var(--link-accent);
+  fill-opacity: 0.14;
+  stroke: var(--link-accent);
+  stroke-opacity: 0.42;
+  stroke-width: 0.9;
 }
 
 .epa-quad-abbr,
 .epa-quad-lbl {
-  font-size: 8px;
+  font-size: 7.8px;
   font-weight: 800;
   fill: var(--text-secondary);
+  paint-order: stroke;
+  stroke: var(--bg-elevated);
+  stroke-width: 2.2px;
+  stroke-linejoin: round;
   pointer-events: none;
 }
 
@@ -13898,7 +13947,7 @@ tr.is-pulsing,
 .epa-quad-node.is-selected .epa-quad-abbr,
 .epa-quad-node.is-selected .epa-quad-lbl {
   fill: var(--text-primary);
-  font-size: 8.8px;
+  font-size: 8.5px;
 }
 
 .epa-quad-readout {
@@ -13912,6 +13961,13 @@ tr.is-pulsing,
   background: var(--bg-elevated);
   border: 1px solid var(--gold-border);
   font-size: 12px;
+}
+
+.epa-quad-readout-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
 }
 
 .pwr-range-track-wrap {

@@ -6543,17 +6543,46 @@ async function main() {
         const offExpOpened = Boolean(offExp?.open);
         const offSubgroups = document.querySelectorAll('details[data-stats-expander="offense"] .stats-subgroup-title').length;
         const offNoThead = document.querySelectorAll('details[data-stats-expander="offense"] table thead').length === 0;
-        // Switch single-tabbed card to Defense & verify Defense expander opens too
+        // Switch single-tabbed card to Defense, Special Teams & Margin and verify every unit switches cleanly
         document.querySelector('[data-action="set-team-stats-unit"][data-unit-id="defense"]')?.click();
         await sleep(30);
         const defExp = document.querySelector('details[data-stats-expander="defense"]');
         defExp?.querySelector('summary')?.click();
         await sleep(30);
-        const expandersOpened = Boolean(offExpOpened && defExp?.open);
+        const defExpOpened = Boolean(defExp?.open);
+        const defSubgroups = document.querySelectorAll('details[data-stats-expander="defense"] .stats-subgroup-title').length;
+        const defNoThead = document.querySelectorAll('details[data-stats-expander="defense"] table thead').length === 0;
+        const defUnitActive =
+          document.getElementById('teamStatsRankingsCard')?.getAttribute('data-team-stats-unit') === 'defense';
+
+        document.querySelector('[data-action="set-team-stats-unit"][data-unit-id="special_teams"]')?.click();
+        await sleep(30);
+        const stUnitActive =
+          document.getElementById('teamStatsRankingsCard')?.getAttribute('data-team-stats-unit') === 'special_teams' &&
+          document.querySelector('[data-action="set-team-stats-unit"][data-unit-id="special_teams"]')?.getAttribute('aria-selected') === 'true';
+
+        document.querySelector('[data-action="set-team-stats-unit"][data-unit-id="margin"]')?.click();
+        await sleep(30);
+        const marginCard = document.getElementById('teamStatsRankingsCard');
+        const marginExp = document.querySelector('details[data-stats-expander="margin"]');
+        marginExp?.querySelector('summary')?.click();
+        await sleep(30);
+        const marginExpOpened = Boolean(marginExp?.open);
+        const marginNoThead = document.querySelectorAll('details[data-stats-expander="margin"] table thead').length === 0;
+        const marginUnitActive =
+          marginCard?.getAttribute('data-team-stats-unit') === 'margin' &&
+          document.querySelector('[data-action="set-team-stats-unit"][data-unit-id="margin"]')?.getAttribute('aria-selected') === 'true' &&
+          Boolean(marginCard?.textContent?.includes('Margin Overall')) &&
+          Boolean(marginCard?.textContent?.includes('Turnover Differential')) &&
+          marginExpOpened;
+
+        const allFourTeamUnitsSwitch = Boolean(defUnitActive && stUnitActive && marginUnitActive);
+        const expandersOpened = Boolean(offExpOpened && defExpOpened && marginExpOpened);
         const noExpandedTheadInTeamStats =
           offNoThead &&
-          document.querySelectorAll('details[data-stats-expander="defense"] table thead').length === 0 &&
-          offSubgroups + document.querySelectorAll('details[data-stats-expander="defense"] .stats-subgroup-title').length >= 6;
+          defNoThead &&
+          marginNoThead &&
+          offSubgroups + defSubgroups >= 6;
         // Switch back to Offense so ptsRankBtn test works cleanly
         document.querySelector('[data-action="set-team-stats-unit"][data-unit-id="offense"]')?.click();
         await sleep(30);
@@ -6578,8 +6607,12 @@ async function main() {
         const overallFontLargerH2h = h2hSplitRows >= 4;
         const colsAlignedH2h = Boolean(h2hCard?.querySelector('.matchup-split-legend'));
         const h2hHeaders = ['Metric', '49ers', 'Rank', 'Opp', 'Rank'];
-        // Switch H2H unit pill to Defense, then click Opponent's #X rank badge
-        h2hCard?.querySelector('[data-action="set-matchup-stats-unit"][data-unit-id="defense"]')?.click();
+        // Switch H2H unit pill to Margin & Defense, then click Opponent's #X rank badge
+        h2hCard?.querySelector('[data-action="set-matchup-stats-unit"][data-unit-id="margin"]')?.click();
+        await sleep(30);
+        const h2hMarginActive =
+          document.querySelector('#matchupTeamStatsCard [data-matchup-split-bars]')?.getAttribute('data-overall-unit') === 'margin';
+        document.querySelector('#matchupTeamStatsCard [data-action="set-matchup-stats-unit"][data-unit-id="defense"]')?.click();
         await sleep(30);
         const defH2hCard = document.getElementById('matchupTeamStatsCard');
         const oppRankBtn = defH2hCard?.querySelectorAll('.matchup-split-row [data-action="open-stat-rank-modal"]')?.[1];
@@ -6647,6 +6680,8 @@ async function main() {
           overallFontLargerH2h,
           colsAlignedH2h,
           matchingTransparentBg,
+          allFourTeamUnitsSwitch,
+          h2hMarginActive,
           expandersOpened,
           noExpandedTheadInTeamStats,
           teamModalOpen,
@@ -6683,8 +6718,12 @@ async function main() {
         `Overall Rank single-line / larger font / column alignment / % / Composite Score link check failed: ${JSON.stringify(deepStatsAudit)}`
       );
       assert(
+        deepStatsAudit.allFourTeamUnitsSwitch && deepStatsAudit.h2hMarginActive,
+        `All 4 Team Stats units (incl. Special Teams & Margin) and H2H Margin switcher must work: ${JSON.stringify(deepStatsAudit)}`
+      );
+      assert(
         deepStatsAudit.expandersOpened && deepStatsAudit.noExpandedTheadInTeamStats,
-        'Team Stats Offense & Defense detailed expanders failed to open or still had duplicate thead'
+        'Team Stats Offense, Defense & Margin detailed expanders failed to open or still had duplicate thead'
       );
       assert(
         deepStatsAudit.teamModalOpen &&
@@ -9125,17 +9164,20 @@ async function main() {
         document.querySelector('[data-action="toggle-save-news-item"].is-saved')?.click();
         await sleep(40);
 
-        // 2. Stats: Interactive 32-Team EPA Quadrant toggle & click team dot
+        // 2. Stats: Interactive 32-Team EPA Quadrant toggle & click team logo
         document.querySelector('[data-nav-tab="season"]')?.click();
         document.querySelector('[data-action="set-season-sub"][data-season-sub="stats"]')?.click();
         await sleep(60);
         const hasEpaQuad = Boolean(document.querySelector('[data-epa-quadrant="true"]'));
+        const quadLogoCount = document.querySelectorAll('[data-epa-quadrant="true"] image.epa-quad-logo[href*="espncdn.com"]').length;
+        const quadLegacyDotCount = document.querySelectorAll('[data-epa-quadrant="true"] .epa-quad-dot').length;
         document.querySelector('[data-action="set-stats-quadrant-mode"][data-quad-mode="ppg"]')?.click();
         await sleep(30);
         const firstQuadNode = document.querySelector('[data-action="select-quadrant-team"]');
         firstQuadNode?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
         await sleep(30);
         const quadReadoutVisible = Boolean(document.querySelector('.epa-quad-readout'));
+        const quadReadoutHasLogo = Boolean(document.querySelector('.epa-quad-readout-left .team-logo-img'));
         document.querySelector('[data-action="set-stats-quadrant-mode"][data-quad-mode="epa"]')?.click();
 
         // 3. Schedule: Momentum Strip & Filter Pills
@@ -9180,7 +9222,10 @@ async function main() {
           savedFilterAppeared,
           savedCardsCount,
           hasEpaQuad,
+          quadLogoCount,
+          quadLegacyDotCount,
           quadReadoutVisible,
+          quadReadoutHasLogo,
           hasSchedMomentum,
           divFilteredCount,
           compactColsDefault,
@@ -9191,7 +9236,14 @@ async function main() {
         };
       });
       assert(uxAudit.savedFilterAppeared && uxAudit.savedCardsCount === 1, `News bookmark filter failed: ${JSON.stringify(uxAudit)}`);
-      assert(uxAudit.hasEpaQuad && uxAudit.quadReadoutVisible, `Stats EPA Quadrant interaction failed: ${JSON.stringify(uxAudit)}`);
+      assert(
+        uxAudit.hasEpaQuad &&
+          uxAudit.quadLogoCount === 32 &&
+          uxAudit.quadLegacyDotCount === 0 &&
+          uxAudit.quadReadoutVisible &&
+          uxAudit.quadReadoutHasLogo,
+        `Stats EPA Quadrant team-logo interaction failed: ${JSON.stringify(uxAudit)}`
+      );
       assert(uxAudit.hasSchedMomentum && uxAudit.divFilteredCount >= 1, `Schedule Momentum/Division filter failed: ${JSON.stringify(uxAudit)}`);
       assert(uxAudit.compactColsDefault && uxAudit.simBarAfterPreset, `Playoffs compact cols / Wins Out preset failed: ${JSON.stringify(uxAudit)}`);
       assert(uxAudit.hasSavantSliders && uxAudit.vsHeroRendered && uxAudit.vsMetricsRendered, `Player Savant Sliders / 1v1 VS Mode failed: ${JSON.stringify(uxAudit)}`);
