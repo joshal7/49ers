@@ -19,7 +19,11 @@ import {
   buildUpcomingFreeAgentsModel
 } from '../engine/teamDeepDiveEngine.js';
 import { sanitizeExternalUrl } from '../engine/linkIntegrity.js';
-import { getActiveTeamConfig, getOurladsTeamCode } from '../config/teamRegistry.js';
+import {
+  renderCapHorizonBarChartSvg,
+  renderTacticalDepthFieldHtml
+} from '../components/uxVisuals.js';
+import { getActiveTeamConfig } from '../config/teamRegistry.js';
 import {
   buildCrossTeamLinkAttrs,
   lookupPeerDirectoryPlayer
@@ -103,10 +107,15 @@ export function renderRosterCapViewHtml({
   rosterSort = 'jersey',
   rosterSortDir = 'asc',
   depthMode = 'projected', // 'baseline' | 'projected'
+  depthViewMode = 'field', // 'field' | 'list'
+  depthSelectedSlot = '',
   rosterMovesFilter = 'all', // 'all' | 'ir' | 'signing' | 'ps'
   capSelectedYear = '2026',
   capViewMode = 'sim', // 'sim' | 'fa'
   capFaFilter = 'ALL', // 'ALL' | 'UFA' | 'RFA' | 'ERFA'
+  capUnitFilter = 'ALL', // position group filter from Positional Cap Spend bar
+  capShareCopied = false,
+  capPresetNotice = '',
   appData,
   simCapResult,
   userCapMoves = {}
@@ -149,7 +158,7 @@ export function renderRosterCapViewHtml({
     );
   }
   if (subTab === 'depth') {
-    return topSwitcher + renderDualDepthChart({ appData, depthMode });
+    return topSwitcher + renderDualDepthChart({ appData, depthMode, depthViewMode, depthSelectedSlot });
   }
   if (subTab === 'moves') {
     return topSwitcher + renderRosterMovesLedger({ appData, rosterMovesFilter });
@@ -162,7 +171,10 @@ export function renderRosterCapViewHtml({
       userCapMoves,
       capSelectedYear,
       capViewMode,
-      capFaFilter
+      capFaFilter,
+      capUnitFilter,
+      capShareCopied,
+      capPresetNotice
     })
   );
 }
@@ -306,10 +318,7 @@ function renderRosterExplorer({
 
       <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;font-size:11.5px;color:var(--text-muted);margin-bottom:8px">
         <span><strong>${filtered.length}</strong> players</span>
-        <div class="source-link-strip">
-          <a href="https://www.espn.com/nfl/team/roster/_/name/${esc(getActiveTeamConfig().espnAbbr)}/${esc(getActiveTeamConfig().otcSlug)}" target="_blank" rel="noopener noreferrer" class="source-chip-link"><span>ESPN Roster</span>${iconSvg('externalLink', 10)}</a>
-          <a href="${esc(getActiveTeamConfig().clubRosterUrl)}" target="_blank" rel="noopener noreferrer" class="source-chip-link"><span>${esc(getActiveTeamConfig().clubDomain)}</span>${iconSvg('externalLink', 10)}</a>
-        </div>
+        <span class="mono" style="font-size:10.5px">Tap any player for Dossier</span>
       </div>
 
       <div class="player-list">
@@ -445,31 +454,41 @@ function renderDepthSlotLabelHtml(rawSlotLabel = '') {
   return escJargon(norm, { maxTerms: 6, maxPlayers: 0, seenKeys: new Set() });
 }
 
-function renderDualDepthChart({ appData, depthMode }) {
+function renderDualDepthChart({ appData, depthMode, depthViewMode = 'field', depthSelectedSlot = '' }) {
   const units = appData?.depthChart?.units || [];
   const depthWk = Math.max(Number(appData?.depthChart?.week || 0), Number(appData?.meta?.currentWeek || 0)) || '';
+  const isFieldView = depthViewMode !== 'list';
 
-  const headerCard = `
-    <div class="card">
-      <div class="segmented-control compact-seg" role="tablist" aria-label="Depth Chart Mode" style="margin-bottom:8px">
-        <button type="button" role="tab" aria-selected="${depthMode === 'projected' ? 'true' : 'false'}" class="pill-btn seg-btn ${depthMode === 'projected' ? 'active' : ''}" data-action="set-depth-mode" data-depth-mode="projected">
-          ${iconSvg('bolt', 13)}
-          <span>${depthWk ? `Wk ${depthWk} ` : ''}Active (Injury-Adj.)</span>
+  const modeBarHtml = `
+    <div class="depth-inline-controls" data-depth-controls="true">
+      <div class="inline-underline-tabs" role="tablist" aria-label="Depth Chart Mode">
+        <button type="button" role="tab" aria-selected="${depthMode === 'projected' ? 'true' : 'false'}" class="inline-tab-btn ${depthMode === 'projected' ? 'active' : ''}" data-action="set-depth-mode" data-depth-mode="projected">
+          ${iconSvg('bolt', 12)}
+          <span>${depthWk ? `Wk ${depthWk} ` : ''}Active</span>
         </button>
-        <button type="button" role="tab" aria-selected="${depthMode === 'baseline' ? 'true' : 'false'}" class="pill-btn seg-btn ${depthMode === 'baseline' ? 'active' : ''}" data-action="set-depth-mode" data-depth-mode="baseline">
-          ${iconSvg('layers', 13)}
-          <span>Full Hierarchy</span>
+        <button type="button" role="tab" aria-selected="${depthMode === 'baseline' ? 'true' : 'false'}" class="inline-tab-btn ${depthMode === 'baseline' ? 'active' : ''}" data-action="set-depth-mode" data-depth-mode="baseline">
+          ${iconSvg('layers', 12)}
+          <span>Full Depth</span>
         </button>
       </div>
-      <div class="source-link-strip" style="justify-content:flex-end">
-        <a href="https://www.espn.com/nfl/team/depth/_/name/${esc(getActiveTeamConfig().espnAbbr)}/${esc(getActiveTeamConfig().otcSlug)}" target="_blank" rel="noopener noreferrer" class="source-chip-link"><span>ESPN Depth</span>${iconSvg('externalLink', 10)}</a>
-        <a href="https://www.ourlads.com/nfldepthcharts/depthchart/${esc(getOurladsTeamCode())}" target="_blank" rel="noopener noreferrer" class="source-chip-link"><span>Ourlads</span>${iconSvg('externalLink', 10)}</a>
+      <div class="segmented-control compact-seg depth-view-seg" role="group" aria-label="Depth Display Style">
+        <button type="button" class="pill-btn seg-btn ${isFieldView ? 'active' : ''}" data-action="set-depth-view-mode" data-depth-view="field" aria-pressed="${isFieldView ? 'true' : 'false'}">
+          ${iconSvg('field', 12)}
+          <span>Field</span>
+        </button>
+        <button type="button" class="pill-btn seg-btn ${!isFieldView ? 'active' : ''}" data-action="set-depth-view-mode" data-depth-view="list" aria-pressed="${!isFieldView ? 'true' : 'false'}">
+          ${iconSvg('layoutList', 12)}
+          <span>List</span>
+        </button>
       </div>
     </div>
   `;
 
   const unitCards = units
-    .map(u => {
+    .map((u, uIdx) => {
+      const tacticalHtml = isFieldView
+        ? renderTacticalDepthFieldHtml(u, { depthMode, selectedSlot: depthSelectedSlot })
+        : '';
       const rowsHtml = (u.rows || [])
         .map(row => {
           const chain = depthMode === 'projected' ? row.projectedActiveChain : row.baselineChain;
@@ -520,14 +539,15 @@ function renderDualDepthChart({ appData, depthMode }) {
 
       return `
         <section class="card">
+          ${uIdx === 0 ? modeBarHtml : ''}
           <h3 class="card-title" style="margin-bottom:8px">${renderDepthUnitTitleHtml(u.unitName)}</h3>
-          ${rowsHtml}
+          ${tacticalHtml || rowsHtml}
         </section>
       `;
     })
     .join('');
 
-  return `${headerCard}${unitCards}`;
+  return unitCards || `<section class="card">${modeBarHtml}<div style="font-size:12.5px;color:var(--text-muted)">Depth chart populating…</div></section>`;
 }
 
 function renderOtcYearTabs(yrKeys, selectedYr, yearsMap, ariaLabel) {
@@ -677,7 +697,7 @@ function renderRosterMovesLedger({ appData, rosterMovesFilter = 'all' }) {
           </div>
         </div>
         <div class="source-link-strip">
-          <a href="https://www.espn.com/nfl/team/transactions/_/name/${esc(activeTeam.espnAbbr)}/${esc(activeTeam.otcSlug)}" target="_blank" rel="noopener noreferrer" class="source-chip-link"><span>ESPN Moves</span>${iconSvg('externalLink', 10)}</a>
+          <a href="${esc(activeTeam.clubTransactionsUrl || `https://www.${activeTeam.clubDomain}/team/transactions/`)}" target="_blank" rel="noopener noreferrer" class="source-chip-link"><span>${esc(activeTeam.clubDomain)}</span>${iconSvg('externalLink', 10)}</a>
         </div>
       </div>
 
@@ -755,7 +775,7 @@ function renderRosterMovesLedger({ appData, rosterMovesFilter = 'all' }) {
   `;
 }
 
-function renderUpcomingFreeAgentsView({ appData, capSelectedYear, capFaFilter = 'ALL' }) {
+function renderUpcomingFreeAgentsView({ appData, capSelectedYear, capFaFilter = 'ALL', inlineModeTabsHtml = '' }) {
   const activeTeam = getActiveTeamConfig();
   const baseYrNum = Number(appData?.meta?.seasonYear) || Number(capSelectedYear) || 2026;
   const baseYrStr = String(baseYrNum);
@@ -769,61 +789,22 @@ function renderUpcomingFreeAgentsView({ appData, capSelectedYear, capFaFilter = 
     baseYear: baseYrNum,
     statusFilter: capFaFilter
   });
-  const capMix = buildPositionalCapSpendModel(appData?.cap || {}, { yearKey: baseYrStr });
-  const topUnitsPreview = capMix.units
-    .slice(0, 2)
-    .map(u => `${u.label.split(' ')[0]} ${u.teamPct}%`)
-    .join(' · ');
 
   return `
-    <div class="kpi-grid cap-fa-kpi-grid">
-      <div class="kpi-box">
-        <div class="kpi-label">${esc(baseYrStr)} Space</div>
-        <div class="kpi-val mono" style="color:${Number(yrNow.teamCapSpace || 0) >= 0 ? 'var(--emerald)' : 'var(--crimson)'}">${formatCompactDollars(yrNow.teamCapSpace || 0)}</div>
-      </div>
-      <div class="kpi-box">
-        <div class="kpi-label">${esc(nextYrStr)} Proj.</div>
-        <div class="kpi-val mono" style="color:${Number(yrNext.teamCapSpace || 0) >= 0 ? 'var(--gold-bright)' : 'var(--crimson)'}">${formatCompactDollars(yrNext.teamCapSpace || 0)}</div>
-      </div>
-      <div class="kpi-box">
-        <div class="kpi-label">${esc(nextYrStr)} Expiring</div>
-        <div class="kpi-val mono">${faModel.counts.ALL}</div>
-      </div>
-    </div>
-
-    <details class="card compact-details cap-mix-details" data-cap-positional-spend>
-      <summary class="compact-details-summary">
-        <span>${esc(baseYrStr)} Cap Spend by Unit vs. NFL Avg</span>
-        <span class="mono cap-mix-preview">${esc(topUnitsPreview)}</span>
-      </summary>
-      <div class="cap-mix-list">
-        ${capMix.units
-          .map(u => {
-            const barW = Math.min(100, u.teamPct * 4.2);
-            const avgPos = Math.min(97, u.nflAvgPct * 4.2);
-            return `
-              <div class="cap-mix-row">
-                <span class="cap-mix-label">${esc(u.label)}</span>
-                <div class="cap-mix-track" title="${esc(activeTeam.abbr)} ${u.teamPct}% vs NFL Avg ${u.nflAvgPct}%">
-                  <div class="cap-mix-fill" style="width:${barW.toFixed(1)}%"></div>
-                  <div class="cap-mix-avg-tick" style="left:${avgPos.toFixed(1)}%"></div>
-                </div>
-                <span class="mono cap-mix-pct">${u.teamPct.toFixed(1)}%</span>
-              </div>
-            `;
-          })
-          .join('')}
-        <div class="cap-mix-footnote">Vertical tick = NFL 32-team average % of cap ceiling</div>
-      </div>
-    </details>
-
     <section class="card" id="upcomingFreeAgentsCard" data-fa-year="${faModel.targetFaYear}" data-fa-filter="${esc(faModel.statusFilter)}">
-      <div class="card-header" style="margin-bottom:8px">
-        <div class="card-header-left">
-          <div class="card-icon-badge compact" aria-hidden="true">${iconSvg('calendar', 15)}</div>
-          <div class="card-title-group">
-            <h2 class="card-title">${faModel.targetFaYear} Expiring Contracts (${faModel.counts.ALL})</h2>
-          </div>
+      ${inlineModeTabsHtml}
+      <div class="kpi-grid cap-fa-kpi-grid" style="margin-bottom:10px">
+        <div class="kpi-box">
+          <div class="kpi-label">${esc(baseYrStr)} Space</div>
+          <div class="kpi-val mono" style="color:${Number(yrNow.teamCapSpace || 0) >= 0 ? 'var(--emerald)' : 'var(--crimson)'}">${formatCompactDollars(yrNow.teamCapSpace || 0)}</div>
+        </div>
+        <div class="kpi-box">
+          <div class="kpi-label">${esc(nextYrStr)} Proj.</div>
+          <div class="kpi-val mono" style="color:${Number(yrNext.teamCapSpace || 0) >= 0 ? 'var(--gold-bright)' : 'var(--crimson)'}">${formatCompactDollars(yrNext.teamCapSpace || 0)}</div>
+        </div>
+        <div class="kpi-box">
+          <div class="kpi-label">${esc(nextYrStr)} Expiring</div>
+          <div class="kpi-val mono">${faModel.counts.ALL}</div>
         </div>
       </div>
 
@@ -893,8 +874,24 @@ function renderUpcomingFreeAgentsView({ appData, capSelectedYear, capFaFilter = 
         </div>
       `
       }
+      <div class="quiet-source-footer mono">Data: OverTheCap · NFLPA · Official Club Reports</div>
     </section>
   `;
+}
+
+function matchesCapUnitGroup(posRaw = '', unitKey = 'ALL') {
+  if (!unitKey || unitKey === 'ALL') return true;
+  const pos = String(posRaw || '').toUpperCase();
+  const k = String(unitKey || '').toUpperCase();
+  if (k.includes('QB')) return pos === 'QB';
+  if (k.includes('RB') || k.includes('BACK')) return ['RB', 'FB'].includes(pos);
+  if (k.includes('WR') || k.includes('TE') || k.includes('PASS')) return ['WR', 'TE'].includes(pos);
+  if (k.includes('OL') || k.includes('O-LINE')) return ['LT', 'LG', 'C', 'RG', 'RT', 'OT', 'OG', 'G', 'T', 'OL'].includes(pos);
+  if (k.includes('DL') || k.includes('EDGE') || k.includes('D-LINE')) return ['DE', 'DT', 'NT', 'DL', 'EDGE', 'IDL'].includes(pos);
+  if (k.includes('LB')) return ['LB', 'ILB', 'OLB', 'MLB'].includes(pos);
+  if (k.includes('DB') || k.includes('SEC')) return ['CB', 'S', 'FS', 'SS', 'DB', 'SAF'].includes(pos);
+  if (k.includes('ST') || k.includes('SPEC')) return ['K', 'PK', 'P', 'LS'].includes(pos);
+  return true;
 }
 
 function renderSalaryCapAndSimulator({
@@ -903,33 +900,31 @@ function renderSalaryCapAndSimulator({
   userCapMoves = {},
   capSelectedYear,
   capViewMode = 'sim',
-  capFaFilter = 'ALL'
+  capFaFilter = 'ALL',
+  capUnitFilter = 'ALL',
+  capShareCopied = false,
+  capPresetNotice = ''
 }) {
   const effectiveCapMode = capViewMode === 'fa' ? 'fa' : 'sim';
   const baseSeasonYr = Number(appData?.meta?.seasonYear) || 2026;
   const faYearLabel = baseSeasonYr + 1;
-  const capModeToggleHtml = `
-    <div class="card subnav-card cap-inner-subnav-card" data-cap-mode-switcher>
-      <div class="segmented-control compact-seg" role="tablist" aria-label="Salary Cap View Mode">
-        <button type="button" role="tab" aria-selected="${effectiveCapMode === 'sim' ? 'true' : 'false'}"
-                class="pill-btn seg-btn ${effectiveCapMode === 'sim' ? 'active' : ''}"
-                data-action="set-cap-view-mode" data-cap-mode="sim">
-          <span>GM Simulator</span>
-        </button>
-        <button type="button" role="tab" aria-selected="${effectiveCapMode === 'fa' ? 'true' : 'false'}"
-                class="pill-btn seg-btn ${effectiveCapMode === 'fa' ? 'active' : ''}"
-                data-action="set-cap-view-mode" data-cap-mode="fa">
-          <span>${faYearLabel} Free Agents</span>
-        </button>
-      </div>
+  const inlineModeTabsHtml = `
+    <div class="inline-underline-tabs cap-inline-tabs" data-cap-mode-switcher role="tablist" aria-label="Salary Cap View Mode">
+      <button type="button" role="tab" aria-selected="${effectiveCapMode === 'sim' ? 'true' : 'false'}"
+              class="inline-tab-btn ${effectiveCapMode === 'sim' ? 'active' : ''}"
+              data-action="set-cap-view-mode" data-cap-mode="sim">
+        <span>GM Simulator</span>
+      </button>
+      <button type="button" role="tab" aria-selected="${effectiveCapMode === 'fa' ? 'true' : 'false'}"
+              class="inline-tab-btn ${effectiveCapMode === 'fa' ? 'active' : ''}"
+              data-action="set-cap-view-mode" data-cap-mode="fa">
+        <span>${faYearLabel} Free Agents</span>
+      </button>
     </div>
   `;
 
   if (effectiveCapMode === 'fa') {
-    return (
-      capModeToggleHtml +
-      renderUpcomingFreeAgentsView({ appData, capSelectedYear, capFaFilter })
-    );
+    return renderUpcomingFreeAgentsView({ appData, capSelectedYear, capFaFilter, inlineModeTabsHtml });
   }
 
   const years = appData?.cap?.years || {};
@@ -986,9 +981,11 @@ function renderSalaryCapAndSimulator({
   const spacePct = Math.max(0, 100 - activePct - deadPct);
 
   const activeTeamCap = getActiveTeamConfig();
-  const otcTeamUrl = appData?.cap?.sourceUrl || `https://overthecap.com/salary-cap/${activeTeamCap.otcSlug}`;
-  const spotracUrl = appData?.cap?.spotracUrl || `https://www.spotrac.com/nfl/${activeTeamCap.otcSlug}/cap/`;
-  const nflpaUrl = appData?.cap?.nflpaUrl || 'https://nflpa.com/reports/public-salary-cap-report';
+  const capMix = buildPositionalCapSpendModel(appData?.cap || {}, { yearKey: selectedYrKey });
+  const topUnitsPreview = capMix.units
+    .slice(0, 2)
+    .map(u => `${u.label.split(' ')[0]} ${u.teamPct}%`)
+    .join(' · ');
 
   // Fallback player list if simCapResult wasn't computed for selectedYrKey
   const simPlayers =
@@ -1134,177 +1131,117 @@ function renderSalaryCapAndSimulator({
     )
     .join('');
 
-  return (
-    capModeToggleHtml +
+  const filteredSimPlayers =
+    capUnitFilter && capUnitFilter !== 'ALL'
+      ? simPlayers.filter(p => matchesCapUnitGroup(p.position, capUnitFilter))
+      : simPlayers;
+
+  const waterfallHtml = renderCapHorizonBarChartSvg({
+    yearsMap: years,
+    sortedYrKeys,
+    selectedYrKey,
+    simCapResult: isSimForSelectedYr ? simCapResult : null
+  });
+
+  const positionalSpendHtml =
+    capMix.units.length > 0
+      ? `
+      <details class="compact-details cap-mix-details" data-cap-positional-spend${capUnitFilter !== 'ALL' ? ' open' : ''} style="margin-top:9px">
+        <summary class="compact-details-summary">
+          <span>${esc(selectedYrKey)} Cap Spend by Unit vs. NFL Avg</span>
+          <span class="mono cap-mix-preview">${capUnitFilter !== 'ALL' ? `Filtered: ${esc(capUnitFilter)}` : esc(topUnitsPreview)}</span>
+        </summary>
+        <div class="cap-mix-list">
+          ${capMix.units
+            .map(u => {
+              const barW = Math.min(100, u.teamPct * 4.2);
+              const avgPos = Math.min(97, u.nflAvgPct * 4.2);
+              const isUnitSel = capUnitFilter === u.label;
+              return `
+                <button type="button" class="cap-mix-row cap-mix-btn ${isUnitSel ? 'is-selected' : ''}"
+                        data-action="set-cap-unit-filter" data-cap-unit="${esc(u.label)}"
+                        title="Tap to filter contracts to ${esc(u.label)} (${esc(activeTeamCap.abbr)} ${u.teamPct}% vs NFL Avg ${u.nflAvgPct}%)">
+                  <span class="cap-mix-label">${esc(u.label)}</span>
+                  <div class="cap-mix-track">
+                    <div class="cap-mix-fill" style="width:${barW.toFixed(1)}%"></div>
+                    <div class="cap-mix-avg-tick" style="left:${avgPos.toFixed(1)}%"></div>
+                  </div>
+                  <span class="mono cap-mix-pct">${u.teamPct.toFixed(1)}%</span>
+                </button>
+              `;
+            })
+            .join('')}
+          <div class="cap-mix-footnote">Tap any unit bar to filter contracts below · Tick = NFL avg</div>
+        </div>
+      </details>
     `
-    <!-- OverTheCap 5-Year Cap Summary (This Year + Next 4 Years) -->
+      : '';
+
+  return `
+    <!-- Unified 5-Year Cap Overview & Interactive GM Simulator -->
     <section class="card" id="capHorizonSummaryCard">
+      ${inlineModeTabsHtml}
       <div class="card-header">
         <div class="card-header-left">
           <div class="card-icon-badge" aria-hidden="true">${iconSvg('cap', 18)}</div>
           <div class="card-title-group">
-            <div class="card-eyebrow">${esc(firstYrKey)}–${esc(horizonEndKey)} Cap Horizon</div>
-            <h2 class="card-title">${esc(selectedYrKey)} Salary Cap</h2>
+            <div class="card-eyebrow">${esc(firstYrKey)}–${esc(horizonEndKey)} Cap Horizon • ${jargonTerm('Post-June 1', 'post_june_1')}</div>
+            <h2 class="card-title">${esc(selectedYrKey)} Salary Cap &amp; Simulator</h2>
           </div>
         </div>
-        <button type="button" class="btn-ghost" data-action="analyze-topic-jump"
+        <button type="button" class="btn-ghost btn-compact" data-action="analyze-topic-jump"
                 data-prompt="${esc(`Analyze the ${activeTeamCap.fullName} ${firstYrKey}-${horizonEndKey} salary cap rollover strategy, top veteran restructures, dead money cliffs, and multi-year cap flexibility`)}">
           ${iconSvg('sparkles', 13)}
-          <span>AI Cap Audit</span>
+          <span>AI Audit</span>
         </button>
       </div>
 
-      <div class="source-link-strip" style="margin-bottom:10px">
-        <a href="${esc(otcTeamUrl)}" target="_blank" rel="noopener noreferrer" class="source-chip-link"><span>OverTheCap</span>${iconSvg('externalLink', 11)}</a>
-        <a href="${esc(spotracUrl)}" target="_blank" rel="noopener noreferrer" class="source-chip-link"><span>Spotrac</span>${iconSvg('externalLink', 11)}</a>
-        <a href="${esc(nflpaUrl)}" target="_blank" rel="noopener noreferrer" class="source-chip-link"><span>NFLPA</span>${iconSvg('externalLink', 11)}</a>
-      </div>
+      ${waterfallHtml}
+      ${renderOtcYearTabs(sortedYrKeys, selectedYrKey, years, 'Select Salary Cap Year')}
 
-      ${renderOtcYearTabs(sortedYrKeys, selectedYrKey, years, 'Select Salary Cap Summary Year')}
-
-      <!-- Selected Year OverTheCap Top-of-Page Summary Metrics -->
-      <div class="kpi-grid cap-summary-kpi-grid" style="margin-bottom:8px">
-        <div class="kpi-box">
-          <div class="kpi-label">${jargonTerm('Gross Space', 'gross_cap_space')}</div>
-          <div class="kpi-val mono" style="color:${yrGrossSpace >= 0 ? 'var(--emerald)' : 'var(--crimson)'}">
-            ${formatOtcDollars(yrGrossSpace)}
-          </div>
-          <div class="mono" style="font-size:10px;color:var(--text-muted)">
-            ${yrRow.capCeilingProjected ? 'Proj. CBA Ceiling' : 'OTC Team Space'}
-          </div>
-        </div>
-        <div class="kpi-box">
-          <div class="kpi-label">${jargonTerm('Effective Cap Space', 'effective_cap_space')}</div>
-          <div class="kpi-val mono" style="color:${yrEffectiveSpace >= 0 ? 'var(--emerald)' : 'var(--crimson)'}">
-            ${formatOtcDollars(yrEffectiveSpace)}
-          </div>
-          <div class="mono" style="font-size:10px;color:var(--text-muted)">Post Top-51 &amp; Rookies</div>
-        </div>
-        <div class="kpi-box">
-          <div class="kpi-label">Total Liabilities</div>
-          <div class="kpi-val mono">${formatOtcDollars(yrLiabilities)}</div>
-          <div class="mono" style="font-size:10px;color:var(--text-muted)">
-            Ceiling: ${formatCompactDollars(yrCeiling)}${yrRow.capCeilingProjected ? ' (Est.)' : ''}
-          </div>
-        </div>
-        <div class="kpi-box">
-          <div class="kpi-label">${jargonTerm('Top-51', 'top_51')} Charge</div>
-          <div class="kpi-val mono">${formatOtcDollars(yrTop51)}</div>
-          <div class="mono" style="font-size:10px;color:var(--text-muted)">
-            ${yrActiveRosterCount} Active / ${yrRow.totalSignedCount || yrActiveRosterCount} Signed
-          </div>
-        </div>
-        <div class="kpi-box">
-          <div class="kpi-label">${jargonTerm('Dead Cap', 'dead_cap')}</div>
-          <div class="kpi-val mono" style="color:${yrDeadMoney > 0 ? 'var(--amber)' : 'var(--text-primary)'}">
-            ${formatOtcDollars(yrDeadMoney)}
-          </div>
-          <div class="mono" style="font-size:10px;color:var(--text-muted)">
-            ${yrDeadMoney > 0 ? `${((yrDeadMoney / yrCeiling) * 100).toFixed(1)}% of Team Cap` : 'Clean Ledger ($0)'}
-          </div>
-        </div>
-        <div class="kpi-box">
-          <div class="kpi-label">Active Spend</div>
-          <div class="kpi-val mono">${formatCompactDollars(yrRow.activeCapSpending || 0)}</div>
-          <div class="mono" style="font-size:10px;color:var(--text-muted)">
-            Off ${formatCompactDollars(yrRow.offenseSpend || 0)} · Def ${formatCompactDollars(yrRow.defenseSpend || 0)}
-          </div>
-        </div>
-      </div>
-
-      ${nonActiveLedgerHtml}
-
-      <div class="sub-label" style="margin:12px 0 6px">5-Year Cap Outlook</div>
-      <div class="table-scroll">
-        <table class="data-table mono">
-          <thead>
-            <tr>
-              <th>Year</th><th>Cap Ceiling</th><th>Total Liabilities</th><th>Top-51</th><th>Gross Space</th><th>Effective Space</th><th>Dead Cap</th><th>Signed</th>
-            </tr>
-          </thead>
-          <tbody>${horizonRows}</tbody>
-        </table>
-      </div>
-
-      <details class="compact-details" style="margin-top:10px">
-        <summary class="compact-details-summary">
-          <span>Multi-Year Cap Strategy</span>
-        </summary>
-        <div style="margin-top:8px;font-size:12.5px;color:var(--text-secondary)">
-          <strong style="color:var(--gold-bright)">Executive Summary:</strong> ${escJargon(blueprint.executiveSummary || '')}
-        </div>
-        <div style="display:flex;flex-direction:column;gap:7px;margin-top:8px">
-          ${(blueprint.strategicPillars || [])
-            .map(
-              sp => `
-            <div class="subcard-panel" style="font-size:12.5px">
-              <strong>${esc(sp.title)}:</strong> <span style="color:var(--text-secondary)">${escJargon(sp.detail)}</span>
-            </div>
-          `
-            )
-            .join('')}
-        </div>
-      </details>
-    </section>
-
-    <!-- Multi-Year Interactive OverTheCap Salary Cap Simulator -->
-    <section class="card" id="capSimulatorCard">
-      <div class="card-header">
-        <div class="card-header-left">
-          <div class="card-icon-badge temporal" aria-hidden="true">${iconSvg('bolt', 18)}</div>
-          <div class="card-title-group">
-            <div class="card-eyebrow">${jargonTerm('Post-June 1', 'post_june_1')} &amp; Top-51 Rules</div>
-            <h2 class="card-title">${esc(selectedYrKey)} Cap Simulator</h2>
-          </div>
-        </div>
-        <div style="display:flex;gap:6px;flex-wrap:wrap">
-          <button type="button" class="btn-secondary" data-action="apply-ai-cap-blueprint">${iconSvg('sparkles', 13)}<span>Blueprint</span></button>
-          <button type="button" class="btn-ghost" data-action="reset-cap-moves">${iconSvg('reset', 13)}<span>Reset ${esc(selectedYrKey)}</span></button>
-        </div>
-      </div>
-
-      ${renderOtcYearTabs(sortedYrKeys, selectedYrKey, years, 'Select Salary Cap Simulator Year')}
-
-      <div class="gm-summary-banner">
+      <div class="gm-summary-banner" data-pulse-on-sim="true">
         <div class="kpi-grid">
           <div class="kpi-box">
-            <div class="kpi-label">${esc(selectedYrKey)} Space</div>
+            <div class="kpi-label">${esc(selectedYrKey)} ${jargonTerm('Gross Space', 'gross_cap_space')}</div>
             <div class="kpi-val mono" style="color:${yrGrossSpace >= 0 ? 'var(--emerald)' : 'var(--crimson)'}">
               ${formatCompactDollars(yrGrossSpace)}
             </div>
             <div class="mono" style="font-size:10px;color:var(--text-secondary)">
-              Delta: ${formatCompactDollars(sum.baseYearNetCapDelta || 0, true)}
+              ${activeMoveCount > 0 ? `Δ ${formatCompactDollars(sum.baseYearNetCapDelta || 0, true)}` : `Eff ${formatCompactDollars(yrEffectiveSpace)}`}
             </div>
           </div>
           <div class="kpi-box">
-            <div class="kpi-label">${hasNextYrInLedger ? `${esc(nextYrKey)} Space` : `${esc(selectedYrKey)} Eff. Space`}</div>
-            <div class="kpi-val mono" style="color:${(hasNextYrInLedger ? (sum.updatedNextYearCapSpace ?? years[nextYrKey]?.teamCapSpace ?? 0) : yrEffectiveSpace) >= 0 ? 'var(--emerald)' : 'var(--crimson)'}">
+            <div class="kpi-label">${hasNextYrInLedger ? `${esc(nextYrKey)} Proj.` : 'Liabilities'}</div>
+            <div class="kpi-val mono" style="color:${(hasNextYrInLedger ? (sum.updatedNextYearCapSpace ?? years[nextYrKey]?.teamCapSpace ?? 0) : yrLiabilities) >= 0 ? 'var(--emerald)' : 'var(--crimson)'}">
               ${
                 hasNextYrInLedger
                   ? formatCompactDollars(sum.updatedNextYearCapSpace ?? years[nextYrKey]?.teamCapSpace ?? 0)
-                  : formatCompactDollars(yrEffectiveSpace)
+                  : formatCompactDollars(yrLiabilities)
               }
             </div>
             <div class="mono" style="font-size:10px;color:var(--text-secondary)">
               ${
                 hasNextYrInLedger
-                  ? `${esc(nextYrKey)} Δ: ${formatCompactDollars(sum.nextYearCapDelta || 0, true)} · Roll: ${formatCompactDollars(
+                  ? `Roll ${formatCompactDollars(
                       sum.updatedNextYearWithRollover ??
                         (Number(years[nextYrKey]?.teamCapSpace || 0) + Math.max(0, yrGrossSpace)),
                       true
                     )}`
-                  : 'Post Replacement'
+                  : `Ceiling ${formatCompactDollars(yrCeiling)}`
               }
             </div>
           </div>
           <div class="kpi-box">
-            <div class="kpi-label">Sim Dead Cap</div>
-            <div class="kpi-val mono" style="color:var(--amber)">${formatCompactDollars(simAddedDead, true)}</div>
+            <div class="kpi-label">${jargonTerm('Dead Cap', 'dead_money')}</div>
+            <div class="kpi-val mono" style="color:${yrDeadMoney > 0 ? 'var(--amber)' : 'var(--text-primary)'}">
+              ${formatCompactDollars(yrDeadMoney)}
+            </div>
             <div class="mono" style="font-size:10px;color:var(--text-secondary)">
-              ${activeMoveCount} move(s) active
+              ${activeMoveCount > 0 ? `${activeMoveCount} move${activeMoveCount === 1 ? '' : 's'} active` : `${yrActiveRosterCount} Active`}
             </div>
           </div>
         </div>
+
         <div class="cap-alloc-wrap">
           <div class="cap-alloc-bar" aria-label="${esc(selectedYrKey)} Cap Allocation">
             <span class="cap-seg-active" style="width:${activePct.toFixed(1)}%"></span>
@@ -1312,127 +1249,190 @@ function renderSalaryCapAndSimulator({
             <span class="cap-seg-space" style="width:${spacePct.toFixed(1)}%"></span>
           </div>
           <div class="cap-alloc-legend">
-            <span><i class="cap-legend-dot" style="background:var(--scarlet-bright)"></i>Active Roster ${activePct.toFixed(0)}%</span>
-            <span><i class="cap-legend-dot" style="background:var(--amber)"></i>Dead Cap ${deadPct.toFixed(0)}%</span>
-            <span><i class="cap-legend-dot" style="background:var(--emerald)"></i>Open Space ${spacePct.toFixed(0)}%</span>
+            <span><i class="cap-legend-dot" style="background:var(--scarlet-bright)"></i>Active ${activePct.toFixed(0)}%</span>
+            <span><i class="cap-legend-dot" style="background:var(--amber)"></i>Dead ${deadPct.toFixed(0)}%</span>
+            <span><i class="cap-legend-dot" style="background:var(--emerald)"></i>Open ${spacePct.toFixed(0)}%</span>
           </div>
         </div>
         ${warningsHtml}
       </div>
 
-      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px">
-        <div class="sub-label" style="margin:0">Active Contracts (${simPlayers.length})</div>
+      <!-- 1-Tap Armchair GM Presets + Share -->
+      <div class="cap-presets-bar" data-cap-presets="true">
+        <button type="button" class="pill-btn" data-action="apply-cap-preset" data-cap-preset="max_space">
+          ${iconSvg('bolt', 11)}
+          <span>Max Space</span>
+        </button>
+        <button type="button" class="pill-btn" data-action="apply-cap-preset" data-cap-preset="win_now">
+          ${iconSvg('sparkles', 11)}
+          <span>Win-Now</span>
+        </button>
+        <button type="button" class="pill-btn" data-action="apply-cap-preset" data-cap-preset="next_yr_reset">
+          <span>Cap Reset</span>
+        </button>
+        ${
+          activeMoveCount > 0
+            ? `<button type="button" class="btn-ghost btn-compact" data-action="share-cap-plan">
+                 ${iconSvg(capShareCopied ? 'check' : 'share', 11)}
+                 <span>${capShareCopied ? 'Copied' : 'Share'}</span>
+               </button>
+               <button type="button" class="btn-ghost btn-compact" data-action="reset-cap-moves">
+                 ${iconSvg('reset', 11)}
+                 <span>Reset</span>
+               </button>`
+            : ''
+        }
       </div>
+      ${
+        capPresetNotice
+          ? `<div class="cap-preset-toast mono" data-cap-preset-notice>${esc(capPresetNotice)}</div>`
+          : ''
+      }
 
-      <div class="table-scroll">
-        <table class="data-table cap-sim-table mono" aria-label="${esc(selectedYrKey)} OverTheCap Player Salary Cap Simulator">
-          <thead>
-            <tr>
-              <th style="font-family:var(--font-sans)">Player</th>
-              <th>Base Salary</th>
-              <th>${jargonTerm('Prorated Bonuses', 'prorated_bonus')}</th>
-              <th>Current Yr Bonuses</th>
-              <th>${jargonTerm('Guaranteed Salary', 'guaranteed_salary')}</th>
-              <th>Cap Number</th>
-              <th style="font-family:var(--font-sans)">Roster Move</th>
-              <th>${jargonTerm('Dead Money', 'dead_cap')}</th>
-              <th>Cap Savings</th>
-            </tr>
-          </thead>
-          <tbody>
-            ${simPlayers
-              .map(p => {
-                const selected = p.selectedMove || 'none';
-                const tx = p.transactions || {};
-                const proratedSub = formatProratedSubLabel(p);
-                const curBonusSub = formatCurrentBonusSubLabel(p);
-                const isModified = selected !== 'none';
-                const deadCls = isModified && p.moveDeadMoney > 0 ? 'cap-cell-dead-active' : '';
-                const saveCls = isModified
-                  ? p.moveCapSavings > 0
-                    ? 'cap-cell-save-pos'
-                    : p.moveCapSavings < 0
-                      ? 'cap-cell-save-neg'
-                      : ''
-                  : '';
+      ${positionalSpendHtml}
 
-                return `
-                  <tr class="${isModified ? 'has-active-move' : ''}" data-sim-player-row="${esc(p.id)}">
-                    <td class="cap-player-td" style="font-family:var(--font-sans)">
-                      <div class="cap-player-cell">
-                        <span class="cap-player-av" data-action="open-player-sheet" data-player-id="${esc(p.id)}" data-initial-tab="contract">
-                          ${renderPlayerAvatarHtml(p, 22)}
-                        </span>
-                        <div class="cap-player-meta">
-                          <span class="cap-player-name" data-action="open-player-sheet" data-player-id="${esc(p.id)}" data-initial-tab="contract">${esc(p.name)}</span>
-                          <span class="cap-player-pos">${esc(p.position)}${
-                            p.otcUrl
-                              ? ` <a href="${esc(p.otcUrl)}" target="_blank" rel="noopener noreferrer" class="ext-link" title="OverTheCap Contract" aria-label="Open ${esc(p.name)} OverTheCap Contract">${iconSvg('externalLink', 9)}</a>`
-                              : ''
-                          }</span>
+      <details class="compact-details" style="margin-top:8px">
+        <summary class="compact-details-summary">
+          <span>5-Year Cap Table &amp; Reserve Ledger</span>
+          <span class="mono" style="font-size:10.5px;color:var(--text-muted)">${esc(firstYrKey)}–${esc(horizonEndKey)}</span>
+        </summary>
+        ${nonActiveLedgerHtml}
+        <div class="table-scroll" style="margin-top:8px">
+          <table class="data-table mono">
+            <thead>
+              <tr>
+                <th>Year</th><th>Cap Ceiling</th><th>Total Liabilities</th><th>Top-51</th><th>Gross Space</th><th>Effective Space</th><th>Dead Cap</th><th>Signed</th>
+              </tr>
+            </thead>
+            <tbody>${horizonRows}</tbody>
+          </table>
+        </div>
+        ${
+          blueprint.executiveSummary
+            ? `<div style="margin-top:10px;font-size:12px;color:var(--text-secondary)">
+                 <strong style="color:var(--gold-bright)">Cap Strategy:</strong> ${escJargon(blueprint.executiveSummary)}
+               </div>`
+            : ''
+        }
+      </details>
+
+      <div id="capSimulatorCard" style="margin-top:12px">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px">
+          <div class="sub-label" style="margin:0">Active Contracts (${filteredSimPlayers.length}${capUnitFilter !== 'ALL' ? ` · ${esc(capUnitFilter)}` : ''})</div>
+          ${
+            capUnitFilter !== 'ALL'
+              ? `<button type="button" class="btn-ghost btn-compact" data-action="set-cap-unit-filter" data-cap-unit="ALL">Clear Filter ${iconSvg('close', 10)}</button>`
+              : ''
+          }
+        </div>
+
+        <div class="table-scroll">
+          <table class="data-table cap-sim-table mono" aria-label="${esc(selectedYrKey)} Salary Cap Simulator">
+            <thead>
+              <tr>
+                <th style="font-family:var(--font-sans)">Player</th>
+                <th>Base Salary</th>
+                <th>${jargonTerm('Prorated Bonuses', 'prorated_bonus')}</th>
+                <th>Current Yr Bonuses</th>
+                <th>${jargonTerm('Guaranteed Salary', 'guaranteed_salary')}</th>
+                <th>Cap Number</th>
+                <th style="font-family:var(--font-sans)">Roster Move</th>
+                <th>${jargonTerm('Dead Money', 'dead_cap')}</th>
+                <th>Cap Savings</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${filteredSimPlayers
+                .map(p => {
+                  const selected = p.selectedMove || 'none';
+                  const tx = p.transactions || {};
+                  const proratedSub = formatProratedSubLabel(p);
+                  const curBonusSub = formatCurrentBonusSubLabel(p);
+                  const isModified = selected !== 'none';
+                  const deadCls = isModified && p.moveDeadMoney > 0 ? 'cap-cell-dead-active' : '';
+                  const saveCls = isModified
+                    ? p.moveCapSavings > 0
+                      ? 'cap-cell-save-pos'
+                      : p.moveCapSavings < 0
+                        ? 'cap-cell-save-neg'
+                        : ''
+                    : '';
+
+                  return `
+                    <tr class="${isModified ? 'has-active-move' : ''}" data-sim-player-row="${esc(p.id)}">
+                      <td class="cap-player-td" style="font-family:var(--font-sans)">
+                        <div class="cap-player-cell">
+                          <span class="cap-player-av" data-action="open-player-sheet" data-player-id="${esc(p.id)}" data-initial-tab="contract">
+                            ${renderPlayerAvatarHtml(p, 22)}
+                          </span>
+                          <div class="cap-player-meta">
+                            <span class="cap-player-name" data-action="open-player-sheet" data-player-id="${esc(p.id)}" data-initial-tab="contract">${esc(p.name)}</span>
+                            <span class="cap-player-pos">${esc(p.position)}</span>
+                          </div>
                         </div>
-                      </div>
-                    </td>
-                    <td>
-                      ${
-                        p.isVoidYear
-                          ? `<span class="badge badge-neutral">${jargonTerm('Void', 'void_years')}</span>`
-                          : formatOtcDollars(p.baseSalary)
-                      }
-                    </td>
-                    <td>
-                      ${formatOtcDollars(p.proratedBonus)}
-                      ${proratedSub ? `<span class="cap-cell-sub">${esc(proratedSub)}</span>` : ''}
-                    </td>
-                    <td>
-                      ${formatOtcDollars(p.currentYearBonuses)}
-                      ${curBonusSub ? `<span class="cap-cell-sub">${esc(curBonusSub)}</span>` : ''}
-                    </td>
-                    <td>${formatOtcDollars(p.guaranteedSalary)}</td>
-                    <td>
-                      <strong>${formatOtcDollars(p.capNumber)}</strong>
-                      ${isModified ? `<span class="cap-cell-sub">Sim: ${formatOtcDollars(p.effectiveCapNumber)}</span>` : ''}
-                    </td>
-                    <td style="font-family:var(--font-sans)">
-                      <select class="select-input gm-move-select"
-                              data-player-id="${esc(p.id)}"
-                              data-cap-year="${esc(selectedYrKey)}"
-                              aria-label="Roster Move for ${esc(p.name)} (${esc(selectedYrKey)})">
-                        <option value="none" ${selected === 'none' ? 'selected' : ''}>Keep</option>
-                        <option value="cut" ${selected === 'cut' ? 'selected' : ''}>
-                          Cut Pre-6/1 (${formatCompactDollars(tx.cut?.capSavings || 0, true)})
-                        </option>
-                        <option value="june_1_cut" ${selected === 'june_1_cut' ? 'selected' : ''}>
-                          Cut Post-6/1 (${formatCompactDollars(tx.june_1_cut?.capSavings || 0, true)})
-                        </option>
-                        <option value="trade" ${selected === 'trade' ? 'selected' : ''}>
-                          Trade Pre-6/1 (${formatCompactDollars(tx.trade?.capSavings || 0, true)})
-                        </option>
-                        <option value="june_1_trade" ${selected === 'june_1_trade' ? 'selected' : ''}>
-                          Trade Post-6/1 (${formatCompactDollars(tx.june_1_trade?.capSavings || 0, true)})
-                        </option>
-                        <option value="restructure" ${selected === 'restructure' ? 'selected' : ''}>
-                          Restructure (${formatCompactDollars(tx.restructure?.capSavings || 0, true)})
-                        </option>
-                        <option value="extension" ${selected === 'extension' ? 'selected' : ''}>
-                          Extension (${formatCompactDollars(tx.extension?.capSavings || 0, true)})
-                        </option>
-                      </select>
-                    </td>
-                    <td class="${deadCls}" data-col="dead-money">
-                      ${isModified ? formatOtcDollars(p.moveDeadMoney) : '$0'}
-                    </td>
-                    <td class="${saveCls}" data-col="cap-savings">
-                      ${isModified ? formatOtcDollars(p.moveCapSavings) : '$0'}
-                    </td>
-                  </tr>
-                `;
-              })
-              .join('')}
-          </tbody>
-        </table>
+                      </td>
+                      <td>
+                        ${
+                          p.isVoidYear
+                            ? `<span class="badge badge-neutral">${jargonTerm('Void', 'void_years')}</span>`
+                            : formatOtcDollars(p.baseSalary)
+                        }
+                      </td>
+                      <td>
+                        ${formatOtcDollars(p.proratedBonus)}
+                        ${proratedSub ? `<span class="cap-cell-sub">${esc(proratedSub)}</span>` : ''}
+                      </td>
+                      <td>
+                        ${formatOtcDollars(p.currentYearBonuses)}
+                        ${curBonusSub ? `<span class="cap-cell-sub">${esc(curBonusSub)}</span>` : ''}
+                      </td>
+                      <td>${formatOtcDollars(p.guaranteedSalary)}</td>
+                      <td>
+                        <strong>${formatOtcDollars(p.capNumber)}</strong>
+                        ${isModified ? `<span class="cap-cell-sub">Sim: ${formatOtcDollars(p.effectiveCapNumber)}</span>` : ''}
+                      </td>
+                      <td style="font-family:var(--font-sans)">
+                        <select class="select-input gm-move-select"
+                                data-player-id="${esc(p.id)}"
+                                data-cap-year="${esc(selectedYrKey)}"
+                                aria-label="Roster Move for ${esc(p.name)} (${esc(selectedYrKey)})">
+                          <option value="none" ${selected === 'none' ? 'selected' : ''}>Keep</option>
+                          <option value="cut" ${selected === 'cut' ? 'selected' : ''}>
+                            Cut Pre-6/1 (${formatCompactDollars(tx.cut?.capSavings || 0, true)})
+                          </option>
+                          <option value="june_1_cut" ${selected === 'june_1_cut' ? 'selected' : ''}>
+                            Cut Post-6/1 (${formatCompactDollars(tx.june_1_cut?.capSavings || 0, true)})
+                          </option>
+                          <option value="trade" ${selected === 'trade' ? 'selected' : ''}>
+                            Trade Pre-6/1 (${formatCompactDollars(tx.trade?.capSavings || 0, true)})
+                          </option>
+                          <option value="june_1_trade" ${selected === 'june_1_trade' ? 'selected' : ''}>
+                            Trade Post-6/1 (${formatCompactDollars(tx.june_1_trade?.capSavings || 0, true)})
+                          </option>
+                          <option value="restructure" ${selected === 'restructure' ? 'selected' : ''}>
+                            Restructure (${formatCompactDollars(tx.restructure?.capSavings || 0, true)})
+                          </option>
+                          <option value="extension" ${selected === 'extension' ? 'selected' : ''}>
+                            Extension (${formatCompactDollars(tx.extension?.capSavings || 0, true)})
+                          </option>
+                        </select>
+                      </td>
+                      <td class="${deadCls}" data-col="dead-money">
+                        ${isModified ? formatOtcDollars(p.moveDeadMoney) : '$0'}
+                      </td>
+                      <td class="${saveCls}" data-col="cap-savings">
+                        ${isModified ? formatOtcDollars(p.moveCapSavings) : '$0'}
+                      </td>
+                    </tr>
+                  `;
+                })
+                .join('')}
+            </tbody>
+          </table>
+        </div>
       </div>
+
+      <div class="quiet-source-footer mono">Data: OverTheCap · NFLPA · Official Club Reports</div>
     </section>
-  `
-  );
+  `;
 }

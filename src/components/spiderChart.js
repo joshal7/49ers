@@ -125,10 +125,6 @@ export function renderSpiderChartHtml(spiderProfile, playerName = '') {
         <div class="spider-comps-box">
           <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:4px">
             <div class="sub-label">NFL Combine Athletic Comparables (${escapeHtml(spiderProfile.posGroup)})</div>
-            <div style="display:flex;gap:8px;font-size:11px">
-              <a href="https://www.mockdraftable.com/" target="_blank" rel="noopener noreferrer" class="ext-link">MockDraftable ↗</a>
-              <a href="https://ras.football/" target="_blank" rel="noopener noreferrer" class="ext-link">RAS.football ↗</a>
-            </div>
           </div>
           <div class="spider-comps-grid">
             ${spiderProfile.historicalComps

@@ -310,6 +310,7 @@ function makeTeamEntry(raw) {
     clubDomain,
     clubRosterUrl: `https://www.${clubDomain}/team/players-roster/`,
     clubInjuryUrl: `https://www.${clubDomain}/team/injury-report/`,
+    clubTransactionsUrl: `https://www.${clubDomain}/team/transactions/`,
     clubNewsUrl: `https://www.${clubDomain}/news/`,
     clubRssUrls: raw.clubRssUrls || [
       `https://www.${clubDomain}/rss/news`,

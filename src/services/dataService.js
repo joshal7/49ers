@@ -518,7 +518,8 @@ export const DEFAULT_USER_PREFS = {
   localCustomAnalyses: [],
   localCustomEpisodes: [],
   deletedEpisodeIds: [],
-  deletedAnalysisIds: []
+  deletedAnalysisIds: [],
+  savedNewsKeys: []
 };
 
 export function loadUserPrefs() {
@@ -585,6 +586,9 @@ export function loadUserPrefs() {
               : null,
           readItemKeys: Array.isArray(parsed.readItemKeys)
             ? parsed.readItemKeys.filter(k => typeof k === 'string' && k.length > 0).slice(-400)
+            : [],
+          savedNewsKeys: Array.isArray(parsed.savedNewsKeys)
+            ? parsed.savedNewsKeys.filter(k => typeof k === 'string' && k.length > 0).slice(-200)
             : [],
           pushAlerts: {
             enabled: Boolean(parsed.pushAlerts?.enabled),

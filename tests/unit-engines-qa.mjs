@@ -3087,21 +3087,26 @@ test('SEASON_NAV_CLUSTERS groups Matchup/Gamecast/Health/Schedule in Bar 1 and S
 
 test('Team Stats view omits Category (Advanced/Standard Offense) column while preserving all 11 NFL rankings', () => {
   const scheduleMatchup = JSON.parse(fs.readFileSync(path.join(rootDir, 'data', 'teams', '49ers', 'schedule-matchup.json'), 'utf8'));
-  const statsHtml = renderSeasonMatchupViewHtml({
-    seasonSub: 'stats',
-    activePhases: ['YEAR_ROUND', 'IN_SEASON', 'TRADE_WINDOW'],
-    appData: {
-      meta: { seasonYear: 2026 },
-      scheduleMatchup
-    },
-    activeVideosSet: new Set()
-  });
-  assert.ok(!statsHtml.includes('<th>Category</th>'), 'Team Stats table must not render Category header');
-  assert.ok(!statsHtml.includes('Advanced Offense'), 'Team Stats table must hide Advanced Offense category text');
-  assert.ok(!statsHtml.includes('Standard Offense'), 'Team Stats table must hide Standard Offense category text');
-  assert.ok(!statsHtml.includes(' (Archive)'), 'Season sub-tabs must not append noisy (Archive) suffixes');
+  const allUnitStatsHtml = ['offense', 'defense', 'special_teams', 'discipline']
+    .map(unitId =>
+      renderSeasonMatchupViewHtml({
+        seasonSub: 'stats',
+        teamStatsUnit: unitId,
+        activePhases: ['YEAR_ROUND', 'IN_SEASON', 'TRADE_WINDOW'],
+        appData: {
+          meta: { seasonYear: 2026 },
+          scheduleMatchup
+        },
+        activeVideosSet: new Set()
+      })
+    )
+    .join('\n');
+  assert.ok(!allUnitStatsHtml.includes('<th>Category</th>'), 'Team Stats table must not render Category header');
+  assert.ok(!allUnitStatsHtml.includes('Advanced Offense'), 'Team Stats table must hide Advanced Offense category text');
+  assert.ok(!allUnitStatsHtml.includes('Standard Offense'), 'Team Stats table must hide Standard Offense category text');
+  assert.ok(!allUnitStatsHtml.includes(' (Archive)'), 'Season sub-tabs must not append noisy (Archive) suffixes');
   for (const r of scheduleMatchup.teamStatRankings) {
-    assert.ok(statsHtml.includes(r.displayValue), `Missing stat displayValue ${r.displayValue}`);
+    assert.ok(allUnitStatsHtml.includes(r.displayValue), `Missing stat displayValue ${r.displayValue}`);
   }
 });
 
@@ -6759,10 +6764,18 @@ await testAsync('Site-wide redundancy consolidation & Depth Chart scheme/alignme
   assert.ok(!/Rooting Slate|Week \d+ Rooting Guide/.test(playoffsHtml), 'Rooting Guide week cards must not stutter Week X + Week X Rooting Slate/Guide');
   assert.ok(!/\bWk \d+:\s+[A-Z]{2,3}\s+@\s+[A-Z]{2,3}/.test(playoffsHtml), 'Rooting Guide game rows must not repeat Wk X: inside Week X card');
 
-  // 3. Depth Chart: Zero "Pers" abbreviation ("11 Personnel" / "21 Personnel") & underlined jargon explanations for all scheme/alignment tags
+  // 3. Depth Chart: 2D Tactical Field default + List mode alignment jargon underlines ("11 Personnel" / "21 Personnel")
+  const depthFieldHtml = renderRosterCapViewHtml({
+    subTab: 'depth',
+    depthMode: 'projected',
+    depthViewMode: 'field',
+    appData: fullAppData
+  });
+  assert.ok(depthFieldHtml.includes('tactical-field-pitch'), 'Depth Chart Field view must render 2D tactical field');
   const depthHtml = renderRosterCapViewHtml({
     subTab: 'depth',
     depthMode: 'projected',
+    depthViewMode: 'list',
     appData: fullAppData
   });
   assert.ok(!/\b\d+\s*Pers\b/i.test(depthHtml), 'Depth Chart must spell out Personnel (zero "11 Pers" / "21 Pers" abbreviations)');
@@ -10516,9 +10529,10 @@ await testAsync(
         ['health', 'Health'],
         ['stats', 'Stats'],
         ['spider', 'Spider Chart'],
-        ['contract', 'Contract']
+        ['contract', 'Contract'],
+        ['compare', 'VS']
       ],
-      'Dossier tabs must be ordered Overview -> Health -> Stats -> Spider Chart -> Contract'
+      'Dossier tabs must be ordered Overview -> Health -> Stats -> Spider Chart -> Contract -> VS'
     );
 
     // 3: Full uncapped list of tweets, videos, and articles on Renardo Green's Health tab
@@ -12004,12 +12018,12 @@ test('Salient Visual Media Engine: CDN resize transforms, 4-tier visual resoluti
     isCustomizingLayout: false
   });
   assert.ok(
-    renderedHome.includes('is-rich-home-stream') && renderedHome.includes('is-home-feed-card'),
-    'Home Rich mode must render Twitter/X-style rich cards inside separate Tweets and Articles sections'
+    renderedHome.includes('data-home-section="top_wire"') && renderedHome.includes('home-wire-compact-row'),
+    'Home must render unified compact Top 4 Wire strip beneath Daily Top-News Brief'
   );
   assert.ok(
-    renderedHome.includes('data-home-section="tweets"') && renderedHome.includes('data-home-section="articles"'),
-    'Home must keep Latest Tweets and Latest Articles as separate sections'
+    !renderedHome.includes('data-home-section="tweets"') && !renderedHome.includes('data-home-section="articles"'),
+    'Home must consolidate separate Latest Tweets and Latest Articles into Top 4 Wire'
   );
   const renderedHomeCompact = renderHomeDashboardHtml({
     orderedBlocks: ALL_DASHBOARD_BLOCKS.filter(b => DEFAULT_HOME_BLOCK_IDS.includes(b.id)),
@@ -12021,8 +12035,7 @@ test('Salient Visual Media Engine: CDN resize transforms, 4-tier visual resoluti
     userPrefs: { feedDensity: 'compact' },
     isCustomizingLayout: false
   });
-  assert.ok(renderedHomeCompact.includes('home-wire-thumb'), 'Home Compact/Scan Latest Tweets must render salient right-rail thumbnails');
-  assert.ok(renderedHomeCompact.includes('home-article-thumb'), 'Home Compact/Scan Latest Articles must render salient right-rail thumbnails');
+  assert.ok(renderedHomeCompact.includes('data-home-section="top_wire"'), 'Home Compact mode must keep unified Top 4 Wire strip');
   assert.ok(renderedHome.includes('home-pod-art-stack'), 'Home Audio & AI card must render overlapping Beat Podcast show artwork');
   const homeMatchupMatch = renderedHome.match(/data-dashboard-block="upcoming_matchup"[\s\S]*?<\/article>/);
   assert.ok(homeMatchupMatch && !homeMatchupMatch[0].includes('player-avatar'), 'Home Upcoming Matchup must preserve 0 player avatars');
@@ -18311,7 +18324,7 @@ await testAsync(
       remoteStatus: { state: 'ready' }
     });
     assert.ok(overviewHtml.includes('vikings.joshal.com'), 'Overview must link to vikings.joshal.com');
-    assert.ok(overviewHtml.includes('OverTheCap Contract'), 'Overview must show individual OTC contract chip');
+    assert.ok(!overviewHtml.includes('ESPN Profile'), 'Overview must prune redundant ESPN Profile escape hatch');
     assert.ok(overviewHtml.includes('Ben Goessling'), 'Overview must show Vikings Recent Mentions from remote news.json');
     assert.ok(!overviewHtml.includes('OverTheCap 49ers Cap'), 'Overview must NOT leak 49ers OTC label');
 
@@ -21877,8 +21890,10 @@ await testAsync('Wave 1 & Wave 2 Deep-Dive Engines (Game Logs, Players, Snap Mat
   // 7. Rendered SSR checks for Moves, Cap Free Agents & Matchup Venue inline metadata
   const movesHtml = renderRosterCapViewHtml({ subTab: 'moves', appData: { meta: { seasonYear: 2026 }, roster: rosterData, cap: capData } });
   assert.ok(movesHtml.includes('id="rosterMovesLedgerCard"') && movesHtml.includes('data-ps-elevations-card'), 'Moves view must render ledger + collapsible PS elevations');
+  const capSimHtml = renderRosterCapViewHtml({ subTab: 'cap', capViewMode: 'sim', appData: { meta: { seasonYear: 2026 }, roster: rosterData, cap: capData } });
+  assert.ok(capSimHtml.includes('data-cap-positional-spend') && capSimHtml.includes('data-cap-waterfall'), 'Cap Simulator must render 5-year waterfall + clickable positional spend filter');
   const capFaHtml = renderRosterCapViewHtml({ subTab: 'cap', capViewMode: 'fa', appData: { meta: { seasonYear: 2026 }, roster: rosterData, cap: capData } });
-  assert.ok(capFaHtml.includes('id="upcomingFreeAgentsCard"') && capFaHtml.includes('data-cap-positional-spend'), 'Cap Free Agents view must render expiring contracts + collapsed positional spend');
+  assert.ok(capFaHtml.includes('id="upcomingFreeAgentsCard"'), 'Cap Free Agents view must render expiring contracts');
   const statsPlayersHtml = renderSeasonMatchupViewHtml({
     seasonSub: 'stats',
     statsSubMode: 'players',
@@ -35342,7 +35357,11 @@ await testAsync(
     const imagelessHtml = renderWireItemCardHtml(imagelessArt, { isCompactMode: false });
     assert.ok(!imagelessHtml.includes('data-rich-feed-media='), 'Rich mode must omit 16:9 media box when article truly has no image');
     assert.ok(!imagelessHtml.includes('data-salient-thumb='), 'Rich mode must not insert artificial logo/headshot box on imageless articles');
-    assert.ok(imagelessHtml.includes('wire-direct-domain-link'), 'Imageless rich article must still render distinct direct domain link');
+    assert.ok(
+      imagelessHtml.includes(`href="${richArtWithPhoto.url}"`) &&
+        !imagelessHtml.includes('wire-article-domain-row'),
+      'Imageless rich article must link directly via headline without duplicate domain-row clutter'
+    );
 
     // 5. Long tweet (>295 chars) renders inline "Show more" / "Show less" expansion instead of hard truncation
     const longTweetText =
@@ -35814,6 +35833,115 @@ await testAsync(
     const reAssembled = assembleAuthorTweetThreads(assembledFive, { nowMs: baseNowMs });
     assert.equal(reAssembled.length, 1);
     assert.equal(reAssembled[0].threadParts.length, 5, 'assembleAuthorTweetThreads must be idempotent');
+  }
+);
+
+await testAsync(
+  'UX Overhaul Suite (All 32 Teams): External Link Hygiene, Home Game-Day Elevation, Single Tabbed Stats + EPA Quadrant, Health 3-Pips + Inline News, Matchup Split-Bars, 1v1 VS Mode, Cap Waterfall + Presets, Playoff Bracket + Presets & 2D Tactical Field',
+  async () => {
+    const {
+      renderPracticePipsHtml,
+      renderLeagueEpaQuadrantSvg,
+      renderPlayerCompareSheetHtml,
+      computeGmCapPresetMoves,
+      computePlayoffScenarioPreset,
+      renderTacticalDepthFieldHtml
+    } = await import('../src/components/uxVisuals.js');
+    const { isWithinHomeGameDayElevationWindow } = await import('../src/views/homeView.js');
+    const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+
+    const sfData = {
+      meta: JSON.parse(fs.readFileSync(path.join(repoRoot, 'data/teams/49ers/meta.json'), 'utf8')),
+      roster: JSON.parse(fs.readFileSync(path.join(repoRoot, 'data/teams/49ers/roster.json'), 'utf8')),
+      health: JSON.parse(fs.readFileSync(path.join(repoRoot, 'data/teams/49ers/health.json'), 'utf8')),
+      cap: JSON.parse(fs.readFileSync(path.join(repoRoot, 'data/teams/49ers/cap.json'), 'utf8')),
+      scheduleMatchup: JSON.parse(fs.readFileSync(path.join(repoRoot, 'data/teams/49ers/schedule-matchup.json'), 'utf8')),
+      seasonal: JSON.parse(fs.readFileSync(path.join(repoRoot, 'data/teams/49ers/seasonal.json'), 'utf8')),
+      depthChart: JSON.parse(fs.readFileSync(path.join(repoRoot, 'data/teams/49ers/depth-chart.json'), 'utf8')),
+      news: JSON.parse(fs.readFileSync(path.join(repoRoot, 'data/teams/49ers/news.json'), 'utf8'))
+    };
+
+    // 1. Club official links retained for Injury Report & Transactions; ESPN escape hatches pruned
+    const healthHtml = renderSeasonMatchupViewHtml({
+      seasonSub: 'health',
+      appData: sfData,
+      expandedHealthPlayerIds: new Set()
+    });
+    assert.ok(healthHtml.includes('49ers.com/team/injury-report/'), 'Health tab must retain 49ers.com official injury report link');
+    assert.ok(!healthHtml.includes('ESPN Injury'), 'Health tab must NOT render redundant ESPN link');
+    assert.ok(!healthHtml.includes('id="teamInjuryNewsCard"'), 'Health tab must NOT render duplicate standalone Team Injury News card');
+    assert.ok(healthHtml.includes('prac-pips-group'), 'Health tab must render 3-pip practice participation dots');
+
+    const movesHtml = renderRosterCapViewHtml({ subTab: 'moves', appData: sfData });
+    assert.ok(movesHtml.includes('49ers.com/team/transactions/'), 'Moves tab must link to 49ers.com official transactions');
+    assert.ok(!movesHtml.includes('ESPN Moves'), 'Moves tab must NOT render ESPN Moves chip');
+
+    const tradeHtml = renderSeasonMatchupViewHtml({ seasonSub: 'trade', appData: sfData });
+    assert.ok(tradeHtml.includes('49ers.com/team/transactions/'), 'Trade tab must link to 49ers.com official transactions');
+
+    // 2. Home game-day elevation window [T-24h, Final+4h]
+    const kickoffIso = '2026-12-20T21:05:00.000Z';
+    const fakeGameAppData = { scheduleMatchup: { upcomingMatchup: { kickoffIso, isCompleted: false } } };
+    assert.equal(isWithinHomeGameDayElevationWindow(fakeGameAppData, Date.parse('2026-12-20T05:00:00.000Z')), true, 'T-16h must elevate Matchup on Home');
+    assert.equal(isWithinHomeGameDayElevationWindow(fakeGameAppData, Date.parse('2026-12-18T12:00:00.000Z')), false, 'T-57h must NOT elevate Matchup');
+    assert.equal(isWithinHomeGameDayElevationWindow(fakeGameAppData, Date.parse('2026-12-21T06:30:00.000Z')), false, 'T+9.5h must NOT elevate Matchup');
+
+    // 3. Single Tabbed Team Stats + Interactive 32-Team EPA Quadrant
+    const statsHtml = renderSeasonMatchupViewHtml({
+      seasonSub: 'stats',
+      teamStatsUnit: 'defense',
+      statsQuadrantMode: 'epa',
+      appData: sfData
+    });
+    assert.ok(statsHtml.includes('data-team-stats-unit="defense"'), 'Stats tab must switch active unit cleanly');
+    assert.ok(statsHtml.includes('data-epa-quadrant="true"'), 'Stats tab must render 32-team EPA quadrant plot');
+    const quadSvg = renderLeagueEpaQuadrantSvg(sfData, { mode: 'epa', selectedTeamAbbr: 'KC' });
+    assert.ok(quadSvg.includes('KC') && quadSvg.includes('data-action="select-quadrant-team"'), 'EPA Quadrant must render clickable 32-team nodes');
+
+    // 4. Matchup Mirrored Split-Bars
+    const matchupHtml = renderSeasonMatchupViewHtml({ seasonSub: 'matchup', appData: sfData });
+    assert.ok(matchupHtml.includes('matchup-split-row'), 'Matchup tab must render mirrored split-bars');
+
+    // 5. Practice 3-Pips helper
+    const pipsHtml = renderPracticePipsHtml({ wed: 'DNP', thu: 'LP (Est)', fri: 'FP' });
+    assert.ok(pipsHtml.includes('is-dnp') && pipsHtml.includes('is-lp is-est') && pipsHtml.includes('is-fp'), '3-pips must classify DNP, Est LP, and FP accurately');
+
+    // 6. Cap Presets & Waterfall
+    const maxSpace = computeGmCapPresetMoves(sfData.cap, '2026', 'max_space');
+    const j1Count = Object.values(maxSpace.moves).filter(v => v === 'june_1_cut').length;
+    assert.ok(j1Count <= 2, 'Max Cap Space preset must respect NFL CBA 2-player Post-June 1 limit');
+
+    // 7. Playoff Bracket & Presets
+    const playoffsHtml = renderSeasonMatchupViewHtml({
+      seasonSub: 'playoffs',
+      appData: sfData,
+      mcSimResult: sfData.seasonal?.playoffPicture?.baselineSimulation,
+      playoffStandingsCompact: true
+    });
+    assert.ok(playoffsHtml.includes('data-playoff-bracket="true"'), 'Playoffs tab must render visual 7-team conference bracket');
+    assert.ok(playoffsHtml.includes('is-compact-cols'), 'Playoffs standings must default to mobile compact columns');
+    const winsOut = computePlayoffScenarioPreset(
+      [{ gameId: 'g1', home: 'SF', away: 'LAR', recommendedWinner: 'HOME' }, { gameId: 'g2', home: 'SEA', away: 'ARI', recommendedWinner: 'AWAY' }],
+      'SF',
+      'wins_out'
+    );
+    assert.deepEqual(winsOut, { g1: 'HOME' }, 'Wins Out preset must only force active team games');
+
+    // 8. 1v1 Player VS Mode
+    const pA = sfData.roster.players[0];
+    const pB = sfData.roster.players[1];
+    const vsHtml = renderPlayerCompareSheetHtml({ playerA: pA, playerB: pB, playerBTeamAbbr: 'SF' });
+    assert.ok(vsHtml.includes('vs-hero-card') && vsHtml.includes('vs-metrics-card'), '1v1 VS Mode must render head-to-head hero and metrics table');
+
+    // 9. 2D Tactical Field Depth Chart (4-3 SF + 3-4 Ravens parity)
+    const sfDefField = renderTacticalDepthFieldHtml(sfData.depthChart.units.find(u => /defense/i.test(u.unitName || '')), { depthMode: 'projected' });
+    assert.ok(sfDefField.includes('tactical-field-pitch') && sfDefField.includes('tactical-node'), '4-3 Defense must render 2D tactical field nodes');
+    const balDepthPath = path.join(repoRoot, 'data/teams/ravens/depth-chart.json');
+    if (fs.existsSync(balDepthPath)) {
+      const balDepth = JSON.parse(fs.readFileSync(balDepthPath, 'utf8'));
+      const balDefField = renderTacticalDepthFieldHtml(balDepth.units.find(u => /defense/i.test(u.unitName || '')), { depthMode: 'projected' });
+      assert.ok(balDefField.includes('tactical-field-pitch') && balDefField.includes('tactical-node'), '3-4 Defense (Ravens) must render 2D tactical field nodes');
+    }
   }
 );
 

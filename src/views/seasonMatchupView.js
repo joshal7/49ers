@@ -45,6 +45,17 @@ import {
 } from '../engine/teamDeepDiveEngine.js';
 import { renderVideoEmbedOrFacade } from './newsView.js';
 import { renderSpiderChartHtml } from '../components/spiderChart.js';
+import {
+  resolveDistinctTeamBarColors,
+  renderPracticePipsHtml,
+  renderHealthAvailabilityTrendSvg,
+  renderIrProgressTrackerHtml,
+  renderMatchupSplitBarRowHtml,
+  renderLeagueEpaQuadrantSvg,
+  renderPowerRankingsTrackHtml,
+  renderScheduleMomentumSvg,
+  renderConferenceBracketHtml
+} from '../components/uxVisuals.js';
 import { formatCompactDollars } from '../engine/capSimulator.js';
 import {
   canonicalPlayoffGameKey,
@@ -728,7 +739,14 @@ export function renderSeasonMatchupViewHtml({
   schedulePrevExpanded = false,
   expandedRootingWeeks = null,
   matchupStatsUnit = 'offense',
+  teamStatsUnit = 'offense',
   statsSubMode = 'ranks', // 'ranks' | 'players' | 'snaps'
+  statsQuadrantMode = 'epa', // 'epa' | 'ppg'
+  statsQuadrantTeam = '',
+  expandedHealthPlayerIds = null,
+  scheduleFilter = 'upcoming', // 'upcoming' | 'all' | 'home' | 'away' | 'division'
+  playoffStandingsCompact = true,
+  playoffShareCopied = false,
   teamPlayersCat = 'rec',
   teamPlayersSortKey = '',
   teamPlayersSortDir = 'desc',
@@ -816,12 +834,16 @@ export function renderSeasonMatchupViewHtml({
     );
   }
   if (normalizedSeasonSub === 'matchup') return switcherCard + renderUpcomingMatchup(appData, matchupStatsUnit, userPrefs);
-  if (normalizedSeasonSub === 'health') return switcherCard + renderTeamHealthAndIr(appData, userPrefs, reportersById);
+  if (normalizedSeasonSub === 'health')
+    return switcherCard + renderTeamHealthAndIr(appData, userPrefs, reportersById, { expandedHealthPlayerIds });
   if (normalizedSeasonSub === 'stats') {
     return (
       switcherCard +
       renderTeamStatsAndPower(appData, userPrefs, {
         statsSubMode,
+        teamStatsUnit,
+        statsQuadrantMode,
+        statsQuadrantTeam,
         teamPlayersCat,
         teamPlayersSortKey,
         teamPlayersSortDir,
@@ -839,42 +861,43 @@ export function renderSeasonMatchupViewHtml({
         playoffStandingsView,
         playoffStandingsConf,
         playoffSeedBarsExpanded,
+        playoffStandingsCompact,
+        playoffShareCopied,
         dynamicRootingLeverage,
         dynamicRootingPending
       })
     );
-  if (normalizedSeasonSub === 'schedule') return switcherCard + renderFullSchedule(appData, schedulePrevExpanded, mcSimResult);
+  if (normalizedSeasonSub === 'schedule')
+    return switcherCard + renderFullSchedule(appData, schedulePrevExpanded, mcSimResult, { scheduleFilter });
 
-  // Unified Draft view (2027 Prep & Board | 2026 Draft Class)
+  // Unified Draft view (2027 Prep & Board | 2026 Draft Class) — inline underline tabs (no stacked subnav-card)
   const seasonYr = Number(appData?.meta?.seasonYear) || 2026;
   const nextDraftYr = Number(appData?.seasonal?.draftPrep2027?.draftYear) || seasonYr + 1;
   const classDraftYr = Number(appData?.seasonal?.draftClass2026?.draftYear) || seasonYr;
-  const draftToggleCard = `
-    <div class="card subnav-card draft-inner-subnav-card" data-draft-sub-switcher>
-      <div class="segmented-control compact-seg" role="tablist" aria-label="Draft Views">
-        <button type="button" role="tab" aria-selected="${effectiveDraftSub === 'prep' ? 'true' : 'false'}"
-                class="pill-btn seg-btn ${effectiveDraftSub === 'prep' ? 'active' : ''}"
-                data-action="set-draft-sub" data-draft-sub="prep">
-          ${iconSvg('compass', 13)}
-          <span>${nextDraftYr} Prep &amp; Board</span>
-        </button>
-        <button type="button" role="tab" aria-selected="${effectiveDraftSub === 'class' ? 'true' : 'false'}"
-                class="pill-btn seg-btn ${effectiveDraftSub === 'class' ? 'active' : ''}"
-                data-action="set-draft-sub" data-draft-sub="class">
-          ${iconSvg('radar', 13)}
-          <span>${classDraftYr} Draft Class</span>
-        </button>
-      </div>
+  const draftInlineTabsHtml = `
+    <div class="inline-underline-tabs draft-inline-tabs" data-draft-sub-switcher role="tablist" aria-label="Draft Views">
+      <button type="button" role="tab" aria-selected="${effectiveDraftSub === 'prep' ? 'true' : 'false'}"
+              class="inline-tab-btn ${effectiveDraftSub === 'prep' ? 'active' : ''}"
+              data-action="set-draft-sub" data-draft-sub="prep">
+        ${iconSvg('compass', 12)}
+        <span>${nextDraftYr} Prep &amp; Board</span>
+      </button>
+      <button type="button" role="tab" aria-selected="${effectiveDraftSub === 'class' ? 'true' : 'false'}"
+              class="inline-tab-btn ${effectiveDraftSub === 'class' ? 'active' : ''}"
+              data-action="set-draft-sub" data-draft-sub="class">
+        ${iconSvg('radar', 12)}
+        <span>${classDraftYr} Draft Class</span>
+      </button>
     </div>
   `;
 
   if (effectiveDraftSub === 'class') {
-    return switcherCard + draftToggleCard + renderDraftClassAndUdfas(appData, expandedDraftSpiderIdx, activeVideosSet);
+    return switcherCard + renderDraftClassAndUdfas(appData, expandedDraftSpiderIdx, activeVideosSet, { draftInlineTabsHtml });
   }
   return (
     switcherCard +
-    draftToggleCard +
     renderDraftPrepAndCombine(appData, {
+      draftInlineTabsHtml,
       combineSearch,
       bigBoardSearch,
       bigBoardPosFilter,
@@ -940,6 +963,8 @@ function renderMatchupTeamStatsComparison(appData, matchupStatsUnit = 'offense')
   };
 
   const activeTeamH2h = getActiveTeamConfig();
+  const { activeColor, oppColor } = resolveDistinctTeamBarColors(activeTeamH2h.abbr, oppAbbr);
+
   const renderH2hRows = rows =>
     (rows || [])
       .map(r => {
@@ -971,13 +996,50 @@ function renderMatchupTeamStatsComparison(appData, matchupStatsUnit = 'offense')
   const oppOverallDisp = String(oppOverall.disp || '—').replace(/\s*idx\b/gi, '%');
   const expandedCount = (activeUnit.expandedGroups || []).reduce((s, g) => s + (g.rows?.length || 0), 0);
 
+  const splitBarsHtml = [
+    renderMatchupSplitBarRowHtml({
+      label: activeUnit.overall?.label || `Overall ${activeUnit.shortLabel}`,
+      sfDisp: sfOverallDisp,
+      sfRank: sfOverall.rank,
+      oppDisp: oppOverallDisp,
+      oppRank: oppOverall.rank,
+      metricKey: activeUnit.overall?.key || '',
+      activeAbbr: activeTeamH2h.abbr,
+      activeName: activeTeamH2h.nickname,
+      oppAbbr,
+      oppName: oppShortName,
+      activeColor,
+      oppColor,
+      isOverall: true,
+      jargonKey: activeUnit.jargonKey || ''
+    }),
+    ...(activeUnit.coreRows || []).map(r => {
+      const sfEntry = getTeamRowEntry(r, activeTeamH2h.abbr);
+      const oppEntry = getTeamRowEntry(r, oppAbbr);
+      return renderMatchupSplitBarRowHtml({
+        label: r.label,
+        sfDisp: sfEntry.disp ?? r.displayValue,
+        sfRank: sfEntry.rank ?? r.rank,
+        oppDisp: oppEntry.disp,
+        oppRank: oppEntry.rank,
+        metricKey: r.key,
+        activeAbbr: activeTeamH2h.abbr,
+        activeName: activeTeamH2h.nickname,
+        oppAbbr,
+        oppName: oppShortName,
+        activeColor,
+        oppColor
+      });
+    })
+  ].join('');
+
   return `
     <section class="card team-stats-card matchup-stats-card" id="matchupTeamStatsCard">
       <div class="card-header team-stats-header">
         <div class="card-header-left">
           <div class="card-icon-badge compact" aria-hidden="true">${iconSvg('season', 16)}</div>
           <div class="card-title-group">
-            <h3 class="card-title">${esc(activeTeamH2h.nickname)} vs. ${esc(oppShortName)} Unit Rankings</h3>
+            <h3 class="card-title">${esc(activeTeamH2h.nickname)} vs. ${esc(oppShortName)} Tale of the Tape</h3>
           </div>
         </div>
       </div>
@@ -996,47 +1058,13 @@ function renderMatchupTeamStatsComparison(appData, matchupStatsUnit = 'offense')
           .join('')}
       </div>
 
-      <div class="table-scroll">
-        <table class="data-table team-stats-table matchup-stats-table">
-          <thead>
-            <tr>
-              <th>Metric</th>
-              <th class="mono num-col">${esc(activeTeamH2h.nickname)}</th>
-              <th class="mono rank-col">Rank</th>
-              <th class="mono num-col">${esc(oppShortName)}</th>
-              <th class="mono rank-col">Rank</th>
-            </tr>
-            <tr class="unit-overall-banner overall-stat-row matchup-h2h-banner" data-overall-unit="${esc(activeUnit.id)}">
-              <td>
-                <div class="unit-overall-inline">
-                  <span class="unit-overall-heading">${esc(activeUnit.overall?.label || `Overall ${activeUnit.shortLabel} Rank`)}</span>
-                  <span class="unit-overall-sub mono overall-how-wrap">${jargonTerm('Composite Score', activeUnit.jargonKey)}</span>
-                </div>
-              </td>
-              <td class="mono num-col overall-val-cell" data-overall-col="sf-val"><strong>${esc(sfOverallDisp)}</strong></td>
-              <td class="rank-col overall-rank-cell" data-overall-col="sf-rank">
-                <div class="unit-overall-right">${renderTeamRankTriggerHtml(sfOverall.rank, activeUnit.overall?.key, {
-                  showMeter: false,
-                  large: true,
-                  focusTeamAbbr: activeTeamH2h.abbr,
-                  teamLabel: activeTeamH2h.nickname
-                })}</div>
-              </td>
-              <td class="mono num-col overall-val-cell" data-overall-col="opp-val"><strong>${esc(oppOverallDisp)}</strong></td>
-              <td class="rank-col overall-rank-cell" data-overall-col="opp-rank">
-                <div class="unit-overall-right">${renderTeamRankTriggerHtml(oppOverall.rank, activeUnit.overall?.key, {
-                  showMeter: false,
-                  large: true,
-                  focusTeamAbbr: oppAbbr,
-                  teamLabel: oppShortName
-                })}</div>
-              </td>
-            </tr>
-          </thead>
-          <tbody>
-            ${renderH2hRows(activeUnit.coreRows)}
-          </tbody>
-        </table>
+      <div class="matchup-split-legend mono">
+        <span class="matchup-split-team-lbl"><i class="cap-legend-dot" style="background:${esc(activeColor)}"></i>${esc(activeTeamH2h.nickname)}</span>
+        <span class="matchup-split-team-lbl">${esc(oppShortName)}<i class="cap-legend-dot" style="background:${esc(oppColor)}"></i></span>
+      </div>
+
+      <div class="matchup-split-list" data-matchup-split-bars="true" data-overall-unit="${esc(activeUnit.id)}">
+        ${splitBarsHtml}
       </div>
 
       ${
@@ -1503,7 +1531,7 @@ function renderUpcomingMatchup(appData, matchupStatsUnit = 'offense', userPrefs 
                         </div>
                       </td>
                       <td>${esc(op.injuryType || op.gameStatus || 'Undisclosed')}</td>
-                      <td class="mono">${renderPracticeRowTripleHtml(op)}</td>
+                      <td class="mono">${renderPracticePipsHtml(op)}</td>
                       <td><span class="badge ${playProbBadgeClass(op.playProbabilityPct, op)} mono">${esc(formatCompactPlayBadge(op.playBadgeLabel))}</span>${oppDeltaHtml}</td>
                     </tr>
                   `;
@@ -1894,7 +1922,7 @@ function formatShortIrReturnDate(iso = '') {
   return dt.toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
 }
 
-function renderTeamHealthAndIr(appData, userPrefs = null, reportersById = null) {
+function renderTeamHealthAndIr(appData, userPrefs = null, reportersById = null, { expandedHealthPlayerIds = null } = {}) {
   const h = appData?.health || {};
   const scheduleModel = resolveCompleteScheduleModel(appData);
   const irAllotment = computeIrReturnAllotmentSummary(h, scheduleModel);
@@ -1915,7 +1943,15 @@ function renderTeamHealthAndIr(appData, userPrefs = null, reportersById = null) 
     reportersById,
     injuryRowsOverride: sfReport
   });
+  const injuryNewsByPlayerId = new Map();
+  for (const entry of injuryNewsEntries) {
+    if (entry?.playerId && entry?.topItem) {
+      injuryNewsByPlayerId.set(String(entry.playerId), entry);
+    }
+  }
   const directPosts = Array.isArray(appData?.news?.rawStream) ? appData.news.rawStream : [];
+  const expandedSet = expandedHealthPlayerIds instanceof Set ? expandedHealthPlayerIds : new Set();
+  const healthTrendSvgHtml = renderHealthAvailabilityTrendSvg(appData);
 
   const activeTeamH = getActiveTeamConfig();
   const irReturnsDisclosureHtml = `
@@ -1997,12 +2033,10 @@ function renderTeamHealthAndIr(appData, userPrefs = null, reportersById = null) 
           <a href="${esc(h.sourceUrl || activeTeamH.clubInjuryUrl)}" target="_blank" rel="noopener noreferrer" class="source-chip-link">
             <span>${esc(activeTeamH.clubDomain)}</span>${iconSvg('externalLink', 11)}
           </a>
-          <a href="${esc(h.espnInjuryUrl || 'https://www.espn.com/nfl/injuries')}" target="_blank" rel="noopener noreferrer" class="source-chip-link">
-            <span>ESPN</span>${iconSvg('externalLink', 11)}
-          </a>
-          <span class="badge badge-gold mono" data-ir-returns-badge title="${esc(irAllotment.summaryLabel)}">${jargonTerm('IR', 'ir')} Returns Left: ${esc(irAllotment.badgeLabel)}</span>
         </div>
       </div>
+
+      ${healthTrendSvgHtml}
 
       <div class="table-scroll health-table-scroll" data-health-table="sf">
         <table class="data-table sticky-col-table narrow-health-table">
@@ -2037,8 +2071,36 @@ function renderTeamHealthAndIr(appData, userPrefs = null, reportersById = null) 
                       const irNameTagHtml = isIrRow
                         ? ' <span class="badge badge-danger mono ir-inline-tag" data-ir-name-tag>IR</span>'
                         : '';
+                      const pidStr = String(p.playerId || '');
+                      const newsEntry = pidStr ? injuryNewsByPlayerId.get(pidStr) || null : null;
+                      const isNewsOpen = Boolean(newsEntry && expandedSet.has(pidStr));
+                      const expandBtnHtml = newsEntry
+                        ? `<button type="button" class="health-row-news-btn ${isNewsOpen ? 'is-open' : ''}"
+                                   data-action="toggle-health-row-news" data-player-id="${esc(pidStr)}"
+                                   aria-expanded="${isNewsOpen ? 'true' : 'false'}"
+                                   title="${isNewsOpen ? 'Hide latest beat injury update' : 'Show latest beat injury update'}">
+                             ${iconSvg(isNewsOpen ? 'chevronUp' : 'chevronDown', 12)}
+                           </button>`
+                        : '';
+                      const expandedSubRowHtml =
+                        newsEntry && isNewsOpen
+                          ? `
+                            <tr class="health-inline-news-row" data-health-inline-news-for="${esc(pidStr)}">
+                              <td colspan="4" class="health-inline-news-cell">
+                                ${renderInjuryNewsItemCardHtml(newsEntry.topItem, {
+                                  playerName: p.name,
+                                  directPosts,
+                                  excludePlayerId: p.playerId,
+                                  rosterPlayers: appData?.roster?.players || [],
+                                  outerClassName: 'health-injury-news-card is-inline-expanded',
+                                  readKeysSet: new Set(Array.isArray(userPrefs?.readItemKeys) ? userPrefs.readItemKeys : [])
+                                })}
+                              </td>
+                            </tr>
+                          `
+                          : '';
                       return `
-              <tr style="cursor:pointer" data-action="open-player-sheet" data-player-id="${esc(p.playerId)}" data-initial-tab="health">
+              <tr class="health-report-row ${isNewsOpen ? 'has-news-open' : ''}" style="cursor:pointer" data-action="open-player-sheet" data-player-id="${esc(p.playerId)}" data-initial-tab="health">
                 <td class="sticky-first-col">
                   <div class="sticky-player-cell">
                     ${renderPlayerAvatarHtml(p, 26)}
@@ -2049,9 +2111,15 @@ function renderTeamHealthAndIr(appData, userPrefs = null, reportersById = null) 
                   </div>
                 </td>
                 <td>${esc(p.injuryType)}</td>
-                <td class="mono">${renderPracticeRowTripleHtml(p)}</td>
-                <td><span class="badge ${playProbBadgeClass(p.playProbabilityPct, p)} mono">${esc(formatCompactPlayBadge(p.playBadgeLabel))}</span>${trajArrowHtml}</td>
+                <td class="mono">${renderPracticePipsHtml(p)}</td>
+                <td>
+                  <div class="health-play-cell">
+                    <span><span class="badge ${playProbBadgeClass(p.playProbabilityPct, p)} mono">${esc(formatCompactPlayBadge(p.playBadgeLabel))}</span>${trajArrowHtml}</span>
+                    ${expandBtnHtml}
+                  </div>
+                </td>
               </tr>
+              ${expandedSubRowHtml}
             `;
                     })
                     .join('')
@@ -2060,62 +2128,21 @@ function renderTeamHealthAndIr(appData, userPrefs = null, reportersById = null) 
           </tbody>
         </table>
       </div>
-    </section>
-
-    <section class="card" id="teamInjuryNewsCard" data-health-injury-news>
-      <div class="card-header">
-        <div class="card-header-left">
-          <div class="card-icon-badge compact" aria-hidden="true">${iconSvg('news', 16)}</div>
-          <div class="card-title-group">
-            <h3 class="card-title">Injury News (${injuryNewsEntries.length})</h3>
-          </div>
-        </div>
-        <span class="mono" style="font-size:11px;color:var(--text-muted)">By Play %</span>
-      </div>
       ${
-        injuryNewsEntries.length > 0
-          ? `<div class="health-injury-news-list">
-              ${injuryNewsEntries
-                .map(
-                  entry => `
-                <div class="health-injury-news-entry" data-injury-news-player="${esc(entry.playerId)}" data-play-prob="${entry.playProbabilityPct}">
-                  <button type="button" class="health-injury-player-head"
-                          data-action="open-player-sheet"
-                          data-player-id="${esc(entry.playerId)}"
-                          data-initial-tab="health"
-                          aria-label="Open ${esc(entry.name)} Health and Priors">
-                    <span class="health-injury-player-ident">
-                      ${renderPlayerAvatarHtml(entry, 34, { showJerseyBadge: entry.jersey != null })}
-                      <span class="health-injury-player-label">
-                        <strong>${esc(entry.name)}${
-                          entry.rosterBucket === 'ir' || entry.isIrReturnWindow || entry.isRecentIrPlacement
-                            ? ' <span class="badge badge-danger mono ir-inline-tag" data-ir-name-tag>IR</span>'
-                            : ''
-                        } <span style="color:var(--gold-bright)">(${esc(entry.position)}${entry.injuryType ? ` • ${esc(entry.injuryType)}` : ''})</span></strong>
-                      </span>
-                    </span>
-                    <span class="badge ${playProbBadgeClass(entry.playProbabilityPct)} mono">${esc(entry.playBadgeLabel)}</span>
-                  </button>
-                  ${renderInjuryNewsItemCardHtml(entry.topItem, {
-                    playerName: entry.name,
-                    directPosts,
-                    excludePlayerId: entry.playerId,
-                    rosterPlayers: appData?.roster?.players || [],
-                    outerClassName: 'health-injury-news-card',
-                    readKeysSet: new Set(Array.isArray(userPrefs?.readItemKeys) ? userPrefs.readItemKeys : [])
-                  })}
-                </div>
-              `
-                )
-                .join('')}
-            </div>`
-          : `<div style="font-size:12.5px;color:var(--text-muted)">No active injury designations on the weekly report.</div>`
+        injuryNewsByPlayerId.size > 0
+          ? `<div class="health-inline-hint mono">Tap ${iconSvg('chevronDown', 10)} on any row for latest beat update · Tap player for full Health Dossier</div>`
+          : ''
       }
     </section>
 
     <section class="card" id="injuredReserveCard">
-      <div class="card-eyebrow">${h.byeWeek ? `Week ${esc(String(h.byeWeek))} Bye Excluded` : 'Bye Week Excluded'}</div>
-      <h3 class="card-title" style="margin-bottom:8px">Injured Reserve (${(h.irAndReserveTracker || []).length})</h3>
+      <div class="card-header" style="margin-bottom:6px">
+        <div class="card-title-group">
+          <div class="card-eyebrow">${h.byeWeek ? `Week ${esc(String(h.byeWeek))} Bye Excluded` : 'Bye Week Excluded'}</div>
+          <h3 class="card-title">Injured Reserve (${(h.irAndReserveTracker || []).length})</h3>
+        </div>
+        <span class="badge badge-gold mono" data-ir-returns-badge title="${esc(irAllotment.summaryLabel)}">${jargonTerm('IR', 'ir')} Returns Left: ${esc(irAllotment.badgeLabel)}</span>
+      </div>
       ${irReturnsDisclosureHtml}
       <div style="display:flex;flex-direction:column;gap:8px">
         ${(h.irAndReserveTracker || [])
@@ -2128,6 +2155,7 @@ function renderTeamHealthAndIr(appData, userPrefs = null, reportersById = null) 
             const hasIrPrac =
               Boolean(ir.isPracticeWindowOpen) &&
               ((ir.wed && ir.wed !== '-') || (ir.thu && ir.thu !== '-') || (ir.fri && ir.fri !== '-'));
+            const irProgressHtml = renderIrProgressTrackerHtml(ir, h.week || appData?.meta?.currentWeek || 1);
             return `
           <div class="subcard-panel" style="cursor:pointer"
                data-action="open-player-sheet" data-player-id="${esc(ir.playerId)}" data-initial-tab="health">
@@ -2145,10 +2173,11 @@ function renderTeamHealthAndIr(appData, userPrefs = null, reportersById = null) 
                 }
               </div>
             </div>
-            <div style="font-size:11.5px;color:var(--text-muted);margin-top:2px">
+            ${irProgressHtml}
+            <div style="font-size:11.5px;color:var(--text-muted);margin-top:3px">
               ${meta.subtitleHtml}${
                 hasIrPrac
-                  ? ` <span class="mono" style="color:var(--text-primary)">• W/T/F: ${renderPracticeRowTripleHtml(ir)}</span>`
+                  ? ` <span class="mono" style="color:var(--text-primary)">• ${renderPracticePipsHtml(ir)}</span>`
                   : ''
               }
             </div>
@@ -2192,7 +2221,10 @@ function renderTeamStatsRowsHtml(rows = []) {
     .join('');
 }
 
-function renderTeamPlayersStatsSubView(appData, { teamPlayersCat = 'rec', teamPlayersSortKey = '', teamPlayersSortDir = 'desc' } = {}) {
+function renderTeamPlayersStatsSubView(
+  appData,
+  { teamPlayersCat = 'rec', teamPlayersSortKey = '', teamPlayersSortDir = 'desc', statsInlineTabsHtml = '' } = {}
+) {
   const players = appData?.roster?.players || [];
   const seasonYr = Number(appData?.meta?.seasonYear) || 2026;
   const activeTeam = getActiveTeamConfig();
@@ -2212,12 +2244,12 @@ function renderTeamPlayersStatsSubView(appData, { teamPlayersCat = 'rec', teamPl
 
   return `
     <section class="card team-stats-card" id="teamPlayerStatsCard" data-team-players-view="${esc(model.category)}">
+      ${statsInlineTabsHtml}
       <div class="card-header team-stats-header">
         <div class="card-header-left">
           <div class="card-icon-badge compact" aria-hidden="true">${iconSvg('football', 15)}</div>
           <div class="card-title-group">
             <h2 class="card-title">${esc(String(seasonYr))} ${esc(activeTeam.nickname)} Player Stats</h2>
-            <div class="team-players-sub-hint">Tap column to sort • Tap player for Game Log</div>
           </div>
         </div>
       </div>
@@ -2287,7 +2319,7 @@ function renderTeamPlayersStatsSubView(appData, { teamPlayersCat = 'rec', teamPl
   `;
 }
 
-function renderWeeklySnapMatrixSubView(appData, { snapMatrixUnit = 'offense' } = {}) {
+function renderWeeklySnapMatrixSubView(appData, { snapMatrixUnit = 'offense', statsInlineTabsHtml = '' } = {}) {
   const players = appData?.roster?.players || [];
   const activeTeam = getActiveTeamConfig();
   const model = buildWeeklySnapMatrixModel(players, {
@@ -2309,12 +2341,12 @@ function renderWeeklySnapMatrixSubView(appData, { snapMatrixUnit = 'offense' } =
 
   return `
     <section class="card team-stats-card" id="weeklySnapMatrixCard" data-snap-matrix-unit="${esc(model.unit)}">
+      ${statsInlineTabsHtml}
       <div class="card-header team-stats-header">
         <div class="card-header-left">
           <div class="card-icon-badge compact" aria-hidden="true">${iconSvg('layers', 15)}</div>
           <div class="card-title-group">
             <h2 class="card-title">${esc(activeTeam.nickname)} Weekly Snap Matrix</h2>
-            <div class="team-players-sub-hint">Track rising roles, rotations &amp; post-injury pitch counts</div>
           </div>
         </div>
       </div>
@@ -2399,6 +2431,9 @@ function renderTeamStatsAndPower(
   userPrefs = null,
   {
     statsSubMode = 'ranks',
+    teamStatsUnit = 'offense',
+    statsQuadrantMode = 'epa',
+    statsQuadrantTeam = '',
     teamPlayersCat = 'rec',
     teamPlayersSortKey = '',
     teamPlayersSortDir = 'desc',
@@ -2406,36 +2441,36 @@ function renderTeamStatsAndPower(
   } = {}
 ) {
   const effectiveStatsSub = ['ranks', 'players', 'snaps'].includes(statsSubMode) ? statsSubMode : 'ranks';
-  const statsSubSwitcher = `
-    <div class="card subnav-card stats-inner-subnav-card" data-stats-sub-switcher>
-      <div class="segmented-control compact-seg" role="tablist" aria-label="Team Stats Views">
-        <button type="button" role="tab" aria-selected="${effectiveStatsSub === 'ranks' ? 'true' : 'false'}"
-                class="pill-btn seg-btn ${effectiveStatsSub === 'ranks' ? 'active' : ''}"
-                data-action="set-stats-sub" data-stats-sub="ranks">
-          <span>Team Ranks</span>
-        </button>
-        <button type="button" role="tab" aria-selected="${effectiveStatsSub === 'players' ? 'true' : 'false'}"
-                class="pill-btn seg-btn ${effectiveStatsSub === 'players' ? 'active' : ''}"
-                data-action="set-stats-sub" data-stats-sub="players">
-          <span>Players</span>
-        </button>
-        <button type="button" role="tab" aria-selected="${effectiveStatsSub === 'snaps' ? 'true' : 'false'}"
-                class="pill-btn seg-btn ${effectiveStatsSub === 'snaps' ? 'active' : ''}"
-                data-action="set-stats-sub" data-stats-sub="snaps">
-          <span>Snap Trends</span>
-        </button>
-      </div>
+  const statsInlineTabsHtml = `
+    <div class="inline-underline-tabs stats-inline-tabs" data-stats-sub-switcher role="tablist" aria-label="Team Stats Views">
+      <button type="button" role="tab" aria-selected="${effectiveStatsSub === 'ranks' ? 'true' : 'false'}"
+              class="inline-tab-btn ${effectiveStatsSub === 'ranks' ? 'active' : ''}"
+              data-action="set-stats-sub" data-stats-sub="ranks">
+        <span>Team Ranks</span>
+      </button>
+      <button type="button" role="tab" aria-selected="${effectiveStatsSub === 'players' ? 'true' : 'false'}"
+              class="inline-tab-btn ${effectiveStatsSub === 'players' ? 'active' : ''}"
+              data-action="set-stats-sub" data-stats-sub="players">
+        <span>Players</span>
+      </button>
+      <button type="button" role="tab" aria-selected="${effectiveStatsSub === 'snaps' ? 'true' : 'false'}"
+              class="inline-tab-btn ${effectiveStatsSub === 'snaps' ? 'active' : ''}"
+              data-action="set-stats-sub" data-stats-sub="snaps">
+        <span>Snap Trends</span>
+      </button>
     </div>
   `;
 
   if (effectiveStatsSub === 'players') {
-    return (
-      statsSubSwitcher +
-      renderTeamPlayersStatsSubView(appData, { teamPlayersCat, teamPlayersSortKey, teamPlayersSortDir })
-    );
+    return renderTeamPlayersStatsSubView(appData, {
+      teamPlayersCat,
+      teamPlayersSortKey,
+      teamPlayersSortDir,
+      statsInlineTabsHtml
+    });
   }
   if (effectiveStatsSub === 'snaps') {
-    return statsSubSwitcher + renderWeeklySnapMatrixSubView(appData, { snapMatrixUnit });
+    return renderWeeklySnapMatrixSubView(appData, { snapMatrixUnit, statsInlineTabsHtml });
   }
 
   const ts = appData?.scheduleMatchup?.teamStats;
@@ -2455,25 +2490,40 @@ function renderTeamStatsAndPower(
   );
   const activeTeamStats = getActiveTeamConfig();
   const seasonYear = Number(appData?.meta?.seasonYear) || 2026;
-  const pfrSeasonUrl = buildPfrTeamSeasonUrl(activeTeamStats.abbr, seasonYear);
+  const activeUnit = units.find(u => u.id === teamStatsUnit) || units[0] || null;
 
-  const unitCardsHtml =
+  const unitSummaryStripHtml =
     units.length > 0
-      ? units
-          .map((u, idx) => {
-            const expandedCount = (u.expandedGroups || []).reduce((acc, g) => acc + (g.rows?.length || 0), 0);
-            const overallDisp = String(u.overall?.displayValue || '—').replace(/\s*idx\b/gi, '%');
-            const overallAvgDisp = String(u.overall?.leagueAvgDisplay || '50.0%').replace(/\s*idx\b/gi, '%');
-            return `
-        <section class="card team-stats-card" ${idx === 0 ? 'id="teamStatsRankingsCard"' : ''} data-team-stats-unit="${esc(u.id)}">
-          <div class="card-header team-stats-header">
-            <div class="card-header-left">
-              <div class="card-icon-badge compact" aria-hidden="true">${iconSvg(u.icon || 'season', 16)}</div>
-              <div class="card-title-group">
-                <h2 class="card-title">${esc(u.title)}</h2>
-              </div>
-            </div>
-          </div>
+      ? `
+        <div class="stats-unit-summary-strip" role="tablist" aria-label="Team Stat Units" data-team-stats-unit-bar>
+          ${units
+            .map(u => {
+              const isSel = u.id === activeUnit?.id;
+              const rNum = Number(u.overall?.rank || 16);
+              return `
+                <button type="button" role="tab" aria-selected="${isSel ? 'true' : 'false'}"
+                        class="stats-unit-pill ${isSel ? 'active' : ''}"
+                        data-action="set-team-stats-unit" data-unit-id="${esc(u.id)}">
+                  <span class="stats-unit-pill-lbl">${esc(u.shortLabel)}</span>
+                  <span class="badge ${rankBadgeClass(rNum)} mono stats-unit-pill-rank">#${rNum}</span>
+                </button>
+              `;
+            })
+            .join('')}
+        </div>
+      `
+      : '';
+
+  const singleUnitCardHtml = activeUnit
+    ? (() => {
+        const u = activeUnit;
+        const expandedCount = (u.expandedGroups || []).reduce((acc, g) => acc + (g.rows?.length || 0), 0);
+        const overallDisp = String(u.overall?.displayValue || '—').replace(/\s*idx\b/gi, '%');
+        const overallAvgDisp = String(u.overall?.leagueAvgDisplay || '50.0%').replace(/\s*idx\b/gi, '%');
+        return `
+        <section class="card team-stats-card" id="teamStatsRankingsCard" data-team-stats-unit="${esc(u.id)}">
+          ${statsInlineTabsHtml}
+          ${unitSummaryStripHtml}
 
           <div class="table-scroll">
             <table class="data-table team-stats-table">
@@ -2487,7 +2537,7 @@ function renderTeamStatsAndPower(
                 <tr class="unit-overall-banner overall-stat-row" data-overall-unit="${esc(u.id)}">
                   <td>
                     <div class="unit-overall-inline">
-                      <span class="unit-overall-heading">Overall Rank</span>
+                      <span class="unit-overall-heading">${esc(u.shortLabel)} Overall</span>
                       <span class="unit-overall-sub mono overall-how-wrap">${jargonTerm('Composite Score', u.jargonKey)}</span>
                     </div>
                   </td>
@@ -2543,33 +2593,13 @@ function renderTeamStatsAndPower(
               : ''
           }
 
-          ${
-            idx === units.length - 1
-              ? `
-            <div class="source-link-strip team-stats-sources">
-              <a href="https://github.com/nflverse/nflverse-data" target="_blank" rel="noopener noreferrer" class="source-chip-link"><span>nflverse</span>${iconSvg('externalLink', 11)}</a>
-              <a href="${esc(pfrSeasonUrl)}" target="_blank" rel="noopener noreferrer" class="source-chip-link"><span>PFR ${esc(activeTeamStats.nickname)}</span>${iconSvg('externalLink', 11)}</a>
-              <a href="https://rbsdm.com/stats/stats/" target="_blank" rel="noopener noreferrer" class="source-chip-link"><span>RBSDM EPA</span>${iconSvg('externalLink', 11)}</a>
-            </div>
-          `
-              : ''
-          }
+          <div class="quiet-source-footer mono">Data: nflverse ${seasonYear} · Official NFL Benchmarks</div>
         </section>
       `;
-          })
-          .join('')
-      : `
+      })()
+    : `
     <section class="card team-stats-card" id="teamStatsRankingsCard">
-      <div class="card-header team-stats-header">
-        <div class="card-header-left">
-          <div class="card-icon-badge compact" aria-hidden="true">${iconSvg('season', 16)}</div>
-          <div class="card-title-group">
-            <div class="card-eyebrow">nflverse ${seasonYear} • 32-Team Benchmarks</div>
-            <h2 class="card-title">${esc(activeTeamStats.nickname)} Team Stats &amp; NFL Rankings</h2>
-          </div>
-        </div>
-      </div>
-
+      ${statsInlineTabsHtml}
       <div class="table-scroll">
         <table class="data-table team-stats-table">
           <thead>
@@ -2585,19 +2615,23 @@ function renderTeamStatsAndPower(
           </tbody>
         </table>
       </div>
-
-      <div class="source-link-strip team-stats-sources">
-        <a href="https://github.com/nflverse/nflverse-data" target="_blank" rel="noopener noreferrer" class="source-chip-link"><span>nflverse</span>${iconSvg('externalLink', 11)}</a>
-        <a href="${esc(pfrSeasonUrl)}" target="_blank" rel="noopener noreferrer" class="source-chip-link"><span>PFR ${esc(activeTeamStats.nickname)}</span>${iconSvg('externalLink', 11)}</a>
-        <a href="https://rbsdm.com/stats/stats/" target="_blank" rel="noopener noreferrer" class="source-chip-link"><span>RBSDM EPA</span>${iconSvg('externalLink', 11)}</a>
-      </div>
+      <div class="quiet-source-footer mono">Data: nflverse ${seasonYear} · Official NFL Benchmarks</div>
     </section>
   `;
 
-  return (
-    statsSubSwitcher +
-    `
-    ${unitCardsHtml}
+  const quadrantSvgHtml = renderLeagueEpaQuadrantSvg(appData, {
+    mode: statsQuadrantMode,
+    selectedTeamAbbr: statsQuadrantTeam
+  });
+  const quadrantCardHtml = quadrantSvgHtml
+    ? `<section class="card" id="leagueEpaQuadrantCard">${quadrantSvgHtml}</section>`
+    : '';
+  const powerTrackHtml = renderPowerRankingsTrackHtml(pwr);
+
+  return `
+    ${singleUnitCardHtml}
+
+    ${quadrantCardHtml}
 
     <section class="card" id="powerRankingsCard">
       <div class="card-header">
@@ -2614,6 +2648,8 @@ function renderTeamStatsAndPower(
             : `<span class="badge badge-gold mono" style="font-size:12px">Updating</span>`
         }
       </div>
+
+      ${powerTrackHtml}
 
       <p style="margin:0 0 10px;font-size:13px;color:var(--text-secondary)">${escJargon(pwr.synthesizedTakeaway)}</p>
 
@@ -2675,8 +2711,7 @@ function renderTeamStatsAndPower(
           : ''
       }
     </section>
-  `
-  );
+  `;
 }
 
 function renderCompletedTradeCardHtml(m, { isOlder = false } = {}) {
@@ -2770,8 +2805,7 @@ function renderTradeWindow(appData) {
           </div>
         </div>
         <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
-          <a href="${esc(tw.capSourceUrl || `https://overthecap.com/salary-cap/${getActiveTeamConfig().otcSlug}`)}" target="_blank" rel="noopener noreferrer" class="source-chip-link"><span>OverTheCap</span>${iconSvg('externalLink', 11)}</a>
-          <a href="${esc(tw.transactionsUrl || 'https://www.espn.com/nfl/transactions')}" target="_blank" rel="noopener noreferrer" class="source-chip-link"><span>Transactions</span>${iconSvg('externalLink', 11)}</a>
+          <a href="${esc(getActiveTeamConfig().clubTransactionsUrl || `https://www.${getActiveTeamConfig().clubDomain}/team/transactions/`)}" target="_blank" rel="noopener noreferrer" class="source-chip-link"><span>${esc(getActiveTeamConfig().clubDomain)}</span>${iconSvg('externalLink', 10)}</a>
           <span class="badge badge-positive mono">${formatCompactDollars(tw.availableGrossCap)} Gross Cap</span>
         </div>
       </div>
@@ -3063,9 +3097,15 @@ function renderRootingGameRowHtml(g, forcedWinners, liveScoresMap = null) {
     g.away && g.home
       ? `${renderRootingMatchupTeam(g.away)} @ ${renderRootingMatchupTeam(g.home)}`
       : esc(g.matchupLabel);
+  const leverageSwing = Math.max(
+    Math.abs(Number(g.primaryDeltaPct || 0)),
+    Math.abs(Number(g.primaryLossDeltaPct || 0))
+  );
+  const leverageBarPct = Math.max(6, Math.min(100, Math.round((leverageSwing / 18) * 100)));
+  const leverageTone = leverageSwing >= 8 ? 'var(--emerald)' : leverageSwing >= 3 ? 'var(--gold)' : 'var(--text-muted)';
   return `
     <div class="scenario-game-row" data-rooting-game-id="${esc(g.gameId)}">
-      <div style="min-width:0">
+      <div style="min-width:0;flex:1">
         <div style="font-weight:700;font-size:13px;display:flex;align-items:center;gap:6px;flex-wrap:wrap">
           <span>${matchupTitleHtml}</span>
           ${g.is49ersGame ? `<span class="badge badge-scarlet">${esc(getActiveTeamConfig().nickname)}</span>` : ''}
@@ -3074,6 +3114,11 @@ function renderRootingGameRowHtml(g, forcedWinners, liveScoresMap = null) {
         <div style="font-size:11.5px;color:var(--text-secondary)${g._isUpdating ? ';opacity:0.6' : ''}" data-rooting-impact-line>
           ${renderRootingGameImpactLineHtml(g, forcedWinners)}
         </div>
+        ${
+          leverageSwing >= 0.5
+            ? `<div class="rooting-leverage-bar" aria-hidden="true"><span style="width:${leverageBarPct}%;background:${leverageTone}"></span></div>`
+            : ''
+        }
       </div>
       <div class="scenario-toggle-pair">
         <button type="button"
@@ -3206,12 +3251,13 @@ function renderPlayoffStandingsRowHtml(
 
 function renderPlayoffStandingsBodyHtml(
   snapshot,
-  { view = 'picture', conf = 'NFC', activeTeam = null, showSimDeltas = false } = {}
+  { view = 'picture', conf = 'NFC', activeTeam = null, showSimDeltas = false, compactCols = true } = {}
 ) {
   const activeAbbr = activeTeam?.abbr || 'SF';
   const activeConf = activeTeam?.conference || 'NFC';
   const activeDiv = activeTeam?.division || 'NFC West';
   const colSpan = 14;
+  const compactCls = compactCols ? ' is-compact-cols' : '';
 
   if (view === 'picture') {
     const seeded = conf === 'AFC' ? snapshot.afcSeeded : snapshot.nfcSeeded;
@@ -3221,49 +3267,11 @@ function renderPlayoffStandingsBodyHtml(
     const inTheHunt = seeded.slice(7, 12);
     const outside = seeded.slice(12);
 
-    const renderPlayoffMiniTeam = tm => {
-      if (!tm?.abbr) return '';
-      const miniInner = `${renderTeamLogoHtml(tm.abbr, tm.logoUrl, 15)}<strong>${esc(tm.abbr)}</strong>`;
-      if (tm.abbr === activeAbbr) return miniInner;
-      const miniCross = buildCrossTeamLinkAttrs(tm.abbr, { tab: 'season', sub: 'playoffs' });
-      return miniCross
-        ? `<a ${miniCross} class="ext-link" style="display:inline-flex;align-items:center;gap:3px;color:inherit;text-decoration:none">${miniInner}</a>`
-        : miniInner;
-    };
-
     return `
-      ${
-        matchups.length
-          ? `
-        <div class="playoff-matchups-grid" data-playoff-matchup-strip>
-          ${matchups
-            .map(
-              (m, idx) => `
-            <div class="playoff-matchup-pill ${idx === 0 ? 'is-bye' : ''}">
-              <span class="playoff-matchup-seed mono">${esc(m.label)}</span>
-              ${
-                m.low
-                  ? `<span class="playoff-matchup-teams mono">
-                      ${renderPlayoffMiniTeam(m.low)}
-                      <span class="playoff-at-sep">@</span>
-                      ${renderPlayoffMiniTeam(m.high)}
-                    </span>`
-                  : `<span class="playoff-matchup-teams mono is-bye-team">
-                      ${renderPlayoffMiniTeam(m.high)}
-                      <span class="playoff-bye-rec">(${esc(m.high.record)})</span>
-                    </span>`
-              }
-            </div>
-          `
-            )
-            .join('')}
-        </div>
-      `
-          : ''
-      }
+      ${renderConferenceBracketHtml(matchups, { conf, activeAbbr })}
 
       <div class="table-scroll playoff-table-scroll">
-        <table class="data-table mono sticky-col-table playoff-standings-table">
+        <table class="data-table mono sticky-col-table playoff-standings-table${compactCls}">
           <thead>${renderPlayoffStandingsTableHeadHtml()}</thead>
           <tbody>
             <tr class="playoff-group-row"><td colspan="${colSpan}">Division Leaders (#1–#4)</td></tr>
@@ -3313,7 +3321,7 @@ function renderPlayoffStandingsBodyHtml(
             <span class="mono">${esc(outside.map(t => t.abbr).join(' • '))} ▾</span>
           </summary>
           <div class="table-scroll playoff-table-scroll">
-            <table class="data-table mono sticky-col-table playoff-standings-table">
+            <table class="data-table mono sticky-col-table playoff-standings-table${compactCls}">
               <tbody>
                 ${outside
                   .map(t =>
@@ -3358,7 +3366,7 @@ function renderPlayoffStandingsBodyHtml(
                   ${isPinned ? `<span class="badge badge-gold">${esc(activeTeam?.nickname || '49ers')} Division</span>` : ''}
                 </div>
                 <div class="table-scroll playoff-table-scroll">
-                  <table class="data-table mono sticky-col-table playoff-standings-table">
+                  <table class="data-table mono sticky-col-table playoff-standings-table${compactCls}">
                     <thead>${renderPlayoffStandingsTableHeadHtml()}</thead>
                     <tbody>
                       ${members
@@ -3389,7 +3397,7 @@ function renderPlayoffStandingsBodyHtml(
         : snapshot.nfcConferenceRanked || snapshot.nfcSeeded;
     return `
       <div class="table-scroll playoff-table-scroll" data-playoff-conference-view>
-        <table class="data-table mono sticky-col-table playoff-standings-table">
+        <table class="data-table mono sticky-col-table playoff-standings-table${compactCls}">
           <thead>${renderPlayoffStandingsTableHeadHtml()}</thead>
           <tbody>
             ${ranked
@@ -3412,7 +3420,7 @@ function renderPlayoffStandingsBodyHtml(
   // League (All 32 Teams)
   return `
     <div class="table-scroll playoff-table-scroll" data-playoff-league-view>
-      <table class="data-table mono sticky-col-table playoff-standings-table">
+      <table class="data-table mono sticky-col-table playoff-standings-table${compactCls}">
         <thead>${renderPlayoffStandingsTableHeadHtml()}</thead>
         <tbody>
           ${(snapshot.leagueRanked || [])
@@ -3452,6 +3460,8 @@ function renderPlayoffSimulator(
     playoffStandingsView = 'picture',
     playoffStandingsConf = null,
     playoffSeedBarsExpanded = false,
+    playoffStandingsCompact = true,
+    playoffShareCopied = false,
     dynamicRootingLeverage = null,
     dynamicRootingPending = false
   } = {}
@@ -3634,12 +3644,6 @@ function renderPlayoffSimulator(
         </div>
         <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
           ${activeSeedBadge ? `<span class="badge badge-positive mono">${esc(activeSeedBadge)}</span>` : ''}
-          <a href="https://www.nfl.com/standings/playoff-picture" target="_blank" rel="noopener noreferrer" class="source-chip-link"><span>NFL Picture</span>${iconSvg('externalLink', 11)}</a>
-          ${
-            overrideCount > 0
-              ? `<button type="button" class="btn-ghost" data-action="reset-playoff-overrides">${iconSvg('reset', 13)}<span>Clear (${overrideCount})</span></button>`
-              : ''
-          }
         </div>
       </div>
 
@@ -3807,7 +3811,9 @@ function renderPlayoffSimulator(
             </div>
           `
           }
-          <a href="https://www.espn.com/nfl/standings" target="_blank" rel="noopener noreferrer" class="source-chip-link"><span>ESPN</span>${iconSvg('externalLink', 11)}</a>
+          <button type="button" class="btn-ghost btn-compact mono" data-action="toggle-playoff-standings-cols" aria-pressed="${!playoffStandingsCompact ? 'true' : 'false'}" title="Toggle compact essential columns vs full 14 columns">
+            ${playoffStandingsCompact ? 'All Cols' : 'Compact'}
+          </button>
         </div>
       </div>
 
@@ -3834,12 +3840,12 @@ function renderPlayoffSimulator(
         view: selectedView,
         conf: selectedConf,
         activeTeam,
-        showSimDeltas: overrideCount > 0
+        showSimDeltas: overrideCount > 0,
+        compactCols: playoffStandingsCompact
       })}
 
       <div class="playoff-standings-footnote">
-        <span class="playoff-swipe-hint">Swipe table left for DIV, CONF, HOME/AWAY &amp; PF/PA • Rotate landscape for all columns</span>
-        <span class="mono">z=Bye • y=Div • x=In</span>
+        <span class="mono">z=Bye · y=Div · x=In</span>
       </div>
     </section>
 
@@ -3851,9 +3857,26 @@ function renderPlayoffSimulator(
         </div>
         ${
           overrideCount > 0
-            ? `<button type="button" class="btn-ghost" data-action="reset-playoff-overrides">${iconSvg('reset', 13)}<span>Clear (${overrideCount})</span></button>`
+            ? `<button type="button" class="btn-ghost btn-compact" data-action="share-playoff-sim">
+                 ${iconSvg(playoffShareCopied ? 'check' : 'share', 12)}
+                 <span>${playoffShareCopied ? 'Copied' : 'Share Sim'}</span>
+               </button>`
             : ''
         }
+      </div>
+
+      <div class="cap-presets-bar" data-playoff-presets="true" style="margin-bottom:8px">
+        <button type="button" class="pill-btn" data-action="apply-playoff-preset" data-playoff-preset="wins_out">
+          ${iconSvg('trophy', 11)}
+          <span>${esc(activeTeam.abbr)} Wins Out</span>
+        </button>
+        <button type="button" class="pill-btn" data-action="apply-playoff-preset" data-playoff-preset="best_case">
+          ${iconSvg('sparkles', 11)}
+          <span>Best-Case</span>
+        </button>
+        <button type="button" class="pill-btn" data-action="apply-playoff-preset" data-playoff-preset="chalk">
+          <span>Chalk</span>
+        </button>
       </div>
 
       <div style="display:flex;flex-direction:column;gap:8px" data-rooting-guide-weeks data-rooting-sim-state="${dynamicRootingPending ? 'updating' : 'ready'}">
@@ -4076,12 +4099,26 @@ function formatWltString(games = []) {
   };
 }
 
-function renderFullSchedule(appData, schedulePrevExpanded = false, mcSimResult = null) {
+function renderFullSchedule(appData, schedulePrevExpanded = false, mcSimResult = null, { scheduleFilter = 'upcoming' } = {}) {
   const schedModel = resolveCompleteScheduleModel(appData, mcSimResult);
   const seasonYr = schedModel.seasonYear;
   const previousGames = schedModel.previousGames;
   const currentAndFutureGames = schedModel.upcomingGames;
   const postStatus = schedModel.postseasonStatus;
+  const activeTeamSched = getActiveTeamConfig();
+  const divRivalsSet = new Set((activeTeamSched.divisionRivals || []).map(r => String(r).toUpperCase()));
+  const effFilter = ['upcoming', 'all', 'home', 'away', 'division'].includes(scheduleFilter) ? scheduleFilter : 'upcoming';
+
+  const simTeamsList = appData?.seasonal?.playoffPicture?.simulatorInputs?.allTeams || appData?.seasonal?.playoffPicture?.simulatorInputs?.conferenceTeams || [];
+  const simTeamsByAbbr = new Map(simTeamsList.map(t => [String(t?.abbr || '').toUpperCase(), t]));
+  const momentumStripHtml = renderScheduleMomentumSvg(schedModel.allGames, simTeamsByAbbr);
+
+  const filterGameList = list => {
+    if (effFilter === 'home') return list.filter(g => !g.isByeWeek && g.homeAway === 'home');
+    if (effFilter === 'away') return list.filter(g => !g.isByeWeek && g.homeAway === 'away');
+    if (effFilter === 'division') return list.filter(g => !g.isByeWeek && divRivalsSet.has(String(g.opponent?.abbr || '').toUpperCase()));
+    return list;
+  };
 
   const prevPre = previousGames.filter(g => g.seasonType === 'PRE');
   const prevReg = previousGames.filter(g => g.seasonType === 'REG');
@@ -4185,6 +4222,38 @@ function renderFullSchedule(appData, schedulePrevExpanded = false, mcSimResult =
       `
       : '';
 
+  const schedFilterBarHtml = `
+    <div class="pill-bar compact-chip-row" role="tablist" aria-label="Filter Schedule" style="margin-bottom:9px">
+      ${[
+        ['upcoming', 'Upcoming'],
+        ['all', 'Full Slate'],
+        ['home', 'Home'],
+        ['away', 'Away'],
+        ['division', activeTeamSched.division || 'Division']
+      ]
+        .map(
+          ([k, lbl]) => `
+        <button type="button" role="tab" aria-selected="${effFilter === k}"
+                class="pill-btn ${effFilter === k ? 'active' : ''}"
+                data-action="set-schedule-filter" data-schedule-filter="${k}">${esc(lbl)}</button>
+      `
+        )
+        .join('')}
+    </div>
+  `;
+
+  const isFilteredView = effFilter !== 'upcoming';
+  const filteredAllList = isFilteredView
+    ? filterGameList(effFilter === 'all' ? schedModel.allGames : schedModel.allGames.filter(g => g.seasonType === 'REG' || g.seasonType === 'POST'))
+    : [];
+  const filteredBodyHtml = isFilteredView
+    ? filteredAllList.length > 0
+      ? `<div class="schedule-upcoming-list" data-schedule-filtered-list style="display:flex;flex-direction:column;gap:8px">
+           ${filteredAllList.map(g => renderScheduleGameRowHtml(g, { isCurrentGame: !g.completed && g.week === currentAndFutureGames[activeCurrentIdx]?.week })).join('')}
+         </div>`
+      : `<div class="subcard-panel" style="font-size:12.5px;color:var(--text-muted)">No games match this filter.</div>`
+    : `${previousGamesBoxHtml}${upcomingListHtml}`;
+
   return `
     <section class="card">
       <div class="card-header">
@@ -4194,13 +4263,12 @@ function renderFullSchedule(appData, schedulePrevExpanded = false, mcSimResult =
             <h2 class="card-title">${seasonYr} Season</h2>
           </div>
         </div>
-        <a href="https://www.espn.com/nfl/team/schedule/_/name/${esc(getActiveTeamConfig().espnAbbr)}/${esc(getActiveTeamConfig().otcSlug)}" target="_blank" rel="noopener noreferrer" class="source-chip-link">
-          <span>ESPN Schedule</span>${iconSvg('externalLink', 11)}
-        </a>
+        <span class="badge badge-gold mono">${esc(appData?.meta?.teamRecord || primaryRecLabel)}</span>
       </div>
 
-      ${previousGamesBoxHtml}
-      ${upcomingListHtml}
+      ${momentumStripHtml}
+      ${schedFilterBarHtml}
+      ${filteredBodyHtml}
       ${postseasonHorizonHtml}
     </section>
   `;
@@ -4497,31 +4565,12 @@ function renderBigBoardProspectItemHtml(
       </summary>
 
       <div class="big-board-detail-body">
-        <div class="big-board-lenses-detail-strip">
-          ${
-            safeBigBoardUrl
-              ? `<a href="${esc(safeBigBoardUrl)}" target="_blank" rel="noopener noreferrer" class="source-chip-link mono" title="Talent &amp; Value Baseline • Updated ${esc(consDate)}"><span>Consensus #${consRank}${consDate ? ` · ${consDate}` : ''}</span>${iconSvg('externalLink', 9)}</a>`
-              : `<span class="badge badge-neutral mono">Consensus #${consRank}</span>`
-          }
-          ${
-            safeBuzzUrl
-              ? `<a href="${esc(safeBuzzUrl)}" target="_blank" rel="noopener noreferrer" class="source-chip-link mono" title="Most Likely NFL Draft Order (Buzz &amp; EDP) • Updated ${esc(buzzDate)}"><span>Likely: ${buzzRank !== null ? `#${buzzRank}${buzzDeltaTxt}` : 'NR'}${buzzDate ? ` · ${buzzDate}` : ''}</span>${iconSvg('externalLink', 9)}</a>`
-              : ''
-          }
-          ${
-            safePffUrl
-              ? `<a href="${esc(safePffUrl)}" target="_blank" rel="noopener noreferrer" class="source-chip-link mono" title="Most Accurate for NFL Performance (PFF Grade &amp; WAR) • Updated ${esc(pffDate)}"><span>PFF: ${pffRank !== null ? `#${pffRank}${pffDeltaTxt}` : 'NR'}${pffDate ? ` · ${pffDate}` : ''}</span>${iconSvg('externalLink', 9)}</a>`
-              : ''
-          }
-        </div>
-
         <div class="big-board-ranks-strip">
+          <span class="badge badge-neutral mono">Cons #${consRank}</span>
+          ${buzzRank !== null ? `<span class="badge badge-neutral mono">Likely #${buzzRank}${buzzDeltaTxt}</span>` : ''}
+          ${pffRank !== null ? `<span class="badge badge-neutral mono">PFF #${pffRank}${pffDeltaTxt}</span>` : ''}
           ${boardChips
-            .map(bc =>
-              bc.url
-                ? `<a href="${esc(bc.url)}" target="_blank" rel="noopener noreferrer" class="source-chip-link mono">${esc(bc.lbl)} ${iconSvg('externalLink', 9)}</a>`
-                : `<span class="badge badge-neutral mono">${esc(bc.lbl)}</span>`
-            )
+            .map(bc => `<span class="badge badge-neutral mono">${esc(bc.lbl)}</span>`)
             .join('')}
           ${
             b.shanahanLynchFitScore
@@ -4547,11 +4596,6 @@ function renderBigBoardProspectItemHtml(
           ${
             safeScouting
               ? `<a href="${esc(safeScouting)}" target="_blank" rel="noopener noreferrer" class="source-chip-link" title="Scouting Overview, Strengths, Weaknesses &amp; Pro Comps"><span>${esc(scoutingChipLabel)}</span>${iconSvg('externalLink', 9)}</a>`
-              : ''
-          }
-          ${
-            !safeNflScouting && safeNflTracker && safeNflTracker !== safeScouting
-              ? `<a href="${esc(safeNflTracker)}" target="_blank" rel="noopener noreferrer" class="source-chip-link" title="Official NFL.com Draft Prospect Tracker"><span>NFL Draft Tracker</span>${iconSvg('externalLink', 9)}</a>`
               : ''
           }
           ${
@@ -4592,6 +4636,7 @@ function renderDesktopSortHeaderCell({
 }
 
 function renderDraftPrepAndCombine(appData, opts = {}) {
+  const draftInlineTabsHtml = typeof opts === 'object' && opts?.draftInlineTabsHtml ? opts.draftInlineTabsHtml : '';
   const combineSearch = typeof opts === 'string' ? opts : opts.combineSearch || '';
   const bigBoardSearch = typeof opts === 'object' && opts ? opts.bigBoardSearch || '' : '';
   const bigBoardPosFilter = typeof opts === 'object' && opts ? opts.bigBoardPosFilter || 'ALL' : 'ALL';
@@ -4688,21 +4733,13 @@ function renderDraftPrepAndCombine(appData, opts = {}) {
 
   return `
     <section class="card">
+      ${draftInlineTabsHtml}
       <div class="card-header">
         <div class="card-header-left">
           <div class="card-icon-badge" aria-hidden="true">${iconSvg('compass', 18)}</div>
           <div class="card-title-group">
             <h2 class="card-title">${nextDraftYr} Draft Needs &amp; Picks</h2>
           </div>
-        </div>
-        <div class="source-link-strip">
-          ${(dp.sources || [])
-            .filter(s => sanitizeExternalUrl(s?.url, null))
-            .slice(0, 3)
-            .map(
-              s => `<a href="${esc(sanitizeExternalUrl(s.url))}" target="_blank" rel="noopener noreferrer" class="source-chip-link"><span>${esc(s.label)}</span>${iconSvg('externalLink', 10)}</a>`
-            )
-            .join('')}
         </div>
       </div>
 
@@ -4751,25 +4788,11 @@ function renderDraftPrepAndCombine(appData, opts = {}) {
         </div>
         <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
           <span class="badge ${mockDb.isPostSuperBowl ? 'badge-scarlet' : 'badge-gold'} mono"
-                data-mock-freshness-badge="${mockDb.freshnessDays}d">
+                data-mock-freshness-badge="${mockDb.freshnessDays}d"
+                title="Showing trailing ${mockDb.freshnessDays} days (${mockDb.totalFreshSites} verified sites)">
             ${esc(mockDb.shortWindowBadge)} • ${mockDb.totalFreshSites} ${mockDb.totalFreshSites === 1 ? 'Site' : 'Sites'}
           </span>
-          <a href="${esc(mockDbTeamUrl)}" target="_blank" rel="noopener noreferrer" class="source-chip-link">
-            <span>Mock DB</span>${iconSvg('externalLink', 10)}
-          </a>
         </div>
-      </div>
-
-      <div class="mock-freshness-banner" data-mock-freshness-note>
-        ${
-          mockDb.isPostSuperBowl
-            ? `Post-Super Bowl draft buzz window: showing <strong>trailing 7 days</strong> of ${esc(getActiveTeamConfig().nickname)} 1st-pick projections (${mockDb.totalFreshSites} verified sites${
-                mockDb.staleExcludedCount > 0 ? ` • ${mockDb.staleExcludedCount} older &gt;7d excluded` : ''
-              }).`
-            : `Showing <strong>trailing 30 days</strong> of ${esc(getActiveTeamConfig().nickname)} 1st-pick projections (${mockDb.totalFreshSites} verified sites${
-                mockDb.staleExcludedCount > 0 ? ` • ${mockDb.staleExcludedCount} stale &gt;30d excluded` : ''
-              }; tightens to trailing 7 days after the Super Bowl).`
-        }
       </div>
 
       ${
@@ -5143,11 +5166,6 @@ function renderDraftPrepAndCombine(appData, opts = {}) {
             ? `${combineWindow.targetCombineYear} Combine Leaderboard`
             : `Combine Leaderboard (${filteredCombine.length})`
         }</h3>
-        <div class="source-link-strip">
-          <a href="https://www.nfl.com/combine/" target="_blank" rel="noopener noreferrer" class="source-chip-link"><span>NFL Combine</span>${iconSvg('externalLink', 10)}</a>
-          <a href="https://ras.football/" target="_blank" rel="noopener noreferrer" class="source-chip-link"><span>RAS.football</span>${iconSvg('externalLink', 10)}</a>
-          <a href="https://www.mockdraftable.com/" target="_blank" rel="noopener noreferrer" class="source-chip-link"><span>MockDraftable</span>${iconSvg('externalLink', 10)}</a>
-        </div>
       </div>
       ${
         combineWindow.isBlankWindow
@@ -5204,25 +5222,21 @@ function renderDraftPrepAndCombine(appData, opts = {}) {
   `;
 }
 
-function renderDraftClassAndUdfas(appData, expandedDraftSpiderIdx, activeVideosSet = new Set()) {
+function renderDraftClassAndUdfas(appData, expandedDraftSpiderIdx, activeVideosSet = new Set(), { draftInlineTabsHtml = '' } = {}) {
   const dc = appData?.seasonal?.draftClass2026 || {};
   const draftYear = Number(dc.draftYear) || Number(appData?.meta?.seasonYear) || 2026;
-  const pfrDraftUrl = sanitizeExternalUrl(dc.sourceUrl, null) || buildPfrTeamDraftUrl(getActiveTeamConfig().abbr, draftYear);
   const picks = dc.picks || [];
   const udfas = dc.priorityUdfas || [];
 
   return `
     <section class="card">
+      ${draftInlineTabsHtml}
       <div class="card-header">
         <div class="card-header-left">
           <div class="card-icon-badge" aria-hidden="true">${iconSvg('radar', 18)}</div>
           <div class="card-title-group">
             <h2 class="card-title">${draftYear} Draft Class (${picks.length} Picks)</h2>
           </div>
-        </div>
-        <div class="source-link-strip">
-          <a href="${esc(pfrDraftUrl)}" target="_blank" rel="noopener noreferrer" class="source-chip-link"><span>PFR Draft</span>${iconSvg('externalLink', 11)}</a>
-          <a href="${esc(dc.otcDraftUrl || 'https://overthecap.com/draft')}" target="_blank" rel="noopener noreferrer" class="source-chip-link"><span>OTC Rookie Pool</span>${iconSvg('externalLink', 11)}</a>
         </div>
       </div>
 

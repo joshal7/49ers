@@ -7,8 +7,8 @@ const SW_SUB_MATCH = SW_HOST.match(/^([a-z0-9-]+)\.joshal\.com$/);
 const SW_RAW_SUB = SW_SUB_MATCH ? SW_SUB_MATCH[1] : '49ers';
 const SW_TEAM_SLUG = IS_NFL_HUB_HOST ? 'nfl' : SW_RAW_SUB;
 const SW_DATA_BASE = `./data/teams/${SW_TEAM_SLUG}`;
-const APP_ASSET_VERSION = '235';
-const STYLES_ASSET_VERSION = '113';
+const APP_ASSET_VERSION = '236';
+const STYLES_ASSET_VERSION = '114';
 const CACHE_NAME = IS_NFL_HUB_HOST
   ? `nfl-hub-v${APP_ASSET_VERSION}`
   : `${SW_TEAM_SLUG}-app-v${APP_ASSET_VERSION}`;
@@ -50,6 +50,7 @@ const CORE_ASSETS = [
   './src/engine/geminiStudioPrompts.js',
   './src/components/spiderChart.js',
   './src/components/audioPlayer.js',
+  './src/components/uxVisuals.js',
   './src/services/dataService.js',
   './src/services/liveStatsService.js',
   './src/services/sharedApiKeyStore.js',

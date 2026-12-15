@@ -370,7 +370,15 @@ export function resolveDeterministicDailyTopNewsBriefMemo(appData, fallbackRawSt
 
 export function renderDailyTopNewsBriefHtml(
   dailyBrief,
-  { rawStream = [], appData = null, asSubcard = false, readKeysSet = null, nowMs = Date.now() } = {}
+  {
+    rawStream = [],
+    appData = null,
+    asSubcard = false,
+    readKeysSet = null,
+    listenEpisode = null,
+    audioState = null,
+    nowMs = Date.now()
+  } = {}
 ) {
   const rawBrief =
     dailyBrief && typeof dailyBrief === 'object' && Array.isArray(dailyBrief.bullets) && dailyBrief.bullets.length > 0
@@ -558,6 +566,19 @@ export function renderDailyTopNewsBriefHtml(
       `
       : '';
 
+  const effectiveListenEp = listenEpisode?.id ? listenEpisode : appData?.podcastIndex?.episodes?.[0] || null;
+  const isPlayingBriefEp = Boolean(effectiveListenEp?.id && audioState?.isPlaying && audioState?.episode?.id === effectiveListenEp.id);
+  const briefDurMin = effectiveListenEp?.durationSec ? Math.max(1, Math.round(effectiveListenEp.durationSec / 60)) : null;
+  const listenPillHtml = effectiveListenEp?.id
+    ? `<button type="button" class="brief-listen-pill ${isPlayingBriefEp ? 'is-playing' : ''}"
+               data-action="${isPlayingBriefEp ? 'toggle-mini-play' : 'play-podcast-episode'}"
+               data-episode-id="${esc(effectiveListenEp.id)}"
+               title="${isPlayingBriefEp ? 'Pause audio briefing' : `Listen to ${esc(effectiveListenEp.title || 'Auto Podcast')}`}">
+         ${iconSvg(isPlayingBriefEp ? 'pause' : 'play', 10)}
+         <span>${isPlayingBriefEp ? 'Playing' : briefDurMin ? `Listen · ${briefDurMin}m` : 'Listen'}</span>
+       </button>`
+    : '';
+
   return `
     <${tagName} class="${outerCls}" data-daily-news-brief="${esc(brief.id || 'daily')}" data-brief-gen="${esc(brief.generatedAt || '')}" data-brief-headline="${esc(String(brief.headline || '').slice(0, 80))}">
       <div class="daily-brief-head">
@@ -565,7 +586,10 @@ export function renderDailyTopNewsBriefHtml(
           <div class="card-eyebrow">Top News Brief</div>
           <h3 class="card-title daily-brief-headline">${escJargon(brief.headline || `${getActiveTeamConfig().nickname} Daily Briefing`, { maxTerms: 6, maxPlayers: 3, seenKeys: seenJargon })}</h3>
         </div>
-        <span class="mono daily-brief-age" data-daily-brief-age data-published-at="${esc(brief.generatedAt || '')}" title="${esc(briefAgeTooltip || `Generated ${brief.generatedAt || ''}`)}">${esc(ageTiny)}</span>
+        <div class="daily-brief-head-right">
+          ${listenPillHtml}
+          <span class="mono daily-brief-age" data-daily-brief-age data-published-at="${esc(brief.generatedAt || '')}" title="${esc(briefAgeTooltip || `Generated ${brief.generatedAt || ''}`)}">${esc(ageTiny)}</span>
+        </div>
       </div>
       ${briefHeroHtml}
       <ul class="brief-bullets coaching-bullets daily-brief-bullets">
@@ -1119,6 +1143,7 @@ export function renderWireItemCardHtml(
     isLeadFeatured = false,
     eagerImage = false,
     readKeysSet = null,
+    savedKeysSet = null,
     isCompactMode = false,
     isNewSinceVisit = false,
     surface = 'news' // 'news' | 'home'
@@ -1296,9 +1321,7 @@ export function renderWireItemCardHtml(
           showMedia: !hasPlayableVideo && !linkedCardOwnsMedia && !inlineChartPhotoHtml && !richMediaBelowTextHtml
         })
       : '';
-  const showArticleDomainLinkRow = Boolean(
-    !isCompactMode && !isTweet && !isVideo && !hasPlayableVideo && !richMediaBelowTextHtml && resolvedItemUrl && articleDomain
-  );
+  const showArticleDomainLinkRow = false;
   const parentShownUrls = new Set(
     [resolvedItemUrl, linkedArticleCardHtml || showLinkedStory ? effectiveLinkedExtUrl : '']
       .map(normCmpUrl)
@@ -1334,9 +1357,43 @@ export function renderWireItemCardHtml(
           ? `${effortCue} • `
           : '';
 
+  const displayTitleLower = String(displayTitle || '').toLowerCase();
+  const nonRedundantMentionedPlayers = Array.isArray(item.mentionedPlayers)
+    ? item.mentionedPlayers.filter(mp => {
+        const nm = String(mp?.name || mp || '').trim().toLowerCase();
+        return nm && !displayTitleLower.includes(nm);
+      })
+    : [];
   const playerChipsHtml =
-    !isCompactMode && item.mentionedPlayers?.length
-      ? `<div class="wire-card-players-row">${renderPlayerChipsStripHtml(item.mentionedPlayers, surface === 'home' ? 3 : 4)}</div>`
+    !isCompactMode && nonRedundantMentionedPlayers.length
+      ? `<div class="wire-card-players-row">${renderPlayerChipsStripHtml(nonRedundantMentionedPlayers, surface === 'home' ? 2 : 3)}</div>`
+      : '';
+
+  const isSavedItem = Boolean(savedKeysSet instanceof Set && savedKeysSet.has(readKey));
+  const shareTargetUrl = resolvedItemUrl || safeExtUrl || '';
+  const wireActionBarHtml =
+    surface === 'news' && !isCompactMode
+      ? `<div class="wire-card-quiet-actions">
+           <button type="button" class="wire-quiet-btn ${isSavedItem ? 'is-saved' : ''}"
+                   data-action="toggle-save-news-item" data-save-key="${esc(readKey)}"
+                   aria-pressed="${isSavedItem ? 'true' : 'false'}"
+                   title="${isSavedItem ? 'Remove from Saved' : 'Save for later'}">
+             ${iconSvg(isSavedItem ? 'bookmarkFilled' : 'bookmark', 12)}
+             <span>${isSavedItem ? 'Saved' : 'Save'}</span>
+           </button>
+           ${
+             shareTargetUrl
+               ? `<button type="button" class="wire-quiet-btn"
+                          data-action="share-news-item"
+                          data-share-url="${esc(shareTargetUrl)}"
+                          data-share-title="${esc(String(displayTitle || '').slice(0, 120))}"
+                          title="Share story link">
+                    ${iconSvg('share', 12)}
+                    <span>Share</span>
+                  </button>`
+               : ''
+           }
+         </div>`
       : '';
 
   const repostBannerHtml =
@@ -1350,9 +1407,11 @@ export function renderWireItemCardHtml(
         : `@${item.authorHandle}`
       : '';
   const signalBadgeHtml = renderWireSignalBadgeHtml(item, isVideo, isTweet);
-  const threadBadgeHtml = isThreadCard
-    ? `<span class="badge badge-neutral wire-thread-badge" data-thread-badge>Thread · ${threadParts.length}</span>`
-    : '';
+  // Keep card header scannable (max 1 badge on narrow mobile lines)
+  const threadBadgeHtml =
+    isThreadCard && !signalBadgeHtml
+      ? `<span class="badge badge-neutral wire-thread-badge" data-thread-badge>Thread · ${threadParts.length}</span>`
+      : '';
   const showInlineHandle =
     !isCompactMode &&
     !signalBadgeHtml &&
@@ -1465,6 +1524,7 @@ export function renderWireItemCardHtml(
               : ''
           }
           ${playerChipsHtml}
+          ${wireActionBarHtml}
         </div>
         ${sideThumbHtml}
       </div>
@@ -1515,10 +1575,14 @@ export function renderNewsViewHtml({
   newsCategoryFilter = 'all', // 'all' | 'tweets' | 'articles' | 'videos' | 'film' | 'roster'
   newsSortMode = 'top', // 'top' (default) | 'latest'
   newsTopicFilter = 'all',
+  newsVideoSubFilter = 'all', // 'all' | 'highlights' | 'pressers' | 'micdup'
+  newsSavedOnly = false,
   newsSearchQuery = '',
   newsSourceFilter = null,
   filteredRawItems,
   activeVideosSet = new Set(),
+  allEpisodes = [],
+  audioState = null,
   userPrefs,
   lastWireSyncAt = null,
   isSyncingWire = false,
@@ -1533,6 +1597,9 @@ export function renderNewsViewHtml({
   const shouldGroupSimilar = activeSort === 'top' && userPrefs?.groupSimilarStories !== false;
   const isCompactMode = userPrefs?.feedDensity === 'compact';
   const readKeysSet = new Set(Array.isArray(userPrefs?.readItemKeys) ? userPrefs.readItemKeys : []);
+  const savedKeysSet = new Set(Array.isArray(userPrefs?.savedNewsKeys) ? userPrefs.savedNewsKeys : []);
+  const savedCount = savedKeysSet.size;
+  const effectiveSavedOnly = Boolean(newsSavedOnly && savedCount > 0);
   const mutedCount =
     (userPrefs?.disabledReporterIds?.length || 0) + (userPrefs?.disabledOutlets?.length || 0);
 
@@ -1657,6 +1724,14 @@ export function renderNewsViewHtml({
             ).join('')}
           </div>
           <div class="news-toolbar-actions">
+            ${
+              savedCount > 0
+                ? `<button type="button" class="btn-ghost btn-compact ${effectiveSavedOnly ? 'is-saved-filter-active' : ''}" data-action="toggle-news-saved-filter" aria-pressed="${effectiveSavedOnly ? 'true' : 'false'}" title="Show saved stories &amp; film clips">
+                     ${iconSvg(effectiveSavedOnly ? 'bookmarkFilled' : 'bookmark', 12)}
+                     <span>Saved (${savedCount})</span>
+                   </button>`
+                : ''
+            }
             <button type="button" class="btn-ghost btn-compact" data-action="sync-live-wire-now" ${isSyncingWire ? 'disabled' : ''} title="Check live beat tweets and injury wire immediately">
               ${iconSvg('bolt', 12)}
               <span>${isSyncingWire ? 'Sync…' : esc(syncAge)}</span>
@@ -1787,6 +1862,7 @@ export function renderNewsViewHtml({
           isLeadFeatured: isLeadFirst && idx === 0,
           eagerImage: idx < 2,
           readKeysSet,
+          savedKeysSet,
           isCompactMode,
           isNewSinceVisit
         })}`;
@@ -1795,6 +1871,15 @@ export function renderNewsViewHtml({
 
     return `${catchUpBarHtml}<div class="card wire-feed-stream ${isCompactMode ? 'wire-list-compact' : 'is-rich-stream'}">${cardsHtml}</div>`;
   };
+
+  if (effectiveSavedOnly) {
+    const savedMatches = applyTopicAndSearch(dedupedRaw).filter(it => savedKeysSet.has(getItemReadKey(it)));
+    const savedHtml =
+      savedMatches.length === 0
+        ? `<div class="card">No saved stories match this filter yet. Tap <strong>Save</strong> on any story or film clip to bookmark it here.</div>`
+        : renderWireListWithWatermark(savedMatches, { isLeadFirst: true });
+    return `${topToolbar}${activeSearchStrip}${savedHtml}`;
+  }
 
   if (activeFilter === 'all') {
     const dailyBrief =
@@ -1838,6 +1923,7 @@ export function renderNewsViewHtml({
                   isLeadFeatured: idx === 0,
                   eagerImage: idx < 2,
                   readKeysSet,
+                  savedKeysSet,
                   isCompactMode
                 })
               )
@@ -1846,11 +1932,14 @@ export function renderNewsViewHtml({
         `
         : '';
 
+    const briefListenEp = (Array.isArray(allEpisodes) && allEpisodes.length > 0 ? allEpisodes[0] : appData?.podcastIndex?.episodes?.[0]) || null;
     const briefHtml = renderDailyTopNewsBriefHtml(dailyBrief, {
       rawStream: teamScopedPrioritizedRaw,
       appData,
       asSubcard: false,
       readKeysSet,
+      listenEpisode: briefListenEp,
+      audioState,
       nowMs
     });
 
@@ -1869,7 +1958,40 @@ export function renderNewsViewHtml({
     return `${topToolbar}${activeSearchStrip}${breakingTopHtml}${briefHtml}${presserStripHtml}${belowListHtml}`;
   }
 
-  const visibleFiltered = applyTopicAndSearch(baseActivePool);
+  let visibleFiltered = applyTopicAndSearch(baseActivePool);
+  let videoSubStripHtml = '';
+  if (activeFilter === 'videos' && visibleFiltered.length >= 2) {
+    const classifyVideoBucket = it => {
+      const hay = `${it?.title || ''} ${it?.summary || ''} ${it?.channel || ''}`.toLowerCase();
+      if (/mic'?d\s*up|wired|sound\s*fx|sights\s*(?:and|&)\s*sounds/i.test(hay)) return 'micdup';
+      if (/press\s*conference|presser|podium|speaks\s+to\s+media|postgame\s+press|locker\s+room|interview|talks\s+about/i.test(hay)) return 'pressers';
+      return 'highlights';
+    };
+    const counts = { highlights: 0, pressers: 0, micdup: 0 };
+    for (const v of visibleFiltered) counts[classifyVideoBucket(v)] += 1;
+    const populatedBuckets = Object.values(counts).filter(c => c > 0).length;
+    const activeVidSub = ['all', 'highlights', 'pressers', 'micdup'].includes(newsVideoSubFilter) ? newsVideoSubFilter : 'all';
+    if (populatedBuckets >= 2) {
+      const chips = [
+        { k: 'all', lbl: `All (${visibleFiltered.length})` },
+        counts.highlights > 0 ? { k: 'highlights', lbl: `Highlights (${counts.highlights})` } : null,
+        counts.pressers > 0 ? { k: 'pressers', lbl: `Pressers (${counts.pressers})` } : null,
+        counts.micdup > 0 ? { k: 'micdup', lbl: `Mic'd Up (${counts.micdup})` } : null
+      ].filter(Boolean);
+      videoSubStripHtml = `
+        <div class="pill-bar compact-chip-row video-sub-chips" role="tablist" aria-label="Filter Video Type">
+          ${chips
+            .map(
+              c => `<button type="button" role="tab" aria-selected="${activeVidSub === c.k}" class="pill-btn ${activeVidSub === c.k ? 'active' : ''}" data-action="set-news-video-sub" data-video-sub="${c.k}">${esc(c.lbl)}</button>`
+            )
+            .join('')}
+        </div>
+      `;
+      if (activeVidSub !== 'all') {
+        visibleFiltered = visibleFiltered.filter(v => classifyVideoBucket(v) === activeVidSub);
+      }
+    }
+  }
 
   const filteredListHtml =
     visibleFiltered.length === 0
@@ -1878,7 +2000,7 @@ export function renderNewsViewHtml({
           isLeadFirst: activeFilter !== 'videos'
         });
 
-  return `${topToolbar}${activeSearchStrip}${filteredListHtml}`;
+  return `${topToolbar}${activeSearchStrip}${videoSubStripHtml}${filteredListHtml}`;
 }
 
 export function renderVideoEmbedOrFacade(
@@ -1984,8 +2106,7 @@ export function renderVideoEmbedOrFacade(
               <img src="${esc(safeStreamUrl)}" alt="${esc(label)}" class="inline-gif-img" decoding="async" />
               <span class="video-gif-badge mono">GIF</span>
             </div>
-            <div class="video-launch-bar">
-              <span class="inline-icon-meta" style="min-width:0" data-vid-status-label="${esc(vidKey)}">${iconSvg('video', 14)}<span>Playing GIF Inline</span></span>
+            <div class="video-launch-bar" style="justify-content:flex-end">
               <a href="${esc(safeOutUrl)}" target="_blank" rel="noopener noreferrer" class="ext-link" style="flex-shrink:0">Open on ${esc(providerLabel)} ${iconSvg('externalLink', 12)}</a>
             </div>
           </div>
@@ -1997,8 +2118,7 @@ export function renderVideoEmbedOrFacade(
             <video src="${esc(safeStreamUrl)}" ${safePoster ? `poster="${esc(safePoster)}"` : ''} data-vid-key="${esc(vidKey)}" data-watch-url="${esc(safeOutUrl)}" data-provider="${esc(providerLabel)}"${isGif ? ' data-is-gif="1" loop muted' : ''} controls autoplay playsinline preload="auto"></video>
             ${isGif ? '<span class="video-gif-badge mono">GIF</span>' : ''}
           </div>
-          <div class="video-launch-bar">
-            <span class="inline-icon-meta" style="min-width:0" data-vid-status-label="${esc(vidKey)}">${iconSvg('video', 14)}<span>${isGif ? 'Playing GIF Inline' : 'Playing Inline'}</span></span>
+          <div class="video-launch-bar" style="justify-content:flex-end">
             <a href="${esc(safeOutUrl)}" target="_blank" rel="noopener noreferrer" class="ext-link" style="flex-shrink:0">Open on ${esc(providerLabel)} ${iconSvg('externalLink', 12)}</a>
           </div>
         </div>
@@ -2088,13 +2208,13 @@ export function renderVideoEmbedOrFacade(
         <div class="video-iframe-wrap">
           <iframe src="${src}" title="${esc(label)}" data-yt-iframe="1" data-yt-video-id="${esc(videoId)}" data-vid-key="${esc(vidKey)}" data-watch-url="${esc(watchUrl)}" data-yt-title="${esc(label)}" data-yt-channel="${esc(channel || 'YouTube')}" data-yt-compact="${compactFooter ? '1' : '0'}" referrerpolicy="strict-origin-when-cross-origin" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" allowfullscreen></iframe>
         </div>
-        <div class="video-launch-bar">
+        <div class="video-launch-bar" style="${compactFooter ? 'justify-content:flex-end' : ''}">
           ${
             compactFooter
-              ? `<span class="inline-icon-meta" style="min-width:0">${iconSvg('video', 14)}<span>Playing Inline</span></span>`
+              ? ''
               : `<span class="inline-icon-meta" style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${iconSvg('video', 14)}<span>${esc(label)}</span></span>`
           }
-          <a href="${esc(watchUrl)}" target="_blank" rel="noopener noreferrer" class="ext-link" style="flex-shrink:0">Watch on YouTube ${iconSvg('externalLink', 12)}</a>
+          <a href="${esc(watchUrl)}" target="_blank" rel="noopener noreferrer" class="ext-link" style="flex-shrink:0">YouTube ${iconSvg('externalLink', 12)}</a>
         </div>
       </div>
     `;

@@ -27,7 +27,7 @@
   <link rel="dns-prefetch" href="https://static.clubs.nfl.com" />
   <link rel="dns-prefetch" href="https://i.ytimg.com" />
   <link rel="dns-prefetch" href="https://is1-ssl.mzstatic.com" />
-  <link rel="stylesheet" href="./src/styles.css?v=113" />
+  <link rel="stylesheet" href="./src/styles.css?v=114" />
 </head>
 <body>
   <script>
@@ -132,9 +132,20 @@
     <button type="button" id="newsPendingUpdatesPill" class="news-pending-updates-pill" data-action="apply-pending-news-refresh" hidden aria-live="polite" title="Jump to top and load newly arrived stories"></button>
     <!-- Primary Dynamic View Container -->
     <main id="mainView" class="main-view" role="main" aria-live="polite">
-      <div class="card">
-        <div class="card-eyebrow">Loading 2026 Ledger</div>
-        <h2 class="card-title">Initializing 49ers Faithful Intelligence…</h2>
+      <div class="card boot-skeleton-card" aria-label="Loading">
+        <div class="skeleton-bar" style="width:38%;height:11px;margin-bottom:8px"></div>
+        <div class="skeleton-bar" style="width:74%;height:18px;margin-bottom:12px"></div>
+        <div class="skeleton-bar" style="width:100%;height:72px;margin-bottom:10px;border-radius:10px"></div>
+        <div class="skeleton-bar" style="width:92%;height:13px;margin-bottom:6px"></div>
+        <div class="skeleton-bar" style="width:80%;height:13px"></div>
+      </div>
+      <div class="card boot-skeleton-card" aria-hidden="true">
+        <div class="skeleton-bar" style="width:45%;height:14px;margin-bottom:10px"></div>
+        <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px">
+          <div class="skeleton-bar" style="height:54px;border-radius:10px"></div>
+          <div class="skeleton-bar" style="height:54px;border-radius:10px"></div>
+          <div class="skeleton-bar" style="height:54px;border-radius:10px"></div>
+        </div>
       </div>
     </main>
   </div>
@@ -302,16 +313,21 @@
     <div id="imageLightboxCounter" class="image-lightbox-counter mono" hidden></div>
   </div>
 
-  <!-- Full-Screen Maximized Video Lightbox (Auto-Unmutes on Maximize) -->
+  <!-- Full-Screen Maximized Video Lightbox & Highlight Reel Queue (Auto-Unmutes on Maximize) -->
   <div id="videoLightboxBackdrop" class="image-lightbox-backdrop video-lightbox-backdrop" hidden role="dialog" aria-modal="true" aria-label="Maximized video player">
     <button type="button" id="closeVideoLightboxBtn" class="image-lightbox-close" data-action="close-video-lightbox" aria-label="Close video">✕</button>
-    <div class="video-lightbox-stage" id="videoLightboxStage"></div>
+    <div class="video-lightbox-meta" id="videoLightboxMeta" hidden></div>
+    <div class="video-lightbox-stage-wrap">
+      <button type="button" id="videoLightboxPrevBtn" class="image-lightbox-nav prev" data-action="video-lightbox-prev" aria-label="Previous clip" hidden>‹</button>
+      <div class="video-lightbox-stage" id="videoLightboxStage"></div>
+      <button type="button" id="videoLightboxNextBtn" class="image-lightbox-nav next" data-action="video-lightbox-next" aria-label="Next clip" hidden>›</button>
+    </div>
     <div class="video-lightbox-footer" id="videoLightboxFooter"></div>
   </div>
 
   <!-- Subtle Quick-Bubble Popover for Football, Analytics & CBA Jargon -->
   <div id="jargonPopover" class="jargon-popover" hidden role="dialog" aria-label="Football &amp; Salary Cap Term Definition"></div>
 
-  <script type="module" src="./src/app.js?v=235"></script>
+  <script type="module" src="./src/app.js?v=236"></script>
 </body>
 </html>

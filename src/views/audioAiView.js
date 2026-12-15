@@ -821,10 +821,22 @@ function renderPodcastStudio({
       ? `Week ${lastCompletedPod.week} ${activeTeamPod.nickname} vs. ${lastOppShort} Post-Game Film Recap & Key Takeaways`
       : `${wkLabel} ${activeTeamPod.nickname} vs. ${oppShort}: Balanced Matchup, Spread & Keys for Both Teams`.trim();
   const topicChips = [
-    leadPodChip,
-    `${activeTeamPod.nickname} Passing Game & Receiver Room: Injury Timeline, Target Share & Cap Math`,
-    `${activeTeamPod.nickname} Pass Rush & Defense Reality Check vs. League Benchmarks`,
-    `Calibrated #1 ${activeTeamPod.conference} Seed Odds (${appData?.seasonal?.playoffPicture?.baselineSimulation?.sfOdds?.seed1ByePct ?? 0}%) & Conference Contenders`
+    {
+      label: isFreshPostGame48h && lastOppShort ? `Wk ${lastCompletedPod.week} ${lastOppShort} Recap` : `${wkLabel} vs ${oppShort}`,
+      prompt: leadPodChip
+    },
+    {
+      label: 'Passing & WR Cap',
+      prompt: `${activeTeamPod.nickname} Passing Game & Receiver Room: Injury Timeline, Target Share & Cap Math`
+    },
+    {
+      label: 'Pass Rush Check',
+      prompt: `${activeTeamPod.nickname} Pass Rush & Defense Reality Check vs. League Benchmarks`
+    },
+    {
+      label: `${activeTeamPod.conference} Seed Odds`,
+      prompt: `Calibrated #1 ${activeTeamPod.conference} Seed Odds (${appData?.seasonal?.playoffPicture?.baselineSimulation?.sfOdds?.seed1ByePct ?? 0}%) & Conference Contenders`
+    }
   ];
 
   const isActiveExpanded = Boolean(activeEp && expandedTranscriptIds.has(activeEp.id));
@@ -928,7 +940,7 @@ function renderPodcastStudio({
 
   const readyOrPlayingCardHtml = activeEp
     ? `
-      <section class="card temporal-highlight" data-podcast-ready-card="${esc(activeEp.id)}" ${activeEp.isSharedImport ? 'data-shared-podcast-hero="true"' : ''}>
+      <section class="card temporal-highlight" data-episode-card="${esc(activeEp.id)}" data-podcast-ready-card="${esc(activeEp.id)}" ${activeEp.isSharedImport ? 'data-shared-podcast-hero="true"' : ''}>
         <div class="card-header" style="margin-bottom:8px">
           <div class="card-header-left">
             <div class="card-icon-badge temporal" aria-hidden="true">${iconSvg(audioState?.isPlaying ? 'audio' : isPreparingActiveAudio ? 'mic' : 'check', 18)}</div>
@@ -1027,9 +1039,9 @@ function renderPodcastStudio({
         ${topicChips
           .map(
             t => `
-          <button type="button" class="btn-ghost" style="flex-shrink:0" data-action="fill-pod-topic" data-topic="${esc(t)}">
+          <button type="button" class="btn-ghost" style="flex-shrink:0" data-action="fill-pod-topic" data-topic="${esc(t.prompt)}">
             ${iconSvg('plus', 12)}
-            <span>${esc(t)}</span>
+            <span>${esc(t.label)}</span>
           </button>
         `
           )
@@ -1060,18 +1072,23 @@ function renderPodcastStudio({
     </section>
 
     <!-- Audio Briefing Library -->
+    ${(() => {
+      // Avoid duplicating the active hero episode card directly underneath in Saved Episodes
+      const libraryEpisodes = activeEp?.id ? allEpisodes.filter(ep => ep.id !== activeEp.id) : allEpisodes;
+      return `
     <section class="card" data-podcast-library-section>
       <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:9px">
         <h3 class="card-title">Saved Episodes (${allEpisodes.length})</h3>
+        ${activeEp?.id ? `<span class="mono" style="font-size:11px;color:var(--text-muted)">1 active above</span>` : ''}
       </div>
 
       ${
-        allEpisodes.length === 0
+        libraryEpisodes.length === 0
           ? `<div class="subcard-panel" style="font-size:12.5px;color:var(--text-muted)">
-               No saved episodes yet.
+               ${activeEp?.id ? 'Active episode is loaded above. Generate another topic anytime.' : 'No saved episodes yet.'}
              </div>`
           : `<div style="display:flex;flex-direction:column;gap:8px">
-              ${allEpisodes
+              ${libraryEpisodes
                 .map(ep => {
                   const isCurrent = activeEp?.id === ep.id;
                   const isPlayingNow = isCurrent && audioState?.isPlaying;
@@ -1156,6 +1173,8 @@ function renderPodcastStudio({
             </div>`
       }
     </section>
+    `;
+    })()}
   `;
 }
 
@@ -1198,10 +1217,22 @@ function renderDeepAnalysisRunner({
       ? `Week ${lastCompletedAn.week} ${activeTeamAnalysis.nickname} vs. ${lastCompletedAn.opponent.name} post-game breakdown: film takeaways, EPA/unit shifts & Week ${effAnWk || 'next'} outlook`
       : `Balanced ${wkLabel} ${activeTeamAnalysis.nickname} vs. ${oppLabel} scouting breakdown: unit edges, vulnerabilities & paths to win for both teams`;
   const quickPrompts = [
-    leadAnalysisPrompt,
-    `Deep dive on ${activeTeamAnalysis.nickname} offensive playmakers: active depth, IR/Out timelines, target share & 2027 cap math`,
-    `Assess ${activeTeamAnalysis.nickname} 2026 trade & roster needs, realistic targets, draft capital & multi-year OverTheCap flexibility`,
-    `Honest league-wide check on ${activeTeamAnalysis.nickname} pass rush, pass defense & special teams vs. ${activeTeamAnalysis.conference} contenders`
+    {
+      label: isAnPostGame48h && lastCompletedAn?.opponent?.name ? `Wk ${lastCompletedAn.week} Film Recap` : `${wkLabel} Matchup Keys`,
+      prompt: leadAnalysisPrompt
+    },
+    {
+      label: 'Playmakers & Cap',
+      prompt: `Deep dive on ${activeTeamAnalysis.nickname} offensive playmakers: active depth, IR/Out timelines, target share & 2027 cap math`
+    },
+    {
+      label: 'Trade & Draft Needs',
+      prompt: `Assess ${activeTeamAnalysis.nickname} 2026 trade & roster needs, realistic targets, draft capital & multi-year OverTheCap flexibility`
+    },
+    {
+      label: 'Defense & ST Check',
+      prompt: `Honest league-wide check on ${activeTeamAnalysis.nickname} pass rush, pass defense & special teams vs. ${activeTeamAnalysis.conference} contenders`
+    }
   ];
 
   const sharedHeroReport = sharedAnalysisHighlightId
@@ -1259,9 +1290,9 @@ function renderDeepAnalysisRunner({
         ${quickPrompts
           .map(
             p => `
-          <button type="button" class="btn-ghost" style="flex-shrink:0" data-action="fill-analysis-prompt" data-prompt="${esc(p)}">
+          <button type="button" class="btn-ghost" style="flex-shrink:0" data-action="fill-analysis-prompt" data-prompt="${esc(p.prompt)}">
             ${iconSvg('plus', 12)}
-            <span>${esc(p.slice(0, 44))}…</span>
+            <span>${esc(p.label)}</span>
           </button>
         `
           )
@@ -1313,18 +1344,22 @@ function renderDeepAnalysisRunner({
       </button>
     </section>
 
+    ${(() => {
+      const libraryAnalyses = sharedHeroReport?.id ? allAnalyses.filter(r => r.id !== sharedHeroReport.id) : allAnalyses;
+      return `
     <section class="card" data-analysis-library-section>
       <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px">
         <h3 class="card-title">Saved Reports (${allAnalyses.length})</h3>
+        ${sharedHeroReport?.id ? `<span class="mono" style="font-size:11px;color:var(--text-muted)">1 highlighted above</span>` : ''}
       </div>
 
       ${
-        allAnalyses.length === 0
+        libraryAnalyses.length === 0
           ? `<div class="subcard-panel" style="font-size:12.5px;color:var(--text-muted)">
-               No saved reports yet.
+               ${sharedHeroReport?.id ? 'Shared report is displayed above.' : 'No saved reports yet.'}
              </div>`
           : `<div style="display:flex;flex-direction:column;gap:10px">
-              ${allAnalyses
+              ${libraryAnalyses
                 .map(rep => {
                   const isCopied = shareToastTargetId === rep.id;
                   return `
@@ -1356,5 +1391,7 @@ function renderDeepAnalysisRunner({
             </div>`
       }
     </section>
+    `;
+    })()}
   `;
 }

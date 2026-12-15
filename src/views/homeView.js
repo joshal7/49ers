@@ -90,8 +90,30 @@ import {
   formatPlayoffOddsDeltaCue
 } from '../engine/digestExperienceEngine.js';
 
+export function isWithinHomeGameDayElevationWindow(appData, nowMs = Date.now()) {
+  const um = appData?.scheduleMatchup?.upcomingMatchup || {};
+  if (um.isGameInProgress) return true;
+  const koMs = um.kickoffIso ? Date.parse(um.kickoffIso) : NaN;
+  if (Number.isFinite(koMs)) {
+    const diff = koMs - nowMs;
+    // [T-24h before kickoff, T+7h after kickoff (~4h post-final)]
+    if (diff <= 24 * 3_600_000 && diff >= -7 * 3_600_000) return true;
+  }
+  const sched = Array.isArray(appData?.scheduleMatchup?.schedule) ? appData.scheduleMatchup.schedule : [];
+  return sched.some(g => {
+    if (!g || g.isByeWeek) return false;
+    if (g.statusState === 'in' || g.isLive) return true;
+    const t = g.dateIso ? Date.parse(g.dateIso) : NaN;
+    if (!Number.isFinite(t)) return false;
+    const diff = t - nowMs;
+    return diff <= 24 * 3_600_000 && diff >= -7 * 3_600_000;
+  });
+}
+
 export function renderHomeDashboardHtml({
   orderedBlocks,
+  hiddenBlocks = [],
+  isCustomizingLayout = false,
   appData,
   simCapResult,
   mcSimResult,
@@ -100,16 +122,34 @@ export function renderHomeDashboardHtml({
   userPrefs = null,
   activeVideosSet = new Set(),
   sessionLastVisitedAt = null,
+  allEpisodes = [],
+  audioState = null,
   nowMs = Date.now()
 }) {
   registerRosterPlayersForInlineLinks(appData?.roster?.players);
 
-  const cardsHtml = orderedBlocks
+  // Context-aware game-day IA: pin Matchup above News during [T-24h, Final+4h] unless user explicitly customized order
+  let effectiveBlocks = Array.isArray(orderedBlocks) ? [...orderedBlocks] : [];
+  const hasCustomOrder =
+    (Array.isArray(userPrefs?.dashboardOrder) && userPrefs.dashboardOrder.length > 0) ||
+    (Array.isArray(userPrefs?.blockOrder) && userPrefs.blockOrder.length > 0);
+  const gameDayElevated = !hasCustomOrder && isWithinHomeGameDayElevationWindow(appData, nowMs);
+  if (gameDayElevated) {
+    const mIdx = effectiveBlocks.findIndex(b => b?.id === 'upcoming_matchup');
+    if (mIdx > 0) {
+      const [mBlock] = effectiveBlocks.splice(mIdx, 1);
+      effectiveBlocks.unshift(mBlock);
+    }
+  }
+
+  const cardsHtml = effectiveBlocks
     .map((block, idx) =>
       renderSingleDashboardCard({
         block,
         idx,
-        total: orderedBlocks.length,
+        total: effectiveBlocks.length,
+        isCustomizingLayout,
+        gameDayElevated: gameDayElevated && block?.id === 'upcoming_matchup',
         appData,
         simCapResult,
         mcSimResult,
@@ -118,12 +158,14 @@ export function renderHomeDashboardHtml({
         userPrefs,
         activeVideosSet,
         sessionLastVisitedAt,
+        allEpisodes,
+        audioState,
         nowMs
       })
     )
     .join('');
 
-  return `<div class="dashboard-grid">${cardsHtml}</div>`;
+  return `<div class="dashboard-grid${gameDayElevated ? ' is-gameday-elevated' : ''}">${cardsHtml}</div>`;
 }
 
 const HOME_CARD_CTA_LABELS = {
@@ -143,6 +185,10 @@ const HOME_CARD_CTA_LABELS = {
 
 function renderSingleDashboardCard({
   block,
+  idx = 0,
+  total = 1,
+  isCustomizingLayout = false,
+  gameDayElevated = false,
   appData,
   simCapResult,
   mcSimResult,
@@ -151,12 +197,14 @@ function renderSingleDashboardCard({
   userPrefs = null,
   activeVideosSet = new Set(),
   sessionLastVisitedAt = null,
+  allEpisodes = [],
+  audioState = null,
   nowMs = Date.now()
 }) {
   const activeTeam = getActiveTeamConfig();
   let bodyHtml = '';
   let deepDiveAttr = '';
-  let externalHeaderLink = '';
+  let cardExtraClass = gameDayElevated ? ' temporal-highlight home-gameday-pinned' : '';
 
   switch (block.id) {
     case 'news_briefs': {
@@ -215,44 +263,33 @@ function renderSingleDashboardCard({
         if (Math.abs(salDiff) >= 1.5) return salDiff;
         return new Date(b.publishedAt || 0).getTime() - new Date(a.publishedAt || 0).getTime();
       };
-      const topTweets = balanceFeedTopSalience(
+      const topWirePool = balanceFeedTopSalience(
         deduplicateAndGroupWireItems(
           prioritizedHomeStream.filter(
             it =>
-              (it.type === 'tweet' || it.type === 'social') &&
-              sanitizeExternalUrl(it.url, null) &&
-              !promotedIds.has(it.id) &&
-              !promotedUrls.has(it.url)
-          ),
-          { nowMs: nowHomeMs, preserveFormat: 'tweets', appData, groupSimilarStories: groupSimilarOnHome }
-        ).sort(rankHomeSalience),
-        { nowMs: nowHomeMs, appData, maxConsecutiveInjuries: 2 }
-      ).slice(0, 3);
-      // Anti-redundancy scrub: skip articles already linked inside topTweets on Home
-      const tweetLinkedNormUrls = new Set();
-      for (const tw of topTweets) {
-        if (tw.externalUrl) tweetLinkedNormUrls.add(String(tw.externalUrl).trim().toLowerCase().replace(/\/+$/, ''));
-        if (tw.url) tweetLinkedNormUrls.add(String(tw.url).trim().toLowerCase().replace(/\/+$/, ''));
-      }
-      const allHomeArticles = balanceFeedTopSalience(
-        deduplicateAndGroupWireItems(
-          prioritizedHomeStream.filter(
-            it =>
-              (it.type === 'article' || it.type === 'post') &&
+              (it.type === 'tweet' || it.type === 'social' || it.type === 'article' || it.type === 'post') &&
               sanitizeExternalUrl(it.url, null) &&
               !isPaywalledPublisher(it.outletName, it.url) &&
               !promotedIds.has(it.id) &&
               !promotedUrls.has(it.url)
           ),
-          { nowMs: nowHomeMs, preserveFormat: 'articles', appData, groupSimilarStories: groupSimilarOnHome }
+          { nowMs: nowHomeMs, appData, groupSimilarStories: groupSimilarOnHome }
         ).sort(rankHomeSalience),
         { nowMs: nowHomeMs, appData, maxConsecutiveInjuries: 2 }
       );
-      const nonDupHomeArticles = allHomeArticles.filter(art => {
-        const normU = String(art.url || '').trim().toLowerCase().replace(/\/+$/, '');
-        return !normU || !tweetLinkedNormUrls.has(normU);
-      });
-      const topArticles = (nonDupHomeArticles.length >= 2 ? nonDupHomeArticles : allHomeArticles).slice(0, 3);
+      // Anti-redundancy scrub & blend top 4 high-signal wire items (tweets + articles) into a tight scannable strip
+      const seenNormUrls = new Set();
+      const topWireItems = [];
+      for (const it of topWirePool) {
+        const normU = String(it.url || '').trim().toLowerCase().replace(/\/+$/, '');
+        const normExt = String(it.externalUrl || '').trim().toLowerCase().replace(/\/+$/, '');
+        if ((normU && seenNormUrls.has(normU)) || (normExt && seenNormUrls.has(normExt))) continue;
+        if (normU) seenNormUrls.add(normU);
+        if (normExt) seenNormUrls.add(normExt);
+        topWireItems.push(it);
+        if (topWireItems.length >= 4) break;
+      }
+
       const readKeysSet = new Set(Array.isArray(userPrefs?.readItemKeys) ? userPrefs.readItemKeys : []);
       const homeCatchUp = computeCatchUpState(
         rawList,
@@ -264,292 +301,106 @@ function renderSingleDashboardCard({
              <button type="button" class="catchup-home-chip" data-action="jump-view" data-target-tab="news">
                <span class="new-item-dot" aria-hidden="true"></span>
                <span><strong>${homeCatchUp.newCount} new</strong> since ${esc(homeCatchUp.lastVisitedLabel)}</span>
-               ${iconSvg('arrowRight', 11)}
+               ${iconSvg('chevronRight', 12)}
              </button>
            </div>`
         : '';
 
       const rosterPlayers = appData?.roster?.players || [];
-      const isCompactMode = userPrefs?.feedDensity === 'compact';
-      const homeVisibleAboveBrief = gameDayLiveMode ? breakingAboveBrief.slice(0, 6) : breakingAboveBrief;
+      const homeVisibleAboveBrief = gameDayLiveMode ? breakingAboveBrief.slice(0, 4) : breakingAboveBrief.slice(0, 3);
       const homeMoreGameDayHtml =
         gameDayLiveMode && breakingAboveBrief.length > homeVisibleAboveBrief.length
           ? `<button type="button" class="btn-ghost btn-compact" data-action="jump-view" data-target-tab="news" style="align-self:flex-start">
                <span>View all ${breakingAboveBrief.length} game-day updates</span>
-               ${iconSvg('arrowRight', 11)}
+               ${iconSvg('chevronRight', 12)}
              </button>`
           : '';
+
+      const renderCompactHomeWireRow = (it, idx) => {
+        const isTw = it.type === 'tweet' || it.type === 'social';
+        const rawAuthor = it.author || it.reporterName || it.outletName || `${activeTeam.nickname} Beat`;
+        const authorLabel = formatWireSourceDisplayName(rawAuthor, it);
+        const href = isTw
+          ? sanitizeExternalUrl(resolveOriginalTweetUrl(it, prioritizedHomeStream), '#')
+          : sanitizeExternalUrl(it.url, '#');
+        const readKey = getItemReadKey(it);
+        const isRead = isItemRead(it, readKeysSet);
+        const isUrgent = isUrgentBreakingBadge(it.breakingBadge);
+        const rawTitle = isTw
+          ? formatTweetBodyForDisplay(
+              stripRedundantAuthorBoilerplate(it.fullText || it.title || '', rawAuthor),
+              165
+            ).text
+          : it.title || '';
+        const visual = resolveSalientCardVisual(it, {
+          rosterPlayers,
+          slot: 'thumb',
+          allowTeamFallback: false
+        });
+        const thumbHtml = visual
+          ? renderSalientThumbHtml(visual, {
+              size: 'sm',
+              asStatic: true,
+              eager: idx === 0,
+              extraClass: 'home-article-thumb'
+            })
+          : '';
+        const badgeHtml = isUrgent
+          ? `<span class="badge ${it.isInGameInjury ? 'badge-danger' : 'badge-scarlet'}" style="font-size:9px;padding:1px 5px">${esc(it.breakingBadge)}</span>`
+          : '';
+        return `
+          <a href="${esc(href)}" target="_blank" rel="noopener noreferrer"
+             class="home-article-row home-wire-compact-row ${isUrgent ? 'breaking-elevated' : ''} ${isRead ? 'is-read-item' : ''}"
+             data-read-key="${esc(readKey)}" data-mark-read-key="${esc(readKey)}">
+            <div style="min-width:0;flex:1">
+              <div class="home-article-byline" style="margin-top:0;margin-bottom:2px">
+                <span style="display:inline-flex;align-items:center;gap:5px;min-width:0;flex-wrap:wrap">
+                  ${badgeHtml}
+                  <strong class="home-article-author">${esc(authorLabel)}</strong>
+                </span>
+                <span class="mono home-article-age">${esc(relTime(it.publishedAt))}</span>
+              </div>
+              <div class="home-article-title">${esc(rawTitle)}</div>
+            </div>
+            ${thumbHtml}
+          </a>
+        `;
+      };
+
       const breakingTopHomeHtml =
         homeVisibleAboveBrief.length > 0
-          ? `<div class="home-wire-list ${!isCompactMode ? 'is-rich-home-stream' : ''}" data-breaking-above-brief${gameDayLiveMode ? ' data-gameday-live-above-brief="true"' : ''}>
-              ${homeVisibleAboveBrief
-                .map((item, idx) =>
-                  renderWireItemCardHtml(item, {
-                    prioritizedRaw: prioritizedHomeStream,
-                    activeVideosSet,
-                    rosterPlayers,
-                    isLeadFeatured: idx === 0,
-                    eagerImage: idx === 0,
-                    readKeysSet,
-                    isCompactMode,
-                    surface: 'home'
-                  })
-                )
-                .join('')}
+          ? `<div class="home-wire-list" data-breaking-above-brief${gameDayLiveMode ? ' data-gameday-live-above-brief="true"' : ''}>
+              ${homeVisibleAboveBrief.map((item, idx) => renderCompactHomeWireRow(item, idx)).join('')}
               ${homeMoreGameDayHtml}
             </div>`
           : '';
 
+      const listenBriefEpisode = (Array.isArray(allEpisodes) && allEpisodes.length > 0 ? allEpisodes[0] : appData?.podcastIndex?.episodes?.[0]) || null;
       const homeDailyBriefHtml = renderDailyTopNewsBriefHtml(dailyBrief, {
         rawStream: prioritizedHomeStream,
         appData,
         nowMs: nowHomeMs,
         asSubcard: true,
-        readKeysSet
+        readKeysSet,
+        listenEpisode: listenBriefEpisode,
+        audioState
       });
 
       bodyHtml = `
-        <div style="display:flex;flex-direction:column;gap:10px">
+        <div style="display:flex;flex-direction:column;gap:9px">
           ${homeCatchUpBarHtml}
           ${breakingTopHomeHtml}
           ${homeDailyBriefHtml}
-
           ${
-            topTweets.length
+            topWireItems.length
               ? `
-            <div class="home-wire-section" data-home-section="tweets">
+            <div class="home-wire-section" data-home-section="top_wire">
               <div class="home-wire-heading">
-                <span>Latest Tweets</span>
-                <a href="${esc(buildXBeatListSearchUrl('trusted', { reporters: appData?.reporters?.reporters, userPrefs }))}" target="_blank" rel="noopener noreferrer" class="ext-link mono home-wire-heading-link">Live X Beat ${iconSvg('external', 10)}</a>
+                <span>Top Wire</span>
+                <span class="mono" style="font-size:10.5px;color:var(--text-muted)">${topWireItems.length} stories</span>
               </div>
-              <div class="home-wire-list ${!isCompactMode ? 'is-rich-home-stream' : ''}">
-                ${
-                  !isCompactMode
-                    ? topTweets
-                        .map((tw, idx) =>
-                          renderWireItemCardHtml(tw, {
-                            prioritizedRaw: prioritizedHomeStream,
-                            activeVideosSet,
-                            rosterPlayers,
-                            isLeadFeatured: idx === 0,
-                            eagerImage: idx === 0,
-                            readKeysSet,
-                            isCompactMode: false,
-                            surface: 'home'
-                          })
-                        )
-                        .join('')
-                    : topTweets
-                        .map((tw, idx) => {
-                          const rawAuthorName = tw.author || tw.reporterName || tw.outletName || `${getActiveTeamConfig().nickname} Beat`;
-                          const authorName = formatWireSourceDisplayName(rawAuthorName, tw);
-                          const resolvedTwUrl = sanitizeExternalUrl(resolveOriginalTweetUrl(tw, prioritizedHomeStream), '#');
-                          const twReadKey = getItemReadKey(tw);
-                          const twIsRead = isItemRead(tw, readKeysSet);
-                          const twThreadParts =
-                            Array.isArray(tw.threadParts) && tw.threadParts.length >= 2 ? tw.threadParts : null;
-                          const cleanedTweetBody = stripRedundantAuthorBoilerplate(
-                            twThreadParts ? twThreadParts[0].fullText || twThreadParts[0].title || '' : tw.fullText || tw.title || '',
-                            rawAuthorName
-                          );
-                          const fullShortTweet = formatTweetBodyForDisplay(
-                            cleanedTweetBody,
-                            SHORT_TWEET_FULL_TEXT_LIMIT
-                          ).text;
-                          const twThreadRestHtml = twThreadParts
-                            ? `<details class="compact-details wire-thread-more" data-thread-more style="margin-top:4px">
-                                 <summary class="compact-details-summary" style="justify-content:space-between">
-                                   <span>Read full thread (${twThreadParts.length} parts)</span>
-                                   <span class="mono" style="font-size:10px;color:var(--text-muted)">▾</span>
-                                 </summary>
-                                 <div class="wire-thread-parts is-nested-thread">
-                                   ${twThreadParts
-                                     .slice(1)
-                                     .map((tp, tpOff) => {
-                                       const tpUrl = sanitizeExternalUrl(resolveOriginalTweetUrl(tp, prioritizedHomeStream), '#');
-                                       const tpText = formatTweetBodyForDisplay(
-                                         stripRedundantAuthorBoilerplate(tp.fullText || tp.title || '', rawAuthorName),
-                                         SHORT_TWEET_FULL_TEXT_LIMIT
-                                       ).text;
-                                       return `<div class="wire-thread-part ${tpOff === twThreadParts.length - 2 ? 'is-last-part' : ''}" data-thread-part="${tpOff + 2}">
-                                         <div class="wire-thread-rail" aria-hidden="true"><span class="wire-thread-step-dot mono">${tpOff + 2}</span></div>
-                                         <div class="wire-thread-part-body"><div class="home-wire-text-link">${renderTweetBodyWithInlineLinksHtml(tpText, {
-                                           tweetUrl: tpUrl,
-                                           item: tp,
-                                           linkClass: 'home-wire-text-link',
-                                           markReadKey: twReadKey,
-                                           iconSize: 11
-                                         })}</div></div>
-                                       </div>`;
-                                     })
-                                     .join('')}
-                                 </div>
-                               </details>`
-                            : '';
-                          const safeTwExt = sanitizeExternalUrl(tw.externalUrl, null);
-                          const twLinkedPreview = resolveTweetLinkedArticlePreview(tw, {
-                            rawStream: prioritizedHomeStream,
-                            resolvedItemUrl: resolvedTwUrl !== '#' ? resolvedTwUrl : ''
-                          });
-                          const twLinkedCardHtml = twLinkedPreview
-                            ? renderTweetLinkedArticleCardHtml(twLinkedPreview, {
-                                variant: 'compact',
-                                markReadKey: twReadKey,
-                                eager: idx === 0
-                              })
-                            : '';
-                          const showExtChip =
-                            !twLinkedCardHtml &&
-                            Boolean(safeTwExt) &&
-                            !isRedundantProfileSelfLink(safeTwExt, resolvedTwUrl) &&
-                            !isRedundantProfileSelfLink(safeTwExt, tw.url) &&
-                            !/\bon X$/i.test(String(tw.externalTitle || ''));
-                          const isUrgentTw = isUrgentBreakingBadge(tw.breakingBadge);
-                          const twBadgeCls = tw.isInGameInjury
-                            ? 'badge-danger'
-                            : isUrgentTw
-                              ? 'badge-scarlet'
-                              : tw.breakingBadge === 'FILM & TRENCH'
-                                ? 'badge-positive'
-                                : tw.breakingBadge === 'ROSTER MOVE' || tw.breakingBadge === 'TRADE INTEL'
-                                  ? 'badge-gold'
-                                  : 'badge-neutral';
-                          const twVisual =
-                            !twLinkedPreview?.imageUrl
-                              ? resolveSalientCardVisual(tw, {
-                                  rosterPlayers,
-                                  slot: 'thumb',
-                                  allowTeamFallback: true
-                                })
-                              : null;
-                          const twPhotos = getItemInlineSocialPhotoUrls(tw);
-                          const twMultiPhotoCount = twPhotos.length;
-                          const twThumbHtml = twVisual
-                            ? renderSalientThumbHtml(twVisual, {
-                                href: resolvedTwUrl !== '#' ? resolvedTwUrl : safeTwExt || '',
-                                size: 'md',
-                                eager: idx === 0,
-                                extraClass: 'home-wire-thumb',
-                                markReadKey: twReadKey,
-                                multiPhotoCount: twMultiPhotoCount,
-                                galleryUrls: twPhotos
-                              })
-                            : '';
-                          return `
-                  <div class="home-wire-item ${isUrgentTw ? 'breaking-elevated' : ''} ${twIsRead ? 'is-read-item' : ''}" data-read-key="${esc(twReadKey)}"${twThreadParts ? ` data-tweet-thread="true" data-thread-count="${twThreadParts.length}"` : ''}>
-                    <div class="home-wire-meta">
-                      <div style="display:flex;align-items:center;gap:5px;flex-wrap:wrap;min-width:0">
-                        ${
-                          tw.breakingBadge
-                            ? `<span class="badge ${twBadgeCls}" style="font-size:9.5px;padding:1.5px 6px">${esc(tw.breakingBadge)}</span>`
-                            : ''
-                        }
-                        <a href="${esc(sanitizeExternalUrl(resolveItemAuthorProfileUrl(tw, resolvedTwUrl), resolvedTwUrl))}" target="_blank" rel="noopener noreferrer" class="wire-author-link" data-wire-author-link>
-                          <strong>${esc(authorName)}</strong>
-                        </a>
-                        ${twThreadParts ? `<span class="badge badge-neutral wire-thread-badge" data-thread-badge>Thread · ${twThreadParts.length}</span>` : ''}
-                      </div>
-                      <span class="mono home-wire-age">${esc(relTime(tw.publishedAt))}</span>
-                    </div>
-                    <div class="home-wire-main-row ${twThumbHtml ? 'media-split-row' : ''}">
-                      <div class="wire-card-body-col">
-                        <div class="home-wire-text-link">${renderTweetBodyWithInlineLinksHtml(fullShortTweet, {
-                          tweetUrl: resolvedTwUrl,
-                          item: twThreadParts ? twThreadParts[0] : tw,
-                          linkClass: 'home-wire-text-link',
-                          markReadKey: twReadKey,
-                          iconSize: 11
-                        })}</div>
-                        ${twThreadRestHtml}
-                        ${twLinkedCardHtml}
-                        ${
-                          showExtChip
-                            ? `<div>
-                                <a href="${esc(safeTwExt)}" target="_blank" rel="noopener noreferrer" class="source-chip-link" data-mark-read-key="${esc(twReadKey)}">
-                                  <span>Article: ${esc((tw.externalTitle || tw.outletName || 'Read Story').slice(0, 48))}${(tw.externalTitle || '').length > 48 ? '…' : ''}</span>
-                                  ${iconSvg('external', 10)}
-                                </a>
-                              </div>`
-                            : ''
-                        }
-                        ${tw.mentionedPlayers?.length ? `<div class="wire-card-players-row">${renderPlayerChipsStripHtml(tw.mentionedPlayers, 3)}</div>` : ''}
-                      </div>
-                      ${twThumbHtml}
-                    </div>
-                  </div>
-                `;
-                        })
-                        .join('')
-                }
-              </div>
-            </div>
-          `
-              : ''
-          }
-
-          ${
-            topArticles.length
-              ? `
-            <div class="home-wire-section" data-home-section="articles">
-              <div class="home-wire-heading">
-                <span>Latest Articles</span>
-              </div>
-              <div class="home-wire-list ${!isCompactMode ? 'is-rich-home-stream' : ''}">
-                ${
-                  !isCompactMode
-                    ? topArticles
-                        .map((art, idx) =>
-                          renderWireItemCardHtml(art, {
-                            prioritizedRaw: prioritizedHomeStream,
-                            activeVideosSet,
-                            rosterPlayers,
-                            isLeadFeatured: idx === 0,
-                            eagerImage: idx === 0,
-                            readKeysSet,
-                            isCompactMode: false,
-                            surface: 'home'
-                          })
-                        )
-                        .join('')
-                    : topArticles
-                        .map(art => {
-                          const safeArtUrl = sanitizeExternalUrl(art.url, '#');
-                          const artOutletLabel = formatWireSourceDisplayName(art.outletName || `${getActiveTeamConfig().nickname} Beat`, art);
-                          const artReporterLabel = art.reporterName ? formatWireSourceDisplayName(art.reporterName, art) : '';
-                          const artByline =
-                            artReporterLabel &&
-                            artReporterLabel.toLowerCase() !== artOutletLabel.toLowerCase()
-                              ? `${artOutletLabel} • ${artReporterLabel}`
-                              : artOutletLabel;
-                          const artVisual = resolveSalientCardVisual(art, {
-                            rosterPlayers,
-                            slot: 'thumb',
-                            allowTeamFallback: true
-                          });
-                          const artThumbHtml = artVisual
-                            ? renderSalientThumbHtml(artVisual, {
-                                size: 'md',
-                                asStatic: true,
-                                extraClass: 'home-article-thumb'
-                              })
-                            : '';
-                          const artReadKey = getItemReadKey(art);
-                          const artIsRead = isItemRead(art, readKeysSet);
-                          return `
-                  <a href="${esc(safeArtUrl)}" target="_blank" rel="noopener noreferrer" class="home-article-row ${artIsRead ? 'is-read-item' : ''}" data-read-key="${esc(artReadKey)}" data-mark-read-key="${esc(artReadKey)}">
-                    <div style="min-width:0;flex:1">
-                      <div class="home-article-title">${esc(art.title)} <span class="wire-inline-ext">${iconSvg('external', 10)}</span></div>
-                      <div class="home-article-byline">
-                        <strong class="home-article-author">${esc(artByline)}</strong>
-                        <span class="mono home-article-age">${esc(relTime(art.publishedAt))}</span>
-                      </div>
-                    </div>
-                    ${artThumbHtml}
-                  </a>
-                `;
-                        })
-                        .join('')
-                }
+              <div class="home-wire-list home-top-wire-list">
+                ${topWireItems.map((it, idx) => renderCompactHomeWireRow(it, idx)).join('')}
               </div>
             </div>
           `
@@ -590,14 +441,20 @@ function renderSingleDashboardCard({
         gcHomeInfo.liveGame ||
         gcHomeInfo.latestCompleted ||
         null;
-      externalHeaderLink = homeGamecastTarget
+      const homeGamecastBtnHtml = homeGamecastTarget
         ? `<button type="button" class="source-chip-link gc-home-chip-btn ${homeGamecastTarget.isLive ? 'is-live' : ''}" data-action="open-gamecast-game" data-game-id="${esc(homeGamecastTarget.id)}">
              ${homeGamecastTarget.isLive ? '<span class="gc-live-dot" aria-hidden="true"></span>' : ''}
              <span>${homeGamecastTarget.isLive ? 'Live Plays &amp; Box' : 'Last Box Score'}</span>
-             ${iconSvg('arrowRight', 10)}
+             ${iconSvg('chevronRight', 11)}
            </button>`
-        : um.gameUrl
-          ? `<a href="${esc(um.gameUrl)}" target="_blank" rel="noopener noreferrer" class="source-chip-link"><span>ESPN Gamecast</span>${iconSvg('external', 11)}</a>`
+        : '';
+      const homeInactivesBtnHtml =
+        gameDayElevated || oppGameDay?.isActive
+          ? `<button type="button" class="source-chip-link" data-action="jump-season-sub" data-season-sub="health">
+               ${iconSvg('heartPulse', 11)}
+               <span>Inactives</span>
+               ${iconSvg('chevronRight', 11)}
+             </button>`
           : '';
       const activeTeam = getActiveTeamConfig();
       const homeOppMatchupCrossAttrs = buildCrossTeamLinkAttrs(um.oppAbbr || '', {
@@ -659,6 +516,11 @@ function renderSingleDashboardCard({
           <span class="sb-vs-pill mono">${esc(homeSbPill)}</span>
           ${homeTeamCol}
         </div>
+        ${
+          homeGamecastBtnHtml || homeInactivesBtnHtml
+            ? `<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:7px">${homeGamecastBtnHtml}${homeInactivesBtnHtml}</div>`
+            : ''
+        }
         <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:7px">
           <div class="inline-icon-meta">
             ${iconSvg('stadium', 14)}
@@ -742,8 +604,6 @@ function renderSingleDashboardCard({
       ).slice(0, 4);
       const healthSnapMap = userPrefs?.deltaSnapshots?.healthByPlayer || {};
       const activeTeamHealth = getActiveTeamConfig();
-      const sfInjUrl = appData?.health?.sourceUrl || activeTeamHealth.clubInjuryUrl;
-      externalHeaderLink = `<a href="${esc(sfInjUrl)}" target="_blank" rel="noopener noreferrer" class="source-chip-link"><span>${esc(activeTeamHealth.clubDomain)} Report</span>${iconSvg('external', 11)}</a>`;
       bodyHtml = `
         <div style="display:flex;flex-direction:column;gap:6px">
           ${pr
@@ -805,7 +665,6 @@ function renderSingleDashboardCard({
             : esc(label);
         })
         .join(' &amp; ');
-      externalHeaderLink = `<a href="https://www.espn.com/nfl/team/schedule/_/name/${esc(homeSchedTeam.espnAbbr)}/${esc(homeSchedTeam.otcSlug)}" target="_blank" rel="noopener noreferrer" class="source-chip-link"><span>ESPN Schedule</span>${iconSvg('external', 11)}</a>`;
       bodyHtml = `
         ${
           upcoming4.length
@@ -857,7 +716,6 @@ function renderSingleDashboardCard({
         30
       );
       const moves = recentTrades.slice(0, 2);
-      externalHeaderLink = `<a href="${esc(tw.transactionsUrl || 'https://www.espn.com/nfl/transactions')}" target="_blank" rel="noopener noreferrer" class="source-chip-link"><span>NFL Wire</span>${iconSvg('external', 11)}</a>`;
       bodyHtml = `
         <div class="kpi-grid kpi-grid-2">
           <div class="kpi-box">
@@ -926,7 +784,6 @@ function renderSingleDashboardCard({
       const berthDelta = overrideCount > 0 ? formatPlayoffOddsDeltaCue(berthPct, baseSf.makePlayoffsPct) : null;
       const divDelta = overrideCount > 0 ? formatPlayoffOddsDeltaCue(divPct, baseSf.winDivisionPct) : null;
       const byeDelta = overrideCount > 0 ? formatPlayoffOddsDeltaCue(byePct, baseSf.seed1ByePct) : null;
-      externalHeaderLink = `<a href="https://www.nfl.com/standings/playoff-picture" target="_blank" rel="noopener noreferrer" class="source-chip-link"><span>NFL Standings</span>${iconSvg('external', 11)}</a>`;
       bodyHtml = `
         <div class="kpi-grid">
           <div class="kpi-box">
@@ -961,7 +818,6 @@ function renderSingleDashboardCard({
         consensusBigBoard: dp.consensusBigBoard || []
       });
       const topMock = mockDb.players[0] || null;
-      externalHeaderLink = `<a href="${esc(dpTeamUrl)}" target="_blank" rel="noopener noreferrer" class="source-chip-link"><span>Mock DB</span>${iconSvg('external', 11)}</a>`;
       bodyHtml = `
         <div style="font-size:12.5px;color:var(--text-secondary)">
           <strong>Top ${nextDraftYr} Horizons:</strong> ${(dp.topNeeds2027 || []).slice(0, 3).map(n => esc(n.pos)).join(' • ')}${
@@ -982,7 +838,6 @@ function renderSingleDashboardCard({
       const pickAvatars = (dc.picks || [])
         .slice(0, 6)
         .map(pk => ({ id: pk.playerId, name: pk.name, position: pk.position, jersey: pk.jersey, headshotUrl: pk.headshotUrl }));
-      externalHeaderLink = `<a href="${esc(dcUrl)}" target="_blank" rel="noopener noreferrer" class="source-chip-link"><span>PFR Draft</span>${iconSvg('external', 11)}</a>`;
       bodyHtml = `
         <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
           <div style="font-size:12.5px;color:var(--text-secondary);min-width:0;flex:1">
@@ -1026,7 +881,6 @@ function renderSingleDashboardCard({
       );
       const pwrDelta = formatRankDeltaCue(pwr.consensusRank, pwr.previousRank);
       const statSnaps = userPrefs?.deltaSnapshots?.statsByKey || {};
-      externalHeaderLink = `<a href="https://github.com/nflverse/nflverse-data" target="_blank" rel="noopener noreferrer" class="source-chip-link"><span>nflverse</span>${iconSvg('external', 11)}</a>`;
       bodyHtml = `
         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;font-size:12.5px">
           ${
@@ -1065,8 +919,6 @@ function renderSingleDashboardCard({
         .filter(p => p.rosterBucket === 'active' && p.headshotUrl)
         .sort((a, b) => (b.capHit2026 || 0) - (a.capHit2026 || 0))
         .slice(0, 7);
-      const homeRosterTeam = getActiveTeamConfig();
-      externalHeaderLink = `<a href="https://www.espn.com/nfl/team/roster/_/name/${esc(homeRosterTeam.espnAbbr)}/${esc(homeRosterTeam.otcSlug)}" target="_blank" rel="noopener noreferrer" class="source-chip-link"><span>ESPN Roster</span>${iconSvg('external', 11)}</a>`;
       bodyHtml = `
         <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px">
           ${starAvatars.length ? renderAvatarStackHtml(starAvatars, 30, 7) : ''}
@@ -1092,8 +944,6 @@ function renderSingleDashboardCard({
       const deadPct = Math.min(100 - activePct, (deadCap / ceiling) * 100);
       const spacePct = Math.max(0, 100 - activePct - deadPct);
       const topCapStars = (appData?.cap?.players || []).filter(p => p.headshotUrl).slice(0, 5);
-      const otcTeamUrl = appData?.cap?.sourceUrl || `https://overthecap.com/salary-cap/${getActiveTeamConfig().otcSlug}`;
-      externalHeaderLink = `<a href="${esc(otcTeamUrl)}" target="_blank" rel="noopener noreferrer" class="source-chip-link"><span>OverTheCap</span>${iconSvg('external', 11)}</a>`;
       bodyHtml = `
         <div class="kpi-grid">
           <div class="kpi-box">
@@ -1101,7 +951,7 @@ function renderSingleDashboardCard({
             <div class="kpi-val mono" style="color:${(sum.updatedCapSpace ?? yCur.teamCapSpace ?? 0) >= 0 ? 'var(--emerald)' : 'var(--crimson)'}">${formatCompactDollars(sum.updatedCapSpace ?? yCur.teamCapSpace)}</div>
           </div>
           <div class="kpi-box">
-            <div class="kpi-label">${esc(baseYr)} ${jargonTerm('Dead Cap', 'dead_cap')}</div>
+            <div class="kpi-label">${esc(baseYr)} ${jargonTerm('Dead Cap', 'dead_money')}</div>
             <div class="kpi-val mono" style="color:var(--amber)">${formatCompactDollars(deadCap)}</div>
           </div>
           <div class="kpi-box">
@@ -1140,11 +990,12 @@ function renderSingleDashboardCard({
     }
 
     case 'autopodcast_ai': {
-      const eps = appData?.podcastIndex?.episodes || [];
+      const eps = Array.isArray(allEpisodes) && allEpisodes.length > 0 ? allEpisodes : appData?.podcastIndex?.episodes || [];
       const epCount = eps.length;
       const beatShows = (appData?.beatPodcasts?.shows || []).filter(s => s?.artworkUrl && /^https:\/\//i.test(s.artworkUrl)).slice(0, 4);
       const beatEpsCount = (appData?.beatPodcasts?.episodes || []).length;
       const latestEp = eps[0];
+      const isPlayingLatest = Boolean(latestEp && audioState?.isPlaying && audioState?.episode?.id === latestEp.id);
       const showArtStackHtml = beatShows.length
         ? `<div class="home-pod-art-stack" role="button" tabindex="0" data-action="jump-studio-sub" data-studio-sub="beat_podcasts" aria-label="Open ${esc(getActiveTeamConfig().nickname)} Beat Podcasts">
             ${beatShows
@@ -1159,22 +1010,24 @@ function renderSingleDashboardCard({
         : '';
       bodyHtml = `
         <div class="episode-row-head">
-          <div class="studio-cover-art" aria-hidden="true">
-            ${iconSvg('mic', 17)}
-            <span class="studio-wave-bars">
-              <span style="height:4px"></span>
-              <span style="height:9px"></span>
-              <span style="height:6px"></span>
-              <span style="height:10px"></span>
-              <span style="height:5px"></span>
-            </span>
-          </div>
+          ${
+            latestEp?.id
+              ? `<button type="button" class="home-quick-play-btn ${isPlayingLatest ? 'is-playing' : ''}"
+                         data-action="${isPlayingLatest ? 'toggle-mini-play' : 'play-podcast-episode'}"
+                         data-episode-id="${esc(latestEp.id)}"
+                         aria-label="${isPlayingLatest ? 'Pause' : 'Play'} ${esc(latestEp.title || 'Latest Auto Podcast')}">
+                   ${iconSvg(isPlayingLatest ? 'pause' : 'play', 16)}
+                 </button>`
+              : `<div class="studio-cover-art" aria-hidden="true">
+                   ${iconSvg('mic', 17)}
+                 </div>`
+          }
           <div style="min-width:0;flex:1;font-size:12.5px;color:var(--text-secondary)">
             <div style="color:var(--text-primary);font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">
               <span class="inline-player-link" role="button" tabindex="0" style="border-bottom-style:none" data-action="jump-studio-sub" data-studio-sub="podcast">${esc(latestEp?.title || `${epCount} Two-Host Audio Briefings Ready`)}</span>
             </div>
             <div>
-              <span class="inline-player-link" role="button" tabindex="0" data-action="jump-studio-sub" data-studio-sub="beat_podcasts">${beatEpsCount} Beat Podcasts (7d)</span> ·
+              <span class="inline-player-link" role="button" tabindex="0" data-action="jump-studio-sub" data-studio-sub="beat_podcasts">${beatEpsCount} Beat Podcasts</span> ·
               <span class="inline-player-link" role="button" tabindex="0" data-action="jump-studio-sub" data-studio-sub="podcast">${epCount} Auto Pods</span> ·
               <span class="inline-player-link" role="button" tabindex="0" data-action="jump-studio-sub" data-studio-sub="analysis">AI Analysis</span>
             </div>
@@ -1189,9 +1042,19 @@ function renderSingleDashboardCard({
 
   const iconName = blockIconName(block.id);
   const ctaLabel = HOME_CARD_CTA_LABELS[block.id] || `Open ${block.shortTitle}`;
+  const headerRightHtml = isCustomizingLayout
+    ? `<div class="home-customize-btns">
+         <button type="button" class="icon-btn btn-compact" data-action="move-block-up" data-block-id="${esc(block.id)}" ${idx === 0 ? 'disabled' : ''} aria-label="Move ${esc(block.title)} up">${iconSvg('arrowUp', 13)}</button>
+         <button type="button" class="icon-btn btn-compact" data-action="move-block-down" data-block-id="${esc(block.id)}" ${idx >= total - 1 ? 'disabled' : ''} aria-label="Move ${esc(block.title)} down">${iconSvg('arrowDown', 13)}</button>
+         <button type="button" class="icon-btn btn-compact" data-action="hide-home-block" data-block-id="${esc(block.id)}" aria-label="Hide ${esc(block.title)}">${iconSvg('close', 13)}</button>
+       </div>`
+    : `<button type="button" class="card-header-cta-link" ${deepDiveAttr}>
+         <span>${esc(ctaLabel)}</span>
+         ${iconSvg('chevronRight', 13)}
+       </button>`;
 
   return `
-    <article class="card"
+    <article class="card${cardExtraClass}"
              data-dashboard-block="${esc(block.id)}">
       <div class="card-header">
         <div class="card-header-left" style="cursor:pointer" ${deepDiveAttr}>
@@ -1199,18 +1062,13 @@ function renderSingleDashboardCard({
             ${iconSvg(iconName, 18)}
           </div>
           <div class="card-title-group">
+            ${gameDayElevated ? '<div class="card-eyebrow">Game Day Focus</div>' : ''}
             <h2 class="card-title">${esc(block.title)}</h2>
           </div>
         </div>
+        ${headerRightHtml}
       </div>
       ${bodyHtml}
-      <div class="card-footer-row">
-        ${externalHeaderLink || '<span></span>'}
-        <button type="button" class="btn-secondary card-cta-btn" ${deepDiveAttr}>
-          <span>${esc(ctaLabel)}</span>
-          ${iconSvg('arrowRight', 14)}
-        </button>
-      </div>
     </article>
   `;
 }

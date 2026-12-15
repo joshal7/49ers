@@ -15,6 +15,14 @@ import { getActiveTeamConfig } from '../config/teamRegistry.js';
 import { buildCrossTeamLinkAttrs } from '../services/crossTeamLinkService.js';
 import { renderVideoEmbedOrFacade } from './newsView.js';
 import { renderSpiderChartHtml } from '../components/spiderChart.js';
+import {
+  renderPracticePipsHtml,
+  renderIrProgressTrackerHtml,
+  renderSavantPercentileSlidersHtml,
+  renderCareerTrajectorySparklineSvg,
+  renderPlayerContractBarSvg,
+  renderPlayerCompareSheetHtml
+} from '../components/uxVisuals.js';
 import { formatDollars, formatOtcDollars, formatCompactDollars, formatCapActionLabel } from '../engine/capSimulator.js';
 import { resolveCareerTableSchema } from '../engine/statsLeaderboardEngine.js';
 import { buildPlayerWeeklyGameLogModel } from '../engine/teamDeepDiveEngine.js';
@@ -454,6 +462,8 @@ export function renderPlayerDossierSheetHtml({
   gameLogSub = 'games', // 'games' | 'splits'
   gameLogTrendMetric = '',
   gameLogMetricPickerOpen = false,
+  gameLogSelectedWeek = null,
+  compareState = null,
   txScenario = 'cut',
   mentionsSortMode = 'top', // 'top' | 'latest'
   rawStream = [],
@@ -480,7 +490,8 @@ export function renderPlayerDossierSheetHtml({
     ['health', 'heartPulse', 'Health'],
     ['stats', 'season', 'Stats'],
     ['spider', 'radar', 'Spider Chart'],
-    ['contract', 'cap', 'Contract']
+    ['contract', 'cap', 'Contract'],
+    ['compare', 'compare', 'VS']
   ];
 
   const tabsBar = `
@@ -520,6 +531,7 @@ export function renderPlayerDossierSheetHtml({
       gameLogSub,
       gameLogTrendMetric,
       gameLogMetricPickerOpen,
+      gameLogSelectedWeek,
       appData,
       teamContext
     });
@@ -537,6 +549,17 @@ export function renderPlayerDossierSheetHtml({
       activeVideosSet,
       teamContext
     );
+  } else if (activeTab === 'compare') {
+    contentHtml = renderPlayerCompareSheetHtml({
+      playerA: effectivePlayer,
+      playerB: compareState?.playerB || null,
+      playerBTeamAbbr: compareState?.playerBTeamAbbr || '',
+      playerBLoading: Boolean(compareState?.loading),
+      compareSearch: compareState?.search || '',
+      suggestions: compareState?.suggestions || [],
+      searchMatches: compareState?.searchMatches || [],
+      shareCopied: Boolean(compareState?.shareCopied)
+    });
   }
 
   return `${tabsBar}${remoteStatusBannerHtml}${contentHtml}`;
@@ -678,15 +701,7 @@ function renderOverviewTab(
           isTeamSite: true
         }
       : null,
-    safeXBeatUrl ? { label: 'Live X Beat', url: safeXBeatUrl } : null,
-    safeEspnUrl ? { label: 'ESPN Profile', url: safeEspnUrl } : null,
-    safeOtcUrl
-      ? {
-          label: isIndividualOtcPlayerUrl(safeOtcUrl) ? 'OverTheCap Contract' : otcFallbackLabel,
-          url: safeOtcUrl
-        }
-      : null,
-    safePfrUrl ? { label: 'Pro-Football-Ref', url: safePfrUrl } : null
+    safeXBeatUrl ? { label: 'Live X Beat', url: safeXBeatUrl } : null
   ].filter(Boolean);
 
   const bioParts = [
@@ -808,7 +823,7 @@ function renderPlayerStatTableRowsHtml(rows = [], playerId = '') {
     .join('');
 }
 
-function renderGameLogSparklineSvg(series = [], activeMetric = null) {
+function renderGameLogSparklineSvg(series = [], activeMetric = null, selectedWk = null) {
   if (!Array.isArray(series) || series.length < 2) return '';
   const numericVals = series
     .filter(x => x && x.val !== null && x.val !== undefined && Number.isFinite(Number(x.val)))
@@ -941,20 +956,44 @@ function renderGameLogSparklineSvg(series = [], activeMetric = null) {
   const midWk = nodes[Math.floor(nodes.length / 2)]?.wk;
   const lastWk = lastNode?.wk;
 
+  const selWkNum = selectedWk != null && selectedWk !== '' ? Number(selectedWk) : null;
+  const selNode = selWkNum != null ? nodes.find(n => Number(n.wk) === selWkNum) || null : null;
+
   const dots = nodes
     .map((n, idx) => {
       const isLast = idx === nodes.length - 1;
-      if (n.isInactive) {
-        return `<circle cx="${n.x.toFixed(1)}" cy="${n.y.toFixed(1)}" r="${isLast ? 3.8 : 3.1}" class="gamelog-spark-dot-inactive" data-spark-inactive="true" data-spark-wk="${esc(String(n.wk))}"><title>${esc(n.tooltip)}</title></circle>`;
-      }
-      if (n.isPending) {
-        return `<circle cx="${n.x.toFixed(1)}" cy="${n.y.toFixed(1)}" r="${isLast ? 3.5 : 2.8}" class="gamelog-spark-dot-pending" data-spark-pending="true" data-spark-wk="${esc(String(n.wk))}"><title>${esc(n.tooltip)}</title></circle>`;
-      }
-      return `<circle cx="${n.x.toFixed(1)}" cy="${n.y.toFixed(1)}" r="${isLast ? 3.8 : 2.3}" class="${isLast ? lastDotCls : 'gamelog-spark-dot'}" data-spark-wk="${esc(String(n.wk))}"><title>${esc(n.tooltip)}</title></circle>`;
+      const isSelected = selNode && Number(selNode.wk) === Number(n.wk);
+      const r = isSelected ? 4.8 : isLast ? 3.8 : n.isInactive ? 3.1 : n.isPending ? 2.8 : 2.5;
+      const cls = n.isInactive
+        ? 'gamelog-spark-dot-inactive'
+        : n.isPending
+          ? 'gamelog-spark-dot-pending'
+          : isSelected
+            ? 'gamelog-spark-dot-selected'
+            : isLast
+              ? lastDotCls
+              : 'gamelog-spark-dot';
+      return `
+        <g class="gamelog-spark-hit" role="button" tabindex="0"
+           data-action="select-gamelog-spark-wk" data-spark-wk="${esc(String(n.wk))}"
+           aria-label="${esc(n.tooltip)}">
+          ${isSelected ? `<line x1="${n.x.toFixed(1)}" y1="${padT}" x2="${n.x.toFixed(1)}" y2="${baseY}" class="gamelog-spark-crosshair"/>` : ''}
+          <circle cx="${n.x.toFixed(1)}" cy="${n.y.toFixed(1)}" r="10" fill="transparent" />
+          <circle cx="${n.x.toFixed(1)}" cy="${n.y.toFixed(1)}" r="${r}" class="${cls}"${n.isInactive ? ' data-spark-inactive="true"' : ''}${n.isPending ? ' data-spark-pending="true"' : ''} data-spark-wk="${esc(String(n.wk))}"><title>${esc(n.tooltip)}</title></circle>
+        </g>
+      `;
     })
     .join('');
 
+  const readoutPillHtml = selNode
+    ? `<div class="gamelog-spark-readout mono" data-spark-readout="true">
+         <span>${esc(selNode.tooltip)}</span>
+         <button type="button" class="gamelog-spark-clear" data-action="select-gamelog-spark-wk" data-spark-wk="" aria-label="Clear selected week">✕</button>
+       </div>`
+    : '';
+
   return `
+    ${readoutPillHtml}
     <div class="gamelog-spark-wrap">
       <svg viewBox="0 0 ${w} ${h}" class="gamelog-spark-svg" role="img" aria-label="${esc(activeMetric?.label || 'Weekly')} trend">
         <defs>
@@ -988,7 +1027,14 @@ function renderGameLogSparklineSvg(series = [], activeMetric = null) {
 function renderStatsTab(
   p,
   statsMode,
-  { gameLogSub = 'games', gameLogTrendMetric = '', gameLogMetricPickerOpen = false, appData = null, teamContext = null } = {}
+  {
+    gameLogSub = 'games',
+    gameLogTrendMetric = '',
+    gameLogMetricPickerOpen = false,
+    gameLogSelectedWeek = null,
+    appData = null,
+    teamContext = null
+  } = {}
 ) {
   const seasons = p.careerSeasons || [];
   const profile = p.statProfile2026 || null;
@@ -996,33 +1042,28 @@ function renderStatsTab(
   const teamAbbr = teamContext?.isRemoteTeam ? teamContext.abbr : getActiveTeamConfig().abbr;
   const scheduleForLog = teamContext?.isRemoteTeam ? [] : appData?.scheduleMatchup?.schedule || [];
 
+  const remoteStatsCross =
+    teamContext?.isRemoteTeam && teamContext?.abbr
+      ? buildCrossTeamLinkAttrs(teamContext.abbr, {
+          tab: 'roster',
+          sub: 'roster',
+          player: p.id || p.name,
+          ppos: p.position || '',
+          ptab: 'stats'
+        })
+      : '';
   const modeToggle = `
     <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
-      <div class="segmented-control compact-seg player-stats-mode-bar" role="tablist" aria-label="Player Stat View Mode" style="flex:1 1 260px;margin:0">
+      <div class="segmented-control compact-seg player-stats-mode-bar" role="tablist" aria-label="Player Stat View Mode" style="flex:1 1 240px;margin:0">
         <button type="button" role="tab" aria-selected="${statsMode === 'gamelog' ? 'true' : 'false'}" class="pill-btn seg-btn ${statsMode === 'gamelog' ? 'active' : ''}" data-action="set-player-stats-mode" data-stats-mode="gamelog"><span>Game Log</span></button>
         <button type="button" role="tab" aria-selected="${statsMode === '2026' ? 'true' : 'false'}" class="pill-btn seg-btn ${statsMode === '2026' ? 'active' : ''}" data-action="set-player-stats-mode" data-stats-mode="2026"><span>${esc(String(seasonYr))}</span></button>
         <button type="button" role="tab" aria-selected="${statsMode === 'career' ? 'true' : 'false'}" class="pill-btn seg-btn ${statsMode === 'career' ? 'active' : ''}" data-action="set-player-stats-mode" data-stats-mode="career"><span>Career (${seasons.length})</span></button>
       </div>
-      <div class="source-link-strip">
-        ${(() => {
-          const remoteStatsCross =
-            teamContext?.isRemoteTeam && teamContext?.abbr
-              ? buildCrossTeamLinkAttrs(teamContext.abbr, {
-                  tab: 'roster',
-                  sub: 'roster',
-                  player: p.id || p.name,
-                  ppos: p.position || '',
-                  ptab: 'stats'
-                })
-              : '';
-          return remoteStatsCross
-            ? `<a ${remoteStatsCross} class="source-chip-link remote-team-site-chip"><span>${esc(teamContext.abbr)} Stats</span>${iconSvg('arrowRight', 10)}</a>`
-            : '';
-        })()}
-        ${p.pfrUrl ? `<a href="${esc(p.pfrUrl)}" target="_blank" rel="noopener noreferrer" class="source-chip-link"><span>PFR Stats</span>${iconSvg('externalLink', 10)}</a>` : ''}
-        <a href="https://github.com/nflverse/nflverse-data" target="_blank" rel="noopener noreferrer" class="source-chip-link"><span>nflverse</span>${iconSvg('externalLink', 10)}</a>
-        <a href="https://nextgenstats.nfl.com/" target="_blank" rel="noopener noreferrer" class="source-chip-link"><span>NextGen</span>${iconSvg('externalLink', 10)}</a>
-      </div>
+      ${
+        remoteStatsCross
+          ? `<a ${remoteStatsCross} class="source-chip-link remote-team-site-chip"><span>${esc(teamContext.abbr)} Stats</span>${iconSvg('arrowRight', 10)}</a>`
+          : ''
+      }
     </div>
   `;
 
@@ -1048,7 +1089,7 @@ function renderStatsTab(
 
     const activeSub = gameLogSub === 'splits' && logModel.splits.length > 0 ? 'splits' : 'games';
     const activeMetric = logModel.activeTrendMetric;
-    const sparkSvg = renderGameLogSparklineSvg(logModel.trendSeries, activeMetric);
+    const sparkSvg = renderGameLogSparklineSvg(logModel.trendSeries, activeMetric, gameLogSelectedWeek);
     const hasMultipleMetrics = (logModel.trendMetrics || []).length > 1;
     const metricJargonHtml = activeMetric?.jargonKey ? jargonInfoIcon(activeMetric.jargonKey) : '';
 
@@ -1129,10 +1170,12 @@ function renderStatsTab(
                     .map(r => {
                       const canJump = Boolean(!teamContext?.isRemoteTeam && r.espnGameId);
                       const resTone = r.res === 'W' ? 'badge-positive' : r.res === 'L' ? 'badge-danger' : 'badge-neutral';
+                      const isSparkSel = gameLogSelectedWeek != null && Number(r.wk) === Number(gameLogSelectedWeek);
                       const rowCls = [
                         canJump ? 'gamelog-row-link' : '',
                         r.isInactive ? 'gamelog-row-inactive' : '',
-                        r.isPendingRow ? 'gamelog-row-pending' : ''
+                        r.isPendingRow ? 'gamelog-row-pending' : '',
+                        isSparkSel ? 'is-spark-selected' : ''
                       ]
                         .filter(Boolean)
                         .join(' ');
@@ -1216,8 +1259,10 @@ function renderStatsTab(
       </div>`;
     }
     const schema = resolveCareerTableSchema(p.position);
+    const careerSparkHtml = renderCareerTrajectorySparklineSvg(seasons, p.position);
     return `
       ${modeToggle}
+      ${careerSparkHtml}
       <section class="card team-stats-card player-stat-section">
         <div class="card-header team-stats-header">
           <div class="card-header-left">
@@ -1369,11 +1414,17 @@ function renderStatsTab(
     })
     .join('');
 
+  const savantProfile = {
+    standardRows: (profile.sections || []).flatMap(s => s.coreRows || []),
+    advancedRows: (profile.sections || []).flatMap(s => s.expandedRows || [])
+  };
+  const savantSlidersHtml = renderSavantPercentileSlidersHtml(savantProfile, p.id);
+
   const footnoteHtml = hasAnyUnqualified
     ? `<div style="font-size:11px;color:var(--text-muted)">* Below full-starter per-game volume threshold; effective placement shown against qualified NFL ${esc(profile.peerGroupLabel || p.position)}.</div>`
     : '';
 
-  return `${modeToggle}${snapBannerHtml}${sectionsHtml}${footnoteHtml}`;
+  return `${modeToggle}${snapBannerHtml}${savantSlidersHtml}${sectionsHtml}${footnoteHtml}`;
 }
 
 function renderContractTab(p, txScenario, teamContext = null) {
@@ -1421,11 +1472,6 @@ function renderContractTab(p, txScenario, teamContext = null) {
     return `<div class="subcard-panel" style="font-size:12.5px;display:flex;flex-direction:column;gap:8px">
       ${capChargeLine}
       <div>${emptyContractCopy}</div>
-      <div>
-        <a href="${esc(fallbackOtcUrl)}" target="_blank" rel="noopener noreferrer" class="source-chip-link">
-          <span>View on OverTheCap</span>${iconSvg('externalLink', 10)}
-        </a>
-      </div>
     </div>`;
   }
 
@@ -1449,20 +1495,17 @@ function renderContractTab(p, txScenario, teamContext = null) {
     )
     .join('');
 
+  const capBarsSvgHtml = renderPlayerContractBarSvg(yrs);
   return `
+    ${capBarsSvgHtml}
     <div>
       <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px">
         <div class="sub-label">Contract Breakdown (${yrs[0].year}–${yrs[yrs.length - 1].year})</div>
-        <div class="source-link-strip">
-          ${
-            remoteCapCross
-              ? `<a ${remoteCapCross} class="source-chip-link remote-team-site-chip"><span>${esc(teamContext.abbr)} Cap</span>${iconSvg('arrowRight', 10)}</a>`
-              : ''
-          }
-          <a href="${esc(fallbackOtcUrl)}" target="_blank" rel="noopener noreferrer" class="source-chip-link">
-            <span>OverTheCap</span>${iconSvg('externalLink', 10)}
-          </a>
-        </div>
+        ${
+          remoteCapCross
+            ? `<div class="source-link-strip"><a ${remoteCapCross} class="source-chip-link remote-team-site-chip"><span>${esc(teamContext.abbr)} Cap</span>${iconSvg('arrowRight', 10)}</a></div>`
+            : ''
+        }
       </div>
       <div class="table-scroll">
         <table class="data-table mono">
@@ -1558,13 +1601,15 @@ function renderHealthTab(
 
   const estSlots = h._estimatedSlots || h.estimatedSlots || {};
   const practiceBoxesHtml = `
-    <div class="kpi-grid" data-practice-days-grid>
-      <div class="kpi-box"><div class="kpi-label">Wednesday</div><div class="kpi-val mono">${renderDossierPracValHtml(h.wed, Boolean(estSlots.wed))}</div></div>
-      <div class="kpi-box"><div class="kpi-label">Thursday</div><div class="kpi-val mono">${renderDossierPracValHtml(h.thu, Boolean(estSlots.thu))}</div></div>
-      <div class="kpi-box"><div class="kpi-label">Friday</div><div class="kpi-val mono">${renderDossierPracValHtml(h.fri, Boolean(estSlots.fri))}</div></div>
+    <div class="subcard-panel dossier-practice-pips-panel" data-practice-days-grid>
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+        <span class="sub-label" style="margin:0">Weekly Practice Progression</span>
+        ${renderPracticePipsHtml({ wed: h.wed, thu: h.thu, fri: h.fri, estimatedSlots: estSlots }, { showDayLabels: true })}
+      </div>
     </div>
   `;
 
+  const irProgressHtml = isIrOrReserve ? renderIrProgressTrackerHtml(h, currentWeek) : '';
   const irDetailHtml = isIrOrReserve
     ? `
     <div class="kpi-grid">
@@ -1583,6 +1628,7 @@ function renderHealthTab(
         </div>
       </div>
     </div>
+    ${irProgressHtml}
     ${isEligibleByStatus ? practiceBoxesHtml : ''}
     `
     : practiceBoxesHtml;
@@ -1662,23 +1708,28 @@ function renderHealthTab(
 
     ${injuryNewsCardHtml}
 
-    <div class="subcard-panel" style="border-color:var(--gold-border);font-size:12.5px" data-player-availability-prior>
-      <strong style="color:var(--gold-bright)">Player Availability Prior:</strong> ${escJargon(h.archetypeNote || 'Standard positional prior.', { excludePlayerId: p.id })}
-    </div>
-
-    <div>
-      <div class="sub-label" style="margin-bottom:4px">Model Factors</div>
-      <ul class="brief-bullets">
-        ${(h.factors || []).map(f => `<li>${escJargon(f, { excludePlayerId: p.id })}</li>`).join('')}
-      </ul>
-    </div>
-
-    ${
-      noteBody
-        ? `<div class="subcard-panel" style="font-size:12.5px">
-            <strong>Beat &amp; Medical Note:</strong> ${escJargon(noteBody, { excludePlayerId: p.id })}
-           </div>`
-        : ''
-    }
+    <details class="compact-details" data-player-availability-prior>
+      <summary class="compact-details-summary">
+        <span>How Play % Is Calculated</span>
+        <span class="mono" style="font-size:10.5px;color:var(--text-muted)">${(h.factors || []).length} factors ▾</span>
+      </summary>
+      <div style="margin-top:8px;display:flex;flex-direction:column;gap:7px">
+        <div class="subcard-panel" style="border-color:var(--gold-border);font-size:12px">
+          <strong style="color:var(--gold-bright)">Player Prior:</strong> ${escJargon(h.archetypeNote || 'Standard positional prior.', { excludePlayerId: p.id })}
+        </div>
+        ${
+          (h.factors || []).length > 0
+            ? `<ul class="brief-bullets" style="margin:0">${(h.factors || []).map(f => `<li>${escJargon(f, { excludePlayerId: p.id })}</li>`).join('')}</ul>`
+            : ''
+        }
+        ${
+          noteBody
+            ? `<div class="subcard-panel" style="font-size:12px">
+                <strong>Medical Note:</strong> ${escJargon(noteBody, { excludePlayerId: p.id })}
+               </div>`
+            : ''
+        }
+      </div>
+    </details>
   `;
 }

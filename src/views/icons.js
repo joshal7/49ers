@@ -122,6 +122,28 @@ const SVG_PATHS = {
   chevronDown: `
     <polyline points="6 9 12 15 18 9"/>
   `,
+  chevronRight: `
+    <polyline points="9 6 15 12 9 18"/>
+  `,
+  chevronLeft: `
+    <polyline points="15 6 9 12 15 18"/>
+  `,
+  bookmark: `
+    <path d="M6 4.5C6 3.67 6.67 3 7.5 3H16.5C17.33 3 18 3.67 18 4.5V21L12 17.2L6 21V4.5Z"/>
+  `,
+  bookmarkFilled: `
+    <path d="M6 4.5C6 3.67 6.67 3 7.5 3H16.5C17.33 3 18 3.67 18 4.5V21L12 17.2L6 21V4.5Z" fill="currentColor" fill-opacity="0.88"/>
+  `,
+  compare: `
+    <path d="M8 7H20M20 7L16.5 3.5M20 7L16.5 10.5"/>
+    <path d="M16 17H4M4 17L7.5 13.5M4 17L7.5 20.5"/>
+  `,
+  field: `
+    <rect x="3" y="4.5" width="18" height="15" rx="2.2" fill="currentColor" fill-opacity="0.12"/>
+    <rect x="3" y="4.5" width="18" height="15" rx="2.2"/>
+    <line x1="12" y1="4.5" x2="12" y2="19.5"/>
+    <circle cx="12" cy="12" r="2.6"/>
+  `,
   search: `
     <circle cx="11" cy="11" r="7"/>
     <line x1="20" y1="20" x2="16.2" y2="16.2"/>

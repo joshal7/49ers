@@ -977,12 +977,12 @@ await test('4. Headless Chrome E2E: Cross-team Matchup opposing player dossiers 
           };
         })()`
       );
-      assert.deepEqual(tabsInfo.tabs, ['overview', 'health', 'stats', 'spider', 'contract'], `${slug}: opposing player dossier must expose all 5 native tabs`);
+      assert.deepEqual(tabsInfo.tabs, ['overview', 'health', 'stats', 'spider', 'contract', 'compare'], `${slug}: opposing player dossier must expose all 6 native tabs`);
       assert.ok(tabsInfo.eyebrow.includes(oppAbbr), `${slug}: dossier eyebrow must show opposing team ${oppAbbr}`);
       assert.notEqual(tabsInfo.statusAttr, 'fallback', `${slug}: opposing player (${oppPlayerTrigger.name} on ${oppAbbr}) should hydrate cleanly from ${oppAbbr}'s live JSON bundle, not fallback`);
 
-      // Switch through Health, Stats, Spider, Contract tabs and verify zero overflow & real content
-      for (const tabKey of ['health', 'stats', 'spider', 'contract']) {
+      // Switch through Health, Stats, Spider, Contract, and VS Compare tabs and verify zero overflow & real content
+      for (const tabKey of ['health', 'stats', 'spider', 'contract', 'compare']) {
         await evalJs(cdp, `document.querySelector('#sheetBody [data-player-tab="${tabKey}"]')?.click()`);
         await new Promise(r => setTimeout(r, 120));
         const bodyLen = await evalJs(cdp, `(document.getElementById('sheetBody')?.textContent || '').trim().length`);

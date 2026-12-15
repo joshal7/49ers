@@ -20,7 +20,7 @@ import {
   setCurrentNavigationContext
 } from './services/crossTeamLinkService.js';
 
-const RUNNING_APP_ASSET_VERSION = '235';
+const RUNNING_APP_ASSET_VERSION = '236';
 
 const ACTIVE_TEAM =
   typeof window !== 'undefined' && window.location
@@ -61,7 +61,7 @@ import {
   evaluateSeasonState,
   resolveHomeDashboardState
 } from './engine/seasonStateMachine.js';
-import { simulateCapScenario } from './engine/capSimulator.js';
+import { simulateCapScenario, formatCompactDollars } from './engine/capSimulator.js';
 import {
   runPlayoffMonteCarlo,
   evaluateSingleRootingGame,
@@ -199,6 +199,10 @@ import {
   renderRootingGameImpactLineHtml
 } from './views/seasonMatchupView.js';
 import { renderAudioAiViewHtml } from './views/audioAiView.js';
+import {
+  computeGmCapPresetMoves,
+  computePlayoffScenarioPreset
+} from './components/uxVisuals.js';
 import {
   renderSettingsSheetHtml,
   renderUniversalSearchSheetHtml,
@@ -478,6 +482,8 @@ const state = {
   newsCategoryFilter: 'all',
   newsSortMode: 'top', // 'top' (default) | 'latest'
   newsTopicFilter: 'all',
+  newsVideoSubFilter: 'all',
+  newsSavedOnly: false,
   newsSearchQuery: '',
   newsSourceFilter: null,
   activeVideosSet: new Set(),
@@ -501,17 +507,29 @@ const state = {
   rosterSort: 'jersey',
   rosterSortDir: 'asc',
   depthMode: 'projected',
+  depthViewMode: 'field', // 'field' | 'list'
+  depthSelectedSlot: '',
   rosterMovesFilter: 'all',
   capSelectedYear: '2026',
   capViewMode: 'sim',
   capFaFilter: 'ALL',
+  capUnitFilter: 'ALL',
+  capShareCopied: false,
+  capPresetNotice: '',
 
   // Season & Temporal state
   seasonSubTab: 'matchup',
   draftSubTab: 'prep',
   userPickedSeasonSubDuringLive: false,
   matchupStatsUnit: 'offense',
+  teamStatsUnit: 'offense',
   statsSubMode: 'ranks',
+  statsQuadrantMode: 'epa',
+  statsQuadrantTeam: '',
+  expandedHealthPlayerIds: new Set(),
+  scheduleFilter: 'upcoming',
+  playoffStandingsCompact: true,
+  playoffShareCopied: false,
   teamPlayersCat: 'rec',
   teamPlayersSortKey: '',
   teamPlayersSortDir: 'desc',
@@ -585,6 +603,14 @@ const state = {
   sheetPlayerGameLogSub: 'games',
   sheetPlayerGameLogMetric: '',
   sheetPlayerGameLogMetricPickerOpen: false,
+  sheetPlayerGameLogSelectedWeek: null,
+  sheetCompareState: {
+    playerB: null,
+    playerBTeamAbbr: '',
+    loading: false,
+    search: '',
+    shareCopied: false
+  },
   sheetPlayerTxScenario: 'cut',
   sheetPlayerMentionsSort: 'top',
   reporterSearch: '',
@@ -854,7 +880,14 @@ function saveSessionNavSnapshot({ reason = 'sw_reload' } = {}) {
       newsSearchQuery: state.newsSearchQuery,
       newsSourceFilter: state.newsSourceFilter,
       matchupStatsUnit: state.matchupStatsUnit,
+      teamStatsUnit: state.teamStatsUnit,
       statsSubMode: state.statsSubMode,
+      statsQuadrantMode: state.statsQuadrantMode,
+      statsQuadrantTeam: state.statsQuadrantTeam,
+      expandedHealthPlayerIds: state.expandedHealthPlayerIds,
+      scheduleFilter: state.scheduleFilter,
+      playoffStandingsCompact: state.playoffStandingsCompact,
+      playoffShareCopied: state.playoffShareCopied,
       teamPlayersCat: state.teamPlayersCat,
       teamPlayersSortKey: state.teamPlayersSortKey,
       teamPlayersSortDir: state.teamPlayersSortDir,
@@ -2325,16 +2358,19 @@ function renderMain({ isBackground = false, forceNewsApply = false, preserveScro
       { baseYear: primaryCapYear }
     );
     const { orderedBlocks } = resolveHomeDashboardState();
-    const mcSimResult = orderedBlocks.includes('playoff_picture') ? getMonteCarloResult() : null;
+    const mcSimResult = orderedBlocks.some(b => b.id === 'playoff_picture') ? getMonteCarloResult() : null;
     nextMainHtml = renderHomeDashboardHtml({
       orderedBlocks,
+      isCustomizingLayout: false,
       appData: state.appData,
       simCapResult: homeSimCapResult,
       mcSimResult,
       filteredRawItems,
       userPrefs: state.prefs,
       activeVideosSet: state.activeVideosSet,
-      sessionLastVisitedAt: state.sessionLastVisitedAt
+      sessionLastVisitedAt: state.sessionLastVisitedAt,
+      allEpisodes: getAllEpisodes(),
+      audioState: state.audioState
     });
   } else if (tab === 'news') {
     const filteredRawItems = filterNewsByUserPrefs(
@@ -2347,11 +2383,15 @@ function renderMain({ isBackground = false, forceNewsApply = false, preserveScro
       newsCategoryFilter: state.newsCategoryFilter,
       newsSortMode: state.newsSortMode,
       newsTopicFilter: state.newsTopicFilter,
+      newsVideoSubFilter: state.newsVideoSubFilter,
+      newsSavedOnly: state.newsSavedOnly,
       newsSearchQuery: state.newsSearchQuery,
       newsSourceFilter: state.newsSourceFilter,
       filteredRawItems,
       reportersById: reportersMap,
       activeVideosSet: state.activeVideosSet,
+      allEpisodes: getAllEpisodes(),
+      audioState: state.audioState,
       userPrefs: state.prefs,
       lastWireSyncAt: state.lastWireSyncAt || state.appData.meta?.updatedAt,
       isSyncingWire: state.isSyncingWire,
@@ -2368,10 +2408,15 @@ function renderMain({ isBackground = false, forceNewsApply = false, preserveScro
       rosterSort: state.rosterSort,
       rosterSortDir: state.rosterSortDir,
       depthMode: state.depthMode,
+      depthViewMode: state.depthViewMode,
+      depthSelectedSlot: state.depthSelectedSlot,
       rosterMovesFilter: state.rosterMovesFilter,
       capSelectedYear: activeCapYear,
       capViewMode: state.capViewMode,
       capFaFilter: state.capFaFilter,
+      capUnitFilter: state.capUnitFilter,
+      capShareCopied: state.capShareCopied,
+      capPresetNotice: state.capPresetNotice,
       appData: state.appData,
       simCapResult: rosterSimCapResult,
       userCapMoves: activeYearMoves
@@ -2436,7 +2481,14 @@ function renderMain({ isBackground = false, forceNewsApply = false, preserveScro
       schedulePrevExpanded: state.schedulePrevExpanded,
       expandedRootingWeeks: state.expandedRootingWeeks,
       matchupStatsUnit: state.matchupStatsUnit,
+      teamStatsUnit: state.teamStatsUnit,
       statsSubMode: state.statsSubMode,
+      statsQuadrantMode: state.statsQuadrantMode,
+      statsQuadrantTeam: state.statsQuadrantTeam,
+      expandedHealthPlayerIds: state.expandedHealthPlayerIds,
+      scheduleFilter: state.scheduleFilter,
+      playoffStandingsCompact: state.playoffStandingsCompact,
+      playoffShareCopied: state.playoffShareCopied,
       teamPlayersCat: state.teamPlayersCat,
       teamPlayersSortKey: state.teamPlayersSortKey,
       teamPlayersSortDir: state.teamPlayersSortDir,
@@ -3189,6 +3241,64 @@ function closeVideoLightbox() {
   scheduleFeedAutoplayEvaluation();
 }
 
+function collectFeedVideoReelQueue(currentStage = null) {
+  const stages = Array.from(document.querySelectorAll('#mainView .feed-video-stage[data-autoplay-video]'));
+  const queue = [];
+  let startIdx = 0;
+  stages.forEach(st => {
+    const kind = st.getAttribute('data-autoplay-video') || 'native';
+    const card = st.closest('.brief-card');
+    const author = card?.querySelector('.wire-author-single-link, .wire-author-label')?.textContent?.trim() || '';
+    const headline = card?.querySelector('.wire-card-headline')?.textContent?.trim()?.slice(0, 120) || '';
+    if (kind === 'youtube') {
+      const videoId = st.getAttribute('data-yt-video-id') || '';
+      if (!videoId) return;
+      if (st === currentStage) startIdx = queue.length;
+      queue.push({
+        kind: 'youtube',
+        videoId,
+        startSec: Number(st.getAttribute('data-yt-start') || 0),
+        title: st.getAttribute('data-yt-title') || headline || 'Video',
+        author,
+        watchUrl: st.getAttribute('data-watch-url') || `https://www.youtube.com/watch?v=${encodeURIComponent(videoId)}`,
+        provider: 'YouTube',
+        sourceStage: st
+      });
+    } else {
+      const v = st.querySelector('video[data-autoplay-el="1"]');
+      const src = v?.currentSrc || v?.getAttribute('src') || '';
+      if (!src) return;
+      if (st === currentStage) startIdx = queue.length;
+      queue.push({
+        kind: 'native',
+        src,
+        poster: v?.getAttribute('poster') || '',
+        title: headline || 'Highlight Clip',
+        author,
+        watchUrl: v?.getAttribute('data-watch-url') || '',
+        provider: v?.getAttribute('data-provider') || 'Source',
+        isGif: v?.dataset?.isGif === '1',
+        sourceVideo: v,
+        sourceStage: st
+      });
+    }
+  });
+  return { queue, startIdx };
+}
+
+function stepVideoLightbox(delta) {
+  const cur = state.videoLightbox;
+  if (!cur?.queue || cur.queue.length < 2) return;
+  const nextIdx = (cur.queueIdx + delta + cur.queue.length) % cur.queue.length;
+  const item = cur.queue[nextIdx];
+  if (!item) return;
+  openVideoLightbox({
+    ...item,
+    queue: cur.queue,
+    queueIdx: nextIdx
+  });
+}
+
 function openVideoLightbox({
   kind = 'native',
   src = '',
@@ -3196,20 +3306,55 @@ function openVideoLightbox({
   videoId = '',
   startSec = 0,
   title = 'Video',
+  author = '',
   watchUrl = '',
   provider = 'Source',
   isGif = false,
   currentTime = 0,
   sourceVideo = null,
-  sourceStage = null
+  sourceStage = null,
+  queue = null,
+  queueIdx = 0
 }) {
   const backdrop = document.getElementById('videoLightboxBackdrop');
   const stageEl = document.getElementById('videoLightboxStage');
   const footerEl = document.getElementById('videoLightboxFooter');
+  const metaEl = document.getElementById('videoLightboxMeta');
+  const prevBtn = document.getElementById('videoLightboxPrevBtn');
+  const nextBtn = document.getElementById('videoLightboxNextBtn');
   if (!backdrop || !stageEl) return;
 
   pauseAllFeedAutoplayVideos();
-  state.videoLightbox = { kind, src, videoId, sourceVideo, sourceStage };
+  let resolvedQueue = Array.isArray(queue) && queue.length > 0 ? queue : null;
+  let resolvedIdx = Number(queueIdx || 0);
+  if (!resolvedQueue && sourceStage) {
+    const collected = collectFeedVideoReelQueue(sourceStage);
+    if (collected.queue.length > 1) {
+      resolvedQueue = collected.queue;
+      resolvedIdx = collected.startIdx;
+    }
+  }
+  state.videoLightbox = { kind, src, videoId, sourceVideo, sourceStage, queue: resolvedQueue, queueIdx: resolvedIdx };
+
+  if (prevBtn) prevBtn.hidden = !(resolvedQueue && resolvedQueue.length > 1);
+  if (nextBtn) nextBtn.hidden = !(resolvedQueue && resolvedQueue.length > 1);
+  if (metaEl) {
+    const countTxt = resolvedQueue && resolvedQueue.length > 1 ? `Clip ${resolvedIdx + 1} / ${resolvedQueue.length}` : '';
+    const metaTitle = title || '';
+    if (countTxt || author || metaTitle) {
+      metaEl.hidden = false;
+      metaEl.innerHTML = `
+        <div class="video-lightbox-meta-top mono">
+          ${countTxt ? `<span class="badge badge-gold">${esc(countTxt)}</span>` : ''}
+          ${author ? `<span>${esc(author)}</span>` : ''}
+        </div>
+        ${metaTitle ? `<div class="video-lightbox-meta-title">${esc(metaTitle.slice(0, 110))}</div>` : ''}
+      `;
+    } else {
+      metaEl.hidden = true;
+      metaEl.innerHTML = '';
+    }
+  }
 
   if (kind === 'youtube' && videoId) {
     const safeOrigin =
@@ -3775,6 +3920,7 @@ async function openOpponentPlayerSheet({
       state.sheetPlayerGameLogSub = 'games';
       state.sheetPlayerGameLogMetric = '';
       state.sheetPlayerGameLogMetricPickerOpen = false;
+      resetPlayerSheetTransientUx();
       state.sheetPlayerTxScenario = 'cut';
       state.sheetPlayerMentionsSort = 'top';
       renderSheet();
@@ -3813,6 +3959,7 @@ async function openOpponentPlayerSheet({
       state.sheetPlayerGameLogSub = 'games';
       state.sheetPlayerGameLogMetric = '';
       state.sheetPlayerGameLogMetricPickerOpen = false;
+      resetPlayerSheetTransientUx();
       state.sheetPlayerTxScenario = 'cut';
       state.sheetPlayerMentionsSort = 'top';
     }
@@ -3838,6 +3985,7 @@ async function openOpponentPlayerSheet({
     state.sheetPlayerGameLogSub = 'games';
     state.sheetPlayerGameLogMetric = '';
     state.sheetPlayerGameLogMetricPickerOpen = false;
+    resetPlayerSheetTransientUx();
     state.sheetPlayerTxScenario = 'cut';
     state.sheetPlayerMentionsSort = 'top';
   }
@@ -3887,6 +4035,127 @@ async function openOpponentPlayerSheet({
     };
   }
   requestBackgroundRender({ sheet: true, preserveSheetScroll: true });
+}
+
+function resetPlayerSheetTransientUx() {
+  state.sheetPlayerGameLogSelectedWeek = null;
+  state.sheetCompareState = {
+    playerB: null,
+    playerBTeamAbbr: '',
+    loading: false,
+    search: '',
+    shareCopied: false
+  };
+}
+
+function triggerSimDeltaPulse(selector = '[data-pulse-on-sim]') {
+  if (typeof document === 'undefined') return;
+  const els = document.querySelectorAll(selector);
+  els.forEach(el => {
+    el.classList.remove('is-pulsing');
+    void el.offsetWidth;
+    el.classList.add('is-pulsing');
+    setTimeout(() => el.classList.remove('is-pulsing'), 620);
+  });
+}
+
+function buildPlayerCompareContext(playerA, teamAbbr = ACTIVE_TEAM.abbr) {
+  const cs = state.sheetCompareState || {
+    playerB: null,
+    playerBTeamAbbr: '',
+    loading: false,
+    search: '',
+    shareCopied: false
+  };
+  if (!playerA) return { ...cs, suggestions: [], searchMatches: [] };
+  const localPlayers = Array.isArray(state.appData?.roster?.players) ? state.appData.roster.players : [];
+  const peerDir = state.appData?.roster?.peerDirectory && typeof state.appData.roster.peerDirectory === 'object'
+    ? state.appData.roster.peerDirectory
+    : {};
+  const oppAbbr = String(state.appData?.scheduleMatchup?.upcomingMatchup?.oppAbbr || '').toUpperCase();
+  const posA = String(playerA.position || '').toUpperCase();
+  const nameANorm = String(playerA.name || '').trim().toLowerCase();
+  const teamANorm = String(teamAbbr || ACTIVE_TEAM.abbr).toUpperCase();
+
+  const samePosGroup = (p1, p2) => {
+    const a = String(p1 || '').toUpperCase();
+    const b = String(p2 || '').toUpperCase();
+    if (!a || !b) return false;
+    if (a === b) return true;
+    const edgeSet = new Set(['DE', 'EDGE', 'OLB', 'DL']);
+    const dtSet = new Set(['DT', 'NT', 'DL']);
+    const dbSet = new Set(['CB', 'S', 'FS', 'SS', 'DB']);
+    const olSet = new Set(['OT', 'T', 'LT', 'RT', 'OG', 'G', 'LG', 'RG', 'C', 'OL']);
+    const groups = [edgeSet, dtSet, dbSet, olSet];
+    return groups.some(g => g.has(a) && g.has(b));
+  };
+
+  const suggestions = [];
+  const seenKeys = new Set([`${teamANorm}:${nameANorm}`]);
+  const pushSuggestion = item => {
+    const k = `${String(item.teamAbbr || '').toUpperCase()}:${String(item.name || '').trim().toLowerCase()}`;
+    if (!item.name || seenKeys.has(k)) return;
+    seenKeys.add(k);
+    suggestions.push(item);
+  };
+
+  const localSamePos = localPlayers
+    .filter(p => p && p.id !== playerA.id && samePosGroup(p.position, posA))
+    .sort((a, b) => Number(b.primarySnapPct || 0) - Number(a.primarySnapPct || 0));
+  for (const p of localSamePos.slice(0, teamANorm === ACTIVE_TEAM.abbr ? 2 : 3)) {
+    pushSuggestion({ id: p.id, name: p.name, pos: p.position, teamAbbr: ACTIVE_TEAM.abbr });
+  }
+
+  const peerList = Object.entries(peerDir).map(([gsisId, v]) => ({
+    id: v?.sfPlayerId || gsisId,
+    name: v?.name || '',
+    pos: String(v?.pos || v?.position || '').toUpperCase(),
+    teamAbbr: String(v?.team || v?.teamAbbr || '').toUpperCase()
+  })).filter(x => x.name && x.teamAbbr);
+
+  const oppPeers = oppAbbr
+    ? peerList.filter(p => p.teamAbbr === oppAbbr && samePosGroup(p.pos, posA))
+    : [];
+  for (const p of oppPeers.slice(0, 2)) pushSuggestion(p);
+
+  const otherPeers = peerList.filter(p => p.teamAbbr !== teamANorm && samePosGroup(p.pos, posA));
+  for (const p of otherPeers) {
+    if (suggestions.length >= 6) break;
+    pushSuggestion(p);
+  }
+  if (suggestions.length < 4) {
+    for (const p of localPlayers.filter(x => x && x.id !== playerA.id).sort((a, b) => Number(b.primarySnapPct || 0) - Number(a.primarySnapPct || 0)).slice(0, 6)) {
+      if (suggestions.length >= 6) break;
+      pushSuggestion({ id: p.id, name: p.name, pos: p.position, teamAbbr: ACTIVE_TEAM.abbr });
+    }
+  }
+
+  const q = String(cs.search || '').trim().toLowerCase();
+  const searchMatches = [];
+  if (q) {
+    const matchSeen = new Set([`${teamANorm}:${nameANorm}`]);
+    const pool = [
+      ...localPlayers.map(p => ({ id: p.id, name: p.name, pos: p.position, teamAbbr: ACTIVE_TEAM.abbr, snap: Number(p.primarySnapPct || 0) })),
+      ...peerList.map(p => ({ ...p, snap: 50 }))
+    ];
+    for (const item of pool) {
+      const k = `${item.teamAbbr}:${String(item.name || '').toLowerCase()}`;
+      if (matchSeen.has(k)) continue;
+      const hay = `${item.name} ${item.pos} ${item.teamAbbr}`.toLowerCase();
+      if (!hay.includes(q)) continue;
+      matchSeen.add(k);
+      const starts = String(item.name || '').toLowerCase().startsWith(q) ? 2 : 0;
+      const posBoost = samePosGroup(item.pos, posA) ? 1 : 0;
+      searchMatches.push({ ...item, _score: starts * 100 + posBoost * 40 + item.snap });
+    }
+    searchMatches.sort((a, b) => b._score - a._score);
+  }
+
+  return {
+    ...cs,
+    suggestions: suggestions.slice(0, 6),
+    searchMatches: searchMatches.slice(0, 10)
+  };
 }
 
 function renderSheet({ preserveScroll = false } = {}) {
@@ -3979,6 +4248,8 @@ function renderSheet({ preserveScroll = false } = {}) {
           gameLogSub: state.sheetPlayerGameLogSub,
           gameLogTrendMetric: state.sheetPlayerGameLogMetric,
           gameLogMetricPickerOpen: state.sheetPlayerGameLogMetricPickerOpen,
+          gameLogSelectedWeek: state.sheetPlayerGameLogSelectedWeek,
+          compareState: buildPlayerCompareContext(player, remoteCtx.teamMeta.abbr),
           txScenario: state.sheetPlayerTxScenario,
           mentionsSortMode: state.sheetPlayerMentionsSort,
           rawStream: merged.rawStream,
@@ -4021,6 +4292,8 @@ function renderSheet({ preserveScroll = false } = {}) {
         gameLogSub: state.sheetPlayerGameLogSub,
         gameLogTrendMetric: state.sheetPlayerGameLogMetric,
         gameLogMetricPickerOpen: state.sheetPlayerGameLogMetricPickerOpen,
+        gameLogSelectedWeek: state.sheetPlayerGameLogSelectedWeek,
+        compareState: buildPlayerCompareContext(player, ACTIVE_TEAM.abbr),
         txScenario: state.sheetPlayerTxScenario,
         mentionsSortMode: state.sheetPlayerMentionsSort,
         rawStream: state.appData?.news?.rawStream || [],
@@ -4778,10 +5051,22 @@ function bindEvents() {
   );
 
   document.addEventListener('keydown', e => {
-    if (state.videoLightbox && e.key === 'Escape') {
-      e.preventDefault();
-      closeVideoLightbox();
-      return;
+    if (state.videoLightbox) {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        closeVideoLightbox();
+        return;
+      }
+      if (e.key === 'ArrowLeft') {
+        e.preventDefault();
+        stepVideoLightbox(-1);
+        return;
+      }
+      if (e.key === 'ArrowRight') {
+        e.preventDefault();
+        stepVideoLightbox(1);
+        return;
+      }
     }
     if (state.imageLightbox) {
       if (e.key === 'Escape') {
@@ -4925,6 +5210,20 @@ function bindEvents() {
       e.preventDefault();
       e.stopPropagation();
       closeVideoLightbox();
+      return;
+    }
+    const vidLbPrevBtn = e.target.closest('[data-action="video-lightbox-prev"]');
+    if (vidLbPrevBtn) {
+      e.preventDefault();
+      e.stopPropagation();
+      stepVideoLightbox(-1);
+      return;
+    }
+    const vidLbNextBtn = e.target.closest('[data-action="video-lightbox-next"]');
+    if (vidLbNextBtn) {
+      e.preventDefault();
+      e.stopPropagation();
+      stepVideoLightbox(1);
       return;
     }
     if (e.target && e.target.id === 'videoLightboxBackdrop') {
@@ -5398,6 +5697,7 @@ function bindEvents() {
           state.sheetMode = 'player';
           state.sheetPlayerId = target.id;
           state.sheetPlayerTab = 'overview';
+          resetPlayerSheetTransientUx();
           state.sheetPlayerMentionsSort = 'top';
           renderSheet();
         }
@@ -5512,6 +5812,54 @@ function bindEvents() {
         const nextTopic = btn.getAttribute('data-topic-key') || 'all';
         state.newsTopicFilter = state.newsTopicFilter === nextTopic ? 'all' : nextTopic;
         renderMain();
+        break;
+      }
+
+      case 'set-news-video-sub': {
+        const nextSub = btn.getAttribute('data-video-sub') || 'all';
+        state.newsVideoSubFilter = ['all', 'highlights', 'pressers', 'micd'].includes(nextSub) ? nextSub : 'all';
+        renderMain();
+        break;
+      }
+
+      case 'toggle-save-news-item': {
+        const saveKey = btn.getAttribute('data-save-key');
+        if (saveKey) {
+          const cur = new Set(Array.isArray(state.prefs.savedNewsKeys) ? state.prefs.savedNewsKeys : []);
+          if (cur.has(saveKey)) cur.delete(saveKey);
+          else cur.add(saveKey);
+          state.prefs.savedNewsKeys = [...cur].slice(-200);
+          if (state.prefs.savedNewsKeys.length === 0) state.newsSavedOnly = false;
+          saveUserPrefs(state.prefs);
+          renderMain({ preserveScrollAnchor: true });
+        }
+        break;
+      }
+
+      case 'toggle-news-saved-filter': {
+        state.newsSavedOnly = !state.newsSavedOnly;
+        renderMain();
+        break;
+      }
+
+      case 'share-news-item': {
+        const shareUrl = btn.getAttribute('data-share-url') || window.location.href;
+        const shareTitle = btn.getAttribute('data-share-title') || ACTIVE_TEAM.brandName;
+        const res = await shareItemNatively({
+          title: shareTitle,
+          text: `${shareTitle} — ${ACTIVE_TEAM.brandName}`,
+          url: shareUrl
+        });
+        if (res.method === 'clipboard') {
+          const labelSpan = btn.querySelector('span');
+          if (labelSpan) {
+            const orig = labelSpan.textContent;
+            labelSpan.textContent = 'Copied!';
+            setTimeout(() => {
+              if (labelSpan.isConnected) labelSpan.textContent = orig;
+            }, 1600);
+          }
+        }
         break;
       }
 
@@ -5663,6 +6011,67 @@ function bindEvents() {
         renderMain();
         break;
 
+      case 'set-depth-view-mode':
+        state.depthViewMode = btn.getAttribute('data-depth-view') === 'list' ? 'list' : 'field';
+        renderMain();
+        break;
+
+      case 'select-depth-field-slot': {
+        const slot = btn.getAttribute('data-slot-label') || '';
+        state.depthSelectedSlot = state.depthSelectedSlot === slot ? '' : slot;
+        renderMain({ preserveScrollAnchor: true });
+        break;
+      }
+
+      case 'clear-depth-field-slot':
+        state.depthSelectedSlot = '';
+        renderMain({ preserveScrollAnchor: true });
+        break;
+
+      case 'set-cap-unit-filter': {
+        const unit = btn.getAttribute('data-cap-unit') || 'ALL';
+        state.capUnitFilter = state.capUnitFilter === unit ? 'ALL' : unit;
+        renderMain({ preserveScrollAnchor: true });
+        break;
+      }
+
+      case 'apply-cap-preset': {
+        const presetId = btn.getAttribute('data-cap-preset') || 'max_space';
+        const yr = state.capSelectedYear || '2026';
+        const res = computeGmCapPresetMoves(state.appData?.cap, yr, presetId);
+        setCapMovesForYear(yr, res.moves || {});
+        const moveCnt = Object.keys(res.moves || {}).length;
+        state.capPresetNotice = moveCnt > 0 ? `${res.label}: ${moveCnt} move${moveCnt === 1 ? '' : 's'} modeled` : `${res.label}: no eligible moves in ${yr}`;
+        saveUserPrefs(state.prefs);
+        renderMain();
+        triggerSimDeltaPulse('[data-pulse-on-sim]');
+        break;
+      }
+
+      case 'share-cap-plan': {
+        const yr = state.capSelectedYear || '2026';
+        const activeMoves = getCapMovesForYear(yr);
+        const moveCount = Object.keys(activeMoves).length;
+        const simRes = simulateCapScenario(state.appData?.cap, activeMoves, { baseYear: yr });
+        const spaceNum = simRes?.summary?.updatedCapSpace ?? state.appData?.cap?.years?.[yr]?.teamCapSpace ?? 0;
+        const spaceTxt = formatCompactDollars(spaceNum, true);
+        const shareText = `${ACTIVE_TEAM.fullName} ${yr} Armchair GM Plan: ${spaceTxt} projected cap space (${moveCount} move${moveCount === 1 ? '' : 's'}) on ${ACTIVE_TEAM.domain}`;
+        await shareItemNatively({
+          title: `${ACTIVE_TEAM.nickname} ${yr} Cap Plan`,
+          text: shareText,
+          url: window.location.href
+        });
+        state.capShareCopied = true;
+        renderMain({ preserveScrollAnchor: true });
+        setTimeout(() => {
+          state.capShareCopied = false;
+          if (state.activeNavTab === 'roster' && state.rosterSubTab === 'cap') {
+            requestBackgroundRender({ main: true });
+          }
+        }, 2100);
+        break;
+      }
+
       case 'set-cap-year': {
         const nextYr = btn.getAttribute('data-cap-year');
         if (nextYr && state.appData?.cap?.years?.[nextYr]) {
@@ -5686,6 +6095,7 @@ function bindEvents() {
           state.sheetPlayerGameLogSub = 'games';
           state.sheetPlayerGameLogMetric = '';
           state.sheetPlayerGameLogMetricPickerOpen = false;
+          resetPlayerSheetTransientUx();
           state.sheetPlayerMentionsSort = 'top';
           renderSheet();
         }
@@ -5768,6 +6178,116 @@ function bindEvents() {
         renderSheet();
         break;
 
+      case 'select-gamelog-spark-wk': {
+        const rawWk = btn.getAttribute('data-spark-wk') || '';
+        const nextWk = rawWk ? Number(rawWk) : null;
+        state.sheetPlayerGameLogSelectedWeek =
+          nextWk != null && Number.isFinite(nextWk) && state.sheetPlayerGameLogSelectedWeek !== nextWk ? nextWk : null;
+        renderSheet({ preserveScroll: true });
+        break;
+      }
+
+      case 'clear-compare-player': {
+        state.sheetCompareState = {
+          ...(state.sheetCompareState || {}),
+          playerB: null,
+          playerBTeamAbbr: '',
+          loading: false,
+          shareCopied: false
+        };
+        renderSheet({ preserveScroll: true });
+        break;
+      }
+
+      case 'select-compare-player': {
+        const cmpId = btn.getAttribute('data-compare-id') || '';
+        const cmpTeam = String(btn.getAttribute('data-compare-team') || ACTIVE_TEAM.abbr).toUpperCase();
+        const cmpName = btn.getAttribute('data-compare-name') || '';
+        const cmpPos = btn.getAttribute('data-compare-pos') || '';
+        if (cmpTeam === ACTIVE_TEAM.abbr) {
+          const found =
+            (cmpId && getPlayerById(cmpId)) ||
+            findPlayerInTeamRoster(state.appData?.roster?.players, { playerId: cmpId, name: cmpName, position: cmpPos });
+          if (found) {
+            state.sheetCompareState = {
+              ...(state.sheetCompareState || {}),
+              playerB: found,
+              playerBTeamAbbr: ACTIVE_TEAM.abbr,
+              loading: false,
+              search: '',
+              shareCopied: false
+            };
+            renderSheet({ preserveScroll: true });
+          }
+        } else {
+          const teamMeta = resolveNflTeamMeta(cmpTeam);
+          if (teamMeta) {
+            const cached = getCachedRemoteTeamBundle(teamMeta);
+            const resolveFromBundle = b =>
+              findPlayerInTeamRoster(b?.appData?.roster?.players, { playerId: cmpId, name: cmpName, position: cmpPos }) ||
+              buildOpponentSeedPlayer({ teamMeta, playerId: cmpId, playerName: cmpName, extraSeed: { id: cmpId, name: cmpName, position: cmpPos } });
+            if (cached?.ok) {
+              state.sheetCompareState = {
+                ...(state.sheetCompareState || {}),
+                playerB: resolveFromBundle(cached),
+                playerBTeamAbbr: teamMeta.abbr,
+                loading: false,
+                search: '',
+                shareCopied: false
+              };
+              renderSheet({ preserveScroll: true });
+            } else {
+              state.sheetCompareState = {
+                ...(state.sheetCompareState || {}),
+                playerB: null,
+                playerBTeamAbbr: teamMeta.abbr,
+                loading: true,
+                search: '',
+                shareCopied: false
+              };
+              renderSheet({ preserveScroll: true });
+              const bundle = await fetchRemoteTeamBundle(teamMeta);
+              if (state.sheetMode === 'player' && state.sheetPlayerTab === 'compare') {
+                state.sheetCompareState = {
+                  ...(state.sheetCompareState || {}),
+                  playerB: resolveFromBundle(bundle),
+                  playerBTeamAbbr: teamMeta.abbr,
+                  loading: false,
+                  search: '',
+                  shareCopied: false
+                };
+                renderSheet({ preserveScroll: true });
+              }
+            }
+          }
+        }
+        break;
+      }
+
+      case 'share-player-compare': {
+        const pA = state.sheetRemoteContext?.remotePlayer || state.sheetRemoteContext?.seedPlayer || getPlayerById(state.sheetPlayerId);
+        const pB = state.sheetCompareState?.playerB;
+        if (pA && pB) {
+          const txt = `${pA.name} (${pA.position}) vs ${pB.name} (${pB.position} · ${state.sheetCompareState?.playerBTeamAbbr || ACTIVE_TEAM.abbr}) 1v1 breakdown on ${ACTIVE_TEAM.domain}`;
+          await shareItemNatively({
+            title: `${pA.name} vs ${pB.name}`,
+            text: txt,
+            url: window.location.href
+          });
+          state.sheetCompareState = { ...(state.sheetCompareState || {}), shareCopied: true };
+          renderSheet({ preserveScroll: true });
+          setTimeout(() => {
+            if (state.sheetCompareState) {
+              state.sheetCompareState.shareCopied = false;
+              if (state.sheetMode === 'player' && state.sheetPlayerTab === 'compare') {
+                requestBackgroundRender({ sheet: true, preserveSheetScroll: true });
+              }
+            }
+          }, 2100);
+        }
+        break;
+      }
+
       case 'apply-ai-cap-blueprint': {
         const targetYr = state.capSelectedYear || '2026';
         const nextMoves = {};
@@ -5795,8 +6315,10 @@ function bindEvents() {
       case 'reset-cap-moves': {
         const targetYr = state.capSelectedYear || '2026';
         setCapMovesForYear(targetYr, {});
+        state.capPresetNotice = '';
         saveUserPrefs(state.prefs);
         renderMain();
+        triggerSimDeltaPulse('[data-pulse-on-sim]');
         break;
       }
 
@@ -5824,6 +6346,70 @@ function bindEvents() {
       case 'set-matchup-stats-unit': {
         state.matchupStatsUnit = btn.getAttribute('data-unit-id') || 'offense';
         renderMain();
+        break;
+      }
+
+      case 'set-team-stats-unit': {
+        const nextUnit = btn.getAttribute('data-unit-id') || 'offense';
+        state.teamStatsUnit = ['offense', 'defense', 'special_teams', 'discipline'].includes(nextUnit) ? nextUnit : 'offense';
+        renderMain({ preserveScrollAnchor: true });
+        break;
+      }
+
+      case 'set-stats-quadrant-mode': {
+        state.statsQuadrantMode = btn.getAttribute('data-quad-mode') === 'ppg' ? 'ppg' : 'epa';
+        renderMain({ preserveScrollAnchor: true });
+        break;
+      }
+
+      case 'select-quadrant-team': {
+        const abbr = String(btn.getAttribute('data-quad-team') || '').toUpperCase();
+        state.statsQuadrantTeam = state.statsQuadrantTeam === abbr ? '' : abbr;
+        renderMain({ preserveScrollAnchor: true });
+        break;
+      }
+
+      case 'toggle-health-row-news': {
+        const pid = btn.getAttribute('data-player-id') || '';
+        if (pid) {
+          if (state.expandedHealthPlayerIds.has(pid)) state.expandedHealthPlayerIds.delete(pid);
+          else state.expandedHealthPlayerIds.add(pid);
+          renderMain({ preserveScrollAnchor: true });
+        }
+        break;
+      }
+
+      case 'set-schedule-filter': {
+        const nextF = btn.getAttribute('data-schedule-filter') || 'upcoming';
+        state.scheduleFilter = ['upcoming', 'all', 'home', 'away', 'division'].includes(nextF) ? nextF : 'upcoming';
+        renderMain();
+        break;
+      }
+
+      case 'scroll-schedule-week': {
+        const wk = btn.getAttribute('data-schedule-week');
+        if (wk) {
+          const findRow = () =>
+            document.querySelector(`[data-schedule-row-week="${CSS?.escape ? CSS.escape(wk) : wk}"]`) ||
+            document.querySelector(`tr[data-schedule-week="${CSS?.escape ? CSS.escape(wk) : wk}"]`);
+          let row = findRow();
+          const prevDet = row?.closest?.('details[data-schedule-previous-games]');
+          if (prevDet && !prevDet.open) {
+            prevDet.open = true;
+            state.schedulePrevExpanded = true;
+          } else if (!row && state.scheduleFilter !== 'all') {
+            state.scheduleFilter = 'all';
+            renderMain();
+            row = findRow();
+          }
+          if (row) {
+            row.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            row.classList.remove('is-pulsing');
+            void row.offsetWidth;
+            row.classList.add('is-pulsing');
+            setTimeout(() => row.classList.remove('is-pulsing'), 900);
+          }
+        }
         break;
       }
 
@@ -6000,6 +6586,7 @@ function bindEvents() {
           state.sheetMode = 'player';
           state.sheetPlayerId = targetPlayer.id;
           state.sheetPlayerTab = 'stats';
+          resetPlayerSheetTransientUx();
           state.sheetPlayerMentionsSort = 'top';
           renderSheet();
         }
@@ -6033,6 +6620,7 @@ function bindEvents() {
           }
           saveUserPrefs(state.prefs);
           renderMain();
+          triggerSimDeltaPulse('[data-pulse-on-sim]');
         }
         break;
       }
@@ -6041,7 +6629,50 @@ function bindEvents() {
         state.prefs.playoffForcedWinners = {};
         saveUserPrefs(state.prefs);
         renderMain();
+        triggerSimDeltaPulse('[data-pulse-on-sim]');
         break;
+
+      case 'toggle-playoff-standings-cols':
+        state.playoffStandingsCompact = !state.playoffStandingsCompact;
+        renderMain({ preserveScrollAnchor: true });
+        break;
+
+      case 'apply-playoff-preset': {
+        const preset = btn.getAttribute('data-playoff-preset') || 'wins_out';
+        const pp = state.appData?.seasonal?.playoffPicture;
+        const baseRows = Array.isArray(pp?.rootingLeverage) ? pp.rootingLeverage : [];
+        const remGames = Array.isArray(pp?.simulatorInputs?.remainingGames) ? pp.simulatorInputs.remainingGames : [];
+        const combined = baseRows.length > 0 ? baseRows : remGames;
+        const nextOverrides = computePlayoffScenarioPreset(combined, ACTIVE_TEAM.abbr, preset);
+        state.prefs.playoffForcedWinners = nextOverrides;
+        saveUserPrefs(state.prefs);
+        renderMain();
+        triggerSimDeltaPulse('[data-pulse-on-sim]');
+        break;
+      }
+
+      case 'share-playoff-sim': {
+        const mcRes = getMonteCarloResult();
+        const poPct = mcRes?.targetSummary?.playoffPct ?? 0;
+        const divPct = mcRes?.targetSummary?.divisionPct ?? 0;
+        const byePct = mcRes?.targetSummary?.oneSeedPct ?? 0;
+        const cnt = Object.keys(state.prefs.playoffForcedWinners || {}).length;
+        const txt = `${ACTIVE_TEAM.fullName} Playoff Sim (${cnt} picks): Make Playoffs ${Number(poPct).toFixed(1)}% · Win Div ${Number(divPct).toFixed(1)}% · #1 Seed ${Number(byePct).toFixed(1)}% on ${ACTIVE_TEAM.domain}`;
+        await shareItemNatively({
+          title: `${ACTIVE_TEAM.nickname} Playoff Scenario`,
+          text: txt,
+          url: window.location.href
+        });
+        state.playoffShareCopied = true;
+        renderMain({ preserveScrollAnchor: true });
+        setTimeout(() => {
+          state.playoffShareCopied = false;
+          if (state.activeNavTab === 'season' && state.seasonSubTab === 'playoffs') {
+            requestBackgroundRender({ main: true });
+          }
+        }, 2100);
+        break;
+      }
 
       case 'set-playoff-standings-view': {
         const nextView = btn.getAttribute('data-standings-view') || 'picture';
@@ -6146,6 +6777,16 @@ function bindEvents() {
         renderMain();
         break;
 
+      case 'toggle-mini-play': {
+        audioController?.primeForUserGesture();
+        await audioController?.togglePlayPause();
+        if (state.activeNavTab === 'home' || state.activeNavTab === 'news' || (state.activeNavTab === 'audio' && state.studioSubTab === 'podcast')) {
+          renderMain({ preserveScrollAnchor: true });
+        }
+        break;
+      }
+
+      case 'play-podcast-episode':
       case 'play-episode': {
         audioController?.primeForUserGesture();
         const epId = btn.getAttribute('data-episode-id');
@@ -6161,8 +6802,8 @@ function bindEvents() {
           } else {
             await audioController.loadAndPlay(ep, 0);
           }
-          if (state.activeNavTab === 'audio' && state.studioSubTab === 'podcast') {
-            renderMain();
+          if (state.activeNavTab === 'home' || state.activeNavTab === 'news' || (state.activeNavTab === 'audio' && state.studioSubTab === 'podcast')) {
+            renderMain({ preserveScrollAnchor: true });
           }
         }
         break;
@@ -6995,6 +7636,12 @@ function bindEvents() {
       state.universalSearchQuery = t.value;
       state.universalSearchForceLiteral = false;
       updateUniversalSearchLiveDom({ resetScroll: true, syncInputValue: false });
+    } else if (t.id === 'vsCompareSearchInput') {
+      state.sheetCompareState = {
+        ...(state.sheetCompareState || {}),
+        search: t.value
+      };
+      renderSheet({ preserveScroll: true });
     }
   });
 
@@ -7024,8 +7671,10 @@ function bindEvents() {
         if (t.value === 'none') delete curMoves[pid];
         else curMoves[pid] = t.value;
         setCapMovesForYear(yr, curMoves);
+        state.capPresetNotice = '';
         saveUserPrefs(state.prefs);
         renderMain();
+        triggerSimDeltaPulse('[data-pulse-on-sim]');
       }
     } else if (t.getAttribute('data-action') === 'toggle-pref-bool') {
       const key = t.getAttribute('data-pref-key');
