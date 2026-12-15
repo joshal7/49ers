@@ -27,7 +27,7 @@
   <link rel="dns-prefetch" href="https://static.clubs.nfl.com" />
   <link rel="dns-prefetch" href="https://i.ytimg.com" />
   <link rel="dns-prefetch" href="https://is1-ssl.mzstatic.com" />
-  <link rel="stylesheet" href="./src/styles.css?v=111" />
+  <link rel="stylesheet" href="./src/styles.css?v=112" />
 </head>
 <body>
   <script>
@@ -302,9 +302,16 @@
     <div id="imageLightboxCounter" class="image-lightbox-counter mono" hidden></div>
   </div>
 
+  <!-- Full-Screen Maximized Video Lightbox (Auto-Unmutes on Maximize) -->
+  <div id="videoLightboxBackdrop" class="image-lightbox-backdrop video-lightbox-backdrop" hidden role="dialog" aria-modal="true" aria-label="Maximized video player">
+    <button type="button" id="closeVideoLightboxBtn" class="image-lightbox-close" data-action="close-video-lightbox" aria-label="Close video">✕</button>
+    <div class="video-lightbox-stage" id="videoLightboxStage"></div>
+    <div class="video-lightbox-footer" id="videoLightboxFooter"></div>
+  </div>
+
   <!-- Subtle Quick-Bubble Popover for Football, Analytics & CBA Jargon -->
   <div id="jargonPopover" class="jargon-popover" hidden role="dialog" aria-label="Football &amp; Salary Cap Term Definition"></div>
 
-  <script type="module" src="./src/app.js?v=233"></script>
+  <script type="module" src="./src/app.js?v=234"></script>
 </body>
 </html>

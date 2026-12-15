@@ -472,6 +472,7 @@ const EXPLICIT_TZ_RE = /(?:[+-]\d{2}:?\d{2}|Z|\b(?:GMT|UTC|EST|EDT|CST|CDT|MST|M
 function decodeBasicXmlEntities(str = '') {
   return String(str || '')
     .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1')
+    .replace(/&#0*38;/g, '&')
     .replace(/&amp;/g, '&')
     .replace(/&lt;/g, '<')
     .replace(/&gt;/g, '>')

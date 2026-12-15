@@ -262,6 +262,7 @@ function renderSingleDashboardCard({
         : '';
 
       const rosterPlayers = appData?.roster?.players || [];
+      const isCompactMode = userPrefs?.feedDensity === 'compact';
       const homeVisibleAboveBrief = gameDayLiveMode ? breakingAboveBrief.slice(0, 6) : breakingAboveBrief;
       const homeMoreGameDayHtml =
         gameDayLiveMode && breakingAboveBrief.length > homeVisibleAboveBrief.length
@@ -272,7 +273,7 @@ function renderSingleDashboardCard({
           : '';
       const breakingTopHomeHtml =
         homeVisibleAboveBrief.length > 0
-          ? `<div style="display:flex;flex-direction:column;gap:8px" data-breaking-above-brief${gameDayLiveMode ? ' data-gameday-live-above-brief="true"' : ''}>
+          ? `<div class="home-wire-list ${!isCompactMode ? 'is-rich-home-stream' : ''}" data-breaking-above-brief${gameDayLiveMode ? ' data-gameday-live-above-brief="true"' : ''}>
               ${homeVisibleAboveBrief
                 .map((item, idx) =>
                   renderWireItemCardHtml(item, {
@@ -281,7 +282,9 @@ function renderSingleDashboardCard({
                     rosterPlayers,
                     isLeadFeatured: idx === 0,
                     eagerImage: idx === 0,
-                    readKeysSet
+                    readKeysSet,
+                    isCompactMode,
+                    surface: 'home'
                   })
                 )
                 .join('')}
@@ -306,77 +309,93 @@ function renderSingleDashboardCard({
           ${
             topTweets.length
               ? `
-            <div>
+            <div class="home-wire-section" data-home-section="tweets">
               <div class="home-wire-heading">
                 <span>Latest Tweets</span>
-                <a href="${esc(buildXBeatListSearchUrl('trusted', { reporters: appData?.reporters?.reporters, userPrefs }))}" target="_blank" rel="noopener noreferrer" class="ext-link mono" style="font-size:10.5px">Live X Beat ${iconSvg('external', 10)}</a>
+                <a href="${esc(buildXBeatListSearchUrl('trusted', { reporters: appData?.reporters?.reporters, userPrefs }))}" target="_blank" rel="noopener noreferrer" class="ext-link mono home-wire-heading-link">Live X Beat ${iconSvg('external', 10)}</a>
               </div>
-              <div class="home-wire-list">
-                ${topTweets
-                  .map((tw, idx) => {
-                    const rawAuthorName = tw.author || tw.reporterName || tw.outletName || `${getActiveTeamConfig().nickname} Beat`;
-                    const authorName = formatWireSourceDisplayName(rawAuthorName, tw);
-                    const resolvedTwUrl = sanitizeExternalUrl(resolveOriginalTweetUrl(tw, prioritizedHomeStream), '#');
-                    const cleanedTweetBody = stripRedundantAuthorBoilerplate(
-                      tw.fullText || tw.title || '',
-                      rawAuthorName
-                    );
-                    const fullShortTweet = formatTweetBodyForDisplay(
-                      cleanedTweetBody,
-                      SHORT_TWEET_FULL_TEXT_LIMIT
-                    ).text;
-                    const safeTwExt = sanitizeExternalUrl(tw.externalUrl, null);
-                    const twLinkedPreview = resolveTweetLinkedArticlePreview(tw, {
-                      rawStream: prioritizedHomeStream,
-                      resolvedItemUrl: resolvedTwUrl !== '#' ? resolvedTwUrl : ''
-                    });
-                    const twReadKey = getItemReadKey(tw);
-                    const twIsRead = isItemRead(tw, readKeysSet);
-                    const twLinkedCardHtml = twLinkedPreview
-                      ? renderTweetLinkedArticleCardHtml(twLinkedPreview, {
-                          variant: 'compact',
-                          markReadKey: twReadKey,
-                          eager: idx === 0
-                        })
-                      : '';
-                    const showExtChip =
-                      !twLinkedCardHtml &&
-                      Boolean(safeTwExt) &&
-                      !isRedundantProfileSelfLink(safeTwExt, resolvedTwUrl) &&
-                      !isRedundantProfileSelfLink(safeTwExt, tw.url) &&
-                      !/\bon X$/i.test(String(tw.externalTitle || ''));
-                    const isUrgentTw = isUrgentBreakingBadge(tw.breakingBadge);
-                    const twBadgeCls = tw.isInGameInjury
-                      ? 'badge-danger'
-                      : isUrgentTw
-                        ? 'badge-scarlet'
-                        : tw.breakingBadge === 'FILM & TRENCH'
-                          ? 'badge-positive'
-                          : tw.breakingBadge === 'ROSTER MOVE' || tw.breakingBadge === 'TRADE INTEL'
-                            ? 'badge-gold'
-                            : 'badge-neutral';
-                    const twVisual =
-                      !twLinkedPreview?.imageUrl
-                        ? resolveSalientCardVisual(tw, {
+              <div class="home-wire-list ${!isCompactMode ? 'is-rich-home-stream' : ''}">
+                ${
+                  !isCompactMode
+                    ? topTweets
+                        .map((tw, idx) =>
+                          renderWireItemCardHtml(tw, {
+                            prioritizedRaw: prioritizedHomeStream,
+                            activeVideosSet,
                             rosterPlayers,
-                            slot: 'thumb',
-                            allowTeamFallback: true
+                            isLeadFeatured: idx === 0,
+                            eagerImage: idx === 0,
+                            readKeysSet,
+                            isCompactMode: false,
+                            surface: 'home'
                           })
-                        : null;
-                    const twPhotos = getItemInlineSocialPhotoUrls(tw);
-                    const twMultiPhotoCount = twPhotos.length;
-                    const twThumbHtml = twVisual
-                      ? renderSalientThumbHtml(twVisual, {
-                          href: resolvedTwUrl !== '#' ? resolvedTwUrl : safeTwExt || '',
-                          size: 'md',
-                          eager: idx === 0,
-                          extraClass: 'home-wire-thumb',
-                          markReadKey: twReadKey,
-                          multiPhotoCount: twMultiPhotoCount,
-                          galleryUrls: twPhotos
-                        })
-                      : '';
-                    return `
+                        )
+                        .join('')
+                    : topTweets
+                        .map((tw, idx) => {
+                          const rawAuthorName = tw.author || tw.reporterName || tw.outletName || `${getActiveTeamConfig().nickname} Beat`;
+                          const authorName = formatWireSourceDisplayName(rawAuthorName, tw);
+                          const resolvedTwUrl = sanitizeExternalUrl(resolveOriginalTweetUrl(tw, prioritizedHomeStream), '#');
+                          const cleanedTweetBody = stripRedundantAuthorBoilerplate(
+                            tw.fullText || tw.title || '',
+                            rawAuthorName
+                          );
+                          const fullShortTweet = formatTweetBodyForDisplay(
+                            cleanedTweetBody,
+                            SHORT_TWEET_FULL_TEXT_LIMIT
+                          ).text;
+                          const safeTwExt = sanitizeExternalUrl(tw.externalUrl, null);
+                          const twLinkedPreview = resolveTweetLinkedArticlePreview(tw, {
+                            rawStream: prioritizedHomeStream,
+                            resolvedItemUrl: resolvedTwUrl !== '#' ? resolvedTwUrl : ''
+                          });
+                          const twReadKey = getItemReadKey(tw);
+                          const twIsRead = isItemRead(tw, readKeysSet);
+                          const twLinkedCardHtml = twLinkedPreview
+                            ? renderTweetLinkedArticleCardHtml(twLinkedPreview, {
+                                variant: 'compact',
+                                markReadKey: twReadKey,
+                                eager: idx === 0
+                              })
+                            : '';
+                          const showExtChip =
+                            !twLinkedCardHtml &&
+                            Boolean(safeTwExt) &&
+                            !isRedundantProfileSelfLink(safeTwExt, resolvedTwUrl) &&
+                            !isRedundantProfileSelfLink(safeTwExt, tw.url) &&
+                            !/\bon X$/i.test(String(tw.externalTitle || ''));
+                          const isUrgentTw = isUrgentBreakingBadge(tw.breakingBadge);
+                          const twBadgeCls = tw.isInGameInjury
+                            ? 'badge-danger'
+                            : isUrgentTw
+                              ? 'badge-scarlet'
+                              : tw.breakingBadge === 'FILM & TRENCH'
+                                ? 'badge-positive'
+                                : tw.breakingBadge === 'ROSTER MOVE' || tw.breakingBadge === 'TRADE INTEL'
+                                  ? 'badge-gold'
+                                  : 'badge-neutral';
+                          const twVisual =
+                            !twLinkedPreview?.imageUrl
+                              ? resolveSalientCardVisual(tw, {
+                                  rosterPlayers,
+                                  slot: 'thumb',
+                                  allowTeamFallback: true
+                                })
+                              : null;
+                          const twPhotos = getItemInlineSocialPhotoUrls(tw);
+                          const twMultiPhotoCount = twPhotos.length;
+                          const twThumbHtml = twVisual
+                            ? renderSalientThumbHtml(twVisual, {
+                                href: resolvedTwUrl !== '#' ? resolvedTwUrl : safeTwExt || '',
+                                size: 'md',
+                                eager: idx === 0,
+                                extraClass: 'home-wire-thumb',
+                                markReadKey: twReadKey,
+                                multiPhotoCount: twMultiPhotoCount,
+                                galleryUrls: twPhotos
+                              })
+                            : '';
+                          return `
                   <div class="home-wire-item ${isUrgentTw ? 'breaking-elevated' : ''} ${twIsRead ? 'is-read-item' : ''}" data-read-key="${esc(twReadKey)}">
                     <div class="home-wire-meta">
                       <div style="display:flex;align-items:center;gap:5px;flex-wrap:wrap;min-width:0">
@@ -417,8 +436,9 @@ function renderSingleDashboardCard({
                     </div>
                   </div>
                 `;
-                  })
-                  .join('')}
+                        })
+                        .join('')
+                }
               </div>
             </div>
           `
@@ -428,36 +448,52 @@ function renderSingleDashboardCard({
           ${
             topArticles.length
               ? `
-            <div>
+            <div class="home-wire-section" data-home-section="articles">
               <div class="home-wire-heading">
                 <span>Latest Articles</span>
               </div>
-              <div class="home-wire-list">
-                ${topArticles
-                  .map(art => {
-                    const safeArtUrl = sanitizeExternalUrl(art.url, '#');
-                    const artOutletLabel = formatWireSourceDisplayName(art.outletName || `${getActiveTeamConfig().nickname} Beat`, art);
-                    const artReporterLabel = art.reporterName ? formatWireSourceDisplayName(art.reporterName, art) : '';
-                    const artByline =
-                      artReporterLabel &&
-                      artReporterLabel.toLowerCase() !== artOutletLabel.toLowerCase()
-                        ? `${artOutletLabel} • ${artReporterLabel}`
-                        : artOutletLabel;
-                    const artVisual = resolveSalientCardVisual(art, {
-                      rosterPlayers,
-                      slot: 'thumb',
-                      allowTeamFallback: true
-                    });
-                    const artThumbHtml = artVisual
-                      ? renderSalientThumbHtml(artVisual, {
-                          size: 'md',
-                          asStatic: true,
-                          extraClass: 'home-article-thumb'
-                        })
-                      : '';
-                    const artReadKey = getItemReadKey(art);
-                    const artIsRead = isItemRead(art, readKeysSet);
-                    return `
+              <div class="home-wire-list ${!isCompactMode ? 'is-rich-home-stream' : ''}">
+                ${
+                  !isCompactMode
+                    ? topArticles
+                        .map((art, idx) =>
+                          renderWireItemCardHtml(art, {
+                            prioritizedRaw: prioritizedHomeStream,
+                            activeVideosSet,
+                            rosterPlayers,
+                            isLeadFeatured: idx === 0,
+                            eagerImage: idx === 0,
+                            readKeysSet,
+                            isCompactMode: false,
+                            surface: 'home'
+                          })
+                        )
+                        .join('')
+                    : topArticles
+                        .map(art => {
+                          const safeArtUrl = sanitizeExternalUrl(art.url, '#');
+                          const artOutletLabel = formatWireSourceDisplayName(art.outletName || `${getActiveTeamConfig().nickname} Beat`, art);
+                          const artReporterLabel = art.reporterName ? formatWireSourceDisplayName(art.reporterName, art) : '';
+                          const artByline =
+                            artReporterLabel &&
+                            artReporterLabel.toLowerCase() !== artOutletLabel.toLowerCase()
+                              ? `${artOutletLabel} • ${artReporterLabel}`
+                              : artOutletLabel;
+                          const artVisual = resolveSalientCardVisual(art, {
+                            rosterPlayers,
+                            slot: 'thumb',
+                            allowTeamFallback: true
+                          });
+                          const artThumbHtml = artVisual
+                            ? renderSalientThumbHtml(artVisual, {
+                                size: 'md',
+                                asStatic: true,
+                                extraClass: 'home-article-thumb'
+                              })
+                            : '';
+                          const artReadKey = getItemReadKey(art);
+                          const artIsRead = isItemRead(art, readKeysSet);
+                          return `
                   <a href="${esc(safeArtUrl)}" target="_blank" rel="noopener noreferrer" class="home-article-row ${artIsRead ? 'is-read-item' : ''}" data-read-key="${esc(artReadKey)}" data-mark-read-key="${esc(artReadKey)}">
                     <div style="min-width:0;flex:1">
                       <div class="home-article-title">${esc(art.title)} <span class="wire-inline-ext">${iconSvg('external', 10)}</span></div>
@@ -469,8 +505,9 @@ function renderSingleDashboardCard({
                     ${artThumbHtml}
                   </a>
                 `;
-                  })
-                  .join('')}
+                        })
+                        .join('')
+                }
               </div>
             </div>
           `

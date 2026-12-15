@@ -10,11 +10,15 @@
 import {
   esc,
   escJargon,
+  extractCleanLinkDomain,
   formatRelativeAge,
   renderExpandableSummaryHtml,
+  renderExpandableTweetBodyHtml,
   renderInlineSocialPhotoGalleryHtml,
   renderPlayerChipsStripHtml,
   renderPreservedTweetTextHtml,
+  renderQuotedPostCardHtml,
+  renderRichFeedMediaCardHtml,
   renderTweetBodyWithInlineLinksHtml,
   resolveTweetInlineLinks,
   renderSalientThumbHtml,
@@ -900,7 +904,8 @@ export function renderWireItemCardHtml(
     eagerImage = false,
     readKeysSet = null,
     isCompactMode = false,
-    isNewSinceVisit = false
+    isNewSinceVisit = false,
+    surface = 'news' // 'news' | 'home'
   } = {}
 ) {
   const safeStreamCandidate =
@@ -952,7 +957,9 @@ export function renderWireItemCardHtml(
     ? stripRedundantAuthorBoilerplate(item.fullText || item.title || '', rawAuthorName)
     : item.title || '';
   const displayTitle = isTweet
-    ? formatTweetBodyForDisplay(rawBody, SHORT_TWEET_FULL_TEXT_LIMIT).text
+    ? isCompactMode
+      ? formatTweetBodyForDisplay(rawBody, SHORT_TWEET_FULL_TEXT_LIMIT).text
+      : rawBody
     : rawBody;
 
   const rawCleanSummary =
@@ -1001,43 +1008,42 @@ export function renderWireItemCardHtml(
         markReadKey: readKey
       })
     : '';
-  const wantsLeadHeroSlot = Boolean(
-    !isCompactMode &&
-      !linkedCardOwnsMedia &&
-      !inlineChartPhotoHtml &&
-      (isLeadFeatured || isUrgent) &&
-      !isVideo &&
-      !hasPlayableVideo
-  );
+
+  // Rich mode (Twitter/X-style): text first, followed by crisp 16:9 editorial media ONLY when a genuine image exists.
+  // Compact/Scan mode preserves right-rail thumbnails for ultra-dense headline scanning.
   const salientVisual =
-    !isCompactMode && !linkedCardOwnsMedia && !inlineChartPhotoHtml && !isVideo && !hasPlayableVideo
+    !linkedCardOwnsMedia && !inlineChartPhotoHtml && !isVideo && !hasPlayableVideo
       ? resolveSalientCardVisual(item, {
           rosterPlayers,
-          slot: wantsLeadHeroSlot ? 'hero' : 'thumb',
-          allowTeamFallback: true
+          slot: isCompactMode ? 'thumb' : 'hero',
+          allowTeamFallback: isCompactMode
         })
       : null;
-  const showLeadHero = Boolean(wantsLeadHeroSlot && salientVisual?.kind === 'editorial');
+  const hasGenuineEditorialPhoto = Boolean(salientVisual && salientVisual.kind === 'editorial' && salientVisual.src);
+  const articleDomain = !isTweet && resolvedItemUrl ? extractCleanLinkDomain(resolvedItemUrl) : '';
+  const richMediaBelowTextHtml =
+    !isCompactMode && hasGenuineEditorialPhoto
+      ? renderRichFeedMediaCardHtml(salientVisual, {
+          kind: isTweet ? 'tweet-photo' : 'article',
+          href: thumbTargetHref,
+          domainLabel: articleDomain,
+          eager: eagerImage || isLeadFeatured,
+          markReadKey: readKey,
+          multiPhotoCount: inlineSocialPhotos.length,
+          galleryUrls: inlineSocialPhotos
+        })
+      : '';
   const sideThumbHtml =
-    !showLeadHero && salientVisual
+    isCompactMode && salientVisual
       ? renderSalientThumbHtml(salientVisual, {
           href: thumbTargetHref,
-          size: 'lg',
+          size: 'md',
           eager: eagerImage,
           markReadKey: readKey,
           multiPhotoCount: inlineSocialPhotos.length,
           galleryUrls: inlineSocialPhotos
         })
       : '';
-  const leadHeroHtml = showLeadHero
-    ? renderSalientHeroBannerHtml(salientVisual, {
-        href: thumbTargetHref,
-        compact: false,
-        eager: eagerImage || isLeadFeatured,
-        extraClass: 'wire-hero-media',
-        markReadKey: readKey
-      })
-    : '';
   const hasThumb = Boolean(sideThumbHtml);
   const normCmpUrl = u =>
     String(u || '')
@@ -1045,13 +1051,32 @@ export function renderWireItemCardHtml(
       .replace(/\/+$/, '')
       .toLowerCase();
   const effectiveLinkedExtUrl = linkedArticlePreview?.url || safeExtUrl || '';
+  const tweetAlreadyShowsExtInline =
+    isTweet &&
+    Boolean(safeExtUrl) &&
+    resolveTweetInlineLinks(displayTitle, { item, tweetUrl: resolvedItemUrl || '' }).some(
+      m => normCmpUrl(m.url) === normCmpUrl(safeExtUrl)
+    );
   const showLinkedStory =
     !linkedArticleCardHtml &&
+    !tweetAlreadyShowsExtInline &&
     Boolean(safeExtUrl) &&
     normCmpUrl(safeExtUrl) !== normCmpUrl(resolvedItemUrl) &&
     !isRedundantProfileSelfLink(safeExtUrl, resolvedItemUrl) &&
     !isRedundantProfileSelfLink(safeExtUrl, item.url) &&
     !/\bon X$/i.test(String(item.externalTitle || ''));
+  const quotedPostCardHtml =
+    !isCompactMode && isTweet && item.quotedPost
+      ? renderQuotedPostCardHtml(item.quotedPost, {
+          markReadKey: readKey,
+          parentShownExtUrl: linkedArticleCardHtml || showLinkedStory ? effectiveLinkedExtUrl : '',
+          eager: eagerImage,
+          showMedia: !hasPlayableVideo && !linkedCardOwnsMedia && !inlineChartPhotoHtml && !richMediaBelowTextHtml
+        })
+      : '';
+  const showArticleDomainLinkRow = Boolean(
+    !isCompactMode && !isTweet && !isVideo && !hasPlayableVideo && !richMediaBelowTextHtml && resolvedItemUrl && articleDomain
+  );
   const parentShownUrls = new Set(
     [resolvedItemUrl, linkedArticleCardHtml || showLinkedStory ? effectiveLinkedExtUrl : '']
       .map(normCmpUrl)
@@ -1089,21 +1114,39 @@ export function renderWireItemCardHtml(
 
   const playerChipsHtml =
     !isCompactMode && item.mentionedPlayers?.length
-      ? `<div class="wire-card-players-row">${renderPlayerChipsStripHtml(item.mentionedPlayers, 4)}</div>`
+      ? `<div class="wire-card-players-row">${renderPlayerChipsStripHtml(item.mentionedPlayers, surface === 'home' ? 3 : 4)}</div>`
       : '';
 
+  const repostBannerHtml =
+    isTweet && item.repostedBy
+      ? `<div class="wire-repost-eyebrow">${iconSvg('repost', 11)}<span>Reposted by ${esc(formatWireSourceDisplayName(item.repostedBy))}</span></div>`
+      : '';
+  const authorHandleClean =
+    isTweet && item.authorHandle && !String(item.authorHandle).includes('.bsky.social')
+      ? String(item.authorHandle).startsWith('@')
+        ? String(item.authorHandle)
+        : `@${item.authorHandle}`
+      : '';
+  const signalBadgeHtml = renderWireSignalBadgeHtml(item, isVideo, isTweet);
+  const showInlineHandle =
+    !isCompactMode &&
+    !signalBadgeHtml &&
+    Boolean(authorHandleClean) &&
+    authorHandleClean.replace(/^@/, '').toLowerCase() !== authorName.replace(/\s+/g, '').toLowerCase();
+
   return `
-    <div class="brief-card ${isUrgent ? 'breaking-elevated' : ''} ${showLeadHero ? 'has-lead-hero' : ''} ${itemAlreadyRead ? 'is-read-item' : ''} ${isNewSinceVisit && !itemAlreadyRead ? 'is-new-item' : ''} ${isCompactMode ? 'compact-wire-card' : ''}" data-raw-type="${esc(item.type || 'article')}" data-raw-category="${esc(item.category || 'beat')}" data-read-key="${esc(readKey)}">
-      ${leadHeroHtml}
+    <div class="brief-card ${isUrgent ? 'breaking-elevated' : ''} ${!isCompactMode ? 'rich-x-card' : 'compact-wire-card'} ${surface === 'home' ? 'is-home-feed-card' : ''} ${itemAlreadyRead ? 'is-read-item' : ''} ${isNewSinceVisit && !itemAlreadyRead ? 'is-new-item' : ''}" data-raw-type="${esc(item.type || 'article')}" data-raw-category="${esc(item.category || 'beat')}" data-read-key="${esc(readKey)}">
+      ${repostBannerHtml}
       <div class="wire-card-meta-row">
         <div class="wire-card-meta-left">
           ${isNewSinceVisit && !itemAlreadyRead ? `<span class="new-item-dot" title="New since last visit" aria-hidden="true"></span>` : ''}
-          ${renderWireSignalBadgeHtml(item, isVideo, isTweet)}
           ${
             authorHref
               ? `<a href="${esc(authorHref)}" target="_blank" rel="noopener noreferrer" class="wire-author-single-link" data-wire-author-link><strong>${esc(authorName)}</strong></a>`
               : `<strong class="wire-author-label">${esc(authorName)}</strong>`
           }
+          ${showInlineHandle ? `<span class="wire-author-handle">${esc(authorHandleClean)}</span>` : ''}
+          ${signalBadgeHtml}
         </div>
         <span class="mono wire-card-age" data-wire-age data-published-at="${esc(item.publishedAt || '')}" data-age-prefix="${esc(rightMetaPrefix)}">${esc(rightMetaPrefix)}${esc(formatRelativeAge(item.publishedAt))}</span>
       </div>
@@ -1112,60 +1155,77 @@ export function renderWireItemCardHtml(
           <div class="wire-card-headline ${isTweet ? 'is-tweet-body' : ''}">
             ${
               isTweet
-                ? renderTweetBodyWithInlineLinksHtml(displayTitle, {
+                ? renderExpandableTweetBodyHtml(displayTitle, {
                     tweetUrl: resolvedItemUrl || '',
                     item,
                     linkClass: 'ext-link wire-headline-link',
                     markReadKey: readKey,
-                    iconSize: 11
+                    showExternalIcon: !linkedArticleCardHtml && !quotedPostCardHtml && !hasPlayableVideo && !richMediaBelowTextHtml,
+                    iconSize: 11,
+                    allowExpand: !isCompactMode
                   })
                 : resolvedItemUrl
-                  ? `<a href="${esc(resolvedItemUrl)}" target="_blank" rel="noopener noreferrer" class="ext-link wire-headline-link" data-mark-read-key="${esc(readKey)}">${esc(displayTitle)} <span class="wire-inline-ext">${iconSvg('externalLink', 11)}</span></a>`
+                  ? `<a href="${esc(resolvedItemUrl)}" target="_blank" rel="noopener noreferrer" class="ext-link wire-headline-link" data-mark-read-key="${esc(readKey)}">${esc(displayTitle)}${!richMediaBelowTextHtml && !hasPlayableVideo ? ` <span class="wire-inline-ext">${iconSvg('externalLink', 11)}</span>` : ''}</a>`
                   : esc(displayTitle)
             }
           </div>
           ${cleanSummary ? renderExpandableSummaryHtml(cleanSummary, { className: 'wire-card-summary' }) : ''}
+          ${
+            showArticleDomainLinkRow
+              ? `<div class="wire-article-domain-row">
+                   <a href="${esc(resolvedItemUrl)}" target="_blank" rel="noopener noreferrer" class="wire-direct-domain-link" data-mark-read-key="${esc(readKey)}">
+                     ${iconSvg('globe', 11)}
+                     <span>${esc(articleDomain)}</span>
+                     ${iconSvg('externalLink', 10)}
+                   </a>
+                 </div>`
+              : ''
+          }
+          ${richMediaBelowTextHtml}
           ${linkedArticleCardHtml}
+          ${quotedPostCardHtml}
           ${
             showLinkedStory
               ? `<div class="wire-card-actions-row">
-                  <a href="${esc(safeExtUrl)}" target="_blank" rel="noopener noreferrer" class="source-chip-link" data-mark-read-key="${esc(readKey)}">
-                    <span>Article: ${esc((item.externalTitle || item.outletName || 'Open Story').slice(0, 48))}</span>
+                  <a href="${esc(safeExtUrl)}" target="_blank" rel="noopener noreferrer" class="wire-direct-domain-link" data-mark-read-key="${esc(readKey)}">
+                    ${iconSvg('link', 11)}
+                    <span>${esc((item.externalTitle || extractCleanLinkDomain(safeExtUrl) || item.outletName || 'Read Story').slice(0, 56))}</span>
                     ${iconSvg('externalLink', 10)}
                   </a>
                 </div>`
+              : ''
+          }
+          ${inlineChartPhotoHtml}
+          ${
+            hasPlayableVideo
+              ? renderVideoEmbedOrFacade(
+                  vidKey,
+                  item.videoId || '',
+                  0,
+                  item.title || `Watch Clip (${isAnimatedGif ? 'GIF' : cleanVideoDuration || 'Video'})`,
+                  authorName || item.channel || item.outletName || 'YouTube',
+                  isVidOpen,
+                  effectiveEmbeddable,
+                  {
+                    compactFooter: true,
+                    richAutoplay: !isCompactMode,
+                    videoStreamUrl: effectiveStreamOrCardUrl || '',
+                    posterUrl: item.imageUrl || '',
+                    externalWatchUrl:
+                      sanitizeExternalUrl(item.externalVideoUrl, null) ||
+                      resolvedItemUrl ||
+                      sanitizeExternalUrl(item.url, '') ||
+                      '',
+                    isAnimatedGif,
+                    durationLabel: cleanVideoDuration
+                  }
+                )
               : ''
           }
           ${playerChipsHtml}
         </div>
         ${sideThumbHtml}
       </div>
-      ${inlineChartPhotoHtml}
-      ${
-        hasPlayableVideo
-          ? renderVideoEmbedOrFacade(
-              vidKey,
-              item.videoId || '',
-              0,
-              item.title || `Watch Clip (${isAnimatedGif ? 'GIF' : cleanVideoDuration || 'Video'})`,
-              authorName || item.channel || item.outletName || 'YouTube',
-              isVidOpen,
-              effectiveEmbeddable,
-              {
-                compactFooter: true,
-                videoStreamUrl: effectiveStreamOrCardUrl || '',
-                posterUrl: item.imageUrl || '',
-                externalWatchUrl:
-                  sanitizeExternalUrl(item.externalVideoUrl, null) ||
-                  resolvedItemUrl ||
-                  sanitizeExternalUrl(item.url, '') ||
-                  '',
-                isAnimatedGif,
-                durationLabel: cleanVideoDuration
-              }
-            )
-          : ''
-      }
       ${relatedStoriesDrawerHtml}
     </div>
   `;
@@ -1490,7 +1550,7 @@ export function renderNewsViewHtml({
       })
       .join('');
 
-    return `${catchUpBarHtml}<div class="card ${isCompactMode ? 'wire-list-compact' : ''}" style="display:flex;flex-direction:column;gap:${isCompactMode ? '6px' : '9px'}">${cardsHtml}</div>`;
+    return `${catchUpBarHtml}<div class="card wire-feed-stream ${isCompactMode ? 'wire-list-compact' : 'is-rich-stream'}">${cardsHtml}</div>`;
   };
 
   if (activeFilter === 'all') {
@@ -1524,7 +1584,7 @@ export function renderNewsViewHtml({
     const breakingTopHtml =
       breakingAboveBrief.length > 0
         ? `
-          <div class="card breaking-above-brief-card${gameDayLiveMode ? ' gameday-live-above-card' : ''}" data-breaking-above-brief${gameDayLiveMode ? ' data-gameday-live-above-brief="true"' : ''} style="display:flex;flex-direction:column;gap:9px">
+          <div class="card wire-feed-stream breaking-above-brief-card${gameDayLiveMode ? ' gameday-live-above-card' : ''} ${isCompactMode ? 'wire-list-compact' : 'is-rich-stream'}" data-breaking-above-brief${gameDayLiveMode ? ' data-gameday-live-above-brief="true"' : ''}>
             ${breakingAboveBrief
               .slice(0, 200)
               .map((item, idx) =>
@@ -1588,6 +1648,7 @@ export function renderVideoEmbedOrFacade(
   embeddable = true,
   {
     compactFooter = false,
+    richAutoplay = false,
     videoStreamUrl = '',
     posterUrl = '',
     externalWatchUrl = '',
@@ -1643,6 +1704,31 @@ export function renderVideoEmbedOrFacade(
               </div>
             </div>
           </a>
+        </div>
+      `;
+    }
+
+    // Rich Twitter/X-style muted scroll-autoplay stage for native HTML5 clips & GIF MP4s
+    if (richAutoplay && !isRawGifImage && !isPlaying) {
+      const cornerBadgeHtml = isGif
+        ? '<span class="video-gif-badge mono">GIF</span>'
+        : durationLabel
+          ? `<span class="video-dur-badge mono" data-video-time-badge>${esc(durationLabel)}</span>`
+          : '';
+      return `
+        <div class="video-embed-box feed-video-stage is-muted-autoplay"${isGif ? ' data-inline-gif-player="true"' : ''} data-autoplay-video="native" data-vid-key="${esc(vidKey)}">
+          <div class="video-iframe-wrap">
+            <video src="${esc(safeStreamUrl)}" ${safePoster ? `poster="${esc(safePoster)}"` : ''} data-vid-key="${esc(vidKey)}" data-watch-url="${esc(safeOutUrl)}" data-provider="${esc(providerLabel)}" data-autoplay-el="1"${isGif ? ' data-is-gif="1"' : ''} muted loop playsinline preload="metadata"></video>
+            ${cornerBadgeHtml}
+            <div class="feed-video-controls-overlay">
+              ${
+                !isGif
+                  ? `<button type="button" class="feed-video-ctrl-btn" data-action="toggle-feed-video-mute" data-vid-key="${esc(vidKey)}" aria-label="Unmute video" title="Mute / Unmute">${iconSvg('volumeOff', 14)}</button>`
+                  : ''
+              }
+              <button type="button" class="feed-video-ctrl-btn" data-action="maximize-feed-video" data-vid-key="${esc(vidKey)}" aria-label="Maximize video with sound" title="Fullscreen with sound">${iconSvg('maximize', 13)}</button>
+            </div>
+          </div>
         </div>
       `;
     }
@@ -1766,6 +1852,28 @@ export function renderVideoEmbedOrFacade(
               : `<span class="inline-icon-meta" style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${iconSvg('video', 14)}<span>${esc(label)}</span></span>`
           }
           <a href="${esc(watchUrl)}" target="_blank" rel="noopener noreferrer" class="ext-link" style="flex-shrink:0">Watch on YouTube ${iconSvg('externalLink', 12)}</a>
+        </div>
+      </div>
+    `;
+  }
+
+  // Rich mode: idle-settled muted YouTube autoplay container (stays lightweight poster during scroll,
+  // mounts single muted iframe only when scrolled & paused in viewport, unmutes on Maximize!).
+  if (richAutoplay) {
+    return `
+      <div class="video-embed-box feed-video-stage is-yt-autoplay-facade" data-autoplay-video="youtube" data-vid-key="${esc(vidKey)}" data-yt-video-id="${esc(videoId)}" data-yt-start="${startNum}" data-yt-title="${esc(label)}" data-yt-channel="${esc(channel || 'YouTube')}" data-watch-url="${esc(watchUrl)}">
+        <div class="video-thumb-stage" style="cursor:pointer" data-action="play-inline-video" data-vid-key="${esc(vidKey)}">
+          <img src="${esc(thumbUrl)}" alt="${esc(label)}" class="video-thumb-img" loading="lazy" decoding="async" />
+          ${ytDurationBadgeHtml}
+          <div class="video-thumb-overlay">
+            <button type="button" class="video-play-pill" data-action="play-inline-video" data-vid-key="${esc(vidKey)}">
+              ${iconSvg('play', 14)}
+              <span>Play</span>
+            </button>
+          </div>
+          <div class="feed-video-controls-overlay">
+            <button type="button" class="feed-video-ctrl-btn" data-action="maximize-feed-video" data-vid-key="${esc(vidKey)}" aria-label="Maximize video with sound" title="Fullscreen with sound">${iconSvg('maximize', 13)}</button>
+          </div>
         </div>
       </div>
     `;

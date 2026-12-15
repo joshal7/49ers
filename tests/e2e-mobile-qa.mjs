@@ -1022,8 +1022,12 @@ async function main() {
         );
         const mainText = document.getElementById('mainView')?.textContent || '';
         const newsCard = document.querySelector('[data-dashboard-block="news_briefs"]');
-        const tweetLinks = newsCard ? newsCard.querySelectorAll('.home-wire-item a[href^="https://"]').length : 0;
-        const articleLinks = newsCard ? newsCard.querySelectorAll('a.home-article-row[href^="https://"]').length : 0;
+        const tweetLinks = newsCard
+          ? newsCard.querySelectorAll('.home-wire-item a[href^="https://"], [data-home-section="tweets"] .is-home-feed-card a[href^="https://"]').length
+          : 0;
+        const articleLinks = newsCard
+          ? newsCard.querySelectorAll('a.home-article-row[href^="https://"], [data-home-section="articles"] .is-home-feed-card a[href^="https://"]').length
+          : 0;
         const externalLinksCount = document.querySelectorAll('#mainView a[href^="https://"]').length;
         const matchupCard = document.querySelector('[data-dashboard-block="upcoming_matchup"]');
         const matchupText = matchupCard?.textContent || '';
@@ -1427,21 +1431,31 @@ async function main() {
         const metaReferrer = document.querySelector('meta[name="referrer"]')?.getAttribute('content') || '';
         document.querySelector('[data-action="set-news-category"][data-category="videos"]')?.click();
         const cards = Array.from(document.querySelectorAll('.brief-card'));
-        const nativeClipCard = cards.find(
-          c =>
+        const nativeClipCard = cards.find(c => {
+          const directVid = c.querySelector('[data-autoplay-video="native"] video[data-watch-url*="x.com/"], [data-autoplay-video="native"] video[data-watch-url*="espn.com/"], [data-autoplay-video="native"] video[src*="video.twimg.com"]');
+          if (directVid) return true;
+          return (
             c.querySelector('button[data-action="play-inline-video"]') &&
             c.querySelector('.video-launch-bar a[href*="x.com/"], .video-launch-bar a[href*="espn.com/"]')
-        );
-        const playBtn = nativeClipCard?.querySelector('button[data-action="play-inline-video"]');
-        if (!playBtn) {
+          );
+        });
+        const directVideoEl = nativeClipCard?.querySelector('[data-autoplay-video="native"] video[data-autoplay-el="1"]') || null;
+        const playBtn = !directVideoEl ? nativeClipCard?.querySelector('button[data-action="play-inline-video"]') : null;
+        if (!directVideoEl && !playBtn) {
           document.querySelector('[data-action="set-news-category"][data-category="all"]')?.click();
           return { found: false, metaReferrer };
         }
-        playBtn.click();
-        const videoEl = document.querySelector('.video-iframe-wrap video');
+        if (playBtn) playBtn.click();
+        const videoEl = directVideoEl || document.querySelector('.video-iframe-wrap video');
         if (!videoEl) {
           document.querySelector('[data-action="set-news-category"][data-category="all"]')?.click();
           return { found: true, mounted: false, metaReferrer };
+        }
+        if (directVideoEl) {
+          try {
+            directVideoEl.preload = 'auto';
+            directVideoEl.load();
+          } catch {}
         }
 
         const startMs = Date.now();
@@ -8961,6 +8975,149 @@ async function main() {
       await cdp.eval(() => {
         document.querySelector('[data-nav-tab="home"]')?.click();
       });
+    });
+
+    await runStep('Twitter/X-Style Rich Feed E2E: Home + News Text-Before-16:9 Media, Distinct Link/Show-More Colors (Dark+Light), Autoplay Mute/Maximize-Unmute & Smooth Scroll', async () => {
+      await cdp.setViewport(393, 852, true, 3);
+      const richAudit = await cdp.eval(async () => {
+        const origTheme = document.documentElement.getAttribute('data-theme') || '';
+        const resolveCssColor = varExpr => {
+          const probe = document.createElement('span');
+          probe.style.color = varExpr;
+          document.body.appendChild(probe);
+          const c = getComputedStyle(probe).color;
+          probe.remove();
+          return c;
+        };
+
+        // 1. Home Rich Mode check (separate Tweets & Articles sections + rich-x-card + text before 16:9 media)
+        document.querySelector('[data-nav-tab="home"]')?.click();
+        await new Promise(r => setTimeout(r, 120));
+        const homeHasSeparateSections =
+          Boolean(document.querySelector('[data-home-section="tweets"]')) &&
+          Boolean(document.querySelector('[data-home-section="articles"]'));
+        const homeRichCardCount = document.querySelectorAll('[data-dashboard-block="news_briefs"] .brief-card.rich-x-card.is-home-feed-card').length;
+        const homeMediaOrderOk = Array.from(
+          document.querySelectorAll('[data-dashboard-block="news_briefs"] .brief-card.rich-x-card')
+        ).every(card => {
+          const head = card.querySelector('.wire-card-headline');
+          const media = card.querySelector('.rich-feed-media-card, .tweet-linked-article-card.is-media-top, .feed-video-stage');
+          if (!head || !media) return true;
+          return media.getBoundingClientRect().top >= head.getBoundingClientRect().bottom - 4;
+        });
+
+        // 2. News Rich Mode geometry + imageless cleanliness + zero nested <a>
+        document.querySelector('[data-nav-tab="news"]')?.click();
+        document.querySelector('[data-action="set-news-category"][data-category="all"]')?.click();
+        await new Promise(r => setTimeout(r, 150));
+
+        const newsRichCards = Array.from(document.querySelectorAll('.brief-card.rich-x-card'));
+        const newsMediaBelowTextOk = newsRichCards.every(card => {
+          const head = card.querySelector('.wire-card-headline');
+          const media = card.querySelector('.rich-feed-media-card, .tweet-linked-article-card.is-media-top, .feed-video-stage');
+          if (!head || !media) return true;
+          return media.getBoundingClientRect().top >= head.getBoundingClientRect().bottom - 4;
+        });
+        const richMediaRatios = Array.from(document.querySelectorAll('.rich-feed-media-stage'))
+          .slice(0, 6)
+          .map(el => {
+            const r = el.getBoundingClientRect();
+            return r.height > 0 ? +(r.width / r.height).toFixed(2) : 0;
+          })
+          .filter(v => v > 0);
+        const richHasSyntheticSideThumb = document.querySelectorAll('.brief-card.rich-x-card .media-split-row .salient-thumb').length;
+        const nestedAnchorsInRich = document.querySelectorAll('.brief-card.rich-x-card a a').length;
+
+        // 3. Semantic link & Show-more colors distinct from primary text in BOTH Dark and Light themes
+        document.documentElement.removeAttribute('data-theme');
+        const darkLink = resolveCssColor('var(--link-accent)');
+        const darkPrimary = resolveCssColor('var(--text-primary)');
+        const darkGold = resolveCssColor('var(--gold-bright)');
+        document.documentElement.setAttribute('data-theme', 'light');
+        const lightLink = resolveCssColor('var(--link-accent)');
+        const lightPrimary = resolveCssColor('var(--text-primary)');
+        const lightGold = resolveCssColor('var(--gold-bright)');
+        if (origTheme) document.documentElement.setAttribute('data-theme', origTheme);
+        else document.documentElement.removeAttribute('data-theme');
+
+        // 4. Native video muted default + mute toggle + maximize unmute (lightbox) + YouTube maximize unmute
+        document.querySelector('[data-action="set-news-category"][data-category="videos"]')?.click();
+        await new Promise(r => setTimeout(r, 160));
+        const nativeStage = document.querySelector('[data-autoplay-video="native"]');
+        const nativeVid = nativeStage?.querySelector('video[data-autoplay-el="1"]') || null;
+        const nativeStartsMuted = Boolean(!nativeVid || nativeVid.muted === true);
+        let nativeMuteToggleWorks = true;
+        if (nativeStage && nativeVid) {
+          const muteBtn = nativeStage.querySelector('[data-action="toggle-feed-video-mute"]');
+          if (muteBtn) {
+            muteBtn.click();
+            const unmutedOk = nativeVid.muted === false;
+            muteBtn.click();
+            const remutedOk = nativeVid.muted === true;
+            nativeMuteToggleWorks = unmutedOk && remutedOk;
+          }
+        }
+
+        // Maximize an embeddable YouTube video -> opens #videoLightboxBackdrop unmuted (mute=0) -> closes cleanly
+        const ytStage = document.querySelector('[data-autoplay-video="youtube"]');
+        let ytMaximizeUnmutedOk = true;
+        let ytLightboxClosedCleanly = true;
+        if (ytStage) {
+          ytStage.querySelector('[data-action="maximize-feed-video"]')?.click();
+          await new Promise(r => setTimeout(r, 100));
+          const lb = document.getElementById('videoLightboxBackdrop');
+          const lbIframe = lb?.querySelector('iframe');
+          ytMaximizeUnmutedOk = Boolean(lb && !lb.hidden && lbIframe && /mute=0/i.test(lbIframe.src));
+          document.getElementById('closeVideoLightboxBtn')?.click();
+          await new Promise(r => setTimeout(r, 60));
+          ytLightboxClosedCleanly = Boolean(lb && lb.hidden && !lb.querySelector('iframe'));
+        }
+
+        // Rapid scroll smoothness check: ensure at most 1 autoplay YouTube iframe ever mounts during fast scroll
+        let maxAutoplayYtIframes = 0;
+        for (let step = 0; step < 5; step++) {
+          window.scrollBy(0, 420);
+          await new Promise(r => setTimeout(r, 45));
+          const count = document.querySelectorAll('iframe[data-yt-autoplay="1"]').length;
+          if (count > maxAutoplayYtIframes) maxAutoplayYtIframes = count;
+        }
+        window.scrollTo(0, 0);
+        document.querySelector('[data-action="set-news-category"][data-category="all"]')?.click();
+        document.querySelector('[data-nav-tab="home"]')?.click();
+
+        return {
+          homeHasSeparateSections,
+          homeRichCardCount,
+          homeMediaOrderOk,
+          newsRichCount: newsRichCards.length,
+          newsMediaBelowTextOk,
+          richMediaRatios,
+          richHasSyntheticSideThumb,
+          nestedAnchorsInRich,
+          darkLinkDistinct: darkLink !== darkPrimary && darkLink !== darkGold,
+          lightLinkDistinct: lightLink !== lightPrimary && lightLink !== lightGold,
+          nativeStartsMuted,
+          nativeMuteToggleWorks,
+          ytMaximizeUnmutedOk,
+          ytLightboxClosedCleanly,
+          maxAutoplayYtIframes
+        };
+      });
+
+      assert(richAudit.homeHasSeparateSections, 'Home must preserve separate Tweets and Articles sections');
+      assert(richAudit.homeRichCardCount >= 4, `Expected >=4 Rich X-style cards on Home, got ${richAudit.homeRichCardCount}`);
+      assert(richAudit.homeMediaOrderOk, 'Home Rich cards must place text BEFORE 16:9 media');
+      assert(richAudit.newsRichCount >= 10 && richAudit.newsMediaBelowTextOk, `News Rich cards must place text BEFORE 16:9 media: ${JSON.stringify(richAudit)}`);
+      assert(
+        richAudit.richMediaRatios.length > 0 && richAudit.richMediaRatios.every(r => r >= 1.55 && r <= 2.05),
+        `Rich feed media stages must maintain ~16:9 aspect ratio: ${JSON.stringify(richAudit.richMediaRatios)}`
+      );
+      assert(richAudit.richHasSyntheticSideThumb === 0, `Rich mode must not render synthetic right-rail thumbnails: got ${richAudit.richHasSyntheticSideThumb}`);
+      assert(richAudit.nestedAnchorsInRich === 0, `Found nested <a> tags in Rich feed cards: ${richAudit.nestedAnchorsInRich}`);
+      assert(richAudit.darkLinkDistinct && richAudit.lightLinkDistinct, `Link accent must be distinct from body text and gold in both themes: ${JSON.stringify(richAudit)}`);
+      assert(richAudit.nativeStartsMuted && richAudit.nativeMuteToggleWorks, `Native autoplay video mute state failed: ${JSON.stringify(richAudit)}`);
+      assert(richAudit.ytMaximizeUnmutedOk && richAudit.ytLightboxClosedCleanly, `YouTube maximize-unmute lightbox failed: ${JSON.stringify(richAudit)}`);
+      assert(richAudit.maxAutoplayYtIframes <= 1, `Expected <=1 autoplay YouTube iframe during rapid scroll, got ${richAudit.maxAutoplayYtIframes}`);
     });
 
     await runStep('Zero console errors, zero uncaught page exceptions, and zero local HTTP 404/500 errors', async () => {

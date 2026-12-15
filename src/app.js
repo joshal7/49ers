@@ -20,7 +20,7 @@ import {
   setCurrentNavigationContext
 } from './services/crossTeamLinkService.js';
 
-const RUNNING_APP_ASSET_VERSION = '233';
+const RUNNING_APP_ASSET_VERSION = '234';
 
 const ACTIVE_TEAM =
   typeof window !== 'undefined' && window.location
@@ -1924,7 +1924,7 @@ function reapplyKnownFailedImageWrappers(rootEl) {
     const src = String(img.getAttribute('src') || '').trim();
     if (!src || !failedImageUrls.has(src)) return;
     const wrap = img.closest(
-      '.player-avatar, .team-logo-wrap, .gc-ldr-avatar, .salient-hero-banner, .raw-item-thumb, .video-thumb-stage, .beat-podcast-art-wrap, .home-pod-art-item, .tweet-linked-article-media, .ncaa-mini-logo, .gemini-guide-gif-wrap'
+      '.player-avatar, .team-logo-wrap, .gc-ldr-avatar, .salient-hero-banner, .rich-feed-media-card, .quoted-post-media-link, .raw-item-thumb, .video-thumb-stage, .beat-podcast-art-wrap, .home-pod-art-item, .tweet-linked-article-media, .ncaa-mini-logo, .gemini-guide-gif-wrap'
     );
     if (wrap) wrap.classList.add('img-error');
   });
@@ -2799,6 +2799,553 @@ function bindYouTubeEmbedErrorListener() {
   });
 }
 
+let feedAutoplayObserver = null;
+let feedAutoplayVisibleMap = new Map();
+let feedAutoplayNativeTimer = null;
+let feedAutoplayYtTimer = null;
+let feedAutoplayActiveStage = null;
+let feedAutoplayGlobalListenersBound = false;
+let feedAutoplayLastScrollMs = 0;
+
+function isFeedAutoplayAllowed() {
+  if (typeof window === 'undefined') return false;
+  if (state.prefs?.feedDensity === 'compact') return false;
+  if (state.sheetMode || state.imageLightbox || state.videoLightbox) return false;
+  if (typeof document !== 'undefined' && document.hidden) return false;
+  try {
+    if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return false;
+    if (navigator.connection?.saveData) return false;
+  } catch {}
+  return true;
+}
+
+function updateFeedVideoMuteButtonUi(stage, isMuted) {
+  if (!stage) return;
+  const btn = stage.querySelector('[data-action="toggle-feed-video-mute"]');
+  if (!btn) return;
+  btn.innerHTML = iconSvg(isMuted ? 'volumeOff' : 'volumeOn', 14);
+  btn.setAttribute('aria-label', isMuted ? 'Unmute video' : 'Mute video');
+  btn.dataset.mutedState = isMuted ? '1' : '0';
+  stage.classList.toggle('is-unmuted', !isMuted);
+}
+
+function unmountAutoplayYouTubeIframe(stage) {
+  if (!stage || stage.dataset.ytAutoplayMounted !== '1') return;
+  stage.dataset.ytAutoplayMounted = '0';
+  stage.dataset.autoplayActive = '0';
+  const wrap = stage.querySelector('.feed-yt-autoplay-frame');
+  if (wrap) wrap.remove();
+  const thumbStage = stage.querySelector('.video-thumb-stage');
+  if (thumbStage) thumbStage.hidden = false;
+}
+
+function pauseFeedAutoplayStage(stage) {
+  if (!stage) return;
+  const kind = stage.getAttribute('data-autoplay-video');
+  if (kind === 'youtube') {
+    unmountAutoplayYouTubeIframe(stage);
+    return;
+  }
+  const v = stage.querySelector('video[data-autoplay-el="1"]');
+  if (v && !v.paused) {
+    try {
+      v.pause();
+    } catch {}
+  }
+  stage.dataset.autoplayActive = '0';
+}
+
+function pauseAllFeedAutoplayVideos({ exceptStage = null } = {}) {
+  clearTimeout(feedAutoplayNativeTimer);
+  clearTimeout(feedAutoplayYtTimer);
+  feedAutoplayNativeTimer = null;
+  feedAutoplayYtTimer = null;
+  if (typeof document === 'undefined') return;
+  const stages = document.querySelectorAll('[data-autoplay-video]');
+  for (const st of stages) {
+    if (exceptStage && st === exceptStage) continue;
+    pauseFeedAutoplayStage(st);
+  }
+  if (!exceptStage) feedAutoplayActiveStage = null;
+}
+
+function mountAutoplayYouTubeIframe(stage) {
+  if (!stage || stage.dataset.ytAutoplayMounted === '1' || !isFeedAutoplayAllowed()) return;
+  const videoId = stage.getAttribute('data-yt-video-id') || '';
+  if (!videoId || isYouTubeVideoKnownBlocked(videoId)) return;
+  const vidKey = stage.getAttribute('data-vid-key') || `yt_${videoId}`;
+  const startNum = Number(stage.getAttribute('data-yt-start') || 0);
+  const title = stage.getAttribute('data-yt-title') || 'Watch Video';
+  const channel = stage.getAttribute('data-yt-channel') || 'YouTube';
+  const watchUrl = stage.getAttribute('data-watch-url') || `https://www.youtube.com/watch?v=${encodeURIComponent(videoId)}`;
+  const safeOrigin =
+    typeof window !== 'undefined' && window.location?.origin && /^https?:\/\//i.test(window.location.origin)
+      ? `&origin=${encodeURIComponent(window.location.origin)}`
+      : '';
+  const src = `https://www.youtube.com/embed/${encodeURIComponent(videoId)}?start=${startNum}&autoplay=1&mute=1&rel=0&playsinline=1&enablejsapi=1&modestbranding=1${safeOrigin}`;
+
+  pauseAllFeedAutoplayVideos({ exceptStage: stage });
+  const thumbStage = stage.querySelector('.video-thumb-stage');
+  if (thumbStage) thumbStage.hidden = true;
+
+  const frameWrap = document.createElement('div');
+  frameWrap.className = 'video-iframe-wrap feed-yt-autoplay-frame';
+  frameWrap.innerHTML = `
+    <iframe src="${esc(src)}" title="${esc(title)}" data-yt-iframe="1" data-yt-autoplay="1" data-yt-video-id="${esc(videoId)}" data-vid-key="${esc(vidKey)}" data-watch-url="${esc(watchUrl)}" data-yt-title="${esc(title)}" data-yt-channel="${esc(channel)}" data-yt-compact="1" referrerpolicy="strict-origin-when-cross-origin" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" allowfullscreen></iframe>
+    <div class="feed-video-controls-overlay">
+      <button type="button" class="feed-video-ctrl-btn" data-action="toggle-feed-video-mute" data-vid-key="${esc(vidKey)}" data-muted-state="1" aria-label="Unmute video" title="Mute / Unmute">${iconSvg('volumeOff', 14)}</button>
+      <button type="button" class="feed-video-ctrl-btn" data-action="maximize-feed-video" data-vid-key="${esc(vidKey)}" aria-label="Maximize video with sound" title="Fullscreen with sound">${iconSvg('maximize', 13)}</button>
+    </div>
+  `;
+  stage.appendChild(frameWrap);
+  stage.dataset.ytAutoplayMounted = '1';
+  stage.dataset.autoplayActive = '1';
+  feedAutoplayActiveStage = stage;
+  const ifr = frameWrap.querySelector('iframe[data-yt-iframe="1"]');
+  if (ifr) subscribeYouTubeIframeErrors(ifr);
+}
+
+function scheduleFeedAutoplayEvaluation() {
+  clearTimeout(feedAutoplayNativeTimer);
+  clearTimeout(feedAutoplayYtTimer);
+  feedAutoplayNativeTimer = null;
+  feedAutoplayYtTimer = null;
+
+  if (!isFeedAutoplayAllowed()) {
+    pauseAllFeedAutoplayVideos();
+    return;
+  }
+
+  const vpCenter = (window.innerHeight || 700) / 2;
+  let bestStage = null;
+  let bestScore = Infinity;
+
+  for (const [stage, ratio] of feedAutoplayVisibleMap.entries()) {
+    if (!stage || !stage.isConnected) {
+      feedAutoplayVisibleMap.delete(stage);
+      continue;
+    }
+    if (ratio < 0.25) {
+      pauseFeedAutoplayStage(stage);
+      continue;
+    }
+    if (ratio < 0.55) continue;
+    const rect = stage.getBoundingClientRect();
+    const centerY = rect.top + rect.height / 2;
+    const dist = Math.abs(centerY - vpCenter);
+    const kindBias = stage.getAttribute('data-autoplay-video') === 'native' ? -40 : 0;
+    const score = dist + kindBias;
+    if (score < bestScore) {
+      bestScore = score;
+      bestStage = stage;
+    }
+  }
+
+  if (!bestStage) {
+    pauseAllFeedAutoplayVideos();
+    return;
+  }
+
+  // Pause all non-selected stages immediately
+  pauseAllFeedAutoplayVideos({ exceptStage: bestStage });
+
+  const kind = bestStage.getAttribute('data-autoplay-video');
+  if (kind === 'native') {
+    const v = bestStage.querySelector('video[data-autoplay-el="1"]');
+    if (!v || v.dataset.inlineFailed === '1') return;
+    feedAutoplayNativeTimer = setTimeout(() => {
+      if (!bestStage.isConnected || !isFeedAutoplayAllowed()) return;
+      if ((feedAutoplayVisibleMap.get(bestStage) || 0) < 0.55) return;
+      if (v.dataset.userUnmuted !== '1') {
+        v.muted = true;
+      }
+      updateFeedVideoMuteButtonUi(bestStage, v.muted);
+      bestStage.dataset.autoplayActive = '1';
+      feedAutoplayActiveStage = bestStage;
+      if (v.paused) {
+        const p = v.play();
+        if (p && typeof p.catch === 'function') p.catch(() => {});
+      }
+    }, 140);
+  } else if (kind === 'youtube') {
+    if (bestStage.dataset.ytAutoplayMounted === '1') return;
+    // Wait for scroll idle (~550ms) so fast scrolling stays 100% 60fps butter-smooth
+    const elapsedSinceScroll = Date.now() - feedAutoplayLastScrollMs;
+    const waitMs = Math.max(220, 550 - elapsedSinceScroll);
+    feedAutoplayYtTimer = setTimeout(() => {
+      if (!bestStage.isConnected || !isFeedAutoplayAllowed()) return;
+      if (Date.now() - feedAutoplayLastScrollMs < 460) {
+        scheduleFeedAutoplayEvaluation();
+        return;
+      }
+      if ((feedAutoplayVisibleMap.get(bestStage) || 0) < 0.55) return;
+      mountAutoplayYouTubeIframe(bestStage);
+    }, waitMs);
+  }
+}
+
+function bindFeedAutoplayGlobalListeners() {
+  if (feedAutoplayGlobalListenersBound || typeof document === 'undefined' || typeof window === 'undefined') return;
+  feedAutoplayGlobalListenersBound = true;
+
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) {
+      pauseAllFeedAutoplayVideos();
+    } else {
+      scheduleFeedAutoplayEvaluation();
+    }
+  });
+
+  window.addEventListener(
+    'scroll',
+    () => {
+      feedAutoplayLastScrollMs = Date.now();
+      if (feedAutoplayYtTimer) {
+        clearTimeout(feedAutoplayYtTimer);
+        feedAutoplayYtTimer = null;
+        scheduleFeedAutoplayEvaluation();
+      }
+    },
+    { passive: true }
+  );
+
+  document.addEventListener('fullscreenchange', () => {
+    const fsEl = document.fullscreenElement;
+    if (fsEl) {
+      const v = fsEl.tagName === 'VIDEO' ? fsEl : fsEl.querySelector?.('video[data-autoplay-el="1"]');
+      if (v && v.dataset.isGif !== '1') {
+        v.muted = false;
+        v.volume = 1;
+        v.controls = true;
+        const st = v.closest('[data-autoplay-video]');
+        if (st) {
+          st.dataset.inFullscreen = '1';
+          updateFeedVideoMuteButtonUi(st, false);
+        }
+      }
+    } else {
+      const prevStages = document.querySelectorAll('[data-autoplay-video][data-in-fullscreen="1"]');
+      for (const st of prevStages) {
+        st.dataset.inFullscreen = '0';
+        const v = st.querySelector('video[data-autoplay-el="1"]');
+        if (v) {
+          v.controls = false;
+          if (v.dataset.userUnmuted !== '1') {
+            v.muted = true;
+          }
+          updateFeedVideoMuteButtonUi(st, v.muted);
+        }
+      }
+      scheduleFeedAutoplayEvaluation();
+    }
+  });
+}
+
+function setupFeedVideoAutoplayObserver() {
+  if (typeof document === 'undefined') return;
+  bindFeedAutoplayGlobalListeners();
+  if (feedAutoplayObserver) {
+    try {
+      feedAutoplayObserver.disconnect();
+    } catch {}
+    feedAutoplayObserver = null;
+  }
+  feedAutoplayVisibleMap.clear();
+  clearTimeout(feedAutoplayNativeTimer);
+  clearTimeout(feedAutoplayYtTimer);
+  feedAutoplayNativeTimer = null;
+  feedAutoplayYtTimer = null;
+  feedAutoplayActiveStage = null;
+
+  const stages = Array.from(document.querySelectorAll('#mainView [data-autoplay-video]'));
+  if (stages.length === 0) return;
+
+  for (const st of stages) {
+    const v = st.querySelector('video[data-autoplay-el="1"]');
+    if (v && v.dataset.feedAutoplayBound !== '1') {
+      v.dataset.feedAutoplayBound = '1';
+      v.addEventListener('webkitbeginfullscreen', () => {
+        if (v.dataset.isGif !== '1') {
+          v.muted = false;
+          v.volume = 1;
+          updateFeedVideoMuteButtonUi(st, false);
+        }
+      });
+      v.addEventListener('webkitendfullscreen', () => {
+        v.controls = false;
+        if (v.dataset.userUnmuted !== '1') {
+          v.muted = true;
+        }
+        updateFeedVideoMuteButtonUi(st, v.muted);
+        scheduleFeedAutoplayEvaluation();
+      });
+      // Tapping the muted video body maximizes & unmutes cleanly (like X/Twitter)
+      v.addEventListener('click', ev => {
+        if (document.fullscreenElement || st.dataset.inFullscreen === '1') return;
+        ev.preventDefault();
+        ev.stopPropagation();
+        maximizeFeedVideoStage(st);
+      });
+    }
+  }
+
+  if (!isFeedAutoplayAllowed() || typeof IntersectionObserver === 'undefined') return;
+
+  feedAutoplayObserver = new IntersectionObserver(
+    entries => {
+      for (const entry of entries) {
+        if (entry.isIntersecting) {
+          feedAutoplayVisibleMap.set(entry.target, entry.intersectionRatio);
+        } else {
+          feedAutoplayVisibleMap.delete(entry.target);
+          pauseFeedAutoplayStage(entry.target);
+        }
+      }
+      scheduleFeedAutoplayEvaluation();
+    },
+    {
+      root: null,
+      rootMargin: '-64px 0px -72px 0px',
+      threshold: [0, 0.25, 0.55, 0.75]
+    }
+  );
+
+  for (const st of stages) {
+    feedAutoplayObserver.observe(st);
+  }
+}
+
+function toggleFeedVideoMute(stage) {
+  if (!stage) return;
+  const kind = stage.getAttribute('data-autoplay-video');
+  if (kind === 'youtube') {
+    const ifr = stage.querySelector('iframe[data-yt-iframe="1"]');
+    const btn = stage.querySelector('[data-action="toggle-feed-video-mute"]');
+    const currentlyMuted = btn?.dataset.mutedState !== '0';
+    const nextMuted = !currentlyMuted;
+    if (ifr?.contentWindow) {
+      try {
+        ifr.contentWindow.postMessage(
+          JSON.stringify({ event: 'command', func: nextMuted ? 'mute' : 'unMute', args: [] }),
+          '*'
+        );
+        if (!nextMuted) {
+          ifr.contentWindow.postMessage(
+            JSON.stringify({ event: 'command', func: 'setVolume', args: [100] }),
+            '*'
+          );
+        }
+      } catch {}
+    }
+    updateFeedVideoMuteButtonUi(stage, nextMuted);
+    return;
+  }
+  const v = stage.querySelector('video[data-autoplay-el="1"]');
+  if (!v) return;
+  const nextMuted = !v.muted;
+  v.muted = nextMuted;
+  v.dataset.userUnmuted = nextMuted ? '' : '1';
+  if (!nextMuted) {
+    v.volume = 1;
+    pauseAllFeedAutoplayVideos({ exceptStage: stage });
+    if (v.paused) {
+      const p = v.play();
+      if (p && typeof p.catch === 'function') p.catch(() => {});
+    }
+  }
+  updateFeedVideoMuteButtonUi(stage, nextMuted);
+}
+
+function closeVideoLightbox() {
+  const prev = state.videoLightbox;
+  state.videoLightbox = null;
+  const backdrop = document.getElementById('videoLightboxBackdrop');
+  const stageEl = document.getElementById('videoLightboxStage');
+  const footerEl = document.getElementById('videoLightboxFooter');
+  if (stageEl) {
+    const v = stageEl.querySelector('video');
+    if (v) {
+      try {
+        if (prev?.sourceVideo && Number.isFinite(v.currentTime)) {
+          prev.sourceVideo.currentTime = v.currentTime;
+        }
+        v.pause();
+        v.removeAttribute('src');
+        v.load();
+      } catch {}
+    }
+    stageEl.innerHTML = '';
+  }
+  if (footerEl) footerEl.innerHTML = '';
+  if (backdrop) backdrop.hidden = true;
+  if (prev?.sourceVideo) {
+    if (prev.sourceVideo.dataset.userUnmuted !== '1') {
+      prev.sourceVideo.muted = true;
+    }
+    if (prev.sourceStage) updateFeedVideoMuteButtonUi(prev.sourceStage, prev.sourceVideo.muted);
+  }
+  document.body.style.overflow = '';
+  reanchorBottomFixedChrome(true);
+  scheduleFeedAutoplayEvaluation();
+}
+
+function openVideoLightbox({
+  kind = 'native',
+  src = '',
+  poster = '',
+  videoId = '',
+  startSec = 0,
+  title = 'Video',
+  watchUrl = '',
+  provider = 'Source',
+  isGif = false,
+  currentTime = 0,
+  sourceVideo = null,
+  sourceStage = null
+}) {
+  const backdrop = document.getElementById('videoLightboxBackdrop');
+  const stageEl = document.getElementById('videoLightboxStage');
+  const footerEl = document.getElementById('videoLightboxFooter');
+  if (!backdrop || !stageEl) return;
+
+  pauseAllFeedAutoplayVideos();
+  state.videoLightbox = { kind, src, videoId, sourceVideo, sourceStage };
+
+  if (kind === 'youtube' && videoId) {
+    const safeOrigin =
+      typeof window !== 'undefined' && window.location?.origin && /^https?:\/\//i.test(window.location.origin)
+        ? `&origin=${encodeURIComponent(window.location.origin)}`
+        : '';
+    const embedUrl = `https://www.youtube.com/embed/${encodeURIComponent(videoId)}?start=${Number(startSec || 0)}&autoplay=1&mute=0&rel=0&playsinline=1&enablejsapi=1${safeOrigin}`;
+    stageEl.innerHTML = `
+      <div class="video-lightbox-frame">
+        <iframe src="${esc(embedUrl)}" title="${esc(title)}" data-yt-iframe="1" data-yt-video-id="${esc(videoId)}" data-watch-url="${esc(watchUrl)}" referrerpolicy="strict-origin-when-cross-origin" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" allowfullscreen></iframe>
+      </div>
+    `;
+    const ifr = stageEl.querySelector('iframe[data-yt-iframe="1"]');
+    if (ifr) subscribeYouTubeIframeErrors(ifr);
+  } else if (src) {
+    stageEl.innerHTML = `
+      <div class="video-lightbox-frame">
+        <video src="${esc(src)}" ${poster ? `poster="${esc(poster)}"` : ''} data-watch-url="${esc(watchUrl)}" data-provider="${esc(provider)}"${isGif ? ' data-is-gif="1" loop muted' : ''} controls autoplay playsinline></video>
+      </div>
+    `;
+    const lbVid = stageEl.querySelector('video');
+    if (lbVid) {
+      if (!isGif) {
+        lbVid.muted = false;
+        lbVid.volume = 1;
+      }
+      if (currentTime > 0) {
+        lbVid.addEventListener(
+          'loadedmetadata',
+          () => {
+            try {
+              lbVid.currentTime = currentTime;
+            } catch {}
+          },
+          { once: true }
+        );
+      }
+      bindInlineVideoFallbacks(lbVid);
+      const p = lbVid.play();
+      if (p && typeof p.catch === 'function') p.catch(() => {});
+    }
+  }
+
+  if (footerEl) {
+    const safeOut = sanitizeExternalUrl(watchUrl, null);
+    footerEl.innerHTML = safeOut
+      ? `<a href="${esc(safeOut)}" target="_blank" rel="noopener noreferrer" class="video-lightbox-ext-link">Open on ${esc(provider || 'Source')} ${iconSvg('externalLink', 12)}</a>`
+      : '';
+  }
+
+  backdrop.hidden = false;
+  document.body.style.overflow = 'hidden';
+}
+
+function maximizeFeedVideoStage(stage) {
+  if (!stage) return;
+  const kind = stage.getAttribute('data-autoplay-video');
+  if (kind === 'youtube') {
+    const videoId = stage.getAttribute('data-yt-video-id') || '';
+    const startSec = Number(stage.getAttribute('data-yt-start') || 0);
+    const title = stage.getAttribute('data-yt-title') || 'Video';
+    const watchUrl = stage.getAttribute('data-watch-url') || `https://www.youtube.com/watch?v=${encodeURIComponent(videoId)}`;
+    unmountAutoplayYouTubeIframe(stage);
+    openVideoLightbox({
+      kind: 'youtube',
+      videoId,
+      startSec,
+      title,
+      watchUrl,
+      provider: 'YouTube',
+      sourceStage: stage
+    });
+    return;
+  }
+
+  const v = stage.querySelector('video[data-autoplay-el="1"]');
+  if (!v) return;
+  const isGif = v.dataset.isGif === '1';
+  pauseAllFeedAutoplayVideos({ exceptStage: stage });
+
+  // Unmute synchronously inside user gesture so browsers immediately unlock audio!
+  if (!isGif) {
+    v.muted = false;
+    v.volume = 1;
+    updateFeedVideoMuteButtonUi(stage, false);
+  }
+  v.controls = true;
+
+  const fallbackToLightbox = () => {
+    v.controls = false;
+    try {
+      v.pause();
+    } catch {}
+    openVideoLightbox({
+      kind: 'native',
+      src: v.currentSrc || v.getAttribute('src') || '',
+      poster: v.getAttribute('poster') || '',
+      watchUrl: v.getAttribute('data-watch-url') || '',
+      provider: v.getAttribute('data-provider') || 'Source',
+      isGif,
+      currentTime: Number.isFinite(v.currentTime) ? v.currentTime : 0,
+      sourceVideo: v,
+      sourceStage: stage
+    });
+  };
+
+  // Prefer native iOS Safari fullscreen or standard Fullscreen API; fall back cleanly to in-app theater lightbox
+  if (typeof v.webkitEnterFullscreen === 'function') {
+    try {
+      const playP = v.play();
+      if (playP && typeof playP.catch === 'function') playP.catch(() => {});
+      v.webkitEnterFullscreen();
+      return;
+    } catch {
+      fallbackToLightbox();
+      return;
+    }
+  }
+
+  if (typeof v.requestFullscreen === 'function') {
+    stage.dataset.inFullscreen = '1';
+    const playP = v.play();
+    if (playP && typeof playP.catch === 'function') playP.catch(() => {});
+    const fsPromise = v.requestFullscreen();
+    if (fsPromise && typeof fsPromise.catch === 'function') {
+      fsPromise.catch(() => {
+        stage.dataset.inFullscreen = '0';
+        fallbackToLightbox();
+      });
+    }
+    return;
+  }
+
+  fallbackToLightbox();
+}
+
 function bindAllMountedInlineVideos() {
   if (typeof document === 'undefined') return;
   bindYouTubeEmbedErrorListener();
@@ -2810,6 +3357,7 @@ function bindAllMountedInlineVideos() {
   for (const ifr of ytIframes) {
     subscribeYouTubeIframeErrors(ifr);
   }
+  setupFeedVideoAutoplayObserver();
 }
 
 function activateInlineVideoElement(vidKey) {
@@ -2925,6 +3473,7 @@ function openImageLightboxFromTrigger(triggerEl) {
   const rawIdx = Number(triggerEl.getAttribute('data-lightbox-index') || 0);
   const index = gallery ? Math.max(0, Math.min(gallery.length - 1, Number.isFinite(rawIdx) ? rawIdx : 0)) : 0;
   closeJargonPopover();
+  pauseAllFeedAutoplayVideos();
   state.imageLightbox = { src: src || fallbackSrc, fallbackSrc, alt, kind, gallery, index };
   renderImageLightbox();
 }
@@ -4229,6 +4778,11 @@ function bindEvents() {
   );
 
   document.addEventListener('keydown', e => {
+    if (state.videoLightbox && e.key === 'Escape') {
+      e.preventDefault();
+      closeVideoLightbox();
+      return;
+    }
     if (state.imageLightbox) {
       if (e.key === 'Escape') {
         e.preventDefault();
@@ -4364,6 +4918,17 @@ function bindEvents() {
       e.preventDefault();
       e.stopPropagation();
       closeImageLightbox();
+      return;
+    }
+    const closeVidLbBtn = e.target.closest('[data-action="close-video-lightbox"]');
+    if (closeVidLbBtn) {
+      e.preventDefault();
+      e.stopPropagation();
+      closeVideoLightbox();
+      return;
+    }
+    if (e.target && e.target.id === 'videoLightboxBackdrop') {
+      closeVideoLightbox();
       return;
     }
 
@@ -4986,6 +5551,18 @@ function bindEvents() {
       case 'test-quiet-alert':
         await sendTestQuietAlert();
         break;
+
+      case 'toggle-feed-video-mute': {
+        const stage = btn.closest('[data-autoplay-video]');
+        if (stage) toggleFeedVideoMute(stage);
+        break;
+      }
+
+      case 'maximize-feed-video': {
+        const stage = btn.closest('[data-autoplay-video]');
+        if (stage) maximizeFeedVideoStage(stage);
+        break;
+      }
 
       case 'play-inline-video': {
         const key = btn.getAttribute('data-vid-key');
@@ -6561,7 +7138,7 @@ function bindEvents() {
           return;
         }
         const wrap = target.closest(
-          '.player-avatar, .team-logo-wrap, .gc-ldr-avatar, .salient-hero-banner, .raw-item-thumb, .video-thumb-stage, .beat-podcast-art-wrap, .home-pod-art-item, .tweet-linked-article-media, .ncaa-mini-logo, .gemini-guide-gif-wrap'
+          '.player-avatar, .team-logo-wrap, .gc-ldr-avatar, .salient-hero-banner, .rich-feed-media-card, .quoted-post-media-link, .raw-item-thumb, .video-thumb-stage, .beat-podcast-art-wrap, .home-pod-art-item, .tweet-linked-article-media, .ncaa-mini-logo, .gemini-guide-gif-wrap'
         );
         if (wrap) wrap.classList.add('img-error');
         recordFailedImageUrl(target.getAttribute('src'));

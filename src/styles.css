@@ -29,6 +29,10 @@
   --border-subtle: rgba(255, 255, 255, 0.075);
   --border-strong: rgba(255, 255, 255, 0.14);
 
+  --link-accent: #58B4FF;
+  --link-accent-hover: #8AD0FF;
+  --link-accent-soft: rgba(88, 180, 255, 0.14);
+
   --emerald: #10B981;
   --emerald-soft: rgba(16, 185, 129, 0.15);
   --yellow-gtd: #FACC15;
@@ -86,6 +90,10 @@
 
   --border-subtle: rgba(20, 23, 28, 0.085);
   --border-strong: rgba(20, 23, 28, 0.16);
+
+  --link-accent: #0B66C3;
+  --link-accent-hover: #084B92;
+  --link-accent-soft: rgba(11, 102, 195, 0.10);
 
   --bg-glow-primary: rgba(179, 153, 93, 0.14);
   --bg-glow-secondary: rgba(170, 0, 0, 0.03);
@@ -1403,9 +1411,9 @@ body.sheet-open {
   padding: 0 2px;
   margin: 0;
   font: inherit;
-  font-size: 12px;
-  font-weight: 700;
-  color: var(--gold-bright);
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--link-accent);
   cursor: pointer;
   white-space: nowrap;
   text-decoration: none;
@@ -1415,13 +1423,14 @@ body.sheet-open {
 
 .wire-summary-toggle-btn:hover,
 .wire-summary-toggle-btn:focus-visible {
+  color: var(--link-accent-hover);
   text-decoration: underline;
   text-underline-offset: 2px;
   outline: none;
 }
 
 .wire-summary-toggle-btn:focus-visible {
-  box-shadow: 0 0 0 2px var(--gold-soft);
+  box-shadow: 0 0 0 2px var(--link-accent-soft);
 }
 
 .wire-card-players-row {
@@ -1497,30 +1506,34 @@ body.sheet-open {
 }
 
 .tweet-inline-url-link {
-  color: var(--gold-bright);
-  text-decoration: underline;
-  text-decoration-color: rgba(214, 182, 108, 0.55);
-  text-underline-offset: 2px;
-  font-weight: 600;
+  color: var(--link-accent);
+  text-decoration: none;
+  font-weight: 500;
   overflow-wrap: anywhere;
   word-break: break-word;
+  transition: color 0.14s ease;
+}
+
+.tweet-inline-url-link .wire-inline-ext {
+  color: var(--link-accent);
+  opacity: 0.82;
 }
 
 .tweet-inline-url-link:hover,
 .tweet-inline-url-link:focus-visible {
-  color: var(--text-primary);
-  text-decoration-color: currentColor;
+  color: var(--link-accent-hover);
+  text-decoration: underline;
+  text-underline-offset: 2px;
 }
 
 [data-theme="light"] .tweet-inline-url-link {
-  color: var(--accent, #aa0000);
-  text-decoration-color: rgba(var(--primary-rgb, 170, 0, 0), 0.45);
+  color: var(--link-accent);
 }
 
 [data-theme="light"] .tweet-inline-url-link:hover,
 [data-theme="light"] .tweet-inline-url-link:focus-visible {
-  color: var(--text-primary);
-  text-decoration-color: currentColor;
+  color: var(--link-accent-hover);
+  text-decoration: underline;
 }
 
 button.wire-inline-photo-box,
@@ -8569,10 +8582,10 @@ mark.search-hl {
 .tweet-linked-article-card.is-media-top .tweet-linked-article-media {
   display: block;
   width: 100%;
-  aspect-ratio: 2.05 / 1;
-  max-height: 176px;
+  aspect-ratio: 16 / 9;
+  max-height: 290px;
   overflow: hidden;
-  background: var(--bg-elevated);
+  background: var(--bg-primary);
   border-bottom: 1px solid var(--border-subtle);
 }
 
@@ -8681,9 +8694,9 @@ mark.search-hl {
   align-items: center;
   gap: 3px;
   flex-shrink: 0;
-  font-size: 10.8px;
+  font-size: 11px;
   font-weight: 600;
-  color: var(--gold-bright);
+  color: var(--link-accent);
   white-space: nowrap;
 }
 
@@ -8737,7 +8750,7 @@ mark.search-hl {
   }
 
   .tweet-linked-article-card.is-media-top .tweet-linked-article-media {
-    max-height: 152px;
+    max-height: 220px;
   }
 }
 
@@ -12279,4 +12292,582 @@ mark.search-hl {
 .ir-returns-empty {
   font-size: 11.5px;
   color: var(--text-muted);
+}
+
+/* ==========================================================================
+   TWITTER / X-INSPIRED RICH NEWS FEED (HOME & NEWS TAB · ALL 32 TEAMS)
+   Subtle hairline frames, zero wasted whitespace, 16:9 media below text,
+   scroll-autoplay muted video with unmute-on-maximize, and semantic links
+   ========================================================================== */
+
+.wire-feed-stream.is-rich-stream {
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  overflow: hidden;
+}
+
+.wire-feed-stream.wire-list-compact {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.wire-feed-stream.is-rich-stream > .brief-card.rich-x-card {
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  border-bottom: 1px solid var(--border-subtle);
+  padding: 12px 14px;
+  gap: 6px;
+  transition: background 0.14s ease;
+}
+
+.wire-feed-stream.is-rich-stream > .brief-card.rich-x-card:last-child {
+  border-bottom: 0;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .wire-feed-stream.is-rich-stream > .brief-card.rich-x-card:hover {
+    background: rgba(255, 255, 255, 0.018);
+  }
+  [data-theme="light"] .wire-feed-stream.is-rich-stream > .brief-card.rich-x-card:hover {
+    background: rgba(20, 23, 28, 0.02);
+  }
+}
+
+.wire-feed-stream.is-rich-stream > .brief-card.rich-x-card.breaking-elevated {
+  box-shadow: inset 3px 0 0 var(--scarlet-bright);
+  background: rgba(var(--primary-bright-rgb, 212, 25, 25), 0.055);
+}
+
+/* Home screen Rich Mode: same clean hairline stream inside subtle card frame */
+.home-wire-section {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.home-wire-heading-link {
+  font-size: 11px;
+  color: var(--link-accent) !important;
+  font-weight: 600;
+}
+
+.home-wire-heading-link:hover {
+  color: var(--link-accent-hover) !important;
+  text-decoration: underline;
+}
+
+.home-wire-list.is-rich-home-stream {
+  gap: 0;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--bg-card-alt);
+  overflow: hidden;
+}
+
+.home-wire-list.is-rich-home-stream > .brief-card.rich-x-card.is-home-feed-card {
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  border-bottom: 1px solid var(--border-subtle);
+  padding: 11px 12px;
+  gap: 5px;
+}
+
+.home-wire-list.is-rich-home-stream > .brief-card.rich-x-card.is-home-feed-card:last-child {
+  border-bottom: 0;
+}
+
+.home-wire-list.is-rich-home-stream > .brief-card.rich-x-card.breaking-elevated {
+  box-shadow: inset 3px 0 0 var(--scarlet-bright);
+  background: rgba(var(--primary-bright-rgb, 212, 25, 25), 0.055);
+}
+
+/* X/Twitter-inspired Author Header & Typography in Rich Mode */
+.brief-card.rich-x-card .wire-card-meta-row {
+  flex-wrap: nowrap;
+  gap: 8px;
+}
+
+.brief-card.rich-x-card .wire-card-meta-left {
+  flex-wrap: nowrap;
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  gap: 6px;
+}
+
+.brief-card.rich-x-card .wire-author-single-link,
+.brief-card.rich-x-card .wire-author-label {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--gold-bright);
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+
+.brief-card.rich-x-card .wire-author-single-link:hover {
+  color: var(--gold-bright);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.wire-author-handle {
+  font-size: 11.8px;
+  font-weight: 400;
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 140px;
+}
+
+.brief-card.rich-x-card .wire-card-headline {
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1.32;
+  letter-spacing: -0.014em;
+  color: var(--text-primary);
+}
+
+.brief-card.rich-x-card .wire-card-headline.is-tweet-body {
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 1.44;
+  letter-spacing: 0;
+  color: var(--text-primary);
+}
+
+.brief-card.rich-x-card .wire-card-headline .wire-headline-link:hover,
+.brief-card.rich-x-card .wire-card-headline .wire-headline-link:focus-visible {
+  color: var(--text-primary);
+  text-decoration: underline;
+  text-decoration-color: rgba(255, 255, 255, 0.35);
+  text-underline-offset: 2px;
+}
+
+[data-theme="light"] .brief-card.rich-x-card .wire-card-headline .wire-headline-link:hover,
+[data-theme="light"] .brief-card.rich-x-card .wire-card-headline .wire-headline-link:focus-visible {
+  text-decoration-color: rgba(20, 23, 28, 0.35);
+}
+
+.brief-card.rich-x-card .wire-card-summary {
+  font-size: 13.2px;
+  line-height: 1.44;
+  color: var(--text-secondary);
+}
+
+.brief-card.rich-x-card .wire-card-body-col {
+  gap: 5px;
+}
+
+/* Direct-Click Semantic Domain Link (for imageless articles & direct external stories) */
+.wire-article-domain-row {
+  display: flex;
+  align-items: center;
+  margin-top: 1px;
+}
+
+.wire-direct-domain-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--link-accent);
+  text-decoration: none;
+  max-width: 100%;
+  min-width: 0;
+  transition: color 0.14s ease;
+}
+
+.wire-direct-domain-link span {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.wire-direct-domain-link:hover,
+.wire-direct-domain-link:focus-visible {
+  color: var(--link-accent-hover);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.wire-repost-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-muted);
+  margin-bottom: -1px;
+}
+
+.rich-feed-media-card.img-error,
+.quoted-post-media-link.img-error {
+  display: none !important;
+}
+
+/* Full-Width 16:9 Rich Media Card Below Text (Articles & Single-Photo Tweets) */
+.rich-feed-media-card {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  margin-top: 5px;
+  padding: 0;
+  border-radius: 12px;
+  overflow: hidden;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-primary);
+  text-decoration: none;
+  color: inherit;
+  appearance: none;
+  -webkit-appearance: none;
+  transition: border-color 0.16s ease;
+}
+
+.rich-feed-media-card:hover,
+.rich-feed-media-card:focus-visible {
+  border-color: var(--border-strong);
+  text-decoration: none;
+}
+
+.rich-feed-media-stage {
+  position: relative;
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  max-height: 310px;
+  overflow: hidden;
+  background: var(--bg-primary);
+}
+
+.rich-feed-media-img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 22%;
+  transition: transform 0.22s ease;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .rich-feed-media-card:hover .rich-feed-media-img {
+    transform: scale(1.018);
+  }
+}
+
+.rich-feed-domain-pill {
+  position: absolute;
+  left: 9px;
+  bottom: 9px;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 8px;
+  border-radius: 6px;
+  background: rgba(11, 13, 16, 0.78);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  color: #F4F6F9;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.2;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  max-width: calc(100% - 20px);
+}
+
+.rich-feed-domain-pill span {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Linked Article Card inside Rich X-Style Cards */
+.brief-card.rich-x-card .tweet-linked-article-card {
+  margin-top: 5px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.024);
+  border: 1px solid var(--border-subtle);
+}
+
+[data-theme="light"] .brief-card.rich-x-card .tweet-linked-article-card {
+  background: var(--bg-elevated);
+}
+
+.brief-card.rich-x-card .tweet-linked-article-card:hover {
+  border-color: var(--border-strong);
+}
+
+/* Nested Quoted-Post Card (Direct-Click Links Even on Retweets & Quote-Posts) */
+.quoted-post-card {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  margin-top: 5px;
+  padding: 9px 11px;
+  border-radius: 12px;
+  border: 1px solid var(--border-strong);
+  background: rgba(255, 255, 255, 0.022);
+  min-width: 0;
+  overflow: hidden;
+}
+
+[data-theme="light"] .quoted-post-card {
+  background: rgba(20, 23, 28, 0.022);
+}
+
+.quoted-post-header {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+}
+
+.quoted-post-author-link {
+  font-size: 12.2px;
+  color: var(--text-primary);
+  text-decoration: none;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.quoted-post-author-link:hover {
+  text-decoration: underline;
+}
+
+.quoted-post-handle {
+  font-weight: 400;
+  color: var(--text-muted);
+  font-size: 11.4px;
+}
+
+.quoted-post-body {
+  font-size: 13px;
+  line-height: 1.42;
+  color: var(--text-primary);
+  overflow-wrap: anywhere;
+}
+
+.quoted-post-text-link {
+  color: inherit;
+  text-decoration: none;
+}
+
+.quoted-post-media-link {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  max-height: 220px;
+  border-radius: 9px;
+  overflow: hidden;
+  border: 1px solid var(--border-subtle);
+  padding: 0;
+  background: var(--bg-primary);
+  margin-top: 2px;
+}
+
+.quoted-post-media-img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 22%;
+}
+
+.quoted-post-direct-link {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-top: 2px;
+  padding: 7px 9px;
+  border-radius: 9px;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-card-alt);
+  text-decoration: none;
+  color: var(--text-primary);
+  transition: border-color 0.14s ease;
+}
+
+.quoted-post-direct-link:hover,
+.quoted-post-direct-link:focus-visible {
+  border-color: var(--link-accent);
+  text-decoration: none;
+}
+
+.quoted-post-direct-title {
+  font-size: 12.3px;
+  font-weight: 600;
+  line-height: 1.3;
+  color: var(--text-primary);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.quoted-post-direct-meta {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.quoted-post-direct-cta {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-weight: 600;
+  color: var(--link-accent);
+}
+
+/* Twitter/X-Style Autoplay Video Stage & Overlay Mute/Maximize Controls */
+.feed-video-stage {
+  margin-top: 5px;
+  border-radius: 12px;
+  border: 1px solid var(--border-subtle);
+  background: #06080B;
+  overflow: hidden;
+}
+
+.feed-video-stage .video-iframe-wrap video {
+  cursor: pointer;
+}
+
+.feed-video-controls-overlay {
+  position: absolute;
+  right: 9px;
+  bottom: 9px;
+  z-index: 4;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.feed-video-ctrl-btn {
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  background: rgba(11, 13, 16, 0.78);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  color: #F4F6F9;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background 0.14s ease, transform 0.12s ease, border-color 0.14s ease;
+}
+
+.feed-video-ctrl-btn:hover,
+.feed-video-ctrl-btn:focus-visible {
+  background: rgba(11, 13, 16, 0.94);
+  border-color: var(--link-accent);
+  color: #FFFFFF;
+  outline: none;
+}
+
+.feed-video-ctrl-btn:active {
+  transform: scale(0.94);
+}
+
+.feed-video-stage.is-unmuted .feed-video-ctrl-btn[data-action="toggle-feed-video-mute"] {
+  border-color: var(--link-accent);
+  color: var(--link-accent);
+}
+
+/* Full-Screen Maximized Video Lightbox (Auto-Unmuted Playback) */
+.video-lightbox-backdrop {
+  flex-direction: column;
+  gap: 12px;
+  padding: 52px 14px 24px;
+}
+
+.video-lightbox-stage {
+  width: min(96vw, 1080px);
+  max-height: 82vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.video-lightbox-frame {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  max-height: 82vh;
+  border-radius: 12px;
+  overflow: hidden;
+  background: #000000;
+  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.65);
+}
+
+.video-lightbox-frame video,
+.video-lightbox-frame iframe {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  object-fit: contain;
+  background: #000000;
+}
+
+.video-lightbox-footer {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 22px;
+}
+
+.video-lightbox-ext-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--link-accent);
+  text-decoration: none;
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: rgba(19, 23, 30, 0.85);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+}
+
+.video-lightbox-ext-link:hover {
+  color: var(--link-accent-hover);
+  border-color: var(--link-accent);
+}
+
+/* Read-state subtlety on Rich X-style cards */
+.brief-card.rich-x-card.is-read-item > .wire-card-meta-row .wire-author-single-link,
+.brief-card.rich-x-card.is-read-item > .wire-card-meta-row .wire-author-label {
+  color: var(--text-read);
+}
+
+@media (max-width: 480px) {
+  .wire-feed-stream.is-rich-stream > .brief-card.rich-x-card {
+    padding: 11px 12px;
+  }
+
+  .rich-feed-media-stage {
+    max-height: 230px;
+  }
+
+  .wire-author-handle {
+    max-width: 108px;
+  }
 }

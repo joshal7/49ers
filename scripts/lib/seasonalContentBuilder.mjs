@@ -9,6 +9,8 @@ import { getActiveTeamConfig, resolveTeamConfig } from '../../src/config/teamReg
 import {
   classifyBreakingItem,
   extractBlueskyBestExternalLink,
+  extractBlueskyInlineLinks,
+  extractBlueskyQuotedPost,
   extractXEntityInlineLinks,
   formatTweetBodyForDisplay,
   isDirectArticleUrl,
@@ -896,7 +898,8 @@ export async function fetchLiveBeatSocialPosts({ rosterPlayers = [] } = {}) {
         if (!res.ok) return;
         const data = await res.json();
         for (const entry of data.feed || []) {
-          if (entry.reason) continue;
+          const isRepost = entry?.reason?.$type === 'app.bsky.feed.defs#reasonRepost';
+          if (entry.reason && !isRepost) continue;
           const post = entry.post;
           const rec = post?.record;
           if (
@@ -916,6 +919,7 @@ export async function fetchLiveBeatSocialPosts({ rosterPlayers = [] } = {}) {
           if (Number.isFinite(pubMs) && pubMs < sevenDaysAgoMs) continue;
 
           const extLink = extractBlueskyBestExternalLink(post, rec);
+          const rawQuotedPost = extractBlueskyQuotedPost(post);
           const extTitle = stripAggregatorBoilerplate(extLink.title || '');
           const extDesc = stripAggregatorBoilerplate(extLink.description || '');
           const nonBioExtDesc = stripHistoricalSfBioSentences(extDesc);
@@ -929,13 +933,14 @@ export async function fetchLiveBeatSocialPosts({ rosterPlayers = [] } = {}) {
                 ? post.embed.media
                 : null;
           const isTenorGifUri = /^https:\/\/(?:media|c)\.tenor\.com\/.+\.(?:gif|mp4)(?:\?|$)/i.test(extUri);
-          const extThumb = bskyVidEmbed?.thumbnail || bskyPhotoUrl || extLink.thumb || '';
+          const extThumb = bskyVidEmbed?.thumbnail || bskyPhotoUrl || extLink.thumb || rawQuotedPost?.imageUrl || '';
           const distinctBskyPhotos = bskyVidEmbed?.thumbnail
             ? bskyPhotos.filter(u => u !== bskyVidEmbed.thumbnail)
             : bskyPhotos;
-          if (!rawText || rawText.length < (bskyPhotoUrl || bskyVidEmbed || isTenorGifUri ? 6 : 16)) continue;
+          if (!rawText || rawText.length < (bskyPhotoUrl || bskyVidEmbed || isTenorGifUri || rawQuotedPost ? 6 : 16)) continue;
+          const quotedTextClean = rawQuotedPost?.text || '';
           const leadExplicitSf = hasExplicit49ersEntity(rawText);
-          const bodyExplicitSf = hasExplicit49ersEntity(`${rawText} ${extTitle} ${nonBioExtDesc}`);
+          const bodyExplicitSf = hasExplicit49ersEntity(`${rawText} ${extTitle} ${nonBioExtDesc} ${quotedTextClean}`);
           const leadRosterHits =
             liveRosterMatchers.length > 0
               ? countLiveRosterMatches(rawText, !acc.requireKeyword || leadExplicitSf)
@@ -944,10 +949,11 @@ export async function fetchLiveBeatSocialPosts({ rosterPlayers = [] } = {}) {
                 : 0;
           const bodyRosterHits =
             liveRosterMatchers.length > 0
-              ? countLiveRosterMatches(`${extTitle} ${nonBioExtDesc}`, !acc.requireKeyword || bodyExplicitSf)
-              : fallbackSfPlayerRe.test(stripNon49ersEntityContexts(`${extTitle} ${nonBioExtDesc}`))
+              ? countLiveRosterMatches(`${extTitle} ${nonBioExtDesc} ${quotedTextClean}`, !acc.requireKeyword || bodyExplicitSf)
+              : fallbackSfPlayerRe.test(stripNon49ersEntityContexts(`${extTitle} ${nonBioExtDesc} ${quotedTextClean}`))
                 ? 1
                 : 0;
+          if (isRepost && !leadExplicitSf && !bodyExplicitSf && leadRosterHits === 0 && bodyRosterHits === 0) continue;
           let isLeagueWideChart = false;
           let filmOnlyScope = false;
           if (
@@ -1030,21 +1036,42 @@ export async function fetchLiveBeatSocialPosts({ rosterPlayers = [] } = {}) {
 
           const expandedExtUri = extUri ? await expandShortenerUrl(extUri) : '';
           const safeExternalUrl = sanitizeExternalUrl(expandedExtUri, null);
+          const bskyInlineLinks = extractBlueskyInlineLinks(rec, post);
+          let cleanQuotedPost = null;
+          if (rawQuotedPost) {
+            const expandedQ = rawQuotedPost.rawExternalUrl ? await expandShortenerUrl(rawQuotedPost.rawExternalUrl) : '';
+            const safeQExt = sanitizeExternalUrl(expandedQ || rawQuotedPost.externalUrl || '', null);
+            cleanQuotedPost = {
+              author: rawQuotedPost.author || '',
+              ...(rawQuotedPost.authorHandle ? { authorHandle: rawQuotedPost.authorHandle } : {}),
+              text: rawQuotedPost.text || '',
+              ...(rawQuotedPost.url ? { url: rawQuotedPost.url } : {}),
+              ...(safeQExt ? { externalUrl: safeQExt } : {}),
+              ...(rawQuotedPost.externalTitle ? { externalTitle: rawQuotedPost.externalTitle } : {}),
+              ...(rawQuotedPost.imageUrl ? { imageUrl: rawQuotedPost.imageUrl } : {}),
+              ...(Array.isArray(rawQuotedPost.inlineLinks) && rawQuotedPost.inlineLinks.length > 0
+                ? { inlineLinks: rawQuotedPost.inlineLinks }
+                : {})
+            };
+          }
+          const repostOriginalAuthor = isRepost ? String(post?.author?.displayName || '').trim() : '';
 
           posts.push({
             id: `tweet_${acc.actor.split('.')[0]}_${rkey || posts.length}`,
             type: 'tweet',
             outletId: attr.outletId,
-            outletName: attr.outletName,
+            outletName: repostOriginalAuthor || attr.outletName,
             tier: attr.trustTier || acc.tier,
             trustTier: attr.trustTier || acc.tier,
             reporterId: attr.reporterId,
-            reporterName: attr.reporterName,
-            authorHandle: attr.authorHandle,
+            reporterName: repostOriginalAuthor || attr.reporterName,
+            authorHandle: isRepost && postHandle ? `@${postHandle}` : attr.authorHandle,
             authorProfileUrl:
-              attr.xUrl ||
-              acc.authorProfileUrl ||
-              (attr.authorHandle ? `https://x.com/${attr.authorHandle.replace(/^@/, '')}` : 'https://x.com/49ers'),
+              isRepost && postHandle
+                ? `https://bsky.app/profile/${postHandle}`
+                : attr.xUrl ||
+                  acc.authorProfileUrl ||
+                  (attr.authorHandle ? `https://x.com/${attr.authorHandle.replace(/^@/, '')}` : 'https://x.com/49ers'),
             title: formatted.text,
             fullText: formatted.text,
             isFullTweet: formatted.isFullTweet,
@@ -1053,9 +1080,12 @@ export async function fetchLiveBeatSocialPosts({ rosterPlayers = [] } = {}) {
             externalUrl: safeExternalUrl,
             externalTitle: safeExternalUrl ? extTitle || null : null,
             externalDescription: safeExternalUrl && extDesc ? extDesc.slice(0, 320) : null,
+            ...(bskyInlineLinks.length > 0 ? { inlineLinks: bskyInlineLinks } : {}),
+            ...(cleanQuotedPost ? { quotedPost: cleanQuotedPost } : {}),
+            ...(isRepost ? { repostedBy: acc.reporterName || acc.name || attr.reporterName } : {}),
             imageUrl: extThumb || '',
             ...(distinctBskyPhotos.length > (isTenorGifUri ? 0 : 1) ? { imageUrls: distinctBskyPhotos } : {}),
-            videoStreamUrl: isTenorGifUri ? extUri : undefined,
+            videoStreamUrl: isTenorGifUri ? extUri : rawQuotedPost?.videoStreamUrl || undefined,
             isAnimatedGif: isTenorGifUri || undefined,
             hasInlineChartImage:
               Boolean(
@@ -1064,7 +1094,7 @@ export async function fetchLiveBeatSocialPosts({ rosterPlayers = [] } = {}) {
               ) || undefined,
             isLeagueWideFilmChart: isLeagueWideChart || undefined,
             filmOnlyScope: filmOnlyScope || undefined,
-            embeddable: isTenorGifUri ? true : undefined,
+            embeddable: isTenorGifUri || rawQuotedPost?.videoStreamUrl ? true : undefined,
             publishedAt: pubIso,
             isBreaking: brk.isBreaking,
             isInGameInjury: brk.isInGameInjury,

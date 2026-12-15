@@ -270,7 +270,17 @@ export function parseXTimelineHtml(
     const screenName = String(baseTw.user?.screen_name || tw.user?.screen_name || handle).trim();
     const userName = decodeHtmlEntities(String(baseTw.user?.name || tw.user?.name || `@${screenName}`)).trim();
     const nonSocialExt = expandedUrls.find(u => !/^https?:\/\/(?:www\.)?(?:x|twitter)\.com\//i.test(u)) || '';
-    const inlineLinks = extractXEntityInlineLinks(baseTw?.entities, baseTw?.card);
+    const ownInlineLinks = extractXEntityInlineLinks(baseTw?.entities, baseTw?.card);
+    const quotedInlineLinks = baseTw?.quoted_status
+      ? extractXEntityInlineLinks(baseTw.quoted_status.entities, baseTw.quoted_status.card)
+      : [];
+    const inlineLinks = [...ownInlineLinks];
+    for (const ql of quotedInlineLinks) {
+      if (ql?.url && !inlineLinks.some(l => l.url === ql.url)) inlineLinks.push(ql);
+    }
+    const qUser = baseTw?.quoted_status?.user || null;
+    const qScreenName = String(qUser?.screen_name || '').trim();
+    const qStatusId = String(baseTw?.quoted_status?.id_str || baseTw?.quoted_status?.id || '').trim();
     const durFmt = formatXDuration(media.durationMs, media.isAnimatedGif);
 
     seenIds.add(idStr);
@@ -281,9 +291,12 @@ export function parseXTimelineHtml(
       userName,
       text: caption,
       quotedText: quotedText && quotedText !== caption ? quotedText : '',
+      quotedAuthor: qUser?.name ? decodeHtmlEntities(String(qUser.name)).trim() : qScreenName ? `@${qScreenName}` : '',
+      quotedHandle: qScreenName ? `@${qScreenName}` : '',
+      quotedUrl: qScreenName && qStatusId ? `https://x.com/${qScreenName}/status/${qStatusId}` : '',
       url: `https://x.com/${screenName}/status/${idStr}`,
       externalUrl: nonSocialExt,
-      ...(inlineLinks.length > 0 ? { inlineLinks } : {}),
+      ...(inlineLinks.length > 0 ? { inlineLinks: inlineLinks.slice(0, 6) } : {}),
       mp4Url: media.mp4Url,
       isAnimatedGif: media.isAnimatedGif,
       durationMs: media.durationMs,
@@ -1002,6 +1015,17 @@ export function filterXTimelineItemsForTeam(
       fullText: cleanBody,
       isFullTweet: formatted.isFullTweet,
       summary: raw.quotedText ? cleanSensationalistText(raw.quotedText).slice(0, 220) : '',
+      ...(raw.quotedText
+        ? {
+            quotedPost: {
+              ...(raw.quotedAuthor ? { author: raw.quotedAuthor } : {}),
+              ...(raw.quotedHandle ? { authorHandle: raw.quotedHandle } : {}),
+              text: cleanSensationalistText(raw.quotedText).slice(0, 260),
+              ...(raw.quotedUrl ? { url: raw.quotedUrl } : {}),
+              ...(safeExt ? { externalUrl: safeExt } : {})
+            }
+          }
+        : {}),
       imageUrl: raw.imageUrl || '',
       ...(rawImageUrls.length > (raw.mp4Url ? 0 : 1) ? { imageUrls: rawImageUrls } : {}),
       imageAlt: `${authorName} post`,

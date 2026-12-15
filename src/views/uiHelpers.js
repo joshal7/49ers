@@ -18,7 +18,10 @@ import {
   optimizeImageUrlForSlot,
   resolveLightboxFullImageUrl
 } from '../engine/salientMediaEngine.js';
-import { splitSummaryForExpandableDisplay } from '../engine/breakingClassifier.js';
+import {
+  splitSummaryForExpandableDisplay,
+  splitTweetTextForExpandableDisplay
+} from '../engine/breakingClassifier.js';
 import { iconSvg } from './icons.js';
 import { getActiveTeamConfig } from '../config/teamRegistry.js';
 
@@ -593,11 +596,24 @@ export function renderTweetBodyWithInlineLinksHtml(
     if (str.slice(cursor).trim()) lastTextSegmentIdx = parts.length - 1;
   }
 
+function formatCleanInlineLinkDisplay(displayText = '', resolvedUrl = '') {
+  const raw = String(displayText || '').trim();
+  const isRawUrlText = /^(?:https?:\/\/|www\.)/i.test(raw) || /^[a-z0-9.-]+\.[a-z]{2,}\/\S+$/i.test(raw);
+  if (!isRawUrlText) return raw;
+  const clean = raw
+    .replace(/^https?:\/\//i, '')
+    .replace(/^www\./i, '')
+    .replace(/\/+$/, '');
+  if (clean.length <= 42) return clean;
+  return `${clean.slice(0, 39)}…`;
+}
+
   const innerHtml = parts
     .map((part, idx) => {
       if (part.kind === 'link') {
-        const inlineIcon = `<span class="wire-inline-ext">${iconSvg('externalLink', Math.min(10, iconSize))}</span>`;
-        return `<a href="${esc(part.url)}" target="_blank" rel="noopener noreferrer" class="tweet-inline-url-link" data-tweet-inline-link="true"${readAttr} title="${esc(part.url)}">${esc(part.value)}${inlineIcon}</a>`;
+        const cleanLabel = formatCleanInlineLinkDisplay(part.value, part.url);
+        const inlineIcon = `<span class="wire-inline-ext is-link-icon">${iconSvg('externalLink', Math.min(10, iconSize))}</span>`;
+        return `<a href="${esc(part.url)}" target="_blank" rel="noopener noreferrer" class="tweet-inline-url-link" data-tweet-inline-link="true"${readAttr} title="${esc(part.url)}">${esc(cleanLabel)}${inlineIcon}</a>`;
       }
       if (!part.value.trim()) {
         return esc(part.value);
@@ -614,6 +630,192 @@ export function renderTweetBodyWithInlineLinksHtml(
     .join('');
 
   return `<span class="tweet-rich-body${str.includes('\n') ? ' tweet-preserved-text' : ''}" data-tweet-has-inline-links="true">${innerHtml}</span>`;
+}
+
+/**
+ * Renders a tweet body with inline clickable URLs AND progressive "Show more" / "Show less"
+ * expansion for long tweets (>295 chars) — matching X/Twitter's clean reading cadence.
+ */
+export function renderExpandableTweetBodyHtml(
+  rawFullText = '',
+  {
+    tweetUrl = '',
+    item = null,
+    linkClass = 'ext-link wire-headline-link',
+    markReadKey = '',
+    showExternalIcon = true,
+    iconSize = 11,
+    allowExpand = true
+  } = {}
+) {
+  const split = allowExpand
+    ? splitTweetTextForExpandableDisplay(rawFullText)
+    : { isTruncated: false, previewText: String(rawFullText || ''), fullText: String(rawFullText || '') };
+  if (!split.fullText) return '';
+  if (!split.isTruncated) {
+    return renderTweetBodyWithInlineLinksHtml(split.fullText, {
+      tweetUrl,
+      item,
+      linkClass,
+      markReadKey,
+      showExternalIcon,
+      iconSize
+    });
+  }
+  const previewHtml = renderTweetBodyWithInlineLinksHtml(split.previewText, {
+    tweetUrl,
+    item,
+    linkClass,
+    markReadKey,
+    showExternalIcon: false,
+    iconSize
+  });
+  const fullHtml = renderTweetBodyWithInlineLinksHtml(split.fullText, {
+    tweetUrl,
+    item,
+    linkClass,
+    markReadKey,
+    showExternalIcon,
+    iconSize
+  });
+  return `<span class="is-expandable-summary is-expandable-tweet" data-expandable-summary="collapsed"><span class="wire-summary-preview" data-summary-preview>${previewHtml} <button type="button" class="wire-summary-toggle-btn" data-action="toggle-wire-summary" aria-expanded="false">Show more</button></span><span class="wire-summary-full" data-summary-full hidden>${fullHtml} <button type="button" class="wire-summary-toggle-btn" data-action="toggle-wire-summary" aria-expanded="true">Show less</button></span></span>`;
+}
+
+/**
+ * Extracts a crisp display domain (`espn.com`, `ninersnation.com`) from any HTTPS URL.
+ */
+export function extractCleanLinkDomain(rawUrl = '') {
+  try {
+    return new URL(String(rawUrl || '').trim()).hostname.toLowerCase().replace(/^(?:www|m|amp)\./, '');
+  } catch {
+    return '';
+  }
+}
+
+/**
+ * Renders a full-width X/Twitter-style ~16:9 media card directly below card text in Rich mode:
+ * - For articles (`kind === 'article'`): direct clickable `<a>` straight to the article with a
+ *   clean frosted domain pill (`espn.com ↗`) at bottom-left.
+ * - For single-photo tweets (`kind === 'tweet-photo'`): tap-to-maximize lightbox `<button>`.
+ */
+export function renderRichFeedMediaCardHtml(
+  visual = null,
+  {
+    kind = 'article', // 'article' | 'tweet-photo'
+    href = '',
+    domainLabel = '',
+    eager = false,
+    markReadKey = '',
+    multiPhotoCount = 0,
+    galleryUrls = null
+  } = {}
+) {
+  if (!visual || visual.kind !== 'editorial' || !visual.src) return '';
+  const loadAttr = eager ? 'loading="eager" fetchpriority="high"' : 'loading="lazy" fetchpriority="low"';
+  const readAttr = markReadKey ? ` data-mark-read-key="${esc(markReadKey)}"` : '';
+  const altText = visual.alt || `${getActiveTeamConfig().nickname} editorial photo`;
+
+  if (kind === 'article') {
+    const safeHref = sanitizeExternalUrl(href, null);
+    const domainPill = domainLabel
+      ? `<span class="rich-feed-domain-pill"><span>${esc(domainLabel)}</span>${iconSvg('externalLink', 10)}</span>`
+      : '';
+    const stageHtml = `
+      <span class="rich-feed-media-stage">
+        <img src="${esc(visual.src)}" ${visual.fallbackSrc ? `data-fallback-src="${esc(visual.fallbackSrc)}"` : ''} alt="${esc(altText)}" class="rich-feed-media-img" width="640" height="360" ${loadAttr} decoding="async" />
+        ${domainPill}
+      </span>
+    `;
+    if (safeHref) {
+      return `<a href="${esc(safeHref)}" target="_blank" rel="noopener noreferrer" class="rich-feed-media-card is-article-media" data-rich-feed-media="article"${readAttr}>${stageHtml}</a>`;
+    }
+    return `<div class="rich-feed-media-card is-article-media" data-rich-feed-media="article">${stageHtml}</div>`;
+  }
+
+  const lb = resolveLightboxFullImageUrl(visual.src, visual.rawUrl || visual.fallbackSrc || '');
+  const galleryAttr = Array.isArray(galleryUrls) && galleryUrls.length > 1 ? buildLightboxGalleryAttr(galleryUrls) : '';
+  const countBadge =
+    multiPhotoCount > 1
+      ? `<span class="salient-thumb-photo-count mono" aria-label="${esc(`${multiPhotoCount} images`)}">${multiPhotoCount}</span>`
+      : '';
+  return `
+    <button type="button" class="rich-feed-media-card is-tweet-photo is-lightbox-trigger" data-rich-feed-media="tweet-photo" data-action="open-image-lightbox" data-lightbox-src="${esc(lb.fullSrc || visual.src)}" data-lightbox-fallback="${esc(lb.fallbackSrc || visual.src)}" data-lightbox-alt="${esc(altText)}" data-lightbox-kind="editorial"${galleryAttr} aria-label="${esc(`Maximize image: ${altText}`)}"${readAttr}>
+      <span class="rich-feed-media-stage">
+        <img src="${esc(visual.src)}" ${visual.fallbackSrc ? `data-fallback-src="${esc(visual.fallbackSrc)}"` : ''} alt="${esc(altText)}" class="rich-feed-media-img" width="640" height="360" ${loadAttr} decoding="async" />
+        ${countBadge}
+      </span>
+    </button>
+  `;
+}
+
+/**
+ * Renders a sleek X/Twitter-style nested Quote-Post card for retweets & quote-posts,
+ * ensuring any embedded article URL or inline link inside the quoted post is directly clickable
+ * in a single tap without ever bouncing through Bluesky or X first.
+ */
+export function renderQuotedPostCardHtml(
+  quotedPost = null,
+  { markReadKey = '', parentShownExtUrl = '', eager = false, showMedia = true } = {}
+) {
+  if (!quotedPost || typeof quotedPost !== 'object') return '';
+  const qText = String(quotedPost.text || '').trim();
+  const qAuthor = String(quotedPost.author || quotedPost.authorHandle || '').trim();
+  const qHandle = String(quotedPost.authorHandle || '').trim();
+  const qPostUrl = sanitizeExternalUrl(quotedPost.url, null);
+  const qExtUrl = sanitizeExternalUrl(quotedPost.externalUrl, null);
+  const norm = u => String(u || '').replace(/^https?:\/\/(?:www\.|m\.)/i, 'https://').replace(/\/+$/, '').toLowerCase();
+  const hasDistinctExt = Boolean(qExtUrl && (!parentShownExtUrl || norm(qExtUrl) !== norm(parentShownExtUrl)));
+
+  if (!qText && !hasDistinctExt) return '';
+
+  const readAttr = markReadKey ? ` data-mark-read-key="${esc(markReadKey)}"` : '';
+  const qDomain = hasDistinctExt ? extractCleanLinkDomain(qExtUrl) : '';
+  const qImg = showMedia && quotedPost.imageUrl && /^https:\/\//i.test(quotedPost.imageUrl) ? quotedPost.imageUrl : '';
+  const optImg = qImg ? optimizeImageUrlForSlot(qImg, 'hero') : { src: '', fallbackSrc: '' };
+  const loadAttr = eager ? 'loading="eager"' : 'loading="lazy"';
+
+  const mediaHtml = optImg.src
+    ? hasDistinctExt
+      ? `<a href="${esc(qExtUrl)}" target="_blank" rel="noopener noreferrer" class="quoted-post-media-link"${readAttr}>
+           <img src="${esc(optImg.src)}" ${optImg.fallbackSrc ? `data-fallback-src="${esc(optImg.fallbackSrc)}"` : ''} alt="${esc(quotedPost.externalTitle || qAuthor || 'Quoted media')}" class="quoted-post-media-img" width="560" height="315" ${loadAttr} decoding="async" />
+         </a>`
+      : `<button type="button" class="quoted-post-media-link is-lightbox-trigger" data-action="open-image-lightbox" data-lightbox-src="${esc(resolveLightboxFullImageUrl(optImg.src, optImg.fallbackSrc || qImg).fullSrc || optImg.src)}" data-lightbox-fallback="${esc(optImg.fallbackSrc || optImg.src)}" data-lightbox-alt="${esc(qText.slice(0, 120) || 'Quoted photo')}" aria-label="Maximize quoted photo"${readAttr}>
+           <img src="${esc(optImg.src)}" ${optImg.fallbackSrc ? `data-fallback-src="${esc(optImg.fallbackSrc)}"` : ''} alt="${esc(qAuthor || 'Quoted photo')}" class="quoted-post-media-img" width="560" height="315" ${loadAttr} decoding="async" />
+         </button>`
+    : '';
+
+  const directExtBarHtml = hasDistinctExt
+    ? `<a href="${esc(qExtUrl)}" target="_blank" rel="noopener noreferrer" class="quoted-post-direct-link" data-quoted-direct-article="true"${readAttr}>
+         <span class="quoted-post-direct-title">${esc(quotedPost.externalTitle || `Open article on ${qDomain || 'source'}`)}</span>
+         <span class="quoted-post-direct-meta">${iconSvg('globe', 10)}<span>${esc(qDomain || 'Article')}</span><span class="quoted-post-direct-cta">Read ${iconSvg('externalLink', 10)}</span></span>
+       </a>`
+    : '';
+
+  const headerAuthorHtml = qAuthor
+    ? qPostUrl
+      ? `<a href="${esc(qPostUrl)}" target="_blank" rel="noopener noreferrer" class="quoted-post-author-link"${readAttr}><strong>${esc(qAuthor)}</strong>${qHandle && qHandle.toLowerCase() !== qAuthor.toLowerCase() ? ` <span class="quoted-post-handle">${esc(qHandle)}</span>` : ''}</a>`
+      : `<span class="quoted-post-author-link"><strong>${esc(qAuthor)}</strong>${qHandle && qHandle.toLowerCase() !== qAuthor.toLowerCase() ? ` <span class="quoted-post-handle">${esc(qHandle)}</span>` : ''}</span>`
+    : '';
+
+  return `
+    <div class="quoted-post-card" data-quoted-post-card="true">
+      ${headerAuthorHtml ? `<div class="quoted-post-header">${headerAuthorHtml}</div>` : ''}
+      ${
+        qText
+          ? `<div class="quoted-post-body">${renderTweetBodyWithInlineLinksHtml(qText, {
+              tweetUrl: hasDistinctExt ? qExtUrl : qPostUrl || '',
+              item: quotedPost,
+              linkClass: 'quoted-post-text-link',
+              markReadKey,
+              showExternalIcon: false,
+              iconSize: 10
+            })}</div>`
+          : ''
+      }
+      ${mediaHtml}
+      ${directExtBarHtml}
+    </div>
+  `;
 }
 
 function buildLightboxGalleryAttr(photoUrls = []) {

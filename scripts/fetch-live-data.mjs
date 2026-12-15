@@ -158,7 +158,9 @@ import {
   classifyBreakingItem,
   classifyNewsItemCategory,
   classifyYouTubeShortSignal,
+  extractBlueskyBestExternalLink,
   extractBlueskyInlineLinks,
+  extractBlueskyQuotedPost,
   filterOutCompletedGameAvailabilityItems,
   formatTweetBodyForDisplay,
   isDailyBriefStaleForLiveState,
@@ -200,7 +202,11 @@ import {
   sanitizeExternalUrl,
   stripHtmlAndDecodeEntities
 } from '../src/engine/linkIntegrity.js';
-import { selectBestEspnArticleImage } from '../src/engine/salientMediaEngine.js';
+import {
+  classifyEditorialImageRisk,
+  isEditorialPhotoUrl,
+  selectBestEspnArticleImage
+} from '../src/engine/salientMediaEngine.js';
 import { formatVideoDurationDisplay } from '../src/engine/digestExperienceEngine.js';
 import { cleanSensationalistText, scoreContentSignal } from '../src/engine/antiFluffFilter.js';
 import {
@@ -1436,7 +1442,8 @@ function filterRawBlueskyPostsForTeam(
       : null;
 
   for (const { rep, entry } of rawEntries) {
-    if (entry?.reason) continue;
+    const isRepost = entry?.reason?.$type === 'app.bsky.feed.defs#reasonRepost';
+    if (entry?.reason && !isRepost) continue;
     const post = entry?.post;
     const rec = post?.record;
     if (!post || !rec?.text) continue;
@@ -1455,21 +1462,24 @@ function filterRawBlueskyPostsForTeam(
       vidDid && vidCid
         ? `https://bsky.social/xrpc/com.atproto.sync.getBlob?did=${encodeURIComponent(vidDid)}&cid=${encodeURIComponent(vidCid)}`
         : '';
+    const bestExt = extractBlueskyBestExternalLink(post, rec);
+    const quotedPost = extractBlueskyQuotedPost(post);
     const embedPhotos = extractBlueskyEmbedImages(post);
     const embedPhoto = embedPhotos[0] || '';
-    const embedImg = vidEmbed?.thumbnail || embedPhoto || post.embed?.external?.thumb || '';
+    const embedImg = vidEmbed?.thumbnail || embedPhoto || bestExt.thumb || quotedPost?.imageUrl || '';
     const distinctEmbedPhotos = vidEmbed?.thumbnail
       ? embedPhotos.filter(u => u !== vidEmbed.thumbnail)
       : embedPhotos;
-    const extUrl = sanitizeExternalUrl(post.embed?.external?.uri || '', null);
-    const isTenorGif = Boolean(extUrl && /^https:\/\/(?:media|c)\.tenor\.com\/.+\.(?:gif|mp4)(?:\?|$)/i.test(extUrl));
-    const resolvedVideoStreamUrl = isTenorGif ? extUrl : bskyVideoMp4Url || undefined;
-    if (text.length < (embedImg || resolvedVideoStreamUrl ? 6 : 18)) continue;
+    const extUrl = sanitizeExternalUrl(bestExt.uri || '', null);
+    const isTenorGif = Boolean(bestExt.uri && /^https:\/\/(?:media|c)\.tenor\.com\/.+\.(?:gif|mp4)(?:\?|$)/i.test(bestExt.uri));
+    const resolvedVideoStreamUrl = isTenorGif ? bestExt.uri : bskyVideoMp4Url || quotedPost?.videoStreamUrl || undefined;
+    if (text.length < (embedImg || resolvedVideoStreamUrl || quotedPost ? 6 : 18)) continue;
 
     const pubIso = rec.createdAt || post.indexedAt || new Date().toISOString();
     const ageDays = (Date.now() - Date.parse(pubIso)) / 86_400_000;
     if (!Number.isFinite(ageDays) || ageDays > 10) continue;
 
+    const combinedText = `${text} ${bestExt.title || ''} ${quotedPost?.text || ''} ${quotedPost?.externalTitle || ''}`.trim();
     const isNational =
       Boolean(rep.requireTeamMention) ||
       rep.scope === 'national' ||
@@ -1478,14 +1488,16 @@ function filterRawBlueskyPostsForTeam(
       rep.category === 'analytics' ||
       rep.category === 'cap_analyst';
     const mentionsClubOrPlayer =
-      nickRe.test(text) ||
-      teamEntityRe.test(text) ||
-      (team.abbr === 'SF' && hasExplicit49ersEntity(text)) ||
-      Boolean(starFullRe && starFullRe.test(text));
+      nickRe.test(combinedText) ||
+      teamEntityRe.test(combinedText) ||
+      (team.abbr === 'SF' && hasExplicit49ersEntity(combinedText)) ||
+      Boolean(starFullRe && starFullRe.test(combinedText));
+    // Native reposts must explicitly mention the active club or one of its players so off-topic boosts never leak in
+    if (isRepost && !mentionsClubOrPlayer) continue;
     // Systemic local-beat off-topic guard (drops other sports, movies, unrelated NFL teams, cryptic personal posts)
     if (
       !isNational &&
-      isLocalBeatPostOffTopicForTeam(text, {
+      isLocalBeatPostOffTopicForTeam(combinedText, {
         team,
         hasDirectTeamOrRosterMatch: mentionsClubOrPlayer,
         hasPlayableMedia: Boolean(resolvedVideoStreamUrl || embedPhoto),
@@ -1515,7 +1527,9 @@ function filterRawBlueskyPostsForTeam(
       }
     }
     const rkey = String(post.uri || '').split('/').pop() || '';
-    const bskyUrl = `https://bsky.app/profile/${rep.bskyHandle}/post/${rkey}`;
+    const postAuthorHandle = String(post.author?.handle || rep.bskyHandle || '').trim();
+    const postAuthorDisplay = String(post.author?.displayName || '').trim();
+    const bskyUrl = `https://bsky.app/profile/${postAuthorHandle || rep.bskyHandle}/post/${rkey}`;
     const tweetDisplay = formatTweetBodyForDisplay(text, SHORT_TWEET_FULL_TEXT_LIMIT);
     const bskyInlineLinks = extractBlueskyInlineLinks(rec, post);
     const isFilmAnalystRep = rep.category === 'film_analyst' || rep.category === 'film' || rep.category === 'analytics';
@@ -1531,11 +1545,30 @@ function filterRawBlueskyPostsForTeam(
           hasInlineChartImage: Boolean(embedPhoto && (isLeagueWideChart || isFilmAnalystRep)),
           reporterId: rep.id,
           reporterCategory: rep.category,
-          author: rep.name,
-          authorHandle: rep.handle || '',
+          author: isRepost && postAuthorDisplay ? postAuthorDisplay : rep.name,
+          authorHandle: isRepost && postAuthorHandle ? `@${postAuthorHandle}` : rep.handle || '',
           outletName: rep.name,
           isLeagueWideFilmChart: isLeagueWideChart
         });
+    const effectiveAuthorName = isRepost && postAuthorDisplay ? postAuthorDisplay : rep.name;
+    const effectiveAuthorHandle = isRepost && postAuthorHandle ? `@${postAuthorHandle}` : rep.handle;
+    const effectiveAuthorProfile = isRepost && postAuthorHandle
+      ? `https://bsky.app/profile/${postAuthorHandle}`
+      : rep.xUrl || `https://bsky.app/profile/${rep.bskyHandle}`;
+    const cleanQuotedPost = quotedPost
+      ? {
+          author: quotedPost.author || '',
+          ...(quotedPost.authorHandle ? { authorHandle: quotedPost.authorHandle } : {}),
+          text: quotedPost.text || '',
+          ...(quotedPost.url ? { url: quotedPost.url } : {}),
+          ...(quotedPost.externalUrl ? { externalUrl: quotedPost.externalUrl } : {}),
+          ...(quotedPost.externalTitle ? { externalTitle: quotedPost.externalTitle } : {}),
+          ...(quotedPost.imageUrl ? { imageUrl: quotedPost.imageUrl } : {}),
+          ...(Array.isArray(quotedPost.inlineLinks) && quotedPost.inlineLinks.length > 0
+            ? { inlineLinks: quotedPost.inlineLinks }
+            : {})
+        }
+      : null;
     items.push({
       id: `${team.abbr.toLowerCase()}_bsky_${hashShort(bskyUrl)}`,
       type: 'tweet',
@@ -1556,20 +1589,22 @@ function filterRawBlueskyPostsForTeam(
         ) || undefined,
       isLeagueWideFilmChart: isLeagueWideChart || undefined,
       filmOnlyScope: filmOnlyScope || undefined,
-      imageAlt: `${rep.name} post`,
+      imageAlt: `${effectiveAuthorName} post`,
       publishedAt: new Date(pubIso).toISOString(),
       url: bskyUrl,
       externalUrl: !isTenorGif && extUrl && !isPaywalledPublisher('', extUrl) ? extUrl : null,
-      externalTitle: !isTenorGif && extUrl && !isPaywalledPublisher('', extUrl) ? (post.embed?.external?.title ? decodeHtmlEntities(post.embed.external.title) : null) : null,
+      externalTitle: !isTenorGif && extUrl && !isPaywalledPublisher('', extUrl) ? (bestExt.title ? decodeHtmlEntities(bestExt.title) : null) : null,
       ...(bskyInlineLinks.length > 0 ? { inlineLinks: bskyInlineLinks } : {}),
+      ...(cleanQuotedPost ? { quotedPost: cleanQuotedPost } : {}),
+      ...(isRepost ? { repostedBy: rep.name } : {}),
       ...(vidEmbed?.playlist ? { _bskyPlaylistUrl: vidEmbed.playlist } : {}),
       outletId: rep.outletId,
-      outletName: rep.name,
+      outletName: isRepost ? effectiveAuthorName : rep.name,
       reporterId: rep.id,
-      reporterName: rep.name,
-      author: rep.name,
-      authorHandle: rep.handle,
-      authorProfileUrl: rep.xUrl || `https://bsky.app/profile/${rep.bskyHandle}`,
+      reporterName: effectiveAuthorName,
+      author: effectiveAuthorName,
+      authorHandle: effectiveAuthorHandle,
+      authorProfileUrl: effectiveAuthorProfile,
       trustTier: rep.trustTier || 1,
       category: resolvedCategory,
       wireSource: 'bluesky_live'
@@ -3857,6 +3892,7 @@ async function buildTeamBundle(team, leagueCtx, { geminiApiKey = '', overflowApi
       trustTier: 2
     }
   ]) {
+    const feedChannelTzOffset = extractRssChannelTzOffset(feedSpec.xml || '');
     for (const m of (feedSpec.xml || '').matchAll(/<item\b[\s\S]*?<\/item>/gi)) {
       const b = m[0];
       const title = decodeXmlEntities((b.match(/<title[^>]*>([\s\S]*?)<\/title>/i) || [])[1] || '');
@@ -3870,7 +3906,7 @@ async function buildTeamBundle(team, leagueCtx, { geminiApiKey = '', overflowApi
       if (isOpposingTeamSubjectLead(title, {}, team)) continue;
       if (isCommercialFantasyOrBettingFiller(title, desc, link)) continue;
       if (isGenericLeagueWideRoundupWithoutTeam(title, desc, team)) continue;
-      const pubMs = parseRssPubDateMs(pubRaw, channelTzOffset, NaN);
+      const pubMs = parseRssPubDateMs(pubRaw, feedChannelTzOffset, NaN);
       if (!Number.isFinite(pubMs) || Date.now() - pubMs > 12 * 86_400_000) continue;
       const img = ((b.match(/<media:content[^>]*url=["']([^"']+)["']/i) || b.match(/<enclosure[^>]*url=["']([^"']+)["']/i) || [])[1] || '').replace(/&amp;/g, '&');
       pushNewsItem({
@@ -5486,6 +5522,77 @@ async function buildTeamBundle(team, leagueCtx, { geminiApiKey = '', overflowApi
   };
 
   tempAppData.news.rawStream = sortNewsWithBreakingPriority(rawStream, Date.now(), { appData: tempAppData });
+
+  // Bounded build-time OpenGraph editorial photo enrichment for imageless articles (e.g. SB Nation,
+  // SF Standard, Pro Football Rumors, regional beat RSS feeds that omit <media:content>).
+  // Runs strictly at data-build time with zero runtime client latency impact across all 32 teams.
+  const extractMetaImageFromHtml = (html = '') => {
+    const head = String(html || '').slice(0, 48_000);
+    const patterns = [
+      /<meta[^>]+(?:property|name)=["']og:image:secure_url["'][^>]+content=["']([^"']+)["']/i,
+      /<meta[^>]+content=["']([^"']+)["'][^>]+(?:property|name)=["']og:image:secure_url["']/i,
+      /<meta[^>]+(?:property|name)=["']og:image["'][^>]+content=["']([^"']+)["']/i,
+      /<meta[^>]+content=["']([^"']+)["'][^>]+(?:property|name)=["']og:image["']/i,
+      /<meta[^>]+(?:property|name)=["']twitter:image(?::src)?["'][^>]+content=["']([^"']+)["']/i,
+      /<meta[^>]+content=["']([^"']+)["'][^>]+(?:property|name)=["']twitter:image(?::src)?["']/i
+    ];
+    for (const re of patterns) {
+      const m = head.match(re);
+      if (!m || !m[1]) continue;
+      let u = decodeHtmlEntities(String(m[1]).trim());
+      if (u.startsWith('http://')) u = `https://${u.slice(7)}`;
+      if (!/^https:\/\//i.test(u)) continue;
+      if (/\.(?:svg|ico|gif)(?:\?|$)/i.test(u) || /logo|favicon|default[-_]?og|avatar|placeholder|site[-_]?icon|badge/i.test(u)) {
+        continue;
+      }
+      if (isEditorialPhotoUrl(u)) return u;
+    }
+    return '';
+  };
+
+  const imagelessArticles = tempAppData.news.rawStream
+    .filter(
+      it =>
+        it &&
+        (it.type === 'article' || it.type === 'post') &&
+        !isEditorialPhotoUrl(it.imageUrl) &&
+        /^https:\/\//i.test(String(it.url || '')) &&
+        !isPaywalledPublisher(it.outletName || '', it.url) &&
+        !/\/nfl\/player\/_\/id\//i.test(String(it.url || ''))
+    )
+    .slice(0, 22);
+
+  if (imagelessArticles.length > 0) {
+    const batchSize = 6;
+    for (let i = 0; i < imagelessArticles.length; i += batchSize) {
+      const slice = imagelessArticles.slice(i, i + batchSize);
+      await Promise.all(
+        slice.map(async art => {
+          try {
+            const res = await fetch(art.url, {
+              redirect: 'follow',
+              headers: {
+                'User-Agent': 'Mozilla/5.0 (compatible; NFLFaithfulBot/1.0)',
+                Accept: 'text/html,application/xhtml+xml'
+              },
+              signal: AbortSignal.timeout(2800)
+            });
+            if (!res.ok) return;
+            const ct = String(res.headers.get('content-type') || '').toLowerCase();
+            if (!ct.includes('text/html') && !ct.includes('xhtml')) return;
+            const html = await res.text();
+            const ogImg = extractMetaImageFromHtml(html);
+            if (ogImg && classifyEditorialImageRisk(art, ogImg) !== 'text_banner') {
+              art.imageUrl = ogImg;
+            }
+          } catch {
+            // Skip slow or blocked origins cleanly
+          }
+        })
+      );
+    }
+  }
+
   reconcileRosterAndHealthWithNews(tempAppData);
 
   // Attach deep 7-day rolling `recentNews` to every roster player (pruning stale completed-game availability notes!)

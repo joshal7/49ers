@@ -217,6 +217,29 @@ export function toPfrFranchiseCode(teamAbbr = 'SF') {
   return PFR_FRANCHISE_CODE_MAP[clean] || clean.toLowerCase();
 }
 
+export function isUnlockedGiftArticleUrl(rawUrl = '') {
+  if (typeof rawUrl !== 'string' || !rawUrl.includes('?')) return false;
+  try {
+    const clean = rawUrl.trim();
+    const parsed = new URL(clean.startsWith('http://') ? `https://${clean.slice(7)}` : clean);
+    for (const [k, v] of parsed.searchParams.entries()) {
+      const key = k.toLowerCase();
+      if (
+        (key === 'unlocked_article_code' || key === 'gift_code' || key === 'share_token' || key === 'gift_article') &&
+        String(v || '').trim().length >= 4
+      ) {
+        return true;
+      }
+      if (key === 'gift' && /^(?:1|true|yes)$/i.test(String(v || '').trim())) {
+        return true;
+      }
+    }
+  } catch {
+    return false;
+  }
+  return false;
+}
+
 /**
  * Checks whether a candidate URL is malformed, broken, or behind a paywall.
  */
@@ -237,9 +260,11 @@ export function isPaywalledOrBlockedUrl(rawUrl) {
   const host = parsed.hostname.toLowerCase();
   const pathname = parsed.pathname || '/';
 
-  for (const rule of PAYWALLED_HOST_RULES) {
-    if (rule.host.test(host) && (!rule.path || rule.path.test(pathname))) {
-      return true;
+  if (!isUnlockedGiftArticleUrl(trimmed)) {
+    for (const rule of PAYWALLED_HOST_RULES) {
+      if (rule.host.test(host) && (!rule.path || rule.path.test(pathname))) {
+        return true;
+      }
     }
   }
 

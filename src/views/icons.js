@@ -349,6 +349,30 @@ const SVG_PATHS = {
     <line x1="15" y1="9" x2="15" y2="11"/>
     <path d="M12 9V13H10.8"/>
     <path d="M8.8 15.2C9.6 16.2 10.7 16.7 12 16.7C13.3 16.7 14.4 16.2 15.2 15.2"/>
+  `,
+  volumeOn: `
+    <polygon points="11 5 6 9 2.5 9 2.5 15 6 15 11 19 11 5" fill="currentColor" fill-opacity="0.22"/>
+    <polygon points="11 5 6 9 2.5 9 2.5 15 6 15 11 19 11 5"/>
+    <path d="M15.2 8.8a4.6 4.6 0 0 1 0 6.4"/>
+    <path d="M18.2 5.8a8.6 8.6 0 0 1 0 12.4"/>
+  `,
+  volumeOff: `
+    <polygon points="11 5 6 9 2.5 9 2.5 15 6 15 11 19 11 5" fill="currentColor" fill-opacity="0.18"/>
+    <polygon points="11 5 6 9 2.5 9 2.5 15 6 15 11 19 11 5"/>
+    <line x1="22" y1="9" x2="16" y2="15"/>
+    <line x1="16" y1="9" x2="22" y2="15"/>
+  `,
+  maximize: `
+    <polyline points="15 3 21 3 21 9"/>
+    <polyline points="9 21 3 21 3 15"/>
+    <line x1="21" y1="3" x2="14" y2="10"/>
+    <line x1="3" y1="21" x2="10" y2="14"/>
+  `,
+  repost: `
+    <polyline points="17 2 21 6 17 10"/>
+    <path d="M3 11V9a3 3 0 0 1 3-3h15"/>
+    <polyline points="7 22 3 18 7 14"/>
+    <path d="M21 13v2a3 3 0 0 1-3 3H3"/>
   `
 };
 

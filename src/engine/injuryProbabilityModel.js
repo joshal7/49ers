@@ -7168,13 +7168,25 @@ export function reconcileRosterAndHealthWithNews(appData = {}, { nowMs = Date.no
       ? Math.max(preScanFiveDaysAgoMs, lastCompletedGameKickoffMs + 5 * 60_000)
       : preScanPostGameMinMs;
   const preScanFloorMs = Math.min(preScanPostGameMinMs, preScanInGameMinMs);
-  const eligibleSignalRawStream = [];
+  const eligibleSignalEntries = [];
   for (const srcItem of rawStream) {
     if (!srcItem || srcItem.isClickbait || srcItem.type === 'video') continue;
     const pubMs = parseFlexibleIsoMs(srcItem.publishedAt);
     if (pubMs === null || pubMs < preScanFloorMs || pubMs > nowMs + 3_600_000) continue;
-    eligibleSignalRawStream.push(srcItem);
+    const key = String(srcItem.url || srcItem.id || srcItem.fullText || srcItem.title || srcItem.headline || '')
+      .toLowerCase()
+      .slice(0, 96);
+    if (!key) continue;
+    const hayLower = `${srcItem.title || ''} ${srcItem.headline || ''} ${srcItem.fullText || ''} ${srcItem.summary || ''} ${srcItem.externalTitle || ''} ${srcItem.externalDescription || ''} ${srcItem.quotedPost?.text || ''}`.toLowerCase();
+    const mentionedIds = new Set([
+      ...(Array.isArray(srcItem.mentionedPlayers) ? srcItem.mentionedPlayers : [])
+        .map(mp => (mp?.id != null ? String(mp.id) : ''))
+        .filter(Boolean),
+      ...(srcItem.playerSnippets && typeof srcItem.playerSnippets === 'object' ? Object.keys(srcItem.playerSnippets) : [])
+    ]);
+    eligibleSignalEntries.push({ item: srcItem, key, hayLower, mentionedIds });
   }
+  const eligibleSignalRawStream = eligibleSignalEntries.map(e => e.item);
 
   // Gather deduplicated current-week wire + player-mention pool once for live practice report extraction
   const globalWirePool = [];
@@ -7208,10 +7220,29 @@ export function reconcileRosterAndHealthWithNews(appData = {}, { nowMs = Date.no
   for (const p of rosterPlayers) {
     if (!p?.health || !p.name) continue;
 
-    // Combine pre-filtered recent rawStream + player's own recentNews, deduplicated by URL/headline prefix
+    // Combine pre-filtered player-relevant recent rawStream + player's own recentNews, deduplicated by URL/headline prefix
+    const pIdStr = p.id != null ? String(p.id) : '';
+    const pNameNoSuffix = String(p.name || '')
+      .replace(/,?\s+\b(?:jr\.?|sr\.?|ii|iii|iv|v)\b\.?$/i, '')
+      .trim()
+      .toLowerCase();
+    const pNameParts = pNameNoSuffix.split(/\s+/).filter(Boolean);
+    const pSurnameLower = pNameParts.length >= 2 ? pNameParts[pNameParts.length - 1] : pNameNoSuffix;
+    const pIsCmc = pSurnameLower === 'mccaffrey';
+
     const combinedNews = [];
     const seenKeys = new Set();
-    for (const srcItem of [...eligibleSignalRawStream, ...(Array.isArray(p.recentNews) ? p.recentNews : [])]) {
+    for (const entry of eligibleSignalEntries) {
+      const relevantToPlayer =
+        (pIdStr && entry.mentionedIds.has(pIdStr)) ||
+        (pSurnameLower && entry.hayLower.includes(pSurnameLower)) ||
+        (pIsCmc && entry.hayLower.includes('cmc'));
+      if (!relevantToPlayer) continue;
+      if (seenKeys.has(entry.key)) continue;
+      seenKeys.add(entry.key);
+      combinedNews.push(entry.item);
+    }
+    for (const srcItem of Array.isArray(p.recentNews) ? p.recentNews : []) {
       if (!srcItem) continue;
       const k = String(srcItem.url || srcItem.id || srcItem.fullText || srcItem.title || srcItem.headline || '')
         .toLowerCase()

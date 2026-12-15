@@ -11981,7 +11981,17 @@ test('Salient Visual Media Engine: CDN resize transforms, 4-tier visual resoluti
     userPrefs: {}
   });
   assert.ok(renderedNewsAll.includes('data-salient-hero="true"'), 'News & Film Daily Brief must render editorial hero photo');
-  assert.ok(renderedNewsAll.includes('data-salient-thumb='), 'News & Film feed cards must render salient thumbnails');
+  assert.ok(
+    renderedNewsAll.includes('rich-x-card') && renderedNewsAll.includes('data-rich-feed-media='),
+    'News & Film Rich mode must render Twitter/X-style rich cards with 16:9 editorial media below text'
+  );
+  const renderedNewsCompact = renderNewsViewHtml({
+    appData: appMock,
+    newsCategoryFilter: 'all',
+    filteredRawItems: newsLocal.rawStream || [],
+    userPrefs: { feedDensity: 'compact' }
+  });
+  assert.ok(renderedNewsCompact.includes('data-salient-thumb='), 'News & Film Compact/Scan mode must preserve salient right-rail thumbnails');
 
   const renderedHome = renderHomeDashboardHtml({
     orderedBlocks: ALL_DASHBOARD_BLOCKS.filter(b => DEFAULT_HOME_BLOCK_IDS.includes(b.id)),
@@ -11993,8 +12003,26 @@ test('Salient Visual Media Engine: CDN resize transforms, 4-tier visual resoluti
     userPrefs: {},
     isCustomizingLayout: false
   });
-  assert.ok(renderedHome.includes('home-wire-thumb'), 'Home Latest Tweets must render salient right-rail thumbnails');
-  assert.ok(renderedHome.includes('home-article-thumb'), 'Home Latest Articles must render salient right-rail thumbnails');
+  assert.ok(
+    renderedHome.includes('is-rich-home-stream') && renderedHome.includes('is-home-feed-card'),
+    'Home Rich mode must render Twitter/X-style rich cards inside separate Tweets and Articles sections'
+  );
+  assert.ok(
+    renderedHome.includes('data-home-section="tweets"') && renderedHome.includes('data-home-section="articles"'),
+    'Home must keep Latest Tweets and Latest Articles as separate sections'
+  );
+  const renderedHomeCompact = renderHomeDashboardHtml({
+    orderedBlocks: ALL_DASHBOARD_BLOCKS.filter(b => DEFAULT_HOME_BLOCK_IDS.includes(b.id)),
+    appData: appMock,
+    simCapResult: { summary: {}, moveCount: 0, baseYear: '2026' },
+    mcSimResult: seasonalData.playoffPicture?.baselineSimulation || {},
+    filteredClusters: [],
+    filteredRawItems: newsLocal.rawStream || [],
+    userPrefs: { feedDensity: 'compact' },
+    isCustomizingLayout: false
+  });
+  assert.ok(renderedHomeCompact.includes('home-wire-thumb'), 'Home Compact/Scan Latest Tweets must render salient right-rail thumbnails');
+  assert.ok(renderedHomeCompact.includes('home-article-thumb'), 'Home Compact/Scan Latest Articles must render salient right-rail thumbnails');
   assert.ok(renderedHome.includes('home-pod-art-stack'), 'Home Audio & AI card must render overlapping Beat Podcast show artwork');
   const homeMatchupMatch = renderedHome.match(/data-dashboard-block="upcoming_matchup"[\s\S]*?<\/article>/);
   assert.ok(homeMatchupMatch && !homeMatchupMatch[0].includes('player-avatar'), 'Home Upcoming Matchup must preserve 0 player avatars');
@@ -24576,7 +24604,23 @@ await testAsync(
     assert.ok(filmHtml.includes('Dump truck on the move') && filmHtml.includes('BaldysBreakdowns') && filmHtml.includes('Mykel Williams'), 'Film & Trench view must include #1, #2, #5, #7');
     assert.ok(highlightsHtml.includes('It had to be done'), 'Highlights & Videos view must include #6 StatsOnFire beat clip');
     assert.ok(!highlightsHtml.includes('Dump truck on the move') && !highlightsHtml.includes('BaldysBreakdowns'), 'Highlights & Videos must keep 0% overlap with Film & Trench');
-    assert.ok(filmHtml.includes('data-gif-facade="true"') && filmHtml.includes('Play GIF'), 'GIF clip #1 must render GIF facade badge + Play GIF button');
+    assert.ok(
+      filmHtml.includes('data-inline-gif-player="true"') &&
+        filmHtml.includes('data-autoplay-video="native"') &&
+        filmHtml.includes('data-is-gif="1"'),
+      'GIF clip #1 in Rich mode must render muted looping autoplay GIF stage'
+    );
+    const filmCompactHtml = renderNewsViewHtml({
+      appData: mockAppData,
+      newsCategoryFilter: 'film',
+      filteredRawItems: sfFiltered,
+      userPrefs: { feedDensity: 'compact' },
+      nowMs
+    });
+    assert.ok(
+      filmCompactHtml.includes('data-gif-facade="true"') && filmCompactHtml.includes('Play GIF'),
+      'GIF clip #1 in Compact/Scan mode must render GIF facade badge + Play GIF button'
+    );
     assert.ok(filmHtml.includes('data-inline-chart-media="true"'), 'Analytics scatter charts (#4/#8) must render readable full-width inline chart box');
     assert.ok(optimizeImageUrlForSlot('https://pbs.twimg.com/media/CbSepChart.png', 'chart').src.includes('name=medium'), 'Chart slot must request readable medium resolution (not 360x360 square)');
 
@@ -25909,10 +25953,25 @@ test(
       'https://pbs.twimg.com/media/Abc123.jpg'
     );
     assert.equal(lbTw.fullSrc, 'https://pbs.twimg.com/media/Abc123?format=jpg&name=large');
+    // Unlocked NYTimes Gift Article in Matt Barrows' tweet renders direct-click Linked Article Card
     assert.ok(
-      barrowsCardHtml.includes('data-action="open-image-lightbox"') &&
-        barrowsCardHtml.includes('data-lightbox-src="https://cdn.bsky.app/img/feed_fullsize/plain/did:plc:abc/bafkrei123"'),
-      'Bosa editorial thumbnail on tweet card must open full-res lightbox on click'
+      barrowsCardHtml.includes('data-linked-article-card="true"') &&
+        barrowsCardHtml.includes(`href="${esc(fullNytUrl)}"`),
+      'Unlocked Gift Article tweet must render direct-click Linked Article Card straight to the article'
+    );
+    // Standalone photo tweet (without linked article card) opens full-res lightbox on click
+    const bosaPhotoTweet = {
+      ...barrowsTweet,
+      id: 'sf_bsky_barrows_bosa_photo',
+      title: 'Nick Bosa bursting off the edge in practice today.',
+      fullText: 'Nick Bosa bursting off the edge in practice today.',
+      inlineLinks: []
+    };
+    const bosaPhotoCardHtml = renderWireItemCardHtml(bosaPhotoTweet, { readKeysSet: new Set() });
+    assert.ok(
+      bosaPhotoCardHtml.includes('data-action="open-image-lightbox"') &&
+        bosaPhotoCardHtml.includes('data-lightbox-src="https://cdn.bsky.app/img/feed_fullsize/plain/did:plc:abc/bafkrei123"'),
+      'Bosa editorial photo on tweet card must open full-res lightbox on click'
     );
     const heroLbHtml = renderSalientHeroBannerHtml({
       src: 'https://media.nbcsportsbayarea.com/2026/11/NickBosa.jpg?w=680',
@@ -35152,6 +35211,201 @@ test(
     assert.ok(
       firstThreeWebzoneCount <= 2,
       `49ers Webzone across different writers must not occupy all top 3 slots when Niners Nation/Wire sit right below (got ${firstThreeWebzoneCount})`
+    );
+  }
+);
+
+await testAsync(
+  'Twitter/X-Style Rich News Feed: Text-Before-16:9 Media, Imageless Omission, Direct Retweet/Quote Links, Gift Articles, Long-Tweet Show More & Autoplay Markup (All 32 Teams)',
+  async () => {
+    const {
+      extractBlueskyBestExternalLink,
+      extractBlueskyInlineLinks,
+      extractBlueskyQuotedPost,
+      resolveTweetLinkedArticlePreview,
+      splitTweetTextForExpandableDisplay
+    } = await import('../src/engine/breakingClassifier.js');
+    const { isPaywalledOrBlockedUrl, isUnlockedGiftArticleUrl } = await import('../src/engine/linkIntegrity.js');
+    const { renderWireItemCardHtml } = await import('../src/views/newsView.js');
+    const nowIso = new Date().toISOString();
+
+    // 1. Bluesky quote-post (`embed.record#viewRecord`) exposes quoted article directly without hopping through Bluesky
+    const quotedBskyPost = {
+      uri: 'at://did:plc:maiocco/app.bsky.feed.post/3n9quote1',
+      author: { handle: 'mattmaiocco.bsky.social', displayName: 'Matt Maiocco' },
+      record: {
+        text: 'Important context from Nick on the 49ers red-zone efficiency surge:',
+        createdAt: nowIso
+      },
+      embed: {
+        $type: 'app.bsky.embed.record#view',
+        record: {
+          $type: 'app.bsky.embed.record#viewRecord',
+          uri: 'at://did:plc:wagoner/app.bsky.feed.post/3n9orig2',
+          author: { handle: 'nwagoner.bsky.social', displayName: 'Nick Wagoner' },
+          value: {
+            text: 'Full breakdown on Brock Purdy and the 49ers red-zone surge via ESPN.',
+            createdAt: nowIso
+          },
+          embeds: [
+            {
+              $type: 'app.bsky.embed.external#view',
+              external: {
+                uri: 'https://www.espn.com/nfl/story/_/id/50998877/49ers-brock-purdy-red-zone-surge',
+                title: 'How Brock Purdy and the 49ers unlocked red-zone efficiency',
+                description: 'All-22 breakdown of Shanahan red-zone sequencing.',
+                thumb: 'https://a.espncdn.com/photo/2026/1214/r1770001_1296x729_16-9.jpg'
+              }
+            }
+          ]
+        }
+      }
+    };
+    const qExt = extractBlueskyBestExternalLink(quotedBskyPost, quotedBskyPost.record);
+    assert.equal(
+      qExt.uri,
+      'https://www.espn.com/nfl/story/_/id/50998877/49ers-brock-purdy-red-zone-surge',
+      'Quote-post must hoist quoted article URL directly'
+    );
+    const qObj = extractBlueskyQuotedPost(quotedBskyPost);
+    assert.ok(qObj && qObj.author === 'Nick Wagoner' && qObj.externalUrl === qExt.uri, 'extractBlueskyQuotedPost must capture quoted author and direct article URL');
+    const qInline = extractBlueskyInlineLinks(quotedBskyPost.record, quotedBskyPost);
+    assert.ok(qInline.some(l => l.url === qExt.uri), 'extractBlueskyInlineLinks must include quoted post article URL');
+
+    // 2. Retweet / quote-post card renders nested quote + direct article link with ZERO nested <a> tags
+    const retweetItem = {
+      id: 'sf_bsky_quote_test',
+      type: 'tweet',
+      author: 'Nick Wagoner',
+      authorHandle: '@nwagoner',
+      repostedBy: 'Matt Maiocco',
+      title: 'Important context from Nick on the 49ers red-zone efficiency surge:',
+      fullText: 'Important context from Nick on the 49ers red-zone efficiency surge:',
+      url: 'https://bsky.app/profile/mattmaiocco.bsky.social/post/3n9quote1',
+      quotedPost: {
+        author: 'Nick Wagoner',
+        authorHandle: '@nwagoner',
+        text: 'Full breakdown on Brock Purdy and the 49ers red-zone surge via ESPN.',
+        url: 'https://bsky.app/profile/nwagoner.bsky.social/post/3n9orig2',
+        externalUrl: qExt.uri,
+        externalTitle: 'How Brock Purdy and the 49ers unlocked red-zone efficiency',
+        imageUrl: 'https://a.espncdn.com/photo/2026/1214/r1770001_1296x729_16-9.jpg'
+      },
+      publishedAt: nowIso
+    };
+    const resolvedFromQuote = resolveTweetLinkedArticlePreview(retweetItem, { rawStream: [] });
+    assert.ok(
+      resolvedFromQuote && resolvedFromQuote.url === qExt.uri,
+      'resolveTweetLinkedArticlePreview must promote quoted post article URL even when outer externalUrl is unset'
+    );
+    const retweetHtml = renderWireItemCardHtml(retweetItem, { isCompactMode: false });
+    assert.ok(retweetHtml.includes('Reposted by Matt Maiocco'), 'Reposted card must render subtle repost eyebrow');
+    assert.ok(retweetHtml.includes('data-quoted-post-card="true"'), 'Quote-post must render nested quoted card');
+    assert.ok(retweetHtml.includes(`href="${qExt.uri}"`), 'Retweet/quote card must link directly to the underlying article');
+    let depth = 0;
+    let maxDepth = 0;
+    for (const m of retweetHtml.matchAll(/<(\/?)a(?:\s|>)/gi)) {
+      depth += m[1] === '/' ? -1 : 1;
+      if (depth > maxDepth) maxDepth = depth;
+    }
+    assert.equal(maxDepth, 1, 'Retweet/quote card with linked article must have ZERO nested <a> tags');
+
+    // 3. Unlocked Gift Articles pass paywall filter while regular paywalled Athletic URLs stay blocked
+    const giftUrl = 'https://www.nytimes.com/athletic/7841234/49ers-purdy/?unlocked_article_code=1.abc.xyz999';
+    const lockedUrl = 'https://www.nytimes.com/athletic/7841234/49ers-purdy/';
+    assert.equal(isUnlockedGiftArticleUrl(giftUrl), true);
+    assert.equal(isPaywalledOrBlockedUrl(giftUrl), false, 'Unlocked gift articles must be directly clickable');
+    assert.equal(isPaywalledOrBlockedUrl(lockedUrl), true, 'Locked paywalled URLs stay filtered from article cards');
+
+    // 4. Rich Mode Article: text appears BEFORE 16:9 editorial media; imageless article omits media box cleanly
+    const richArtWithPhoto = {
+      id: 'sf_art_rich_photo',
+      type: 'article',
+      author: 'Nick Wagoner',
+      outletName: 'ESPN',
+      title: 'How Brock Purdy mastered Shanahan motion',
+      summary: 'A look at pre-snap motion rates and EPA/play across December.',
+      url: 'https://www.espn.com/nfl/story/_/id/50998877/49ers-brock-purdy-motion',
+      imageUrl: 'https://a.espncdn.com/photo/2026/1214/r1770001_1296x729_16-9.jpg',
+      publishedAt: nowIso
+    };
+    const richArtHtml = renderWireItemCardHtml(richArtWithPhoto, { isCompactMode: false });
+    const headlineIdx = richArtHtml.indexOf('How Brock Purdy mastered Shanahan motion');
+    const mediaIdx = richArtHtml.indexOf('data-rich-feed-media="article"');
+    assert.ok(headlineIdx > 0 && mediaIdx > headlineIdx, 'Rich mode article must render headline text BEFORE 16:9 media card');
+
+    const imagelessArt = {
+      ...richArtWithPhoto,
+      id: 'sf_art_no_photo',
+      imageUrl: ''
+    };
+    const imagelessHtml = renderWireItemCardHtml(imagelessArt, { isCompactMode: false });
+    assert.ok(!imagelessHtml.includes('data-rich-feed-media='), 'Rich mode must omit 16:9 media box when article truly has no image');
+    assert.ok(!imagelessHtml.includes('data-salient-thumb='), 'Rich mode must not insert artificial logo/headshot box on imageless articles');
+    assert.ok(imagelessHtml.includes('wire-direct-domain-link'), 'Imageless rich article must still render distinct direct domain link');
+
+    // 5. Long tweet (>295 chars) renders inline "Show more" / "Show less" expansion instead of hard truncation
+    const longTweetText =
+      'Brock Purdy spoke for 12 minutes after practice about the 49ers red-zone sequencing, pointing to how George Kittle and Christian McCaffrey force linebackers to declare coverage before the snap. He added that the offensive line protection adjustments against simulated pressures gave him clean pocket lanes all afternoon in Santa Clara.';
+    const split = splitTweetTextForExpandableDisplay(longTweetText);
+    assert.equal(split.isTruncated, true, 'Long tweet >295 chars should split for inline Show more');
+    const longTweetHtml = renderWireItemCardHtml(
+      {
+        id: 'sf_long_tw',
+        type: 'tweet',
+        author: 'Matt Barrows',
+        title: longTweetText,
+        fullText: longTweetText,
+        url: 'https://x.com/mattbarrows/status/1999999999999999999',
+        publishedAt: nowIso
+      },
+      { isCompactMode: false }
+    );
+    assert.ok(
+      longTweetHtml.includes('data-action="toggle-wire-summary"') && longTweetHtml.includes('Show more'),
+      'Long tweet in Rich mode must render inline Show more toggle'
+    );
+
+    // 6. Rich mode video cards emit muted autoplay stages + mute/maximize controls for both native MP4 and embeddable YouTube
+    const nativeVidHtml = renderWireItemCardHtml(
+      {
+        id: 'sf_native_vid',
+        type: 'tweet',
+        author: 'Ted Nguyen',
+        title: 'Watch this Wide-9 stunt geometry on 3rd-and-6.',
+        fullText: 'Watch this Wide-9 stunt geometry on 3rd-and-6.',
+        url: 'https://x.com/FB_FilmAnalysis/status/1999999999999999998',
+        videoStreamUrl: 'https://video.twimg.com/ext_tw_video/199999/pu/vid/1280x720/clip.mp4',
+        imageUrl: 'https://pbs.twimg.com/ext_tw_video_thumb/199999/pu/img/poster.jpg',
+        embeddable: true,
+        publishedAt: nowIso
+      },
+      { isCompactMode: false }
+    );
+    assert.ok(
+      nativeVidHtml.includes('data-autoplay-video="native"') &&
+        nativeVidHtml.includes('data-action="toggle-feed-video-mute"') &&
+        nativeVidHtml.includes('data-action="maximize-feed-video"'),
+      'Native video clip in Rich mode must render muted autoplay stage with mute & maximize controls'
+    );
+
+    const ytVidHtml = renderWireItemCardHtml(
+      {
+        id: 'sf_yt_vid',
+        type: 'video',
+        author: 'The QB School',
+        title: 'Brock Purdy Week 14 All-22 Film Breakdown',
+        url: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ',
+        videoId: 'dQw4w9WgXcQ',
+        embeddable: true,
+        publishedAt: nowIso
+      },
+      { isCompactMode: false }
+    );
+    assert.ok(
+      ytVidHtml.includes('data-autoplay-video="youtube"') &&
+        ytVidHtml.includes('data-action="maximize-feed-video"'),
+      'Embeddable YouTube video in Rich mode must render scroll-idle autoplay facade with maximize control'
     );
   }
 );

@@ -5681,11 +5681,151 @@ const FIRST_PERSON_TWEET_ANALYSIS_REGEX =
 const CONCRETE_STAT_OR_CAP_REGEX =
   /(?:\$\d+(?:\.\d+)?[mk]?\b|\b\d+(?:\.\d+)?%|\b\d+\s*(?:yards|yds|catches|receptions|targets|snaps|sacks|pressures|tds|touchdowns|interceptions|ints|picks|weeks|days|years|games|plays|carries|attempts)\b|\b(?:epa\/play|cpoe|dvoa|yprr|adot|pff grade)\b|[+-]0\.\d{2}\b)/gi;
 
+function getBlueskyQuotedRecordView(post = null) {
+  const candidates = [post?.embed?.record, post?.embed?.record?.record];
+  for (const cand of candidates) {
+    if (!cand || typeof cand !== 'object') continue;
+    const t = String(cand.$type || '');
+    if (t === 'app.bsky.embed.record#viewNotFound' || t === 'app.bsky.embed.record#viewBlocked' || t === 'app.bsky.embed.record#viewDetached') {
+      continue;
+    }
+    if (cand.value || cand.author || Array.isArray(cand.embeds)) {
+      return cand;
+    }
+  }
+  return null;
+}
+
+function extractBlueskyExternalFromEmbedsArray(embeds = [], isSocialOriginLink) {
+  const list = Array.isArray(embeds) ? embeds : [];
+  let socialFallback = null;
+  for (const emb of list) {
+    if (!emb || typeof emb !== 'object') continue;
+    const ext = emb.external || emb.media?.external || null;
+    const uri = String(ext?.uri || '').trim();
+    if (!uri) continue;
+    const payload = {
+      uri,
+      title: String(ext.title || '').trim(),
+      description: String(ext.description || '').trim(),
+      thumb: String(ext.thumb || '').trim()
+    };
+    if (!isSocialOriginLink(uri)) return payload;
+    if (!socialFallback) socialFallback = payload;
+  }
+  return socialFallback;
+}
+
+function extractBlueskyFacetLink(facets = [], isSocialOriginLink, fallbackThumb = '') {
+  let fallbackUri = '';
+  for (const facet of Array.isArray(facets) ? facets : []) {
+    for (const feat of facet?.features || []) {
+      if (feat?.$type !== 'app.bsky.richtext.facet#link' || !feat?.uri) continue;
+      const uri = String(feat.uri).trim();
+      if (!/^https?:\/\//i.test(uri)) continue;
+      if (isDirectArticleUrl(uri)) {
+        return {
+          uri,
+          title: '',
+          description: '',
+          thumb: fallbackThumb
+        };
+      }
+      if (!fallbackUri && !isSocialOriginLink(uri)) fallbackUri = uri;
+    }
+  }
+  return fallbackUri ? { uri: fallbackUri, title: '', description: '', thumb: fallbackThumb } : null;
+}
+
+/**
+ * Extracts a normalized quoted-post object from a Bluesky `app.bsky.embed.record#view` or
+ * `app.bsky.embed.recordWithMedia#view` so quote-tweets and reposted articles expose their
+ * quoted text, author, media, and direct clickable article URLs without hopping through Bluesky.
+ */
+export function extractBlueskyQuotedPost(post = null) {
+  const qRec = getBlueskyQuotedRecordView(post);
+  if (!qRec) return null;
+
+  const isSocialOriginLink = uri =>
+    /^https?:\/\/(?:www\.)?(?:x\.com|twitter\.com|bsky\.app)\//i.test(String(uri || '').trim());
+
+  const qVal = qRec.value || {};
+  const qText = normalizeMultilineSocialText(
+    decodeHtmlEntities(String(qVal.text || '')).replace(/\s*(?:Original post|View original post)\s*$/i, '')
+  );
+  const qHandle = String(qRec.author?.handle || '').trim();
+  const qAuthor = String(qRec.author?.displayName || qHandle || '').trim();
+  const qRkey = String(qRec.uri || '').split('/').pop() || '';
+  const qUrl = qHandle && qRkey ? `https://bsky.app/profile/${qHandle}/post/${qRkey}` : '';
+  const qEmbeds = Array.isArray(qRec.embeds) ? qRec.embeds : [];
+
+  const qExtFromEmbeds = extractBlueskyExternalFromEmbedsArray(qEmbeds, isSocialOriginLink);
+  const qExtFromFacets =
+    !qExtFromEmbeds || isSocialOriginLink(qExtFromEmbeds.uri)
+      ? extractBlueskyFacetLink(qVal.facets, isSocialOriginLink, qExtFromEmbeds?.thumb || '')
+      : null;
+  const qBestExt =
+    qExtFromEmbeds && !isSocialOriginLink(qExtFromEmbeds.uri)
+      ? qExtFromEmbeds
+      : qExtFromFacets || qExtFromEmbeds || { uri: '', title: '', description: '', thumb: '' };
+
+  let qImageUrl = '';
+  let qVideoStreamUrl = '';
+  for (const emb of qEmbeds) {
+    if (!emb || typeof emb !== 'object') continue;
+    const imgs = Array.isArray(emb.images) ? emb.images : Array.isArray(emb.media?.images) ? emb.media.images : [];
+    if (!qImageUrl && imgs.length > 0) {
+      const cand = String(imgs[0]?.fullsize || imgs[0]?.thumb || '').trim();
+      if (/^https:\/\//i.test(cand)) qImageUrl = cand;
+    }
+    const vid =
+      emb.$type === 'app.bsky.embed.video#view'
+        ? emb
+        : emb.media?.$type === 'app.bsky.embed.video#view'
+          ? emb.media
+          : null;
+    if (vid) {
+      if (!qImageUrl && /^https:\/\//i.test(String(vid.thumbnail || ''))) {
+        qImageUrl = String(vid.thumbnail).trim();
+      }
+      const qDid = String(qRec.author?.did || '').trim();
+      const qCid = String(vid.cid || qVal.embed?.video?.ref?.$link || qVal.embed?.media?.video?.ref?.$link || '').trim();
+      if (!qVideoStreamUrl && qDid && qCid) {
+        qVideoStreamUrl = `https://bsky.social/xrpc/com.atproto.sync.getBlob?did=${encodeURIComponent(qDid)}&cid=${encodeURIComponent(qCid)}`;
+      }
+    }
+  }
+  if (!qImageUrl && /^https:\/\//i.test(qBestExt.thumb || '')) {
+    qImageUrl = qBestExt.thumb;
+  }
+
+  const qInlineLinks = extractBlueskyInlineLinks(qVal, { embed: qEmbeds[0] || null });
+  const rawExtUri = String(qBestExt.uri || '').trim();
+  const safeExtUrl = sanitizeExternalUrl(rawExtUri, null);
+
+  if (!qText && !rawExtUri && !qImageUrl && !qVideoStreamUrl) return null;
+
+  return {
+    author: qAuthor,
+    authorHandle: qHandle ? `@${qHandle.replace(/^@/, '')}` : '',
+    text: qText,
+    url: qUrl,
+    publishedAt: qVal.createdAt || qRec.indexedAt || '',
+    rawExternalUrl: rawExtUri,
+    externalUrl: safeExtUrl,
+    externalTitle: qBestExt.title ? decodeHtmlEntities(qBestExt.title) : null,
+    externalDescription: qBestExt.description ? decodeHtmlEntities(qBestExt.description).slice(0, 260) : null,
+    imageUrl: qImageUrl || '',
+    ...(qVideoStreamUrl ? { videoStreamUrl: qVideoStreamUrl } : {}),
+    ...(qInlineLinks.length > 0 ? { inlineLinks: qInlineLinks } : {})
+  };
+}
+
 /**
  * Extracts the best external link payload `{ uri, title, description, thumb }` from a Bluesky
  * feed view `post` and `record`, checking `embed.external`, `embed.media.external` (`recordWithMedia`),
- * `record.embed.external`, and inline `record.facets` (`app.bsky.richtext.facet#link`) so inline
- * article links like `sfstandard.com/2026/...` without an external card are never missed.
+ * `record.embed.external`, inline `record.facets` (`app.bsky.richtext.facet#link`), AND quoted posts
+ * (`embed.record` / `embed.recordWithMedia`) so article links in quote-posts or reposts are never missed.
  */
 export function extractBlueskyBestExternalLink(post = null, rec = null) {
   const isSocialOriginLink = uri =>
@@ -5706,25 +5846,29 @@ export function extractBlueskyBestExternalLink(post = null, rec = null) {
       thumb: String(extEmbed.thumb || '').trim()
     };
   }
-  const facets = Array.isArray(rec?.facets) ? rec.facets : [];
-  let fallbackUri = '';
-  for (const facet of facets) {
-    for (const feat of facet?.features || []) {
-      if (feat?.$type !== 'app.bsky.richtext.facet#link' || !feat?.uri) continue;
-      const uri = String(feat.uri).trim();
-      if (!/^https?:\/\//i.test(uri)) continue;
-      if (isDirectArticleUrl(uri)) {
-        return {
-          uri,
-          title: '',
-          description: '',
-          thumb: String(extEmbed?.thumb || '').trim()
-        };
-      }
-      if (!fallbackUri && !isSocialOriginLink(uri)) fallbackUri = uri;
+  const facetHit = extractBlueskyFacetLink(rec?.facets, isSocialOriginLink, String(extEmbed?.thumb || '').trim());
+  if (facetHit && facetHit.uri) {
+    return facetHit;
+  }
+
+  // Fallback: inspect quoted Bluesky post embeds & facets (so quote-tweets of articles stay directly clickable!)
+  const qRec = getBlueskyQuotedRecordView(post);
+  if (qRec) {
+    const qEmbedExt = extractBlueskyExternalFromEmbedsArray(qRec.embeds, isSocialOriginLink);
+    if (qEmbedExt && qEmbedExt.uri && !isSocialOriginLink(qEmbedExt.uri)) {
+      return qEmbedExt;
+    }
+    const qFacetHit = extractBlueskyFacetLink(
+      qRec.value?.facets,
+      isSocialOriginLink,
+      String(qEmbedExt?.thumb || extEmbed?.thumb || '').trim()
+    );
+    if (qFacetHit && qFacetHit.uri) {
+      return qFacetHit;
     }
   }
-  if (extEmbedUri && !fallbackUri) {
+
+  if (extEmbedUri) {
     return {
       uri: extEmbedUri,
       title: String(extEmbed.title || '').trim(),
@@ -5732,7 +5876,7 @@ export function extractBlueskyBestExternalLink(post = null, rec = null) {
       thumb: String(extEmbed.thumb || '').trim()
     };
   }
-  return { uri: fallbackUri, title: '', description: '', thumb: '' };
+  return { uri: '', title: '', description: '', thumb: '' };
 }
 
 const BSKY_UTF8_ENCODER = typeof TextEncoder !== 'undefined' ? new TextEncoder() : null;
@@ -5795,6 +5939,42 @@ export function extractBlueskyInlineLinks(rec = null, post = null) {
     const safeExt = sanitizeTweetInlineLinkUrl(extUri, null);
     if (safeExt && !out.some(l => l.url === safeExt)) {
       pushLink('', safeExt);
+    }
+  }
+
+  // Also collect inline links & external embeds from quoted Bluesky posts (for direct clicking without visiting bsky.app)
+  const qRec = getBlueskyQuotedRecordView(post);
+  if (qRec && out.length < 6) {
+    const qRawText = String(qRec.value?.text || '');
+    const qTextBytes = qRawText && BSKY_UTF8_ENCODER ? BSKY_UTF8_ENCODER.encode(qRawText) : null;
+    for (const facet of Array.isArray(qRec.value?.facets) ? qRec.value.facets : []) {
+      const feats = Array.isArray(facet?.features) ? facet.features : [];
+      const linkFeat = feats.find(f => f?.$type === 'app.bsky.richtext.facet#link' && f?.uri);
+      if (!linkFeat?.uri) continue;
+      let displaySlice = '';
+      const bStart = Number(facet?.index?.byteStart);
+      const bEnd = Number(facet?.index?.byteEnd);
+      if (
+        qTextBytes &&
+        BSKY_UTF8_DECODER &&
+        Number.isInteger(bStart) &&
+        Number.isInteger(bEnd) &&
+        bStart >= 0 &&
+        bEnd > bStart &&
+        bEnd <= qTextBytes.length
+      ) {
+        displaySlice = BSKY_UTF8_DECODER.decode(qTextBytes.slice(bStart, bEnd)).trim();
+      }
+      pushLink(displaySlice, linkFeat.uri);
+    }
+    for (const emb of Array.isArray(qRec.embeds) ? qRec.embeds : []) {
+      const qExtUri = String(emb?.external?.uri || emb?.media?.external?.uri || '').trim();
+      if (qExtUri) {
+        const safeQExt = sanitizeTweetInlineLinkUrl(qExtUri, null);
+        if (safeQExt && !out.some(l => l.url === safeQExt)) {
+          pushLink('', safeQExt);
+        }
+      }
     }
   }
 
@@ -6558,7 +6738,57 @@ export function resolveTweetLinkedArticlePreview(
   );
   if (hasPlayableVideo) return null;
 
-  const safeExtUrl = sanitizeExternalUrl(item.externalUrl, null);
+  let candidateExtUrl = item.externalUrl || '';
+  let candidateExtTitle = item.externalTitle || '';
+  let candidateImgUrl = item.imageUrl || '';
+
+  // Direct-click resilience for retweets, quote-posts & facet-only posts:
+  // If outer `externalUrl` is missing or points to a social mirror, promote the quoted post's
+  // external article URL or the first free non-social article/podcast URL from `inlineLinks`.
+  const isUsableDirectExt = rawU => {
+    const safe = sanitizeExternalUrl(rawU, null);
+    if (!safe) return false;
+    if (SOCIAL_ORIGIN_LINK_RE.test(safe)) return false;
+    if (isPaywalledPublisher(item.outletName, safe)) return false;
+    if (isRedundantProfileSelfLink(safe, resolvedItemUrl)) return false;
+    if (isRedundantProfileSelfLink(safe, item.url)) return false;
+    if (resolvedItemUrl && canonicalComparableUrl(safe) === canonicalComparableUrl(resolvedItemUrl)) return false;
+    return true;
+  };
+
+  if (!isUsableDirectExt(candidateExtUrl)) {
+    const qExt = item.quotedPost?.externalUrl || '';
+    if (qExt && isUsableDirectExt(qExt)) {
+      candidateExtUrl = qExt;
+      if (!candidateExtTitle && item.quotedPost?.externalTitle) {
+        candidateExtTitle = item.quotedPost.externalTitle;
+      }
+      if (!candidateImgUrl && item.quotedPost?.imageUrl) {
+        candidateImgUrl = item.quotedPost.imageUrl;
+      }
+    } else {
+      const linkPool = [
+        ...(Array.isArray(item.inlineLinks) ? item.inlineLinks : []),
+        ...(Array.isArray(item.quotedPost?.inlineLinks) ? item.quotedPost.inlineLinks : [])
+      ];
+      for (const entry of linkPool) {
+        const u = String(entry?.url || '').trim();
+        if (!u || !isUsableDirectExt(u)) continue;
+        let h = '';
+        try {
+          h = new URL(u).hostname.toLowerCase().replace(/^(?:www|m|amp)\./, '');
+        } catch {
+          continue;
+        }
+        if (isDirectArticleUrl(u) || PODCAST_EXTERNAL_HOST_RE.test(h)) {
+          candidateExtUrl = u;
+          break;
+        }
+      }
+    }
+  }
+
+  const safeExtUrl = sanitizeExternalUrl(candidateExtUrl, null);
   if (!safeExtUrl) return null;
   if (SOCIAL_ORIGIN_LINK_RE.test(safeExtUrl)) return null;
   if (isPaywalledPublisher(item.outletName, safeExtUrl)) return null;
@@ -6567,7 +6797,7 @@ export function resolveTweetLinkedArticlePreview(
   if (resolvedItemUrl && canonicalComparableUrl(safeExtUrl) === canonicalComparableUrl(resolvedItemUrl)) {
     return null;
   }
-  if (/\bon X$/i.test(String(item.externalTitle || '').trim())) return null;
+  if (/\bon X$/i.test(String(candidateExtTitle || '').trim())) return null;
 
   let domain = '';
   try {
@@ -6592,9 +6822,9 @@ export function resolveTweetLinkedArticlePreview(
   const rawMatchedTitle = matchedArticle?.title
     ? cleanArticleHeadlineCandidate(String(matchedArticle.title))
     : '';
-  const rawExtTitle = item.externalTitle
+  const rawExtTitle = candidateExtTitle
     ? cleanArticleHeadlineCandidate(
-        String(item.externalTitle).replace(/\s*(?:Original post|View original post)\s*$/i, '')
+        String(candidateExtTitle).replace(/\s*(?:Original post|View original post)\s*$/i, '')
       )
     : '';
 
@@ -6641,7 +6871,7 @@ export function resolveTweetLinkedArticlePreview(
   const matchedEditorialImg = isEditorialPhotoUrl(matchedArticle?.imageUrl)
     ? String(matchedArticle.imageUrl).trim()
     : '';
-  const itemEditorialImg = isEditorialPhotoUrl(item.imageUrl) ? String(item.imageUrl).trim() : '';
+  const itemEditorialImg = isEditorialPhotoUrl(candidateImgUrl) ? String(candidateImgUrl).trim() : '';
   const preferMatchedOverBsky =
     Boolean(matchedEditorialImg) && (!itemEditorialImg || itemEditorialImg.includes('cdn.bsky.app'));
   const imageUrl = preferMatchedOverBsky ? matchedEditorialImg : itemEditorialImg || matchedEditorialImg || '';
@@ -8042,6 +8272,58 @@ export function splitSummaryForExpandableDisplay(
     previewText: `${cut}…`,
     fullText,
     endsAtSentence: false
+  };
+}
+
+/**
+ * Splits a long tweet / Bluesky post (>285 chars) into a crisp X/Twitter-style preview +
+ * full text for inline "Show more" / "Show less" expansion while preserving newlines and
+ * never splitting mid-URL or mid-emoji surrogate pair.
+ */
+export function splitTweetTextForExpandableDisplay(
+  rawText = '',
+  { expandThreshold = 295, previewMax = 240, minHiddenChars = 46 } = {}
+) {
+  const fullText = normalizeMultilineSocialText(
+    decodeHtmlEntities(String(rawText || '')).replace(/\s*(?:Original post|View original post)\s*$/i, '')
+  );
+  if (!fullText || fullText.length <= expandThreshold) {
+    return {
+      isTruncated: false,
+      previewText: fullText,
+      fullText
+    };
+  }
+
+  let cutIdx = Math.min(previewMax, fullText.length - minHiddenChars);
+  if (cutIdx < 120) {
+    return { isTruncated: false, previewText: fullText, fullText };
+  }
+  const codeAtCut = fullText.charCodeAt(cutIdx - 1);
+  if (codeAtCut >= 0xd800 && codeAtCut <= 0xdbff) {
+    cutIdx -= 1;
+  }
+
+  let sliced = fullText.slice(0, cutIdx);
+  // Avoid slicing in the middle of a URL token
+  const lastWs = Math.max(sliced.lastIndexOf(' '), sliced.lastIndexOf('\n'));
+  const tailToken = lastWs >= 0 ? sliced.slice(lastWs + 1) : sliced;
+  if (/^(?:https?:\/\/|www\.|[a-z0-9-]+\.(?:com|org|net|co|io|tv|app|news|football)\/)/i.test(tailToken) && lastWs > 100) {
+    sliced = sliced.slice(0, lastWs);
+  } else {
+    const breakIdx = Math.max(sliced.lastIndexOf('\n'), sliced.lastIndexOf(' '));
+    if (breakIdx >= Math.floor(previewMax * 0.62)) {
+      sliced = sliced.slice(0, breakIdx);
+    }
+  }
+  const neat = sliced.replace(/[,;:\-—–(\s]+$/, '').trim();
+  if (!neat || fullText.length - neat.length < minHiddenChars) {
+    return { isTruncated: false, previewText: fullText, fullText };
+  }
+  return {
+    isTruncated: true,
+    previewText: `${neat}…`,
+    fullText
   };
 }
 

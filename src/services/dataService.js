@@ -62,6 +62,7 @@ import {
   classifyNewsItemCategory,
   extractBlueskyBestExternalLink,
   extractBlueskyInlineLinks,
+  extractBlueskyQuotedPost,
   promoteLinkDropTweetToArticle,
   reconcileLinkDropTweetsWithArticles,
   sortNewsWithBreakingPriority,
@@ -756,6 +757,30 @@ function compactWireItemForBootSnapshot(it) {
       .filter(l => l && typeof l.url === 'string' && /^https:\/\//i.test(l.url))
       .slice(0, 4)
       .map(l => ({ text: String(l.text || '').slice(0, 120), url: l.url }));
+  }
+  if (it.repostedBy) out.repostedBy = String(it.repostedBy).slice(0, 80);
+  if (it.quotedPost && typeof it.quotedPost === 'object') {
+    const qp = it.quotedPost;
+    const compactQp = {
+      ...(qp.author ? { author: String(qp.author).slice(0, 80) } : {}),
+      ...(qp.authorHandle ? { authorHandle: String(qp.authorHandle).slice(0, 60) } : {}),
+      ...(qp.text ? { text: String(qp.text).slice(0, 260) } : {}),
+      ...(qp.url ? { url: String(qp.url) } : {}),
+      ...(qp.externalUrl ? { externalUrl: String(qp.externalUrl) } : {}),
+      ...(qp.externalTitle ? { externalTitle: String(qp.externalTitle).slice(0, 140) } : {}),
+      ...(qp.imageUrl ? { imageUrl: String(qp.imageUrl) } : {}),
+      ...(Array.isArray(qp.inlineLinks) && qp.inlineLinks.length > 0
+        ? {
+            inlineLinks: qp.inlineLinks
+              .filter(l => l && typeof l.url === 'string' && /^https:\/\//i.test(l.url))
+              .slice(0, 3)
+              .map(l => ({ text: String(l.text || '').slice(0, 100), url: l.url }))
+          }
+        : {})
+    };
+    if (compactQp.text || compactQp.externalUrl || compactQp.imageUrl) {
+      out.quotedPost = compactQp;
+    }
   }
   if (it.imageUrl) out.imageUrl = it.imageUrl;
   if (Array.isArray(it.imageUrls) && it.imageUrls.length > 0) {
@@ -4104,7 +4129,10 @@ export async function hydrateLiveBlueskyBeatWire(
   const rosterPlayers = appData.roster?.players || [];
   let upgradedExistingCount = 0;
 
-  const tryUpgradeExistingSocialItem = (existing, { cleanFull, tweetDisplay, bskyPhotos, imgThumb, hasVideo, inlineLinks }) => {
+  const tryUpgradeExistingSocialItem = (
+    existing,
+    { cleanFull, tweetDisplay, bskyPhotos, imgThumb, hasVideo, inlineLinks, quotedPost, repostedBy, safeExtUrl, cleanExtTitle }
+  ) => {
     if (!existing || typeof existing !== 'object') return false;
     let changed = false;
     const prevCount = Array.isArray(existing.imageUrls)
@@ -4132,6 +4160,19 @@ export async function hydrateLiveBlueskyBeatWire(
       existing.inlineLinks = inlineLinks;
       changed = true;
     }
+    if (quotedPost && !existing.quotedPost) {
+      existing.quotedPost = quotedPost;
+      changed = true;
+    }
+    if (repostedBy && !existing.repostedBy) {
+      existing.repostedBy = repostedBy;
+      changed = true;
+    }
+    if (safeExtUrl && !existing.externalUrl) {
+      existing.externalUrl = safeExtUrl;
+      if (cleanExtTitle && !existing.externalTitle) existing.externalTitle = cleanExtTitle;
+      changed = true;
+    }
     if (changed) upgradedExistingCount += 1;
     return changed;
   };
@@ -4154,7 +4195,8 @@ export async function hydrateLiveBlueskyBeatWire(
         if (!res.ok) return;
         const payload = await res.json();
         for (const row of payload.feed || []) {
-          if (row.reason) continue;
+          const isRepost = row?.reason?.$type === 'app.bsky.feed.defs#reasonRepost';
+          if (row.reason && !isRepost) continue;
           const post = row.post;
           const rec = post?.record;
           if (
@@ -4172,6 +4214,7 @@ export async function hydrateLiveBlueskyBeatWire(
             continue;
           }
           const extLink = extractBlueskyBestExternalLink(post, rec);
+          const rawQuotedPost = extractBlueskyQuotedPost(post);
           const rawOrig = normalizeMultilineSocialText(
             String(rec?.text || extLink.title || '').replace(/\s*(?:Original post|View original post)\s*$/i, '')
           );
@@ -4179,10 +4222,12 @@ export async function hydrateLiveBlueskyBeatWire(
           const bskyPhotoPre = bskyPhotos[0] || '';
           const bskyHasMediaPre = Boolean(
             bskyPhotoPre ||
+              rawQuotedPost?.imageUrl ||
+              rawQuotedPost?.videoStreamUrl ||
               post?.embed?.$type === 'app.bsky.embed.video#view' ||
               post?.embed?.media?.$type === 'app.bsky.embed.video#view'
           );
-          if (!rawOrig || rawOrig.length < (bskyHasMediaPre ? 6 : 18)) continue;
+          if (!rawOrig || rawOrig.length < (bskyHasMediaPre || rawQuotedPost ? 6 : 18)) continue;
 
           const parsedAttr = extractBeatAttributionFromText(rawOrig, acct);
           const cleanFull = stripAggregatorBoilerplate(
@@ -4193,16 +4238,24 @@ export async function hydrateLiveBlueskyBeatWire(
           const cleanExtDesc = extLink.description
             ? stripAggregatorBoilerplate(cleanSensationalistText(extLink.description)).slice(0, 320)
             : '';
+          const cleanQuotedText = rawQuotedPost?.text
+            ? stripAggregatorBoilerplate(cleanSensationalistText(rawQuotedPost.text, { preserveNewlines: true }), {
+                preserveNewlines: true
+              })
+            : '';
           const nonBioExtDesc = stripHistoricalSfBioSentences(cleanExtDesc);
-          const combinedNonBioCheck = `${cleanFull} ${cleanExtTitle} ${nonBioExtDesc}`.trim();
+          const combinedNonBioCheck = `${cleanFull} ${cleanExtTitle} ${nonBioExtDesc} ${cleanQuotedText}`.trim();
           const hasExplicitSfInLead = hasExplicit49ersEntity(cleanFull);
           const hasExplicitSfInBody = hasExplicit49ersEntity(combinedNonBioCheck);
           const leadMentioned = matchPlayersClient(cleanFull, rosterPlayers, 12, {
             allowUniqueSurnames: !acct.isNationalInsider || hasExplicitSfInLead
           });
-          const bodyMentioned = matchPlayersClient(`${cleanExtTitle} ${nonBioExtDesc}`, rosterPlayers, 12, {
+          const bodyMentioned = matchPlayersClient(`${cleanExtTitle} ${nonBioExtDesc} ${cleanQuotedText}`, rosterPlayers, 12, {
             allowUniqueSurnames: !acct.isNationalInsider || hasExplicitSfInBody
           });
+          if (isRepost && !hasExplicitSfInLead && !hasExplicitSfInBody && leadMentioned.length === 0 && bodyMentioned.length === 0) {
+            continue;
+          }
 
           let isLeagueWideChart = false;
           let filmOnlyScope = false;
@@ -4348,10 +4401,25 @@ export async function hydrateLiveBlueskyBeatWire(
               : post?.embed?.media?.$type === 'app.bsky.embed.video#view'
                 ? post.embed.media
                 : post?.embed?.video || null;
-          const imgThumb = vidEmbed?.thumbnail || bskyPhotoPre || extLink.thumb || '';
+          const imgThumb = vidEmbed?.thumbnail || bskyPhotoPre || extLink.thumb || rawQuotedPost?.imageUrl || '';
           const bskyPostHandlePre = post?.author?.handle || acct.actor;
           const bskyPermalinkPre = `https://bsky.app/profile/${bskyPostHandlePre}/post/${rkey}`;
           const bskyInlineLinks = extractBlueskyInlineLinks(rec, post);
+          const cleanQuotedPost = rawQuotedPost
+            ? {
+                author: rawQuotedPost.author || '',
+                ...(rawQuotedPost.authorHandle ? { authorHandle: rawQuotedPost.authorHandle } : {}),
+                text: cleanQuotedText || rawQuotedPost.text || '',
+                ...(rawQuotedPost.url ? { url: rawQuotedPost.url } : {}),
+                ...(rawQuotedPost.externalUrl ? { externalUrl: rawQuotedPost.externalUrl } : {}),
+                ...(rawQuotedPost.externalTitle ? { externalTitle: rawQuotedPost.externalTitle } : {}),
+                ...(rawQuotedPost.imageUrl ? { imageUrl: rawQuotedPost.imageUrl } : {}),
+                ...(Array.isArray(rawQuotedPost.inlineLinks) && rawQuotedPost.inlineLinks.length > 0
+                  ? { inlineLinks: rawQuotedPost.inlineLinks }
+                  : {})
+              }
+            : null;
+          const preSafeExtUrl = sanitizeExternalUrl(extLink.uri || '', null);
           const existingMatch =
             existingById.get(postId) ||
             existingByUrl.get(normUrlKey(bskyPermalinkPre)) ||
@@ -4364,7 +4432,11 @@ export async function hydrateLiveBlueskyBeatWire(
               bskyPhotos,
               imgThumb,
               hasVideo: Boolean(vidEmbed),
-              inlineLinks: bskyInlineLinks
+              inlineLinks: bskyInlineLinks,
+              quotedPost: cleanQuotedPost,
+              repostedBy: isRepost ? acct.reporterName : undefined,
+              safeExtUrl: preSafeExtUrl,
+              cleanExtTitle
             });
             continue;
           }
@@ -4390,11 +4462,19 @@ export async function hydrateLiveBlueskyBeatWire(
           const brk = classifyBreakingItem(bskyCand, Date.now(), { appData });
 
           const rawExtUri = extLink.uri || '';
+          const rawQuotedExtUri = rawQuotedPost?.rawExternalUrl || '';
           const isTenorGif = /^https:\/\/(?:media|c)\.tenor\.com\/.+\.(?:gif|mp4)(?:\?|$)/i.test(rawExtUri);
           const isSportsShortener =
             rawExtUri && /^https?:\/\/(?:www\.)?(?:es\.pn|on\.nfl\.com|nbcnews\.to|sbn\.to)\//i.test(rawExtUri);
           if (rawExtUri && (isOpaqueShortenerUrl(rawExtUri) || isSportsShortener)) {
             shortUrlsToExpand.add(rawExtUri);
+          }
+          if (
+            rawQuotedExtUri &&
+            (isOpaqueShortenerUrl(rawQuotedExtUri) ||
+              /^https?:\/\/(?:www\.)?(?:es\.pn|on\.nfl\.com|nbcnews\.to|sbn\.to)\//i.test(rawQuotedExtUri))
+          ) {
+            shortUrlsToExpand.add(rawQuotedExtUri);
           }
           const safeExtUrl = isTenorGif ? null : sanitizeExternalUrl(rawExtUri, null);
           const ytMatch = String(safeExtUrl || rawOrig).match(
@@ -4436,7 +4516,11 @@ export async function hydrateLiveBlueskyBeatWire(
               bskyPhotos,
               imgThumb,
               hasVideo: Boolean(vidEmbed),
-              inlineLinks: bskyInlineLinks
+              inlineLinks: bskyInlineLinks,
+              quotedPost: cleanQuotedPost,
+              repostedBy: isRepost ? acct.reporterName : undefined,
+              safeExtUrl,
+              cleanExtTitle
             });
             continue;
           }
@@ -4448,7 +4532,18 @@ export async function hydrateLiveBlueskyBeatWire(
                 : postUrl || bskyPermalink
               : undefined;
 
-          const resolvedVideoStreamUrl = isTenorGif ? rawExtUri : bskyVideoMp4Url || undefined;
+          const resolvedVideoStreamUrl = isTenorGif ? rawExtUri : bskyVideoMp4Url || rawQuotedPost?.videoStreamUrl || undefined;
+          const repostOriginalAuthor = isRepost ? String(post?.author?.displayName || '').trim() : '';
+          const effectiveAuthor = repostOriginalAuthor || parsedAttr.reporterName;
+          const effectiveHandle = isRepost && postHandle ? `@${postHandle}` : parsedAttr.authorHandle;
+          const effectiveProfileUrl =
+            isRepost && postHandle
+              ? `https://bsky.app/profile/${postHandle}`
+              : parsedAttr.xUrl ||
+                acct.authorProfileUrl ||
+                (parsedAttr.authorHandle
+                  ? `https://x.com/${parsedAttr.authorHandle.replace(/^@/, '')}`
+                  : `https://www.${activeTeam.clubDomain}/news/`);
           const resolvedCategory = isLeagueWideChart
             ? 'film'
             : classifyNewsItemCategory({
@@ -4459,8 +4554,8 @@ export async function hydrateLiveBlueskyBeatWire(
                 videoId: extractedYtVideoId,
                 videoStreamUrl: resolvedVideoStreamUrl,
                 isAnimatedGif: isTenorGif,
-                author: parsedAttr.reporterName,
-                authorHandle: parsedAttr.authorHandle || acct.authorHandle || '',
+                author: effectiveAuthor,
+                authorHandle: effectiveHandle || acct.authorHandle || '',
                 outletName: parsedAttr.outletName,
                 mentionedPlayers: mentioned,
                 isLeagueWideFilmChart: isLeagueWideChart
@@ -4470,6 +4565,7 @@ export async function hydrateLiveBlueskyBeatWire(
             : bskyPhotos;
           pendingItems.push({
             _rawExtUri: rawExtUri,
+            _rawQuotedExtUri: rawQuotedExtUri,
             _cleanExtTitle: cleanExtTitle,
             _cleanExtDesc: cleanExtDesc,
             item: {
@@ -4483,9 +4579,9 @@ export async function hydrateLiveBlueskyBeatWire(
               videoStreamUrl: resolvedVideoStreamUrl,
               isAnimatedGif: isTenorGif || undefined,
               externalVideoUrl: resolvedExternalVideoUrl,
-              embeddable: Boolean(extractedYtVideoId || isTenorGif || bskyVideoMp4Url),
+              embeddable: Boolean(extractedYtVideoId || isTenorGif || bskyVideoMp4Url || rawQuotedPost?.videoStreamUrl),
               isHighlightClip:
-                Boolean(extractedYtVideoId || isTenorGif || bskyVideoMp4Url || resolvedExternalVideoUrl) && resolvedCategory !== 'film',
+                Boolean(extractedYtVideoId || isTenorGif || bskyVideoMp4Url || rawQuotedPost?.videoStreamUrl || resolvedExternalVideoUrl) && resolvedCategory !== 'film',
               hasInlineChartImage:
                 Boolean(
                   distinctBskyPhotos.length > 1 ||
@@ -4495,7 +4591,7 @@ export async function hydrateLiveBlueskyBeatWire(
               filmOnlyScope: filmOnlyScope || undefined,
               imageUrl: typeof imgThumb === 'string' && imgThumb.startsWith('https://') ? imgThumb : '',
               ...(distinctBskyPhotos.length > (resolvedVideoStreamUrl ? 0 : 1) ? { imageUrls: distinctBskyPhotos } : {}),
-              imageAlt: `${parsedAttr.reporterName} update`,
+              imageAlt: `${effectiveAuthor} update`,
               mentionedPlayers: mentioned,
               publishedAt: pubIso,
               url: postUrl,
@@ -4503,18 +4599,15 @@ export async function hydrateLiveBlueskyBeatWire(
               externalTitle: safeExtUrl && cleanExtTitle ? cleanExtTitle : null,
               externalDescription: safeExtUrl && cleanExtDesc ? cleanExtDesc : null,
               ...(bskyInlineLinks.length > 0 ? { inlineLinks: bskyInlineLinks } : {}),
+              ...(cleanQuotedPost ? { quotedPost: cleanQuotedPost } : {}),
+              ...(isRepost ? { repostedBy: acct.reporterName } : {}),
               outletId: parsedAttr.outletId,
-              outletName: parsedAttr.outletName,
+              outletName: isRepost ? effectiveAuthor : parsedAttr.outletName,
               reporterId: parsedAttr.reporterId,
-              reporterName: parsedAttr.reporterName,
-              author: parsedAttr.reporterName,
-              authorHandle: parsedAttr.authorHandle,
-              authorProfileUrl:
-                parsedAttr.xUrl ||
-                acct.authorProfileUrl ||
-                (parsedAttr.authorHandle
-                  ? `https://x.com/${parsedAttr.authorHandle.replace(/^@/, '')}`
-                  : `https://www.${activeTeam.clubDomain}/news/`),
+              reporterName: effectiveAuthor,
+              author: effectiveAuthor,
+              authorHandle: effectiveHandle,
+              authorProfileUrl: effectiveProfileUrl,
               trustTier: parsedAttr.trustTier,
               wireSource: 'bsky_mirror',
               isBreaking: brk.isBreaking,
@@ -4550,6 +4643,16 @@ export async function hydrateLiveBlueskyBeatWire(
           externalUrl: resolvedUrl,
           externalTitle: entry._cleanExtTitle || null,
           externalDescription: entry._cleanExtDesc || null
+        };
+      }
+    }
+    if (entry._rawQuotedExtUri && expandedShortMap[entry._rawQuotedExtUri] && built.quotedPost) {
+      const resolvedQ = sanitizeExternalUrl(expandedShortMap[entry._rawQuotedExtUri], null);
+      if (resolvedQ) {
+        built = {
+          ...built,
+          quotedPost: { ...built.quotedPost, externalUrl: resolvedQ },
+          ...(!built.externalUrl ? { externalUrl: resolvedQ } : {})
         };
       }
     }
