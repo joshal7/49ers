@@ -136,6 +136,8 @@ import {
   evaluateRecentIrInjuryReportWindow,
   extractInjuryBodyPartFromProse,
   extractPracticeDaysFromText,
+  hasAffirmativePlayOrActivationSignal,
+  hasDefiniteIrNonActivationOrWindowClosedSignal,
   isRestOrPersonalInjuryLabel,
   parseOfficialClubInjuryReportHtml,
   pickMeaningfulInjuryComment,
@@ -2631,18 +2633,6 @@ async function buildTeamBundle(team, leagueCtx, { geminiApiKey = '', overflowApi
         secondaryMedicalInjury ||
         '';
 
-      const scopedIrActivationNote = scopeBeatTextToPlayer(`${rawShortComment} ${rawLongComment}`, fullName) || scopedShortComment || `${rawShortComment} ${rawLongComment}`;
-      const notActivatedForCurrentWeek =
-        /\b(?:not\s+activated|didn['’]?t\s+activate|did\s+not\s+activate|remains\s+on\s+injured\s+reserve|ruled\s+out|will\s+miss)\b/i.test(
-          scopedIrActivationNote
-        );
-      const isIrReturnQuestionable =
-        rosterBucket === 'ir' &&
-        !notActivatedForCurrentWeek &&
-        (offInjRec?.gameStatus === 'Questionable' ||
-          /(listed as questionable|questionable for sunday|likely will be activated|expected to be activated)/i.test(
-            scopedIrActivationNote
-          ));
       const hasOfficialIrPractice =
         rosterBucket === 'ir' &&
         Boolean(offInjRec) &&
@@ -2663,6 +2653,20 @@ async function buildTeamBundle(team, leagueCtx, { geminiApiKey = '', overflowApi
               currentWeek
             })
           : { isOpen: false, designatedDateIso: null };
+
+      const hasVerifiedOpenIrWindow = Boolean(
+        txRec?.designatedToReturnOpen || hasOfficialIrPractice || persistedIrWin.isOpen
+      );
+      const scopedIrActivationNote = scopeBeatTextToPlayer(`${rawShortComment} ${rawLongComment}`, fullName) || scopedShortComment || `${rawShortComment} ${rawLongComment}`;
+      const notActivatedForCurrentWeek = hasDefiniteIrNonActivationOrWindowClosedSignal(scopedIrActivationNote);
+      const isIrReturnQuestionable =
+        rosterBucket === 'ir' &&
+        !notActivatedForCurrentWeek &&
+        (offInjRec?.gameStatus === 'Questionable' ||
+          /(listed as questionable|questionable for sunday|questionable for monday|questionable for thursday|questionable for saturday|questionable ahead of)/i.test(
+            scopedIrActivationNote
+          ) ||
+          (hasVerifiedOpenIrWindow && hasAffirmativePlayOrActivationSignal(scopedIrActivationNote, currentWeek)));
 
       const irClassification =
         rosterBucket === 'ir' || rosterBucket === 'suspended'

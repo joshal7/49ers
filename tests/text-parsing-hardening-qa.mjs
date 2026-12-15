@@ -19,19 +19,32 @@ import { ALL_NFL_TEAMS, getTeamByAbbr, setActiveTeamConfig } from '../src/config
 import {
   analyzeIrReturnTransactions,
   computePlayerPlayProbability,
+  evaluateCorroboratedNewsInjurySignal,
   extractInjuryBodyPartFromProse,
   extractLivePracticeParticipationFromWire,
   extractPracticeDaysFromText,
+  hasAffirmativePlayOrActivationSignal,
+  hasAffirmativeRuledOutSignal,
   hasAffirmativeSeasonEndingPhrase,
   hasClearedConcussionProtocolSignal,
-  hasPlacedOnIrSignal
+  hasConfirmedActivatedFromIrSignal,
+  hasConfirmedOpen21DayIrWindowSignal,
+  hasExpectedPracticeReturnSignal,
+  hasObservedPracticeReturnSignal,
+  hasPlacedOnIrSignal,
+  hasTrendingDownwardSignal,
+  hasTrendingUpwardSignal,
+  hasWindowDefinitelyNotOpeningSignal,
+  reconcileRosterAndHealthWithNews
 } from '../src/engine/injuryProbabilityModel.js';
 import {
   extractCompletedGameRecapSummary,
   extractLiveInGameInjurySignals,
   extractPostGameDiagnosticUpdate,
+  extractWireGameDaySignals,
   parseOfficialClubInactivesArticle,
-  parseRotoWireInactivesHtml
+  parseRotoWireInactivesHtml,
+  resolveEarlyWeekRolloverInput
 } from '../src/engine/gameDayRosterEngine.js';
 import {
   hasSafeStandaloneSurnameMatch,
@@ -998,6 +1011,341 @@ test('G3: Trade initials (A.J. Brown), ESPN Panel L.A. Rams, Worker RT filter, s
   const spoken = humanizeNflTextForTts('Cap space is $35 million and he could start 10-12 games.');
   assert.ok(!/\$/.test(spoken) && /35 million dollars/i.test(spoken), `Unexpected currency TTS: ${spoken}`);
   assert.ok(/10 to 12 games/i.test(spoken), `Unexpected range TTS: ${spoken}`);
+});
+
+test('G4: Stribling Week 15 reproduction & deep health/status text-parsing hardening (all 32 teams)', () => {
+  setActiveTeamConfig(getTeamByAbbr('SF'));
+
+  // 1. Exact Stribling screenshot quotes + all prospective/negated/typo 21-day window phrasing
+  const striblingTypoQuote =
+    "Kyle Shanahan said rookie WR De'Zhaun Stribling remains on track to se his practice window opened next week ahead of the KC game.";
+  const striblingCleanQuote =
+    "San Francisco head coach Kyle Shanahan reiterated Tuesday that Stribling (ankle) remains on track to be designated for return from injured reserve in Week 16.";
+  const prospectiveWindowCases = [
+    striblingTypoQuote,
+    striblingCleanQuote,
+    "Kyle Shanahan said rookie WR De'Zhaun Stribling remains on track to see his practice window opened next week ahead of the KC game.",
+    'Stribling is on track to get his practice window opened next week.',
+    'Stribling is close to seeing his practice window opened.',
+    'Stribling hopes to have his practice window opened in Week 16.',
+    "Stribling's 21-day practice window will be opened next week.",
+    "The 49ers have not opened Stribling's practice window yet.",
+    "Stribling's 21-day practice window is not open yet.",
+    "Stribling's practice window remains closed.",
+    "Has Stribling's 21-day practice window opened?",
+    'When his practice window opens, Stribling will have 21 days to be activated.',
+    'The 49ers are targeting Week 16 to open Stribling’s practice window.'
+  ];
+  for (const s of prospectiveWindowCases) {
+    assert.equal(
+      hasConfirmedOpen21DayIrWindowSignal(s, { currentWeek: 15 }),
+      false,
+      `Must NOT treat prospective/negated/interrogative IR window text as open: "${s}"`
+    );
+  }
+  assert.equal(
+    hasExpectedPracticeReturnSignal(striblingTypoQuote, 15),
+    false,
+    'Future-week "next week" window opening must NOT trigger current-week EXPECTED_PRACTICE_RETURN'
+  );
+  assert.equal(
+    hasExpectedPracticeReturnSignal("Shanahan plans to open Stribling's practice window in Week 16.", 15),
+    false,
+    'Week 16 window plan during Week 15 must NOT trigger Week 15 EXPECTED_PRACTICE_RETURN'
+  );
+  assert.equal(
+    hasExpectedPracticeReturnSignal("Shanahan plans to open Stribling's practice window this week.", 16),
+    true,
+    'Current-week window plan MUST still trigger EXPECTED_PRACTICE_RETURN'
+  );
+  assert.equal(
+    hasConfirmedOpen21DayIrWindowSignal("Stribling's 21-day practice window is now open.", { currentWeek: 16 }),
+    true
+  );
+  assert.equal(
+    hasConfirmedOpen21DayIrWindowSignal(
+      "49ers opened WR De'Zhaun Stribling's 21-day practice window Wednesday, targeting a Week 16 return.",
+      { currentWeek: 15 }
+    ),
+    true
+  );
+  assert.equal(hasWindowDefinitelyNotOpeningSignal("Stribling's practice window remains closed this week."), true);
+  assert.equal(
+    hasWindowDefinitelyNotOpeningSignal('The 49ers are unlikely to open his practice window this week.'),
+    true
+  );
+
+  // Full end-to-end reconcileRosterAndHealthWithNews reproduction for Week 15 Stribling (SF) & non-SF (KC)
+  for (const abbr of ['SF', 'KC']) {
+    setActiveTeamConfig(getTeamByAbbr(abbr));
+    const isSf = abbr === 'SF';
+    const playerName = isSf ? "De'Zhaun Stribling" : 'Rashee Rice';
+    const newsBody1 = isSf
+      ? striblingCleanQuote
+      : 'Kansas City head coach Andy Reid reiterated Tuesday that Rice (knee) remains on track to be designated for return from injured reserve in Week 16.';
+    const newsBody2 = isSf
+      ? striblingTypoQuote
+      : 'Andy Reid said WR Rashee Rice remains on track to se his practice window opened next week ahead of the SF game.';
+    const nowMs = Date.parse('2026-12-15T22:30:00Z');
+    const mockApp = {
+      meta: { seasonYear: 2026, currentWeek: 15, teamAbbr: abbr },
+      roster: {
+        players: [
+          {
+            id: isSf ? '4710714' : '4428331',
+            name: playerName,
+            position: 'WR',
+            jersey: 7,
+            rosterBucket: 'ir',
+            health: {
+              status: 'Injured Reserve',
+              injuryType: 'Ankle (Surgery)',
+              isSeasonEnding: false,
+              isPracticeWindowOpen: false,
+              isPracticeWindowExpected: false,
+              isOnPracticeReport: false,
+              placedBeforeWeek: 5,
+              earliestEligibleWeek: 10,
+              projectedReturnWeek: 'Est. Week 16 (Dec 27)',
+              wed: '-',
+              thu: '-',
+              fri: '-',
+              playProbabilityPct: 0,
+              playBadgeLabel: '0% • IR',
+              shortComment: newsBody1,
+              longComment: newsBody2,
+              irBeatNote:
+                "Stribling has missed 10 straight games, but at least there's now a clearer picture of a potential return."
+            }
+          }
+        ]
+      },
+      health: { week: 15, byeWeek: 8, practiceReport: [], irAndReserveTracker: [] },
+      scheduleMatchup: {
+        upcomingMatchup: {
+          week: 15,
+          oppAbbr: isSf ? 'TEN' : 'CLE',
+          oppName: isSf ? 'Titans' : 'Browns',
+          kickoffIso: '2026-12-20T21:25:00Z'
+        },
+        schedule: [
+          { week: 14, completed: true, dateIso: '2026-12-13T21:25:00Z', opponent: { abbr: 'LAR', name: 'Rams' } },
+          { week: 15, completed: false, dateIso: '2026-12-20T21:25:00Z', opponent: { abbr: isSf ? 'TEN' : 'CLE' } },
+          { week: 16, completed: false, dateIso: '2026-12-27T21:25:00Z', opponent: { abbr: isSf ? 'KC' : 'SF' } }
+        ]
+      },
+      news: {
+        rawStream: [
+          {
+            id: 'tx_1',
+            type: 'article',
+            author: 'Jennifer Lee Chan',
+            trustTier: 1,
+            wireSource: 'espn_player_wire',
+            publishedAt: '2026-12-15T22:05:00Z',
+            title: newsBody1,
+            fullText: `${newsBody1} ${newsBody2}`
+          }
+        ]
+      }
+    };
+    reconcileRosterAndHealthWithNews(mockApp, { nowMs });
+    const p = mockApp.roster.players[0];
+    assert.equal(p.health.isPracticeWindowOpen, false, `${abbr}: ${playerName} must NOT have practice window open`);
+    assert.equal(p.health.isPracticeWindowExpected, false, `${abbr}: Week 16 target must NOT mark Week 15 expected`);
+    assert.equal(p.health.isOnPracticeReport, false, `${abbr}: ${playerName} must NOT appear on Week 15 Injury Report`);
+    assert.equal(p.health.playProbabilityPct, 0, `${abbr}: ${playerName} must remain 0%`);
+    assert.equal(p.health.playBadgeLabel, '0% • IR', `${abbr}: ${playerName} badge must remain 0% • IR`);
+    assert.equal(p.health.projectedReturnWeek, 'Est. Week 16 (Dec 27)', `${abbr}: projectedReturnWeek must stay Week 16`);
+  }
+  setActiveTeamConfig(getTeamByAbbr('SF'));
+
+  // Direct computePlayerPlayProbability guard (previously bypassed via raw regex on line 4923)
+  const directIrProb = computePlayerPlayProbability({
+    name: "De'Zhaun Stribling",
+    position: 'WR',
+    rosterBucket: 'ir',
+    gameStatus: 'Injured Reserve',
+    injuryType: 'Ankle (Surgery)',
+    currentWeek: 15,
+    beatNote:
+      'Stribling remains on track to be designated to return from injured reserve in Week 16 and is on track to be activated in Week 16.'
+  });
+  assert.equal(directIrProb.probabilityPct, 0, 'Direct IR play prob must stay 0% for prospective "to be designated to return from IR"');
+  assert.equal(directIrProb.badgeLabel, '0% • IR');
+
+  // 2. Confirmed IR activation guard (never flip IR -> Active 53 on prospective/future activation text)
+  const prospectiveActivations = [
+    'Stribling is on track to be activated from injured reserve in Week 16.',
+    'Stribling is slated to be activated from injured reserve next week.',
+    'Stribling will be activated from injured reserve next week.',
+    'Stribling needs to be activated from IR by Saturday.',
+    'Stribling has yet to be activated from injured reserve.',
+    'Before being activated from injured reserve, he must pass a physical.',
+    'Will Stribling be activated from injured reserve?'
+  ];
+  for (const s of prospectiveActivations) {
+    assert.equal(hasConfirmedActivatedFromIrSignal(s, { currentWeek: 15 }), false, `Must reject prospective activation: "${s}"`);
+  }
+  assert.equal(
+    hasConfirmedActivatedFromIrSignal('The 49ers activated WR Demarcus Robinson from injured reserve Saturday.', { currentWeek: 15 }),
+    true
+  );
+  assert.equal(
+    hasConfirmedActivatedFromIrSignal('Demarcus Robinson has been activated off IR.', { currentWeek: 15 }),
+    true
+  );
+
+  // 3. Diagnostic "ruled out <injury>" & practice-only "will miss <practice>" must NEVER fire game-out ruling
+  const nonGameOutCases = [
+    'Good news: MRI ruled out a torn ACL for Ricky Pearsall.',
+    'X-rays ruled out a fracture for Trent Williams.',
+    'Doctors ruled out a concussion for Fred Warner.',
+    'Kyle Shanahan said George Kittle will miss Wednesday\'s practice with a rib issue, but expects him to return Thursday.',
+    'Brock Purdy will miss today\'s walkthrough for rest.',
+    'Jauan Jennings could be ruled out if soreness persists.',
+    'Trent Williams avoided being ruled out on Friday.',
+    'Will Brock Purdy be ruled out for Sunday?'
+  ];
+  for (const s of nonGameOutCases) {
+    assert.equal(
+      hasAffirmativeRuledOutSignal(s, { currentWeek: 15 }),
+      false,
+      `Diagnostic/practice/conditional text must NOT trigger game-out ruling: "${s}"`
+    );
+  }
+  assert.equal(hasAffirmativeRuledOutSignal('Brock Purdy has been ruled out for Sunday against Tennessee.', { currentWeek: 15 }), true);
+  assert.equal(hasAffirmativeRuledOutSignal('Kyle Shanahan ruled Brock Purdy out for Week 15.', { currentWeek: 15 }), true);
+  assert.equal(hasAffirmativeRuledOutSignal('Ricky Pearsall will miss Sunday\'s game with a hamstring injury.', { currentWeek: 15 }), true);
+
+  // 4. Prospective / conditional concussion clearance must NEVER fire CLEARED_CONCUSSION_PROTOCOL
+  const unClearedConcussion = [
+    'Brock Purdy needs to be cleared from the concussion protocol before Sunday.',
+    'Brock Purdy could be cleared from the concussion protocol by Saturday.',
+    'Purdy is expected to be cleared from the concussion protocol.',
+    'If he is cleared from the concussion protocol, Purdy will start.',
+    'Purdy remains in the concussion protocol and has not been cleared.',
+    'Has Purdy cleared the concussion protocol?'
+  ];
+  for (const s of unClearedConcussion) {
+    assert.equal(hasClearedConcussionProtocolSignal(s), false, `Unconfirmed concussion clearance must return false: "${s}"`);
+  }
+  assert.equal(hasClearedConcussionProtocolSignal('Brock Purdy cleared the NFL concussion protocol Friday.'), true);
+
+  // 5. Future-week play/activation & upward trend guards
+  assert.equal(hasAffirmativePlayOrActivationSignal('Stribling is on track to be activated in Week 16.', 15), false);
+  assert.equal(hasAffirmativePlayOrActivationSignal('Purdy is expected to play next week against Kansas City.', 15), false);
+  assert.equal(
+    hasAffirmativePlayOrActivationSignal("Sam Darnold is on track to play next week against the 49ers following Seattle's bye.", 15),
+    true
+  );
+  assert.equal(hasAffirmativePlayOrActivationSignal('Purdy is expected to play Sunday against Tennessee.', 15), true);
+  assert.equal(hasTrendingUpwardSignal('He is not making good progress and is not feeling better.', 15), false);
+  assert.equal(hasTrendingUpwardSignal('Optimistic he can return in Week 16.', 15), false);
+  assert.equal(hasTrendingDownwardSignal('He practiced Friday without re-aggravating his hamstring and was free of setbacks.'), false);
+  assert.equal(hasTrendingDownwardSignal('He avoided re-aggravating his calf and was not downgraded to doubtful.'), false);
+
+  // 6. Negated practice participation in observed return, extractPracticeDaysFromText & wire practice parser
+  assert.equal(hasObservedPracticeReturnSignal('Brock Purdy was not a full participant Thursday.'), false);
+  assert.equal(hasObservedPracticeReturnSignal('Purdy has yet to be a limited participant this week.'), false);
+  const wirePracNeg = extractLivePracticeParticipationFromWire({
+    newsItems: [
+      {
+        id: 'neg_prac_1',
+        trustTier: 1,
+        publishedAt: '2026-12-17T21:00:00Z',
+        fullText: 'Brock Purdy was not a full participant Thursday and was not held out of walkthrough.'
+      }
+    ],
+    rosterPlayers: [{ id: '4361741', name: 'Brock Purdy', position: 'QB', health: {} }],
+    kickoffIso: '2026-12-20T21:25:00Z',
+    nowMs: Date.parse('2026-12-17T22:00:00Z'),
+    currentWeek: 15
+  });
+  const purdyPrac = wirePracNeg.get('4361741');
+  assert.notEqual(purdyPrac?.thu, 'FP', 'Negated "not a full participant" must NOT stamp FP');
+  assert.notEqual(purdyPrac?.thu, 'DNP', 'Negated "not held out" must NOT stamp DNP');
+
+  const heuristicDiagDays = extractPracticeDaysFromText({
+    statusRaw: 'Questionable',
+    shortComment: 'MRI ruled out a torn ACL for Ricky Pearsall.',
+    allowHeuristicFill: true
+  });
+  assert.notEqual(heuristicDiagDays.fri, 'DNP', 'Diagnostic "MRI ruled out a torn ACL" must NOT fill DNP/DNP/DNP');
+
+  // 7. Post-game diagnostic, live in-game, pregame wire & early-week rollover negations
+  const unClearedDiag = extractPostGameDiagnosticUpdate('Fred Warner has not cleared the concussion protocol yet.', 'Concussion');
+  assert.notEqual(unClearedDiag?.label, 'Cleared Concussion Protocol');
+  const noFearDiag = extractPostGameDiagnosticUpdate('There is no fear of a torn ACL for Nick Bosa.', 'Knee');
+  assert.ok(!/Feared Torn|Torn ACL/i.test(noFearDiag?.label || ''), `Unexpected diagnostic: ${noFearDiag?.label}`);
+  const histAclDiag = extractPostGameDiagnosticUpdate(
+    "Returning from last year's torn ACL, Brandon Aiyuk tweaked his ankle Sunday.",
+    'Ankle'
+  );
+  assert.ok(!/Torn ACL/i.test(histAclDiag?.label || ''), `Historical ACL mention must NOT yield Torn ACL: ${histAclDiag?.label}`);
+  const maybeSurgDiag = extractPostGameDiagnosticUpdate('Doctors said he could require surgery if swelling persists.', 'Knee');
+  assert.notEqual(maybeSurgDiag?.label, 'Surgery Required');
+  const notOptDiag = extractPostGameDiagnosticUpdate('Shanahan is not optimistic about his status for next week.', 'Ankle');
+  assert.notEqual(notOptDiag?.label, 'Optimistic Outlook');
+
+  const sfRosterMini = [
+    { id: '1', name: 'Ricky Pearsall', position: 'WR', jersey: '1' },
+    { id: '2', name: 'Brock Purdy', position: 'QB', jersey: '13' }
+  ];
+  const inGameDiag = extractLiveInGameInjurySignals(
+    [
+      {
+        title: 'Ricky Pearsall was cleared in the tent after doctors ruled out a concussion; he will not return punts tonight.',
+        publishedAt: '2026-12-20T22:00:00Z'
+      }
+    ],
+    sfRosterMini,
+    { isActive: true, hasKickoffStarted: true, kickoffMs: Date.parse('2026-12-20T21:25:00Z'), nowMs: Date.parse('2026-12-20T22:10:00Z') }
+  );
+  assert.notEqual(inGameDiag.byKey.get('rickypearsall')?.state, 'out', 'Diagnostic "ruled out a concussion" & "won\'t return punts" must NOT mark Out (In-Game)');
+
+  const wireCond = extractWireGameDaySignals(
+    [
+      {
+        title: 'If Brock Purdy is active today, he could still be on a snap count; MRI ruled out a fracture.',
+        publishedAt: '2026-12-20T20:15:00Z'
+      }
+    ],
+    sfRosterMini,
+    Date.parse('2026-12-20T21:25:00Z')
+  );
+  assert.equal(wireCond.activeKeys.has('brockpurdy'), false, 'Conditional "If Purdy is active" must NOT mark Active');
+  assert.equal(wireCond.inactiveKeys.has('brockpurdy'), false, 'Diagnostic "MRI ruled out a fracture" must NOT mark Inactive');
+
+  const negFractureRoll = resolveEarlyWeekRolloverInput({
+    playerName: 'Brock Purdy',
+    rawStatus: 'Questionable',
+    injuryType: 'Ankle',
+    shortComment: 'X-rays were negative for a broken ankle and he could require surgery only if it worsens.',
+    upcomingWeek: 15,
+    lastCompletedWeek: 14
+  });
+  assert.equal(negFractureRoll.effectiveStatus, 'Questionable', 'Negated "broken ankle" & modal "could require surgery" must NOT downgrade to Doubtful');
+
+  const negNewsSig = evaluateCorroboratedNewsInjurySignal({
+    playerName: 'Ricky Pearsall',
+    playerId: '1',
+    rosterBucket: 'active',
+    newsItems: [
+      {
+        id: 'neg_mri',
+        trustTier: 1,
+        publishedAt: '2026-12-15T20:00:00Z',
+        fullText: 'Good news: MRI ruled out a torn ACL for Ricky Pearsall and X-rays were negative for a fracture.'
+      }
+    ],
+    rosterPlayerNames: ['Ricky Pearsall'],
+    nowMs: Date.parse('2026-12-15T21:00:00Z'),
+    windowStartMs: Date.parse('2026-12-14T01:00:00Z'),
+    lastCompletedWeek: 14
+  });
+  assert.notEqual(negNewsSig.signalType, 'RULED_OUT_WEEK', 'Diagnostic "MRI ruled out a torn ACL" must NEVER trigger RULED_OUT_WEEK');
+  assert.equal(negNewsSig.isMultiWeekOrSurgery, false, 'Negated "torn ACL / fracture" must NEVER set isMultiWeekOrSurgery');
 });
 
 // --- WORKSTREAM H: Permanent Static Regex Zero-Defect Invariant ---

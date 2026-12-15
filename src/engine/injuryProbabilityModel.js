@@ -2077,18 +2077,33 @@ export function detectOpen21DayIrWindowFromHistory({
 
 function hasNegativePlayConsensusSignal(beatNote = '') {
   if (!beatNote) return false;
-  const norm = String(beatNote).replace(/[’‘]/g, "'");
-  return new RegExp(
-    `\\b(?:long shot|unlikely to (?:play|suit up|be activated|be ready|go)|(?:not|${NEG_CONTRACTION_SRC}|no longer|hardly)\\s+(?:expected to (?:play|suit up|be ready|be activated)|expecting\\b[^.;]{0,42}\\b(?:this week|to play|to be ready|to suit up)|on track to (?:play|suit up)|likely to (?:play|be activated)|(?:good|ready) to go|set to (?:return|play)|cleared to play)|(?:listed\\s+as|designated\\s+(?:as\\s+)?|officially\\s+|is\\s+)doubtful\\b|(?:(?:it\\s+(?:now\\s+)?)?looks?\\s+like|appears?(?:\\s+that|\\s+like)?|seems?\\s+(?:like|that)|sounds?\\s+like|likely\\s+that|probably)\\b[^.;]{0,48}\\b(?:(?:will\\s+not|won't)\\s+play|will\\s+miss)\\b|(?:not\\s+traveling|won't\\s+travel|will\\s+not\\s+travel|not\\s+making\\s+the\\s+trip|hospitalized|admitted\\s+to\\s+(?:a|the)\\s+hospital))\\b`,
+  const norm = stripInitialAndHonorificDots(beatNote);
+  const sentences = norm
+    .split(/(?:(?<![0-9])[.!]+(?=\s|$)|(?<=\?)(?=\s|$)|\n+|;)/)
+    .map(s => s.trim())
+    .filter(Boolean);
+  const NEG_CONSENSUS_RE = new RegExp(
+    `\\b(?:long shot|unlikely to (?:play(?!\\s+(?:a\\s+full|every|all|100%))|suit up|be activated|be ready|go)|(?:not|${NEG_CONTRACTION_SRC}|no longer|hardly)\\s+(?:expected to (?:play|suit up|be ready|be activated|return)|expecting\\b[^.;]{0,42}\\b(?:this week|to play|to be ready|to suit up)|on track to (?:play|suit up|be activated|return)|likely to (?:play|be activated|return)|(?:good|ready) to go|set to (?:return|play)|cleared to play)|(?:listed\\s+(?:as\\s+)?|designated\\s+(?:as\\s+)?|ruled\\s+|deemed\\s+|officially\\s+|is\\s+|remains?\\s+)doubtful\\b|(?<!\\bnot\\s+)(?<!\\bno\\s+longer\\s+)(?<!\\bfrom\\s+)\\bdoubtful\\s+(?:to\\s+(?:play|suit\\s+up|go|return)|for\\s+(?:sunday|monday|thursday|saturday|today|tonight|week\\s*\\d+))|(?:(?:it\\s+(?:now\\s+)?)?looks?\\s+like|appears?(?:\\s+that|\\s+like)?|seems?\\s+(?:like|that)|sounds?\\s+like|likely\\s+that|probably)\\b[^.;]{0,48}\\b(?:(?:will\\s+not|won't)\\s+play|will\\s+miss(?!\\s+(?:[\\w' -]{0,24}\\s+)?(?:practice|walk[- ]?through|session|drill|reps|snaps)))\\b|(?:not\\s+traveling|won't\\s+travel|will\\s+not\\s+travel|not\\s+making\\s+the\\s+trip|hospitalized|admitted\\s+to\\s+(?:a|the)\\s+hospital))\\b`,
     'i'
-  ).test(norm);
+  );
+  for (const sent of sentences) {
+    if (/\?\s*$/.test(sent)) continue;
+    if (
+      /\b(?:if|whether|unless)\b[^.;]{0,32}\b(?:unlikely|doubtful|not\s+expected|long\s+shot)\b/i.test(sent)
+    ) {
+      continue;
+    }
+    if (/\b(?:no\s+longer|not|isn't|wasn't|upgraded\s+from)\s+doubtful\b/i.test(sent)) continue;
+    if (NEG_CONSENSUS_RE.test(sent)) return true;
+  }
+  return false;
 }
 
 export function hasTrendingDownwardSignal(beatNote = '') {
   if (!beatNote) return false;
   const norm = stripInitialAndHonorificDots(beatNote);
-  const setbackScrubbed = norm.replace(
-    /\b(?:no|without\s+(?:a|any)|avoid(?:ed|ing)?\s+(?:a|any)|didn['’]?t\s+(?:suffer|have)\s+(?:a|any)|not\s+(?:a|any))\s+setbacks?\b/gi,
+  const setbackScrubbed = scrubNegatedSetbackAndReaggravation(norm).replace(
+    new RegExp(`\\b(?:not|${NEG_CONTRACTION_SRC}|never|if|whether|unless)\\s+(?:been\\s+|be\\s+)?downgraded\\b`, 'gi'),
     'clear'
   );
   return /\b(?:trending\s+(?:down(?:ward)?|in\s+the\s+wrong\s+direction|toward\s+(?:missing|sitting\s+out|being\s+out|not\s+playing|being\s+inactive))|(?:moving|heading|pointing)\s+in\s+the\s+wrong\s+direction|(?:not|less|no\s+longer)\s+(?:optimistic|encouraged|confident|promising)|pessimistic|not\s+looking\s+(?:good|promising|great)|(?:doesn['’]?t|does\s+not|didn['’]?t|did\s+not)\s+(?:look|seem)\s+(?:good|promising|likely|great|right)|(?:facing|faces?)\s+an?\s+uphill\s+battle|uphill\s+battle\s+to\s+(?:play|suit\s+up|go|be\s+ready)|leaning\s+toward\s+(?:missing|sitting\s+out|not\s+playing|holding\s+him\s+out|sitting)|(?:suffered|had|experienced|dealt\s+with)\s+a\s+setback|setback\s+(?:at|in|during)\s+practice|re-?aggravat(?:ed|ing)|tweaked\s+(?:his|the)\b[^.;]{0,30}\b(?:again|at\s+practice|in\s+practice)|feeling\s+worse|hard\s+to\s+see\s+him\s+(?:playing|suiting\s+up)|(?:will|going\s+to)\s+be\s+tough\s+for\s+him\s+to\s+play|slim\s+chance|added\s+to\s+(?:the\s+)?injury\s+report\s+(?:friday|saturday|late)|downgraded\s+to\s+(?:questionable|doubtful)|not\s+trending\s+(?:up(?:ward)?|in\s+the\s+right\s+direction))\b/i.test(
@@ -2096,7 +2111,15 @@ export function hasTrendingDownwardSignal(beatNote = '') {
   );
 }
 
-export function hasTrendingUpwardSignal(beatNote = '') {
+const TRENDING_UPWARD_AFFIRM_RE =
+  /\b(?:trending\s+(?:up(?:ward)?|in\s+the\s+right\s+direction|toward\s+(?:playing|suiting\s+up|returning|being\s+active|being\s+available|making\s+(?:his\s+)?return))|(?:moving|heading|pointing)\s+in\s+the\s+right\s+direction|pointing\s+toward\s+(?:playing|suiting\s+up|returning)|optimistic\s+(?:about|that|he(?:['’]?ll|\s+will|\s+can)|to\s+(?:play|suit\s+up|go|return))|encouraged\s+(?:by|about)|encouraging\s+signs?|leaning\s+toward\s+(?:playing|suiting\s+up|being\s+active|going)|(?:has|have|looking\s+like)\s+a\s+(?:good|strong|solid|realistic|decent)\s+chance\s+(?:(?:to|of|at)\s+(?:play|playing|suit|suiting|return|returning|be(?:ing)?\s+(?:available|active))|(?:that\s+)?he(?:\s+will|['’]?ll|\s+can)?\s+(?:play|suit\s+up|return|be\s+(?:available|active)))|(?:good|decent)\s+chance\s+(?:he\s+)?(?:plays|suits\s+up|returns|will\s+(?:play|suit\s+up|return|be\s+available))|making\s+(?:good|solid|steady|encouraging|significant)\s+progress|expect(?:s|ed|ing)?\b[^.;]{0,36}\bto\s+make\s+progress|progressing\s+well|feeling\s+(?:much\s+|a\s+lot\s+)?better|looks?\s+(?:good|promising|like\s+he(?:['’]?ll|\s+will)\s+(?:play|suit\s+up|go))|confident\b[^.;]{0,36}\b(?:play|suit\s+up|good\s+to\s+go|ready|available))\b/i;
+
+const TRENDING_UPWARD_NEGATION_RE = new RegExp(
+  `\\b(?:not|${NEG_CONTRACTION_SRC}|never|no\\s+longer|hardly|less)\\s+(?:yet\\s+)?(?:making\\s+(?:good|solid|steady|encouraging|significant)\\s+progress|progressing\\s+well|feeling\\s+(?:much\\s+|a\\s+lot\\s+)?better|leaning\\s+toward|optimistic|encouraged|confident|trending\\s+up)\\b`,
+  'i'
+);
+
+export function hasTrendingUpwardSignal(beatNote = '', currentWeek = null) {
   if (
     !beatNote ||
     hasNegativePlayConsensusSignal(beatNote) ||
@@ -2106,18 +2129,28 @@ export function hasTrendingUpwardSignal(beatNote = '') {
     return false;
   }
   const norm = stripInitialAndHonorificDots(beatNote);
-  if (
-    /\b(?:if|whether|unless)\s+(?:he|they)\s+(?:is|are|were)\s+(?:trending|optimistic|feeling\s+better)\b/i.test(norm)
-  ) {
-    return false;
+  const sentences = norm
+    .split(/(?:(?<![0-9])[.!]+(?=\s|$)|(?<=\?)(?=\s|$)|\n+|;)/)
+    .map(s => s.trim())
+    .filter(Boolean);
+  for (const sent of sentences) {
+    if (/\?\s*$/.test(sent)) continue;
+    if (
+      /\b(?:if|whether|unless)\s+(?:he|they)\s+(?:is|are|were)\s+(?:trending|optimistic|feeling\s+better|making\s+progress)\b/i.test(
+        sent
+      )
+    ) {
+      continue;
+    }
+    if (TRENDING_UPWARD_NEGATION_RE.test(sent)) continue;
+    if (hasFutureTemporalHorizon(sent, currentWeek, { allowByeNextWeek: true })) continue;
+    if (TRENDING_UPWARD_AFFIRM_RE.test(sent)) return true;
   }
-  return /\b(?:trending\s+(?:up(?:ward)?|in\s+the\s+right\s+direction|toward\s+(?:playing|suiting\s+up|returning|being\s+active|being\s+available|making\s+(?:his\s+)?return))|(?:moving|heading|pointing)\s+in\s+the\s+right\s+direction|pointing\s+toward\s+(?:playing|suiting\s+up|returning)|optimistic\s+(?:about|that|he(?:['’]?ll|\s+will|\s+can)|to\s+(?:play|suit\s+up|go|return))|encouraged\s+(?:by|about)|encouraging\s+signs?|leaning\s+toward\s+(?:playing|suiting\s+up|being\s+active|going)|(?:has|have|looking\s+like)\s+a\s+(?:good|strong|solid|realistic|decent)\s+chance\s+(?:(?:to|of|at)\s+(?:play|playing|suit|suiting|return|returning|be(?:ing)?\s+(?:available|active))|(?:that\s+)?he(?:\s+will|['’]?ll|\s+can)?\s+(?:play|suit\s+up|return|be\s+(?:available|active)))|(?:good|decent)\s+chance\s+(?:he\s+)?(?:plays|suits\s+up|returns|will\s+(?:play|suit\s+up|return|be\s+available))|making\s+(?:good|solid|steady|encouraging|significant)\s+progress|expect(?:s|ed|ing)?\b[^.;]{0,36}\bto\s+make\s+progress|progressing\s+well|feeling\s+(?:much\s+|a\s+lot\s+)?better|looks?\s+(?:good|promising|like\s+he(?:['’]?ll|\s+will)\s+(?:play|suit\s+up|go))|confident\b[^.;]{0,36}\b(?:play|suit\s+up|good\s+to\s+go|ready|available))\b/i.test(
-    norm
-  );
+  return false;
 }
 
 const OBSERVED_PRACTICE_RETURN_NEGATION_RE = new RegExp(
-  `\\b(?:not\\s+practicing|isn['’]?t\\s+practicing|wasn['’]?t\\s+practicing|did\\s+not\\s+practice|didn['’]?t\\s+practice|did\\s+not\\s+participate|didn['’]?t\\s+participate|non-participant|not\\s+participating|no\\s+practice\\s+for|won['’]?t\\s+practice|will\\s+not\\s+practice|missed\\s+(?:(?:wednesday|thursday|friday|today)['’]?s\\s+)?practice|held\\s+out\\s+of\\s+(?:(?:wednesday|thursday|friday|today)['’]?s\\s+)?practice|was\\s+an\\s+observer|observer\\s+(?:for|at)|watching\\s+from\\s+the\\s+sideline|(?:not|${NEG_CONTRACTION_SRC}|never)\\s+(?:yet\\s+)?(?:suited\\s+up|in\\s+uniform|back\\s+(?:at|on|in)\\s+(?:the\\s+)?practice|return(?:ed|ing)?\\s+to\\s+(?:the\\s+)?practice)|(?:hasn['’]?t|has\\s+not|yet\\s+to)\\s+return(?:ed)?\\s+to\\s+(?:the\\s+)?practice)\\b`,
+  `\\b(?:not\\s+practicing|isn['’]?t\\s+practicing|wasn['’]?t\\s+practicing|did\\s+not\\s+practice|didn['’]?t\\s+practice|did\\s+not\\s+participate|didn['’]?t\\s+participate|non-participant|not\\s+participating|no\\s+practice\\s+for|won['’]?t\\s+practice|will\\s+not\\s+practice|missed\\s+(?:(?:wednesday|thursday|friday|today)['’]?s\\s+)?practice|held\\s+out\\s+of\\s+(?:(?:wednesday|thursday|friday|today)['’]?s\\s+)?practice|was\\s+an\\s+observer|observer\\s+(?:for|at)|watching\\s+from\\s+the\\s+sideline|(?:not|${NEG_CONTRACTION_SRC}|never|no\\s+longer|yet\\s+to\\s+be|unlikely\\s+to\\s+be)\\s+(?:yet\\s+)?(?:(?:a\\s+)?(?:full|limited)(?:\\s+practice)?\\s+participant|upgraded\\s+to\\s+(?:a\\s+)?(?:limited|full)|suited\\s+up|in\\s+uniform|back\\s+(?:at|on|in)\\s+(?:the\\s+)?practice|return(?:ed|ing)?\\s+to\\s+(?:the\\s+)?practice)|(?:hasn['’]?t|has\\s+not|yet\\s+to)\\s+return(?:ed)?\\s+to\\s+(?:the\\s+)?practice)\\b`,
   'i'
 );
 
@@ -2139,10 +2172,11 @@ export function hasObservedPracticeReturnSignal(beatNote = '') {
   }
   const norm = stripInitialAndHonorificDots(beatNote);
   const sentences = norm
-    .split(/(?:(?<![0-9])[.!?]+(?=\s|$)|\n+)/)
+    .split(/(?:(?<![0-9])[.!]+(?=\s|$)|(?<=\?)(?=\s|$)|\n+)/)
     .map(s => s.trim())
     .filter(Boolean);
   for (const sent of sentences) {
+    if (/\?\s*$/.test(sent)) continue;
     if (OBSERVED_PRACTICE_RETURN_NEGATION_RE.test(sent)) continue;
     if (OBSERVED_PRACTICE_RETURN_SPECULATIVE_RE.test(sent)) continue;
     if (OBSERVED_PRACTICE_RETURN_FACTUAL_RE.test(sent)) {
@@ -2156,26 +2190,38 @@ function hasNegativePracticeExpectationSignal(beatNote = '') {
   if (!beatNote) return false;
   const norm = String(beatNote).replace(/[’‘]/g, "'");
   return new RegExp(
-    `\\b(?:unlikely to (?:participate in |take part in )?practice|(?:not|${NEG_CONTRACTION_SRC})\\s+expected to (?:participate in |take part in )?practice|won't (?:take part in |participate in )?practice|will not (?:participate in |take part in )?practice|questionable at best|still on hold)\\b`,
+    `\\b(?:unlikely to (?:participate in |take part in |return to )?practice|(?:not|${NEG_CONTRACTION_SRC}|no\\s+longer)\\s+(?:expected to (?:participate in |take part in |return to )?practice|on\\s+track\\s+to\\s+return\\s+to\\s+practice|hopeful\\s+to\\s+(?:get|have)\\b[^.;]{0,36}\\bpractice|planning\\s+to\\s+(?:practice|open\\b[^.;]{0,36}\\bpractice\\s+window))|no\\s+plans\\s+to\\s+(?:practice|open\\b[^.;]{0,36}\\bpractice\\s+window)|won't (?:take part in |participate in )?practice|will not (?:participate in |take part in )?practice|questionable at best|still on hold)\\b`,
     'i'
   ).test(norm);
 }
 
-function hasExpectedPracticeReturnSignal(beatNote = '') {
+const EXPECTED_PRACTICE_RETURN_AFFIRM_RE =
+  /\b(?:hopeful to (?:get|have)\b[^.;]{0,55}\bback (?:to|at) practice|expect(?:s|ed|ing)?\b[^.;]{0,55}\b(?:to be )?back (?:to|at) practice|expect(?:s|ed|ing)?\s+to\s+practice|on track to return to practice|hopes? to have\b[^.;]{0,45}\b(?:back )?at practice|expected back\b[^.;]{0,25}(?:at practice|wednesday|this week)|(?:plan|plans|planning|expect|expects|expecting|set|slated|on\s+track)\s+to\s+(?:open\b[^.;]{0,55}\bpractice window|(?:have|see|se|get)\s+(?:his|her|the)\s+(?:21-day\s+)?(?:practice\s+)?window\s+opened))\b/i;
+
+export function hasExpectedPracticeReturnSignal(beatNote = '', currentWeek = null) {
   if (!beatNote || hasNegativePlayConsensusSignal(beatNote) || hasNegativePracticeExpectationSignal(beatNote) || hasWindowDefinitelyNotOpeningSignal(beatNote)) {
     return false;
   }
-  // Reject vague/speculative phrasing ("getting close", "could return", "might practice")
-  // and explicitly hedged uncertainty ("not sure yet", "would only go so far", "see if he can", "if <player> is able to practice")
-  if (
-    /\b(?:could|might|may|possibly|perhaps|wonder if|getting close)\b[^.;]{0,28}\b(?:return|back|practice|open)\b/i.test(beatNote) ||
-    /\b(?:not sure yet|would only go so far|see if he can|if [a-z'. -]{1,28} (?:is able|can|manages) to practice)\b/i.test(beatNote)
-  ) {
-    return false;
+  const norm = stripInitialAndHonorificDots(beatNote);
+  const sentences = norm
+    .split(/(?:(?<![0-9])[.!]+(?=\s|$)|(?<=\?)(?=\s|$)|\n+|;)/)
+    .map(s => s.trim())
+    .filter(Boolean);
+
+  for (const sent of sentences) {
+    if (/\?\s*$/.test(sent)) continue;
+    if (
+      /\b(?:could|might|may|possibly|perhaps|wonder if|getting close)\b[^.;]{0,28}\b(?:return|back|practice|open)\b/i.test(sent) ||
+      /\b(?:not sure yet|would only go so far|see if he can|if [a-z'. -]{1,28} (?:is able|can|manages) to practice)\b/i.test(sent)
+    ) {
+      continue;
+    }
+    if (hasFutureTemporalHorizon(sent, currentWeek, { allowByeNextWeek: false })) {
+      continue;
+    }
+    if (EXPECTED_PRACTICE_RETURN_AFFIRM_RE.test(sent)) return true;
   }
-  return /\b(?:hopeful to (?:get|have)\b[^.;]{0,55}\bback (?:to|at) practice|expect(?:s|ed|ing)?\b[^.;]{0,55}\b(?:to be )?back (?:to|at) practice|expect(?:s|ed|ing)?\s+to\s+practice|on track to return to practice|hopes? to have\b[^.;]{0,45}\b(?:back )?at practice|expected back\b[^.;]{0,25}(?:at practice|wednesday|this week)|(?:plan|plans|planning|expect|expects|expecting|set|slated)\s+to\s+open\b[^.;]{0,55}\bpractice window)\b/i.test(
-    beatNote
-  );
+  return false;
 }
 
 function hasAffirmativeStarterSignal(beatNote = '') {
@@ -2194,30 +2240,48 @@ function hasAffirmativeStarterSignal(beatNote = '') {
   );
 }
 
-function hasAffirmativePlayOrActivationSignal(beatNote = '', currentWeek = null) {
+const AFFIRMATIVE_PLAY_OR_ACTIVATION_RE =
+  /\b(?:expected to play|on track to play|expected to suit up|plan(?:s|ning)? to play|set to play|will play\s+(?:sunday|monday|thursday|saturday|today|in\s+week|against|versus|vs\.?)|(?:good|ready)\s+to\s+go(?:\s+(?:for|on|sunday|monday|thursday|saturday|today|against|vs\.?))?|likely will be activated|expected to be activated|on track to be activated|good chance to be activated|plan(?:s|ning)? to activate)\b/i;
+
+export function hasAffirmativePlayOrActivationSignal(beatNote = '', currentWeek = null) {
   if (!beatNote || hasNegativePlayConsensusSignal(beatNote) || hasTrendingDownwardSignal(beatNote) || hasDefiniteIrNonActivationOrWindowClosedSignal(beatNote)) return false;
-  if (/\b(?:if|whether|unless|assuming)\s+(?:he|they)\s+(?:is|are|were)\s+(?:good to go|ready to go|able to play)\b/i.test(beatNote)) {
-    return false;
-  }
-  // Guard future-week fallback projections (e.g. "should be ready to go by Week 14 if the 49ers don't feel he's ready to play this coming Sunday")
-  const cleanedForCurrentWeek = String(beatNote).replace(
-    /\b(?:should\s+be\s+|expected\s+to\s+be\s+|could\s+be\s+|may\s+be\s+)?(?:good|ready)\s+to\s+go\s+(?:by|for|in)\s+week\s*(\d{1,2})\b/gi,
-    (m, wkStr) => {
-      const refWk = Number(wkStr);
-      if (
-        Number.isFinite(refWk) &&
-        ((Number.isFinite(Number(currentWeek)) && Number(currentWeek) > 0 && refWk > Number(currentWeek)) ||
-          /\bif\s+(?:the\s+)?[\w'. -]{1,28}\s+(?:don['’]?t|do\s+not|doesn['’]?t|does\s+not)\s+(?:feel|think|believe)\s+he['’]?s\s+ready\s+to\s+play\b/i.test(beatNote))
-      ) {
-        return 'future-week fallback';
-      }
-      return m;
+  const norm = stripInitialAndHonorificDots(beatNote);
+  const sentences = norm
+    .split(/(?:(?<![0-9])[.!]+(?=\s|$)|(?<=\?)(?=\s|$)|\n+|;)/)
+    .map(s => s.trim())
+    .filter(Boolean);
+
+  for (const sent of sentences) {
+    if (/\?\s*$/.test(sent)) continue;
+    if (
+      /\b(?:if|whether|unless|assuming)\b[^.;]{0,36}\b(?:good to go|ready to go|able to play|expected to play|plans? to play|will play|be activated|activate)\b/i.test(
+        sent
+      )
+    ) {
+      continue;
     }
-  );
-  if (hasAffirmativeStarterSignal(cleanedForCurrentWeek)) return true;
-  return /\b(?:expected to play|on track to play|expected to suit up|plan(?:s|ning)? to play|set to play|will play\s+(?:sunday|monday|thursday|saturday|today|in\s+week|against|versus|vs\.?)|(?:good|ready)\s+to\s+go(?:\s+(?:for|on|sunday|monday|thursday|saturday|today|against|vs\.?))?|likely will be activated|expected to be activated|on track to be activated|good chance to be activated|plan(?:s|ning)? to activate)\b/i.test(
-    cleanedForCurrentWeek
-  );
+    if (
+      new RegExp(
+        `\\b(?:not|${NEG_CONTRACTION_SRC}|never|no\\s+longer|unlikely\\s+to\\s+be|doubtful\\s+to\\s+be|could\\s+be|might\\s+be|may\\s+be)\\s+(?:yet\\s+)?(?:good\\s+to\\s+go|ready\\s+to\\s+go|expected\\s+to\\s+(?:play|suit\\s+up|be\\s+activated)|on\\s+track\\s+to\\s+(?:play|be\\s+activated)|set\\s+to\\s+play)\\b`,
+        'i'
+      ).test(sent)
+    ) {
+      continue;
+    }
+    if (hasFutureTemporalHorizon(sent, currentWeek, { allowByeNextWeek: true })) {
+      continue;
+    }
+    if (
+      /\bif\s+(?:the\s+)?[\w'. -]{1,28}\s+(?:don['’]?t|do\s+not|doesn['’]?t|does\s+not)\s+(?:feel|think|believe)\s+he['’]?s\s+ready\s+to\s+play\b/i.test(
+        sent
+      )
+    ) {
+      continue;
+    }
+    if (hasAffirmativeStarterSignal(sent)) return true;
+    if (AFFIRMATIVE_PLAY_OR_ACTIVATION_RE.test(sent)) return true;
+  }
+  return false;
 }
 
 const VERIFIED_TIER1_REPORTER_NAMES_RE =
@@ -2749,13 +2813,7 @@ export function evaluateCorroboratedNewsInjurySignal({
       if (hasConfirmedOpen21DayIrWindowSignal(normScopedWin, { currentWeek: effCurrentWeekNum })) {
         hasOfficialTxDesignation = true;
       }
-      if (
-        /\bactivated\b[^.;]{0,70}\bfrom\s+(?:the\s+)?(?:injured\s+reserve|ir\b|pup\b)\b/i.test(normScopedWin) &&
-        !new RegExp(
-          `\\b(?:not|${NEG_CONTRACTION_SRC}|if|whether|could|might|may|expected\\s+to\\s+be|likely\\s+to\\s+be)\\b[^.;]{0,25}\\bactivated\\b`,
-          'i'
-        ).test(normScopedWin)
-      ) {
+      if (hasConfirmedActivatedFromIrSignal(normScopedWin, { currentWeek: effCurrentWeekNum })) {
         hasOfficialActivationFromIr = true;
       }
     }
@@ -2928,13 +2986,11 @@ export function evaluateCorroboratedNewsInjurySignal({
       pubMs >= postGameMinMs &&
       !hasObservedNonPractice &&
       hasObservedPracticeReturnSignal(scoped);
+    const scopedScrubbedSetback = scrubNegatedSetbackAndReaggravation(scoped);
     const hasLateSetbackPhrase =
       pubMs >= postGameMinMs &&
-      !/\b(?:no|without\s+(?:a|any)|avoid(?:ed|ing)?\s+(?:a|any)|didn['’]?t\s+(?:suffer|have)\s+(?:a|any))\s+(?:late[- ]week\s+|new\s+)?setbacks?\b/i.test(
-        scoped
-      ) &&
       /\b(?:(?:suffered|had|experienced|dealt\s+with|dealing\s+with|after|following)\s+(?:a|an)\s+(?:late[- ]week\s+|practice\s+|friday\s+|saturday\s+|minor\s+|new\s+)?setback|late[- ]week\s+setback|setback\s+(?:at|in|during)\s+practice|re-?aggravat(?:ed|ing)|tweaked\s+(?:his|the)\b[^.;]{0,30}\b(?:again|at\s+practice|in\s+practice)|added\s+to\s+(?:the\s+)?injury\s+report\s+(?:friday|saturday|late)|downgraded\s+to\s+(?:questionable|doubtful))\b/i.test(
-        scoped
+        scopedScrubbedSetback
       );
 
     const hasNamedStarterSignal =
@@ -2983,13 +3039,13 @@ export function evaluateCorroboratedNewsInjurySignal({
     } else if (pubMs >= postGameMinMs && hasAffirmativePlayOrActivationSignal(scoped, effCurrentWeekNum)) {
       signalType = 'EXPECTED_TO_PLAY';
       direction = 0.80;
-    } else if (pubMs >= postGameMinMs && hasTrendingUpwardSignal(scoped)) {
+    } else if (pubMs >= postGameMinMs && hasTrendingUpwardSignal(scoped, effCurrentWeekNum)) {
       signalType = 'TRENDING_UPWARD';
       direction = 0.56;
     } else if (hasObservedPracticeReturn) {
       signalType = 'OBSERVED_PRACTICE_RETURN';
       direction = 0.66;
-    } else if (pubMs >= postGameMinMs && hasExpectedPracticeReturnSignal(scoped)) {
+    } else if (pubMs >= postGameMinMs && hasExpectedPracticeReturnSignal(scoped, effCurrentWeekNum)) {
       signalType = 'EXPECTED_PRACTICE_RETURN';
       direction = 0.58;
     } else if (isSustainedInGameInjury) {
@@ -3010,16 +3066,25 @@ export function evaluateCorroboratedNewsInjurySignal({
     const extractedInj = extractInjuryBodyPartFromProse(scoped, priorWeekInjuryType, playerName);
     const obsExitedNoReturn = Boolean(hasGameExitWithInjuryPhrase || hasNonReturnPhrase);
     const obsIsAggravation =
-      /\b(?:aggravat\w*|re-aggravat\w*|same\s+[a-z-]+\s+injury|already\s+playing\s+hurt)\b/i.test(scoped) ||
+      /\b(?:aggravat\w*|re-aggravat\w*|same\s+[a-z-]+\s+injury|already\s+playing\s+hurt)\b/i.test(scopedScrubbedSetback) ||
       Boolean(
         priorWeekInjuryType &&
           extractedInj &&
           extractedInj.toLowerCase().split(/[ -]/)[0] === priorWeekInjuryType.toLowerCase().split(/[ -]/)[0]
       );
+    const scrubbedAcuteForMultiWeek = sanitizedScopedForAcute
+      .replace(DIAGNOSTIC_RULED_OUT_OBJECT_RE, 'cleared medical test')
+      .replace(
+        new RegExp(
+          `\\b(?:negative\\s+for|no\\s+sign\\s+of|no|not|without|avoid(?:s|ed|ing)?|ruled\\s+out|rule\\s+out|check(?:ed|ing)?\\s+for|test(?:ed|ing)?\\s+for|${NEG_CONTRACTION_SRC}|could|might|may|unlikely\\s+to|if|whether|unless|returning\\s+from|recovering\\s+from)\\s+(?:a\\s+|an\\s+|any\\s+|be\\s+)?(?:torn|broken|fractured?|fracture|require(?:s|d)?\\s+surgery|need(?:s|ed)?\\s+surgery|undergo(?:ing)?\\s+surgery|surgery|candidate\\s+for\\s+(?:injured\\s+reserve|ir\\b))\\b`,
+          'gi'
+        ),
+        'cleared'
+      );
     const obsIsMultiWeekOrSurgery =
       /\b(?:requires?\s+surgery|undergo(?:ing)?\s+surgery|scheduled\s+for\s+surgery|candidate\s+for\s+(?:injured\s+reserve|ir\b)|out\s+(?:multiple|several|[2-9]|two|three|four)\s+weeks|miss\s+(?:multiple|several|[2-9]|two|three|four)\s+weeks|high[- ]ankle\s+sprain|fracture[d]?|torn|broken)\b/i.test(
-        sanitizedScopedForAcute
-      ) && !/\b(?:doesn['’]?t|does\s+not|will\s+not|won['’]?t|avoided)\s+(?:require\s+|need\s+)?surgery\b/i.test(sanitizedScopedForAcute);
+        scrubbedAcuteForMultiWeek
+      ) && !/\b(?:doesn['’]?t|does\s+not|will\s+not|won['’]?t|avoided|not\s+expected\s+to|unlikely\s+to)\s+(?:require\s+|need\s+)?surgery\b/i.test(sanitizedScopedForAcute);
 
     let baseWeight = 0.18;
     if (isOfficialSource || isTrustedWireProbe) {
@@ -3494,16 +3559,38 @@ export function derivePriorWeekAbsenceProfile({
   };
 }
 
+const CLEARED_CONCUSSION_AFFIRM_RE =
+  /\b(?:cleared(?:\s+from)?|exited|passed|out\s+of)\s+(?:the\s+)?(?:(?:nfl|league)'?s?\s+)?concussion\s+protocol\b/i;
+
+const PROSPECTIVE_OR_NEGATED_CONCUSSION_CLEAR_RE = new RegExp(
+  [
+    `\\b(?:be|being)\\s+cleared\\b`,
+    `\\b(?:not|${NEG_CONTRACTION_SRC}|never|no\\s+longer|yet\\s+to(?:\\s+be)?|has\\s+not|have\\s+not|had\\s+not|still\\s+in|remains?\\s+in)\\s+(?:yet\\s+)?(?:been\\s+|be\\s+)?(?:cleared(?:\\s+from)?|exited|passed|out\\s+of|(?:the\\s+)?(?:(?:nfl|league)'?s?\\s+)?concussion\\s+protocol)\\b`,
+    `\\b(?:could|might|may|will|would|should|if|whether|unless|assuming|before|until|needs?\\s+to|has\\s+to|have\\s+to|must|expected\\s+to|likely\\s+to|unlikely\\s+to|hoping\\s+to|hopeful\\s+to|hopes?\\s+to|on\\s+track\\s+to|close\\s+to|trying\\s+to|looking\\s+to|aiming\\s+to|scheduled\\s+to|slated\\s+to|projected\\s+to|set\\s+to)\\b[^.;!?]{0,42}\\b(?:clear(?:ed|s|ing)?|exit(?:ed|s|ing)?|pass(?:ed|es|ing)?|out\\s+of)\\b`
+  ].join('|'),
+  'i'
+);
+
 export function hasClearedConcussionProtocolSignal(beatNote = '') {
   if (!beatNote) return false;
-  const norm = String(beatNote).replace(/[’‘]/g, "'");
-  return (
-    /\b(?:cleared(?:\s+from)?|exited|passed|out\s+of)\s+(?:the\s+)?(?:nfl'?s?\s+)?concussion\s+protocol\b/i.test(norm) &&
-    !new RegExp(
-      `\\b(?:not|${NEG_CONTRACTION_SRC}|yet\\s+to(?:\\s+be)?|has\\s+not|still\\s+in|remains?\\s+in)\\s+(?:yet\\s+)?(?:been\\s+)?(?:cleared(?:\\s+from)?|exited|passed|out\\s+of)\\b`,
-      'i'
-    ).test(norm)
-  );
+  const norm = stripInitialAndHonorificDots(beatNote);
+  const sentences = norm
+    .split(/(?:(?<![0-9])[.!]+(?=\s|$)|(?<=\?)(?=\s|$)|\n+|;)/)
+    .map(s => s.trim())
+    .filter(Boolean);
+  for (const sent of sentences) {
+    if (/\?\s*$/.test(sent)) continue;
+    const clauses = sent
+      .split(/,\s+(?=(?:but|though|although|however|while|whereas)\b)/i)
+      .map(c => c.trim())
+      .filter(Boolean);
+    for (const clause of clauses) {
+      if (!CLEARED_CONCUSSION_AFFIRM_RE.test(clause)) continue;
+      if (PROSPECTIVE_OR_NEGATED_CONCUSSION_CLEAR_RE.test(clause)) continue;
+      return true;
+    }
+  }
+  return false;
 }
 
 /**
@@ -3636,7 +3723,7 @@ const SPECULATIVE_OR_FUTURE_PRACTICE_GUARD_RE = new RegExp(
     `\\bhope(?:s|ful)?\\b[^.;]{0,55}\\bpractice\\b`,
     `\\bexpect(?:s|ed|ing)?\\s+to\\s+(?:be|log|practice|participate|upgrade|return|miss|sit\\s+out)\\b`,
     `\\bexpect(?:s|ed|ing)?\\b[^.;]{0,55}\\b(?:back|at|to)\\s+practice\\b`,
-    `\\b(?:projected|slated|scheduled|in\\s+line|poised|looking|aiming|trying)\\s+to\\b`,
+    `\\b(?:projected|slated|scheduled|in\\s+line|poised|looking|aiming|trying|on\\s+track|set|targeting|eyeing|close)\\s+to\\b`,
     `\\bplan(?:s|ning)?\\s+to\\s+(?:practice|open|participate|log|upgrade)\\b`,
     `\\b(?:needs?|has|have|must|required)\\s+to\\s+(?:log|practice|participate|upgrade|be\\s+(?:a\\s+)?(?:limited|full)|turn\\s+in|get\\s+(?:a\\s+)?(?:limited|full)|return\\s+to\\s+(?:limited|full|practice))\\b`,
     `(?:\\bwill|\\bwon['’]?t|[a-z]['’]ll)\\s+(?:(?:still|likely|probably|presumably|also|potentially|almost\\s+certainly)\\s+){0,3}(?:(?:need|have)\\s+to\\s+)?(?:practice|participate|be\\s+listed\\b|be\\s+(?:a\\s+)?(?:dnp|non-participant|limited|full|able)|log\\b|upgrade\\b|return\\b|turn\\s+in\\b|get\\s+(?:a|in|on|back)\\b|not\\s+practice|miss\\b|sit\\s+out\\b)`,
@@ -3648,6 +3735,19 @@ const SPECULATIVE_OR_FUTURE_PRACTICE_GUARD_RE = new RegExp(
     `\\bshould\\s+(?:give|provide|shed)\\b[^.;]{0,55}\\b(?:report|context|insight)\\b`,
     `\\bworth\\s+(?:keeping\\s+an\\s+eye|monitoring)\\b[^.;]{0,65}\\bpractice\\b`
   ].join('|'),
+  'i'
+);
+
+const NEGATED_FP_SEG_RE = new RegExp(
+  `\\b(?:not|${NEG_CONTRACTION_SRC}|never|no\\s+longer|yet\\s+to\\s+be|unlikely\\s+to\\s+be)\\s+(?:a\\s+)?(?:full\\s+(?:practice\\s+)?participant|full\\s+go|practicing\\s+in\\s+full|practiced\\s+in\\s+full|upgraded\\s+to\\s+(?:a\\s+)?full)\\b`,
+  'i'
+);
+const NEGATED_LP_SEG_RE = new RegExp(
+  `\\b(?:not|${NEG_CONTRACTION_SRC}|never|no\\s+longer|without\\s+being|yet\\s+to\\s+be)\\s+(?:a\\s+)?(?:limited(?:\\s+(?:practice\\s+)?participant|\\s+in|\\s+at|\\s+during)?|upgraded\\s+to\\s+(?:a\\s+)?limited)\\b`,
+  'i'
+);
+const NEGATED_DNP_SEG_RE = new RegExp(
+  `\\b(?:not|${NEG_CONTRACTION_SRC}|never|no\\s+longer)\\s+(?:held\\s+out|sidelined|an\\s+observer|absent\\s+from|missing\\s+(?:[\\w' -]{0,20}\\s+)?practice|missed\\s+(?:[\\w' -]{0,20}\\s+)?practice|sat\\s+out|sitting\\s+out|downgraded\\s+to\\s+(?:a\\s+)?dnp)\\b`,
   'i'
 );
 
@@ -3727,15 +3827,6 @@ export function extractPracticeDaysFromText({
     'i'
   );
 
-  const NEGATED_FP_SEG_RE = new RegExp(
-    `\\b(?:not|${NEG_CONTRACTION_SRC}|never|no\\s+longer)\\s+(?:a\\s+)?(?:full\\s+(?:practice\\s+)?participant|full\\s+go|practicing\\s+in\\s+full|practiced\\s+in\\s+full)\\b`,
-    'i'
-  );
-  const NEGATED_LP_SEG_RE = new RegExp(
-    `\\b(?:not|${NEG_CONTRACTION_SRC}|no\\s+longer|without\\s+being)\\s+(?:a\\s+)?limited(?:\\s+(?:practice\\s+)?participant|\\s+in|\\s+at|\\s+during)?\\b`,
-    'i'
-  );
-
   // Protect day/honorific abbreviations before splitting so "missed Wed.'s practice" is never cleaved on "."
   const dotSafeLower = lower
     .replace(/\b(mon|tue|tues|wed|thu|thurs|fri|sat|sun|jr|sr|st|vs)\./gi, '$1')
@@ -3780,7 +3871,7 @@ export function extractPracticeDaysFromText({
     const segExplicitSlots = segDayMatches.map(dm => mapDayWordToCanonicalSlot(dm[1])).filter(Boolean);
 
     let segCode = null;
-    if (DNP_SEG_RE.test(segWithoutGameRefs)) {
+    if (DNP_SEG_RE.test(segWithoutGameRefs) && !NEGATED_DNP_SEG_RE.test(segWithoutGameRefs)) {
       segCode = isRest ? 'Vet Rest' : 'DNP';
     } else if (FP_SEG_RE.test(segWithoutGameRefs) && !NEGATED_FP_SEG_RE.test(segWithoutGameRefs)) {
       segCode = 'FP';
@@ -3904,7 +3995,7 @@ export function extractPracticeDaysFromText({
   }
 
   if (!wed && !thu && !fri) {
-    if (stLower === 'out' || stLower === 'injured reserve' || stLower === 'ir' || /ruled out|placed on injured reserve/i.test(lower)) {
+    if (stLower === 'out' || stLower === 'injured reserve' || stLower === 'ir' || hasAffirmativeRuledOutSignal(combined)) {
       return { wed: 'DNP', thu: 'DNP', fri: 'DNP' };
     }
     if (stLower === 'doubtful') {
@@ -3926,7 +4017,7 @@ export function extractPracticeDaysFromText({
   if (!wed) wed = thu || fri || 'LP';
   if (!thu) thu = fri || wed || 'LP';
   if (!fri) {
-    if (stLower === 'out' || /ruled out/i.test(lower)) fri = 'DNP';
+    if (stLower === 'out' || hasAffirmativeRuledOutSignal(combined)) fri = 'DNP';
     else if (
       stLower === 'active' ||
       /does not have a designation|doesn't have a designation|no injury designation/i.test(lower)
@@ -4783,6 +4874,7 @@ export function extractLivePracticeParticipationFromWire({
           const isNamedHealthyStarter = hasAffirmativeStarterSignal(playerClause);
           const isDnpClause =
             !isNamedHealthyStarter &&
+            !NEGATED_DNP_SEG_RE.test(playerClause) &&
             (DNP_CLAUSE_RE.test(playerClause) ||
               (isOpenMediaNoPlayerRollCall &&
                 !LP_CLAUSE_RE.test(playerClause) &&
@@ -4790,8 +4882,8 @@ export function extractLivePracticeParticipationFromWire({
                 !/\b(?:practiced|practicing|back\s+at\s+practice|returned\s+to\s+practice|participated|participating)\b/i.test(
                   playerClause
                 )));
-          const isLpClause = !isDnpClause && LP_CLAUSE_RE.test(playerClause);
-          const isFpClause = !isDnpClause && !isLpClause && FP_CLAUSE_RE.test(playerClause);
+          const isLpClause = !isDnpClause && LP_CLAUSE_RE.test(playerClause) && !NEGATED_LP_SEG_RE.test(playerClause);
+          const isFpClause = !isDnpClause && !isLpClause && FP_CLAUSE_RE.test(playerClause) && !NEGATED_FP_SEG_RE.test(playerClause);
 
           const code = isDnpClause ? 'DNP' : isLpClause ? 'LP' : isFpClause ? 'FP' : null;
           if (code) {
@@ -5006,7 +5098,7 @@ export function computePlayerPlayProbability(input = {}) {
     (currentWeekIrNote.includes('listed as questionable') ||
       currentWeekIrNote.includes('questionable for sunday') ||
       currentWeekIrNote.includes('questionable ahead of') ||
-      hasAffirmativePlayOrActivationSignal(currentWeekIrNote));
+      hasAffirmativePlayOrActivationSignal(currentWeekIrNote, input.currentWeek));
 
   const affirmativeRuledOut =
     Boolean(newsSig && newsSig.signalType === 'RULED_OUT_WEEK' && newsSig.confidence >= 0.6) ||
@@ -5040,9 +5132,7 @@ export function computePlayerPlayProbability(input = {}) {
       (statusRaw === 'questionable' ||
         beatNoteSignalsQuestionableActivation ||
         hasAnyActiveIrPracticeThisWeek ||
-        /\b(?:opened\s+(?:the\s+|his\s+|[a-z']+s?\s+)?(?:21-day\s+|injured\s+reserve\s+|ir\s+|pup\s+)?practice\s+window|designated\b[^.;]{0,65}\bto\s+return\s+from)\b/i.test(
-          currentWeekIrNote
-        )));
+        hasConfirmedOpen21DayIrWindowSignal(currentWeekIrNote, { currentWeek: input.currentWeek })));
 
   const newsRulesOutIrThisWeek =
     isIrBucketOrStatus &&
@@ -5329,10 +5419,10 @@ export function computePlayerPlayProbability(input = {}) {
     } else if (hasTrendingDownwardSignal(currentWeekIrNote)) {
       irProb = Math.min(irProb, Math.max(0.24, irProb - 0.16));
       factors.push('Beat trend: trending downward / setback caution for activation');
-    } else if (hasAffirmativePlayOrActivationSignal(currentWeekIrNote)) {
+    } else if (hasAffirmativePlayOrActivationSignal(currentWeekIrNote, input.currentWeek)) {
       irProb = Math.max(irProb, 0.80);
       factors.push('Coaching/beat consensus: expected to be activated ahead of game');
-    } else if (hasTrendingUpwardSignal(currentWeekIrNote)) {
+    } else if (hasTrendingUpwardSignal(currentWeekIrNote, input.currentWeek)) {
       irProb = Math.max(irProb, Math.min(0.78, irProb + 0.08));
       factors.push('Beat trend: trending upward toward IR activation');
     }
@@ -5483,7 +5573,7 @@ export function computePlayerPlayProbability(input = {}) {
     if (isConcussion || !injuryLower || isRestOrPersonalInjuryLabel(injuryLower)) return false;
     const primaryBodyToken = injuryLower.split(/[ ,/-]+/).filter(Boolean)[0] || '';
     if (!primaryBodyToken || primaryBodyToken.length < 3) return false;
-    if (Boolean(newsSig?.isAggravation) || /\b(?:aggravat\w*|re-aggravat\w*|same\s+[a-z-]+\s+injury|already\s+playing\s+hurt)\b/i.test(beatNote)) {
+    if (Boolean(newsSig?.isAggravation) || /\b(?:aggravat\w*|re-aggravat\w*|same\s+[a-z-]+\s+injury|already\s+playing\s+hurt)\b/i.test(scrubNegatedSetbackAndReaggravation(beatNote))) {
       return true;
     }
     if (Array.isArray(input.weeklyHistory) && priorCompletedWeekNum && priorCompletedWeekNum >= 1) {
@@ -6397,7 +6487,7 @@ export function computePlayerPlayProbability(input = {}) {
   ) {
     prob = Math.min(prob, 0.48);
     factors.push('Has not yet returned to practice following multi-week injury absence');
-  } else if (!hasObservedPracticeThisWeek && hasExpectedPracticeReturnSignal(beatNote)) {
+  } else if (!hasObservedPracticeThisWeek && hasExpectedPracticeReturnSignal(beatNote, input.currentWeek)) {
     prob = Math.max(prob, Math.min(0.62, prob + 0.16));
     factors.push('Coaching/beat note: expected back at practice Wednesday (pending Wed–Fri workload)');
   } else if (beatNote.includes('game-time decision') || beatNote.includes('50-50')) {
@@ -6420,7 +6510,7 @@ export function computePlayerPlayProbability(input = {}) {
       appliedPreReportPracticeReturn = true;
     }
     factors.push('Beat practice observation: returned to on-field practice ahead of official report');
-  } else if (hasTrendingUpwardSignal(beatNote) && statusRaw !== 'doubtful' && fri !== 'DNP') {
+  } else if (hasTrendingUpwardSignal(beatNote, input.currentWeek) && statusRaw !== 'doubtful' && fri !== 'DNP') {
     const cap = hasOnlyDnpSoFar
       ? missedPriorGame
         ? 0.42
@@ -7122,10 +7212,7 @@ export function classifyIrAndReserveTimeline({
     const blurbMs = parseFlexibleIsoMs(placedDateIso);
     const blurbPredatesCurrentWeek = Boolean(lastPlayedEv && blurbMs !== null && blurbMs < lastPlayedEv.ms);
     const ruledOutCurrentWeek =
-      (!blurbPredatesCurrentWeek &&
-        /not activated|didn['’]?t activate|did not activate|won['’]?t be activated|aren['’]?t activating|remains on injured reserve|ruled out|will not play|wait at least another week/i.test(
-          combinedNote
-        )) ||
+      (!blurbPredatesCurrentWeek && hasDefiniteIrNonActivationOrWindowClosedSignal(combinedNote)) ||
       (cbsWeek !== null && cbsWeek > curWk);
     const minOpenWk = ruledOutCurrentWeek ? Math.max(curWk + 1, earliestWk) : Math.max(curWk, earliestWk);
     const targetWk = Math.max(minOpenWk, rawEstWeek);

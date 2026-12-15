@@ -25,7 +25,9 @@ import {
   extractDepthChartSnapPctMap,
   extractInjuryBodyPartFromProse,
   extractPracticeDaysFromText,
+  hasAffirmativePlayOrActivationSignal,
   hasConfirmedOpen21DayIrWindowSignal,
+  hasDefiniteIrNonActivationOrWindowClosedSignal,
   hasPlacedOnIrSignal,
   isBareStatusPlaceholderComment,
   isMidWeekHealthyAdditionRow,
@@ -10744,24 +10746,22 @@ export async function hydrateLiveEspnOverlay(appData, { skipPostReconcile = fals
         }
 
         const isFutureWeekActivationProse =
-          /\b(?:expected|likely|slated|projected)\s+to\s+be\s+activated\b[^.;]{0,36}\b(?:next\s+week|in\s+week\s+(\d{1,2})|in\s+(?:the\s+)?playoffs?)\b/i.test(
+          /\b(?:expected|likely|slated|projected|on\s+track|set|poised|hoping|plans?)\s+to\s+(?:be\s+activated|activate)\b[^.;]{0,42}\b(?:next\s+week|in\s+week\s+(\d{1,2})|for\s+week\s+(\d{1,2})|ahead\s+of\s+week\s+(\d{1,2})|by\s+week\s+(\d{1,2})|in\s+(?:the\s+)?(?:playoffs?|postseason))\b/i.test(
             combinedText
           ) &&
           (!curWkForIrWin ||
-            Number(combinedText.match(/\bin\s+week\s+(\d{1,2})\b/i)?.[1] || curWkForIrWin + 1) > curWkForIrWin);
+            Number(combinedText.match(/\b(?:in|for|ahead\s+of|by)\s+week\s+(\d{1,2})\b/i)?.[1] || curWkForIrWin + 1) > curWkForIrWin);
         const isIrReturnQ =
           rp.rosterBucket === 'ir' &&
           !rp.health.isSeasonEnding &&
           String(fantasyAbbr).toUpperCase() !== 'RESERVE-EX' &&
           !isFutureWeekActivationProse &&
+          !hasDefiniteIrNonActivationOrWindowClosedSignal(combinedText) &&
           (/(listed as questionable|questionable for sunday|questionable for monday|questionable for thursday|questionable for saturday|questionable ahead of)/i.test(
             combinedText
           ) ||
             (Boolean(rp.health.isPracticeWindowOpen) &&
-              /(likely will be activated|expected to be activated)/i.test(combinedText))) &&
-          !/\b(?:not\s+activated|didn['’]?t\s+activate|did\s+not\s+activate|remains?\s+on\s+injured\s+reserve)\b/i.test(
-            combinedText
-          );
+              hasAffirmativePlayOrActivationSignal(combinedText, curWkForIrWin)));
 
         const hasExplicitGameDesignation = ['out', 'doubtful', 'questionable'].includes(rawLower);
         const isEspnLiveIrStatus =
@@ -11241,24 +11241,22 @@ export async function hydrateLiveEspnOverlay(appData, { skipPostReconcile = fals
         const combinedLower = `${shortC} ${longC}`.toLowerCase();
         const oppWkForIrWin = Number(appData.scheduleMatchup.upcomingMatchup?.week || appData.meta?.currentWeek || 0) || null;
         const isOppFutureWeekActivation =
-          /\b(?:expected|likely|slated|projected)\s+to\s+be\s+activated\b[^.;]{0,36}\b(?:next\s+week|in\s+week\s+(\d{1,2})|in\s+(?:the\s+)?playoffs?)\b/i.test(
+          /\b(?:expected|likely|slated|projected|on\s+track|set|poised|hoping|plans?)\s+to\s+(?:be\s+activated|activate)\b[^.;]{0,42}\b(?:next\s+week|in\s+week\s+(\d{1,2})|for\s+week\s+(\d{1,2})|ahead\s+of\s+week\s+(\d{1,2})|by\s+week\s+(\d{1,2})|in\s+(?:the\s+)?(?:playoffs?|postseason))\b/i.test(
             combinedLower
           ) &&
           (!oppWkForIrWin ||
-            Number(combinedLower.match(/\bin\s+week\s+(\d{1,2})\b/i)?.[1] || oppWkForIrWin + 1) > oppWkForIrWin);
+            Number(combinedLower.match(/\b(?:in|for|ahead\s+of|by)\s+week\s+(\d{1,2})\b/i)?.[1] || oppWkForIrWin + 1) > oppWkForIrWin);
         const oppHasOpenWindow =
           Boolean(existingRep?.isPracticeWindowOpen || existingRep?.isIrReturnWindow) ||
           hasConfirmedOpen21DayIrWindowSignal(`${shortC} ${longC}`, { currentWeek: oppWkForIrWin });
         const isIrRetQ =
           stLower.includes('injured reserve') &&
           !isOppFutureWeekActivation &&
+          !hasDefiniteIrNonActivationOrWindowClosedSignal(`${shortC} ${longC}`) &&
           (/listed as questionable|questionable for (?:sunday|monday|thursday|saturday)|questionable ahead of/i.test(
             combinedLower
           ) ||
-            (oppHasOpenWindow && /expected to be activated|likely will be activated/i.test(combinedLower))) &&
-          !/\b(?:not\s+activated|didn['’]?t\s+activate|did\s+not\s+activate|remains?\s+on\s+injured\s+reserve|will\s+miss)\b/i.test(
-            combinedLower
-          );
+            (oppHasOpenWindow && hasAffirmativePlayOrActivationSignal(`${shortC} ${longC}`, oppWkForIrWin)));
         if (stLower.includes('injured reserve') && !isIrRetQ) continue;
 
         const bodyPart = item.details?.type || extractBodyPartSafe(shortC) || existingRep?.injuryType || prevEntry?.injuryType || '';
