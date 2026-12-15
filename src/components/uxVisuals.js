@@ -18,6 +18,8 @@ import { iconSvg } from '../views/icons.js';
 import { getActiveTeamConfig, getTeamByAbbr } from '../config/teamRegistry.js';
 import { formatCompactDollars, simulateCapScenario } from '../engine/capSimulator.js';
 import { buildCrossTeamLinkAttrs } from '../services/crossTeamLinkService.js';
+import { jargonTerm } from '../engine/jargonGlossary.js';
+import { buildWeeklyImpactHealthModel } from '../engine/rosterHealthTrendEngine.js';
 
 function clamp(v, lo, hi) {
   return Math.max(lo, Math.min(hi, v));
@@ -97,163 +99,223 @@ export function renderPracticePipsHtml(row = {}, { showDayLabels = false } = {})
   `;
 }
 
+export function renderPracticePipsKeyHtml(rows = [], { hasEstimatedSlots = null } = {}) {
+  const list = Array.isArray(rows) ? rows : [];
+  let hasRest = false;
+  let hasOut = false;
+  let detectedEst = false;
+  for (const row of list) {
+    const est = row?.estimatedSlots || row?._estimatedSlots || {};
+    const slots = [
+      classifyPracticePip(row?.wed, Boolean(est.wed)),
+      classifyPracticePip(row?.thu, Boolean(est.thu)),
+      classifyPracticePip(row?.fri, Boolean(est.fri))
+    ];
+    for (const sl of slots) {
+      if (sl.tone === 'rest') hasRest = true;
+      if (sl.code === 'O') hasOut = true;
+      if (sl.isEst) detectedEst = true;
+    }
+  }
+  const showEst = typeof hasEstimatedSlots === 'boolean' ? hasEstimatedSlots : detectedEst;
+
+  return `
+    <div class="prac-key-bar" data-practice-pips-key="true" role="note" aria-label="Practice participation key">
+      <span class="prac-key-item">
+        <span class="prac-pip is-dnp is-key mono" aria-hidden="true">D</span>
+        <span>${jargonTerm('Did Not Practice', 'dnp')}</span>
+      </span>
+      <span class="prac-key-item">
+        <span class="prac-pip is-lp is-key mono" aria-hidden="true">L</span>
+        <span>${jargonTerm('Limited', 'lp')}</span>
+      </span>
+      <span class="prac-key-item">
+        <span class="prac-pip is-fp is-key mono" aria-hidden="true">F</span>
+        <span>${jargonTerm('Full', 'fp')}</span>
+      </span>
+      ${
+        hasRest
+          ? `<span class="prac-key-item">
+              <span class="prac-pip is-rest is-key mono" aria-hidden="true">R</span>
+              <span>${jargonTerm('Vet Rest', 'nir')}</span>
+            </span>`
+          : ''
+      }
+      ${
+        hasOut
+          ? `<span class="prac-key-item">
+              <span class="prac-pip is-dnp is-key mono" aria-hidden="true">O</span>
+              <span>Out</span>
+            </span>`
+          : ''
+      }
+      <span class="prac-key-item">
+        <span class="prac-pip is-empty is-key mono" aria-hidden="true">—</span>
+        <span>Not Listed</span>
+      </span>
+      ${
+        showEst
+          ? `<span class="prac-key-item prac-est-legend" data-practice-est-legend title="Dashed ring indicates provisional early beat observations — replaced automatically once the official club injury report posts">
+              <span class="prac-pip is-lp is-est is-key mono" aria-hidden="true">L</span>
+              <span>Dashed = Beat Est. (Official Pending)</span>
+            </span>`
+          : ''
+      }
+    </div>
+  `;
+}
+
 /* ==========================================================================
-   2. TEAM HEALTH AVAILABILITY TREND SPARKLINE (Weekly Starters / Index)
+   2. IMPACT-WEIGHTED ROSTER HEALTH TREND (League-Correlated Sparkline)
    ========================================================================== */
 
 export function buildWeeklyTeamHealthSeries(appData = null) {
-  const schedule = Array.isArray(appData?.scheduleMatchup?.schedule) ? appData.scheduleMatchup.schedule : [];
-  const players = Array.isArray(appData?.roster?.players) ? appData.roster.players : [];
-  const completedReg = schedule
-    .filter(g => g && g.seasonType === 'REG' && g.completed && !g.isByeWeek && Number(g.week) > 0)
-    .sort((a, b) => Number(a.week) - Number(b.week));
-
-  const series = [];
-  // Build empirical weekly availability score on a consistent apples-to-apples denominator across completed weeks + current week:
-  // Key contributor pool = active high-snap regulars (>=35% snap share) + IR players who logged snaps or started.
-  const keyPool = players.filter(p => (p.primarySnapPct || 0) >= 35 || p.rosterBucket === 'ir');
-  const poolSize = Math.max(1, keyPool.length);
-
-  for (const g of completedReg) {
-    const wk = Number(g.week);
-    let playedKey = 0;
-    for (const p of keyPool) {
-      const log26 = Array.isArray(p.weeklyLog2026) ? p.weeklyLog2026 : [];
-      const legacySnaps = Array.isArray(p.weeklySnaps) ? p.weeklySnaps : [];
-      const row =
-        log26.find(s => Number(s?.wk ?? s?.week) === wk) ||
-        legacySnaps.find(s => Number(s?.week ?? s?.wk) === wk);
-      if (row) {
-        const snapTotal =
-          Number(row.oSn || 0) +
-          Number(row.dSn || 0) +
-          Number(row.sSn || 0) +
-          Number(row.oPct || 0) +
-          Number(row.dPct || 0) +
-          Number(row.sPct || 0) +
-          Number(row.offPct || 0) +
-          Number(row.defPct || 0) +
-          Number(row.snapPct || 0) +
-          Number(row.pct || 0);
-        if (snapTotal > 0) {
-          playedKey += 1;
-        }
-      }
-    }
-    if (playedKey >= 6) {
-      const score = clamp(Math.round((playedKey / poolSize) * 100), 35, 100);
-      series.push({
-        wk,
-        label: `W${wk}`,
-        score,
-        opp: g.opponent?.abbr || '',
-        res: g.result || ''
-      });
-    }
-  }
-
-  // Append current week's projected availability on the EXACT SAME keyPool denominator (zero scale mismatch!)
-  const prById = new Map(
-    (Array.isArray(appData?.health?.practiceReport) ? appData.health.practiceReport : [])
-      .filter(p => p?.playerId != null)
-      .map(p => [String(p.playerId), p])
-  );
-  const curWk = Number(appData?.health?.week || appData?.meta?.currentWeek || (series[series.length - 1]?.wk || 0) + 1);
-  let expectedAvail = 0;
-  for (const p of keyPool) {
-    if (p.rosterBucket === 'ir') {
-      const pct = Number(p.health?.playProbabilityPct ?? 0);
-      expectedAvail += clamp(pct, 0, 100) / 100;
-      continue;
-    }
-    const prRow = prById.get(String(p.id));
-    const pct = Number(prRow?.playProbabilityPct ?? p.health?.playProbabilityPct ?? 98);
-    expectedAvail += clamp(pct, 0, 100) / 100;
-  }
-  const curScore = clamp(Math.round((expectedAvail / poolSize) * 100), 35, 100);
-
-  if (series.length === 0 || series[series.length - 1].wk < curWk) {
-    series.push({
-      wk: curWk,
-      label: `W${curWk}`,
-      score: curScore,
-      isCurrent: true
-    });
-  } else if (series.length > 0) {
-    series[series.length - 1].score = curScore;
-    series[series.length - 1].isCurrent = true;
-  }
-
-  return series.slice(-10);
+  const activeTeam = getActiveTeamConfig();
+  return buildWeeklyImpactHealthModel(appData, { teamAbbr: activeTeam?.abbr || appData?.meta?.teamAbbr || null }).series;
 }
 
 export function renderHealthAvailabilityTrendSvg(appData = null) {
-  const series = buildWeeklyTeamHealthSeries(appData);
-  if (series.length < 2) return '';
+  const activeTeam = getActiveTeamConfig();
+  const teamAbbr = activeTeam?.abbr || appData?.meta?.teamAbbr || 'TEAM';
+  const teamLabel = activeTeam?.nickname || teamAbbr;
+  const model = buildWeeklyImpactHealthModel(appData, { teamAbbr });
+  const { series, latest, prev, deltaVsPrev, nflAvgCurrent, vsNflAvg, leagueRank, leagueSize, statusTier, currentDrags, yMin, yMid, yMax } = model;
+  if (!series || series.length < 2 || !latest || !prev) return '';
 
-  const latest = series[series.length - 1];
-  const prev = series[series.length - 2];
-  const delta = latest.score - prev.score;
-  const deltaTone = delta > 0 ? 'is-up' : delta < 0 ? 'is-down' : 'is-flat';
-  const deltaText = delta > 0 ? `+${delta} vs ${prev.label}` : delta < 0 ? `${delta} vs ${prev.label}` : `Steady vs ${prev.label}`;
-  const scoreTone = latest.score >= 82 ? 'var(--emerald)' : latest.score >= 68 ? 'var(--gold-bright)' : 'var(--crimson)';
+  const toneColorMap = {
+    emerald: 'var(--emerald)',
+    gold: 'var(--gold-bright)',
+    amber: 'var(--amber)',
+    crimson: 'var(--crimson)'
+  };
+  const scoreColor = toneColorMap[statusTier.tone] || 'var(--emerald)';
+  const vsAvgChipTone = vsNflAvg >= 1.5 ? 'is-up' : vsNflAvg <= -1.5 ? 'is-down' : 'is-flat';
+  const vsAvgText =
+    Math.abs(vsNflAvg) < 0.5
+      ? 'At NFL avg'
+      : `${vsNflAvg > 0 ? '+' : ''}${vsNflAvg.toFixed(1)}% vs NFL`;
 
-  const w = 320;
-  const h = 62;
-  const padL = 26;
-  const padR = 14;
-  const padT = 9;
-  const padB = 16;
+  const wowTone = deltaVsPrev >= 0.5 ? 'is-up' : deltaVsPrev <= -0.5 ? 'is-down' : 'is-flat';
+  const wowText =
+    Math.abs(deltaVsPrev) < 0.5
+      ? `Steady vs ${prev.label}`
+      : `${deltaVsPrev > 0 ? '↑ +' : '↓ '}${deltaVsPrev.toFixed(1)}% vs ${prev.label}`;
+
+  const w = 340;
+  const h = 84;
+  const padL = 34;
+  const padR = 12;
+  const padT = 10;
+  const padB = 18;
   const plotW = w - padL - padR;
   const plotH = h - padT - padB;
-  const minVal = Math.max(30, Math.min(...series.map(s => s.score)) - 8);
-  const maxVal = 100;
-  const span = Math.max(15, maxVal - minVal);
+  const span = Math.max(12, yMax - yMin);
+
+  const toY = val => padT + plotH - ((clamp(val, yMin, yMax) - yMin) / span) * plotH;
 
   const pts = series.map((s, idx) => ({
     ...s,
     x: padL + (idx / Math.max(1, series.length - 1)) * plotW,
-    y: padT + plotH - ((s.score - minVal) / span) * plotH
+    y: toY(s.score),
+    avgY: toY(s.nflAvg)
   }));
+
   const lineD = pts.map((p, i) => `${i === 0 ? 'M' : 'L'} ${p.x.toFixed(1)} ${p.y.toFixed(1)}`).join(' ');
+  const avgLineD = pts.map((p, i) => `${i === 0 ? 'M' : 'L'} ${p.x.toFixed(1)} ${p.avgY.toFixed(1)}`).join(' ');
   const areaD = `${lineD} L ${pts[pts.length - 1].x.toFixed(1)} ${(padT + plotH).toFixed(1)} L ${pts[0].x.toFixed(1)} ${(padT + plotH).toFixed(1)} Z`;
+
+  const midY = toY(yMid);
+  const midIdx = pts.length >= 5 ? Math.floor((pts.length - 1) / 2) : -1;
+  const rankBadgeHtml =
+    leagueRank && leagueSize >= 16
+      ? `<span class="health-rank-pill is-${statusTier.tone} mono" data-health-league-rank title="Impact-weighted lineup health rank across all ${leagueSize} NFL clubs (#1 = healthiest)">#${leagueRank} of ${leagueSize} NFL</span>`
+      : `<span class="health-rank-pill is-${statusTier.tone} mono" data-health-league-rank>${esc(statusTier.shortLabel)}</span>`;
+
+  const topDrags = currentDrags.slice(0, 3);
+  const driversHtml =
+    topDrags.length > 0
+      ? `<div class="health-trend-drivers" data-health-trend-drivers>
+          <span class="health-drivers-lbl">Biggest ${esc(latest.label)} impact:</span>
+          ${topDrags
+            .map(
+              d =>
+                `<button type="button" class="inline-player-link health-driver-link" data-action="open-player-sheet" data-player-id="${esc(d.playerId)}" data-initial-tab="health">${esc(d.shortName)}</button><span class="health-driver-tag mono">(${esc(d.statusTag)})</span>`
+            )
+            .join('<span class="health-driver-sep">·</span>')}
+        </div>`
+      : `<div class="health-trend-drivers" data-health-trend-drivers>
+          <span class="health-drivers-lbl">Core starters intact — minimal weighted impact lost in ${esc(latest.label)}</span>
+        </div>`;
+
+  const ariaLabel = `Impact-weighted roster health trend for ${teamLabel}, currently ${Math.round(latest.score)}% compared to NFL average ${Math.round(nflAvgCurrent)}%${leagueRank ? `, ranked #${leagueRank} of ${leagueSize} NFL teams` : ''}`;
 
   return `
     <div class="health-trend-box" data-health-availability-trend="true">
       <div class="health-trend-head">
         <div class="health-trend-title-wrap">
-          <span class="sub-label" style="margin:0">Roster Health Trend</span>
-          <span class="delta-chip ${deltaTone} mono">${esc(deltaText)}</span>
+          <span class="sub-label" style="margin:0">${jargonTerm('Impact-Weighted Health', 'impact_weighted_health')}</span>
+          ${rankBadgeHtml}
         </div>
-        <span class="mono health-trend-score" style="color:${scoreTone}">${latest.score}/100</span>
+        <div class="health-trend-readout">
+          <span class="mono health-trend-score" style="color:${scoreColor}" data-health-trend-score>${Math.round(latest.score)}%</span>
+          <span class="delta-chip ${vsAvgChipTone} mono" data-health-vs-nfl title="${esc(statusTier.label)} (NFL avg ${nflAvgCurrent.toFixed(1)}%)">${esc(vsAvgText)}</span>
+        </div>
       </div>
-      <svg viewBox="0 0 ${w} ${h}" class="health-trend-svg" role="img" aria-label="Weekly roster health availability trend, currently ${latest.score} out of 100">
+      <div class="health-trend-legend-row">
+        <div class="health-trend-legend">
+          <span class="health-legend-item">
+            <span class="health-legend-swatch is-team" style="background:${scoreColor}"></span>
+            <span>${esc(teamLabel)}</span>
+          </span>
+          <span class="health-legend-item">
+            <span class="health-legend-swatch is-nfl"></span>
+            <span>NFL Avg (${Math.round(nflAvgCurrent)}%)</span>
+          </span>
+        </div>
+        <span class="delta-chip ${wowTone} mono" data-health-wow-delta title="${esc(`Change from ${prev.label} (${prev.score.toFixed(1)}%) to ${latest.label} (${latest.score.toFixed(1)}%)`)}">${esc(wowText)}</span>
+      </div>
+      <svg viewBox="0 0 ${w} ${h}" class="health-trend-svg" role="img" aria-label="${esc(ariaLabel)}" data-health-y-min="${yMin}" data-health-y-max="${yMax}">
         <defs>
           <linearGradient id="healthTrendGrad" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stop-color="var(--emerald)" stop-opacity="0.24"/>
-            <stop offset="100%" stop-color="var(--emerald)" stop-opacity="0.01"/>
+            <stop offset="0%" stop-color="${scoreColor}" stop-opacity="0.22"/>
+            <stop offset="100%" stop-color="${scoreColor}" stop-opacity="0.01"/>
           </linearGradient>
         </defs>
         <line x1="${padL}" y1="${padT}" x2="${w - padR}" y2="${padT}" class="ux-chart-grid"/>
+        <line x1="${padL}" y1="${midY.toFixed(1)}" x2="${w - padR}" y2="${midY.toFixed(1)}" class="ux-chart-grid"/>
         <line x1="${padL}" y1="${(padT + plotH).toFixed(1)}" x2="${w - padR}" y2="${(padT + plotH).toFixed(1)}" class="ux-chart-grid"/>
         <path d="${areaD}" fill="url(#healthTrendGrad)"/>
-        <path d="${lineD}" fill="none" stroke="var(--emerald)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="${avgLineD}" fill="none" class="health-nfl-avg-line" data-health-nfl-avg-line="true"/>
+        <path d="${lineD}" fill="none" stroke="${scoreColor}" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
         ${pts
-          .map(
-            (p, idx) => `
-          <circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="${idx === pts.length - 1 ? 3.5 : 2.1}"
-                  fill="${idx === pts.length - 1 ? scoreTone : 'var(--emerald)'}"
-                  stroke="var(--bg-elevated)" stroke-width="1.2">
-            <title>${esc(`${p.label}${p.opp ? ` (${p.opp})` : ''}: ${p.score}/100`)}</title>
+          .map((p, idx) => {
+            const missedStr =
+              Array.isArray(p.missedTop) && p.missedTop.length > 0
+                ? ` · Key impact: ${p.missedTop.map(m => `${m.shortName}${m.statusTag ? ` (${m.statusTag})` : ''}`).join(', ')}`
+                : '';
+            const vsStr = `${p.vsNflAvg >= 0 ? '+' : ''}${p.vsNflAvg.toFixed(1)}% vs NFL avg ${p.nflAvg.toFixed(1)}%`;
+            const tip = `${p.label}${p.opp ? ` (${p.opp})` : ''}: ${p.score.toFixed(1)}% (${vsStr})${missedStr}`;
+            return `
+          <circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="${idx === pts.length - 1 ? 3.8 : 2.3}"
+                  fill="${scoreColor}"
+                  stroke="var(--bg-elevated)" stroke-width="1.3">
+            <title>${esc(tip)}</title>
           </circle>
-        `
-          )
+        `;
+          })
           .join('')}
-        <text x="${padL - 4}" y="${padT + 3}" text-anchor="end" class="ux-chart-axis">100</text>
-        <text x="${padL - 4}" y="${(padT + plotH + 3).toFixed(1)}" text-anchor="end" class="ux-chart-axis">${Math.round(minVal)}</text>
-        <text x="${padL}" y="${h - 2}" text-anchor="start" class="ux-chart-axis">${esc(pts[0].label)}</text>
-        <text x="${(w - padR).toFixed(1)}" y="${h - 2}" text-anchor="end" class="ux-chart-axis">${esc(latest.label)}</text>
+        <text x="${padL - 5}" y="${padT + 3}" text-anchor="end" class="ux-chart-axis">${yMax}%</text>
+        <text x="${padL - 5}" y="${(midY + 3).toFixed(1)}" text-anchor="end" class="ux-chart-axis">${yMid}%</text>
+        <text x="${padL - 5}" y="${(padT + plotH + 3).toFixed(1)}" text-anchor="end" class="ux-chart-axis">${yMin}%</text>
+        <text x="${padL}" y="${h - 3}" text-anchor="start" class="ux-chart-axis">${esc(pts[0].label)}</text>
+        ${
+          midIdx > 0
+            ? `<text x="${pts[midIdx].x.toFixed(1)}" y="${h - 3}" text-anchor="middle" class="ux-chart-axis">${esc(pts[midIdx].label)}</text>`
+            : ''
+        }
+        <text x="${(w - padR).toFixed(1)}" y="${h - 3}" text-anchor="end" class="ux-chart-axis">${esc(latest.label)}</text>
       </svg>
+      ${driversHtml}
     </div>
   `;
 }

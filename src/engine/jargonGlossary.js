@@ -477,6 +477,12 @@ export const JARGON_GLOSSARY = {
     definition:
       'Snap- and probability-weighted 0–100 lineup health score across the 22 offensive and defensive starters plus key rotational depth and Injured Reserve attrition. Starts at 100 and deducts expected snap-weighted value lost to Out, Doubtful, Questionable/GTD, and IR players (82–100 = Near Full Strength, 68–81 = Moderately Banged Up, <68 = Heavily Depleted).'
   },
+  impact_weighted_health: {
+    term: 'Impact-Weighted Roster Health (%)',
+    category: 'Health & Availability Model',
+    definition:
+      'Share of a team’s full-strength offense and defense lineup value available each week. Weights players by positional value (starting QB carries ~12–15% of team total, followed by premium OT, DE, CB, and WR starters), starter role, snap share, and multi-year contract value — excluding practice-squad players, backup QBs, and low-snap camp-body IR attrition. Plotted directly against the 32-team NFL weekly average so you can see whether a team is healthier or more banged up than the league.'
+  },
   starters_cleared: {
     term: 'Starters Cleared (X/22)',
     category: 'Health & Availability Model',

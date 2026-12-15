@@ -36474,6 +36474,141 @@ await testAsync(
   }
 );
 
+await testAsync(
+  'Impact-Weighted Roster Health Trend (QB1 >> PS/rotational, 32-team league correlation, tight Y-axis, plain-English drivers) & Bottom Practice Pip Key alignment',
+  async () => {
+    const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+    const {
+      computePlayerHealthImpactPool,
+      buildWeeklyImpactHealthModel,
+      computeTightHealthYAxisBounds
+    } = await import('../src/engine/rosterHealthTrendEngine.js');
+    const { renderPracticePipsKeyHtml, renderHealthAvailabilityTrendSvg } = await import('../src/components/uxVisuals.js');
+    const { renderSeasonMatchupViewHtml } = await import('../src/views/seasonMatchupView.js');
+
+    const sfRoster = JSON.parse(fs.readFileSync(path.join(repoRoot, 'data/teams/49ers/roster.json'), 'utf8'));
+    const sfDepth = JSON.parse(fs.readFileSync(path.join(repoRoot, 'data/teams/49ers/depth-chart.json'), 'utf8'));
+    const sfHealth = JSON.parse(fs.readFileSync(path.join(repoRoot, 'data/teams/49ers/health.json'), 'utf8'));
+    const sfSched = JSON.parse(fs.readFileSync(path.join(repoRoot, 'data/teams/49ers/schedule-matchup.json'), 'utf8'));
+
+    // 1. Impact weighting: Brock Purdy >> rotational players; practice-squad Brandin Cooks excluded
+    const poolRes = computePlayerHealthImpactPool(sfRoster.players, sfDepth);
+    const purdyEntry = poolRes.pool.find(x => /Brock Purdy/i.test(x.name));
+    const cooksEntry = poolRes.pool.find(x => /Brandin Cooks/i.test(x.name));
+    assert.ok(purdyEntry, 'Brock Purdy must be in the 49ers impact health pool');
+    assert.ok(purdyEntry.isQb1 && purdyEntry.sharePct >= 10, `Brock Purdy must carry >=10% of team health weight, got ${purdyEntry?.sharePct}%`);
+    assert.equal(cooksEntry, undefined, 'Practice-squad Brandin Cooks must be excluded from active lineup health pool');
+
+    // Even if Cooks were promoted to active as a rotational WR4, Purdy must outweigh him by >7x
+    const promotedPlayers = sfRoster.players.map(p =>
+      /Brandin Cooks/i.test(p.name) ? { ...p, rosterBucket: 'active', primarySnapPct: 35, capHit2026: 1200000 } : p
+    );
+    const promotedPool = computePlayerHealthImpactPool(promotedPlayers, sfDepth);
+    const purdyW = promotedPool.pool.find(x => /Brock Purdy/i.test(x.name))?.weight || 0;
+    const cooksW = promotedPool.pool.find(x => /Brandin Cooks/i.test(x.name))?.weight || 0;
+    assert.ok(cooksW > 0 && purdyW / cooksW >= 7, `Purdy (${purdyW}) must outweigh rotational Cooks (${cooksW}) by >=7x`);
+
+    // 2. Franchise QB1 detection on IR / injury-bumped depth charts (Ravens Lamar Jackson, Patriots Drake Maye)
+    for (const [slug, expectedQb] of [
+      ['ravens', /Lamar Jackson/i],
+      ['patriots', /Drake Maye/i],
+      ['eagles', /Jalen Hurts/i]
+    ]) {
+      const r = JSON.parse(fs.readFileSync(path.join(repoRoot, `data/teams/${slug}/roster.json`), 'utf8'));
+      const d = JSON.parse(fs.readFileSync(path.join(repoRoot, `data/teams/${slug}/depth-chart.json`), 'utf8'));
+      const pRes = computePlayerHealthImpactPool(r.players, d);
+      const qb1 = pRes.pool.find(x => x.isQb1);
+      assert.ok(qb1 && expectedQb.test(qb1.name), `${slug} QB1 must resolve to ${expectedQb}, got ${qb1?.name}`);
+    }
+
+    // 3. All 32 teams carry synced 32-team leagueHealthBenchmark in health.json
+    const teamSlugs = fs.readdirSync(path.join(repoRoot, 'data/teams')).filter(s =>
+      fs.statSync(path.join(repoRoot, 'data/teams', s)).isDirectory()
+    );
+    assert.equal(teamSlugs.length, 32, 'Must verify all 32 team directories');
+    for (const slug of teamSlugs) {
+      const h = JSON.parse(fs.readFileSync(path.join(repoRoot, `data/teams/${slug}/health.json`), 'utf8'));
+      assert.equal(h?.leagueHealthBenchmark?.teamsCount, 32, `${slug}/health.json must include 32-team leagueHealthBenchmark`);
+      assert.ok(
+        Object.keys(h?.leagueHealthBenchmark?.teamScoresCurrent || {}).length === 32,
+        `${slug}/health.json must store all 32 teamScoresCurrent`
+      );
+    }
+
+    // 4. SF weekly series captures real star absence (Week 12 Purdy out drops >=8 pts vs Week 11)
+    const sfApp = {
+      meta: { currentWeek: sfHealth.week || 14, teamAbbr: 'SF' },
+      roster: sfRoster,
+      depthChart: sfDepth,
+      health: sfHealth,
+      scheduleMatchup: sfSched
+    };
+    const model = buildWeeklyImpactHealthModel(sfApp, { teamAbbr: 'SF' });
+    const wk11 = model.series.find(p => p.wk === 11);
+    const wk12 = model.series.find(p => p.wk === 12);
+    assert.ok(wk11 && wk12 && wk11.score - wk12.score >= 8, `Purdy W12 absence must drop score >=8 pts vs W11 (W11=${wk11?.score}, W12=${wk12?.score})`);
+    assert.ok(model.leagueRank >= 1 && model.leagueRank <= 32, `SF leagueRank must be 1..32, got ${model.leagueRank}`);
+    assert.ok(model.yMax < 100 && model.yMax - model.yMin <= 30 && model.yMax - model.yMin >= 12,
+      `Y-axis must be tightly scaled around data (got ${model.yMin}%..${model.yMax}%)`);
+
+    // Tight Y-axis helper minimum span safeguard
+    const flatBounds = computeTightHealthYAxisBounds([94, 95, 94.5]);
+    assert.ok(flatBounds.yMax - flatBounds.yMin >= 12 && flatBounds.yMax <= 100, `Flat series must preserve >=12pt span, got ${JSON.stringify(flatBounds)}`);
+
+    // Live injury drop (Purdy ruled Out 0%) must immediately worsen live league rank and vsNflAvg
+    const purdyOutApp = {
+      ...sfApp,
+      health: {
+        ...sfHealth,
+        practiceReport: [
+          ...(sfHealth.practiceReport || []),
+          { playerId: purdyEntry.pid, name: 'Brock Purdy', playProbabilityPct: 0 }
+        ]
+      }
+    };
+    const purdyOutModel = buildWeeklyImpactHealthModel(purdyOutApp, { teamAbbr: 'SF' });
+    assert.ok(
+      purdyOutModel.latest.score <= model.latest.score - 10 && purdyOutModel.leagueRank > model.leagueRank,
+      `Ruling out QB1 live must drop score >=10% and worsen league rank (normal=${model.latest.score}% #${model.leagueRank}, out=${purdyOutModel.latest.score}% #${purdyOutModel.leagueRank})`
+    );
+
+    // 5. Rendered Trend SVG clarity: %, NFL Avg dashed line, #Rank of 32 NFL, vs NFL delta, drivers, NO cryptic "/100"
+    const trendHtml = renderHealthAvailabilityTrendSvg(sfApp);
+    assert.ok(trendHtml.includes('data-health-nfl-avg-line="true"'), 'Trend SVG must render dashed NFL Avg reference line');
+    assert.ok(trendHtml.includes('data-health-league-rank'), 'Trend card must show NFL league rank pill');
+    assert.ok(trendHtml.includes('data-health-vs-nfl'), 'Trend card must show delta vs NFL average');
+    assert.ok(trendHtml.includes('data-health-trend-drivers'), 'Trend card must show key player impact drivers');
+    assert.ok(trendHtml.includes('impact_weighted_health'), 'Trend title must link to Impact-Weighted Health jargon explanation');
+    assert.ok(!trendHtml.includes('/100'), 'Trend card must display clear % availability instead of opaque /100');
+
+    // 6. Practice Key alignment & placement at bottom of list (not top!) on both Health & Matchup
+    const healthHtml = renderSeasonMatchupViewHtml({
+      seasonSub: 'health',
+      appData: sfApp,
+      expandedHealthPlayerIds: new Set()
+    });
+    const eyebrowMatch = healthHtml.match(/<section class="card" id="weeklyInjuryReportCard">[\s\S]*?<div class="card-eyebrow">([\s\S]*?)<\/div>/);
+    assert.ok(eyebrowMatch && !eyebrowMatch[1].includes('DNP') && !eyebrowMatch[1].includes('Est = Beat'),
+      `Weekly Injury Report top eyebrow must NOT hold old DNP/LP/FP/Est key, got: ${eyebrowMatch?.[1]}`);
+    const tableEndIdx = healthHtml.indexOf('</table>');
+    const keyIdx = healthHtml.indexOf('data-practice-pips-key="true"');
+    assert.ok(tableEndIdx > 0 && keyIdx > tableEndIdx, 'Practice pip key must render at the BOTTOM of the injury list (after </table>)');
+    assert.ok(
+      healthHtml.includes('is-dnp is-key') &&
+        healthHtml.includes('is-lp is-key') &&
+        healthHtml.includes('is-fp is-key') &&
+        healthHtml.includes('is-empty is-key'),
+      'Bottom practice key must match circular D / L / F / — pip nomenclature'
+    );
+
+    // Verify dashed Est key item appears when estimated slots exist and hides when official
+    const keyWithEst = renderPracticePipsKeyHtml([{ wed: 'DNP', thu: 'LP', fri: '-', estimatedSlots: { thu: true } }]);
+    assert.ok(keyWithEst.includes('data-practice-est-legend') && keyWithEst.includes('Dashed = Beat Est.'), 'Key must explain dashed Beat Est. ring when pending');
+    const keyOfficial = renderPracticePipsKeyHtml([{ wed: 'DNP', thu: 'LP', fri: 'FP', estimatedSlots: { wed: false, thu: false, fri: false } }]);
+    assert.ok(!keyOfficial.includes('data-practice-est-legend'), 'Key must hide dashed Beat Est. legend once official report posts');
+  }
+);
+
 console.log(`\n======================================================`);
 console.log(`UNIT & DATA QA SUMMARY: ${passed} Passed, ${failed} Failed`);
 console.log(`======================================================\n`);

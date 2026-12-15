@@ -13465,9 +13465,37 @@ tr.is-pulsing,
   line-height: 1;
 }
 
+.prac-pip.is-key {
+  width: 15px;
+  height: 15px;
+  font-size: 8.5px;
+  flex-shrink: 0;
+}
+
+.prac-key-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  margin: 8px 0 6px;
+  padding: 7px 10px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-subtle);
+  font-size: 11px;
+  color: var(--text-secondary);
+}
+
+.prac-key-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+}
+
 .health-trend-box {
   margin: 4px 0 10px;
-  padding: 9px 10px 7px;
+  padding: 10px 11px 8px;
   border-radius: var(--radius-md);
   background: var(--bg-elevated);
   border: 1px solid var(--border-subtle);
@@ -13478,14 +13506,137 @@ tr.is-pulsing,
   align-items: center;
   justify-content: space-between;
   gap: 8px;
+  flex-wrap: wrap;
   margin-bottom: 4px;
+}
+
+.health-trend-readout {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.health-rank-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 6px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-card);
+  color: var(--text-secondary);
+}
+
+.health-rank-pill.is-emerald {
+  background: var(--emerald-soft);
+  border-color: rgba(16, 185, 129, 0.35);
+  color: var(--emerald);
+}
+
+.health-rank-pill.is-gold {
+  background: var(--gold-soft);
+  border-color: var(--gold-border);
+  color: var(--gold-bright);
+}
+
+.health-rank-pill.is-amber {
+  background: rgba(245, 158, 11, 0.14);
+  border-color: rgba(245, 158, 11, 0.38);
+  color: var(--amber);
+}
+
+.health-rank-pill.is-crimson {
+  background: var(--crimson-soft);
+  border-color: rgba(239, 68, 68, 0.36);
+  color: var(--crimson);
+}
+
+.health-trend-legend-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 4px;
+  font-size: 10.5px;
+  color: var(--text-muted);
+}
+
+.health-trend-legend {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.health-legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.health-legend-swatch {
+  display: inline-block;
+  width: 14px;
+  height: 2.5px;
+  border-radius: 2px;
+}
+
+.health-legend-swatch.is-nfl {
+  height: 0;
+  border-top: 1.8px dashed var(--text-muted);
+}
+
+.health-nfl-avg-line {
+  stroke: var(--text-muted);
+  stroke-width: 1.35;
+  stroke-dasharray: 4 3;
+  opacity: 0.82;
 }
 
 .health-trend-svg {
   width: 100%;
   height: auto;
-  max-height: 78px;
+  max-height: 98px;
   display: block;
+}
+
+.health-trend-drivers {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 3px 5px;
+  margin-top: 5px;
+  padding-top: 5px;
+  border-top: 1px dashed var(--border-subtle);
+  font-size: 11px;
+  color: var(--text-secondary);
+  line-height: 1.35;
+}
+
+.health-drivers-lbl {
+  color: var(--text-muted);
+  font-weight: 600;
+}
+
+.health-driver-link {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--text-primary);
+  padding: 0;
+}
+
+.health-driver-tag {
+  font-size: 10px;
+  color: var(--text-muted);
+}
+
+.health-driver-sep {
+  color: var(--text-muted);
+  margin: 0 1px;
 }
 
 .health-trend-lbl {
@@ -14903,7 +15054,7 @@ tr.is-spark-selected td {
 }
 
 .health-trend-score {
-  font-size: 13px;
+  font-size: 15px;
   font-weight: 800;
   flex-shrink: 0;
 }

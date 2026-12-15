@@ -48,6 +48,7 @@ import { renderSpiderChartHtml } from '../components/spiderChart.js';
 import {
   resolveDistinctTeamBarColors,
   renderPracticePipsHtml,
+  renderPracticePipsKeyHtml,
   renderHealthAvailabilityTrendSvg,
   renderIrProgressTrackerHtml,
   renderMatchupSplitBarRowHtml,
@@ -1449,12 +1450,8 @@ function renderUpcomingMatchup(appData, matchupStatsUnit = 'offense', userPrefs 
       ${
         oppInjReport.length > 0
           ? `
-            <div class="sub-label" style="margin-bottom:6px">Practice Participation${
-              hasAnyEstimatedPracticeSlot(oppInjReport)
-                ? ' <span class="prac-est-legend" data-practice-est-legend title="Provisional early beat observations — replaced automatically once the official club injury report posts">· Est = Beat (Official Pending)</span>'
-                : ''
-            }</div>
-            <div class="table-scroll health-table-scroll" data-health-table="opp" style="margin-bottom:10px">
+            <div class="sub-label" style="margin-bottom:6px">Practice Participation</div>
+            <div class="table-scroll health-table-scroll" data-health-table="opp" style="margin-bottom:6px">
               <table class="data-table sticky-col-table narrow-health-table">
                 <thead>
                   <tr>
@@ -1544,6 +1541,7 @@ function renderUpcomingMatchup(appData, matchupStatsUnit = 'offense', userPrefs 
                 </tbody>
               </table>
             </div>
+            ${renderPracticePipsKeyHtml(oppInjReport, { hasEstimatedSlots: hasAnyEstimatedPracticeSlot(oppInjReport) })}
 
             ${
               oppLiveInGameRows.length > 0
@@ -2025,11 +2023,7 @@ function renderTeamHealthAndIr(appData, userPrefs = null, reportersById = null, 
         <div class="card-header-left">
           <div class="card-icon-badge" aria-hidden="true">${iconSvg('heartPulse', 18)}</div>
           <div class="card-title-group">
-            <div class="card-eyebrow">${jargonTerm('DNP', 'dnp')} · ${jargonTerm('LP', 'lp')} · ${jargonTerm('FP', 'fp')}${
-              hasAnyEstimatedPracticeSlot(sfReport)
-                ? ' · <span class="prac-est-legend" data-practice-est-legend title="Provisional early beat observations — replaced automatically once the official club injury report posts">Est = Beat (Official Pending)</span>'
-                : ''
-            }</div>
+            <div class="card-eyebrow">Active Roster · Practice &amp; Play Odds</div>
             <h2 class="card-title">${h.week ? `Week ${esc(String(h.week))} ` : 'Weekly '}Injury Report</h2>
           </div>
         </div>
@@ -2139,6 +2133,7 @@ function renderTeamHealthAndIr(appData, userPrefs = null, reportersById = null, 
           </tbody>
         </table>
       </div>
+      ${renderPracticePipsKeyHtml(sfReport, { hasEstimatedSlots: hasAnyEstimatedPracticeSlot(sfReport) })}
       ${
         injuryNewsByPlayerId.size > 0
           ? `<div class="health-inline-hint mono">Tap ${iconSvg('chevronDown', 10)} on any row for latest beat update · Tap player for full Health Dossier</div>`

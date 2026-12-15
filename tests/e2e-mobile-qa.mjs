@@ -9227,10 +9227,24 @@ async function main() {
         document.querySelector('[data-action="reset-playoff-overrides"]')?.click();
         await sleep(40);
 
-        // 4b. Health: Roster Health Availability Trendline renders from weeklyLog2026
+        // 4b. Health: Impact-Weighted Roster Health Trendline + Bottom Practice Key
         document.querySelector('[data-action="set-season-sub"][data-season-sub="health"]')?.click();
         await sleep(50);
-        const hasHealthTrend = Boolean(document.querySelector('[data-health-availability-trend="true"]'));
+        const healthTrendEl = document.querySelector('[data-health-availability-trend="true"]');
+        const hasHealthTrend = Boolean(
+          healthTrendEl &&
+            healthTrendEl.querySelector('[data-health-nfl-avg-line="true"]') &&
+            healthTrendEl.querySelector('[data-health-league-rank]') &&
+            healthTrendEl.querySelector('[data-health-vs-nfl]') &&
+            healthTrendEl.querySelector('[data-health-trend-drivers]')
+        );
+        const sfTableEl = document.querySelector('[data-health-table="sf"]');
+        const pracKeyEl = document.querySelector('#weeklyInjuryReportCard [data-practice-pips-key="true"]');
+        const pracKeyAtBottom = Boolean(
+          sfTableEl &&
+            pracKeyEl &&
+            pracKeyEl.getBoundingClientRect().top >= sfTableEl.getBoundingClientRect().bottom - 2
+        );
 
         // 4c. Cap: Positional Unit Filter (Linebackers != RBs)
         document.querySelector('[data-nav-tab="roster"]')?.click();
@@ -9284,6 +9298,7 @@ async function main() {
           wcCards,
           simBarAfterPreset,
           hasHealthTrend,
+          pracKeyAtBottom,
           lbFilterExact,
           hasSavantSliders,
           careerArcExact,
@@ -9303,7 +9318,8 @@ async function main() {
       assert(uxAudit.hasSchedMomentum && uxAudit.schedTargetRowFound && uxAudit.divFilteredCount >= 1, `Schedule Momentum/Division filter failed: ${JSON.stringify(uxAudit)}`);
       assert(uxAudit.bracketSeedsExact, `Playoff Wild Card bracket seeds must match standings (#7@#2, #6@#3, #5@#4): ${JSON.stringify(uxAudit.wcCards)}`);
       assert(uxAudit.compactColsDefault && uxAudit.simBarAfterPreset, `Playoffs compact cols / Wins Out preset failed: ${JSON.stringify(uxAudit)}`);
-      assert(uxAudit.hasHealthTrend, `Health Availability Trendline missing: ${JSON.stringify(uxAudit)}`);
+      assert(uxAudit.hasHealthTrend, `Impact-weighted Health Trendline (NFL avg line, rank, vs NFL, drivers) missing: ${JSON.stringify(uxAudit)}`);
+      assert(uxAudit.pracKeyAtBottom, `Practice pip key must render at bottom of injury table: ${JSON.stringify(uxAudit)}`);
       assert(uxAudit.lbFilterExact, `Cap Linebackers unit filter leaked non-LB players: ${JSON.stringify(uxAudit)}`);
       assert(uxAudit.hasSavantSliders && uxAudit.careerArcExact && uxAudit.vsHeroRendered && uxAudit.vsMetricsRendered, `Player Savant Sliders / Career Arc / 1v1 VS Mode failed: ${JSON.stringify(uxAudit)}`);
       await cdp.assertNoOverflow('UX Overhaul Complete Interactive Suite at 390x844');

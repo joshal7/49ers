@@ -7,8 +7,8 @@ const SW_SUB_MATCH = SW_HOST.match(/^([a-z0-9-]+)\.joshal\.com$/);
 const SW_RAW_SUB = SW_SUB_MATCH ? SW_SUB_MATCH[1] : '49ers';
 const SW_TEAM_SLUG = IS_NFL_HUB_HOST ? 'nfl' : SW_RAW_SUB;
 const SW_DATA_BASE = `./data/teams/${SW_TEAM_SLUG}`;
-const APP_ASSET_VERSION = '241';
-const STYLES_ASSET_VERSION = '117';
+const APP_ASSET_VERSION = '242';
+const STYLES_ASSET_VERSION = '118';
 const CACHE_NAME = IS_NFL_HUB_HOST
   ? `nfl-hub-v${APP_ASSET_VERSION}`
   : `${SW_TEAM_SLUG}-app-v${APP_ASSET_VERSION}`;
@@ -28,6 +28,7 @@ const CORE_ASSETS = [
   './src/engine/draftBigBoardEngine.js',
   './src/engine/capSimulator.js',
   './src/engine/injuryProbabilityModel.js',
+  './src/engine/rosterHealthTrendEngine.js',
   './src/engine/gameDayRosterEngine.js',
   './src/engine/gamecastEngine.js',
   './src/engine/playoffMonteCarlo.js',

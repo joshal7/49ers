@@ -5800,6 +5800,17 @@ async function buildTeamBundle(team, leagueCtx, { geminiApiKey = '', overflowApi
   writeCleanJson(path.join(outDir, 'roster.json'), rosterJson);
   writeCleanJson(path.join(outDir, 'depth-chart.json'), depthChartJson);
   writeCleanJson(path.join(outDir, 'cap.json'), capJson);
+  // Preserve existing 32-team leagueHealthBenchmark until the league-wide sync refreshes it
+  try {
+    const existingHealthPath = path.join(outDir, 'health.json');
+    if (fs.existsSync(existingHealthPath)) {
+      const existingHealth = JSON.parse(fs.readFileSync(existingHealthPath, 'utf8'));
+      if (existingHealth?.leagueHealthBenchmark && !healthJson.leagueHealthBenchmark) {
+        healthJson.leagueHealthBenchmark = existingHealth.leagueHealthBenchmark;
+      }
+    }
+  } catch {}
+
   writeCleanJson(path.join(outDir, 'health.json'), healthJson);
   writeCleanJson(path.join(outDir, 'news.json'), tempAppData.news);
   writeCleanJson(path.join(outDir, 'schedule-matchup.json'), scheduleMatchupJson);

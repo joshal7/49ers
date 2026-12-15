@@ -35,6 +35,7 @@ import {
   runPlayoffMonteCarlo
 } from '../../src/engine/playoffMonteCarlo.js';
 import { extractLiveScoreboardMap } from '../../src/engine/teamDeepDiveEngine.js';
+import { computeAll32LeagueHealthBenchmarks } from '../../src/engine/rosterHealthTrendEngine.js';
 
 const UA_HEADERS = {
   'User-Agent':
@@ -1007,6 +1008,13 @@ export async function syncAll32TeamsSeasonalPlayoffData({
     });
   }
 
+  // Sync 32-team impact-weighted league health benchmarks into every team's `health.json`
+  const healthBenchRes = syncAll32TeamsLeagueHealthBenchmarks({
+    rootDir,
+    seasonYear,
+    teams
+  });
+
   // Update `data/league/meta.json` cleanly preserving existing trade counts
   const leagueMetaPath = path.join(rootDir, 'data', 'league', 'meta.json');
   const existingLeagueMeta = readJsonSafe(leagueMetaPath) || {};
@@ -1022,7 +1030,8 @@ export async function syncAll32TeamsSeasonalPlayoffData({
         standingsCount: standingsByAbbr.size,
         completedLeagueGames: completedGames.length,
         remainingLeagueGames: remainingGames.length,
-        syncedTeamsCount: updatedSummaries.length
+        syncedTeamsCount: updatedSummaries.length,
+        leagueHealthAvgCurrent: healthBenchRes.benchmark.leagueAvgCurrent
       },
       null,
       2
@@ -1037,6 +1046,52 @@ export async function syncAll32TeamsSeasonalPlayoffData({
     injuryAdjustmentsCount: Object.keys(injuryAdjustmentsByTeam).length,
     preseasonPriorsCount: Object.keys(preseasonPriors).length,
     teamsUpdated: updatedSummaries.length,
+    leagueHealthAvgCurrent: healthBenchRes.benchmark.leagueAvgCurrent,
     summaries: updatedSummaries
   };
+}
+
+/**
+ * Computes and writes the 32-team impact-weighted `leagueHealthBenchmark` across
+ * ALL 32 clubs' `health.json` files so every team's Roster Health Trend chart correlates
+ * directly against real NFL weekly averages and 1-32 league rankings.
+ */
+export function syncAll32TeamsLeagueHealthBenchmarks({
+  rootDir,
+  seasonYear = 2026,
+  teams = ALL_NFL_TEAMS
+} = {}) {
+  const allBundles = [];
+  for (const team of ALL_NFL_TEAMS) {
+    const dir = getTeamDataDir(rootDir, team);
+    const roster = readJsonSafe(path.join(dir, 'roster.json'));
+    const depthChart = readJsonSafe(path.join(dir, 'depth-chart.json'));
+    const health = readJsonSafe(path.join(dir, 'health.json'));
+    const scheduleMatchup = readJsonSafe(path.join(dir, 'schedule-matchup.json'));
+    if (!roster || !health) continue;
+    allBundles.push({
+      abbr: normalizeAnyTeamAbbr(team.abbr),
+      slug: team.slug,
+      roster,
+      depthChart,
+      health,
+      scheduleMatchup
+    });
+  }
+
+  const benchmark = computeAll32LeagueHealthBenchmarks(allBundles, { seasonYear });
+  let updated = 0;
+  for (const team of teams) {
+    const dir = getTeamDataDir(rootDir, team);
+    const healthPath = path.join(dir, 'health.json');
+    const existing = readJsonSafe(healthPath);
+    if (!existing) continue;
+    const nextHealth = {
+      ...existing,
+      leagueHealthBenchmark: benchmark
+    };
+    fs.writeFileSync(healthPath, JSON.stringify(nextHealth, null, 2));
+    updated += 1;
+  }
+  return { updated, benchmark };
 }
