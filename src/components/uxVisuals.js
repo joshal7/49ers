@@ -109,26 +109,39 @@ export function buildWeeklyTeamHealthSeries(appData = null) {
     .sort((a, b) => Number(a.week) - Number(b.week));
 
   const series = [];
-  // Build empirical weekly availability score from starter snap participation across completed weeks
+  // Build empirical weekly availability score on a consistent apples-to-apples denominator across completed weeks + current week:
+  // Key contributor pool = active high-snap regulars (>=35% snap share) + IR players who logged snaps or started.
   const keyPool = players.filter(p => (p.primarySnapPct || 0) >= 35 || p.rosterBucket === 'ir');
-  const baselinePoolSize = Math.max(18, Math.min(24, keyPool.length || 22));
+  const poolSize = Math.max(1, keyPool.length);
 
   for (const g of completedReg) {
     const wk = Number(g.week);
     let playedKey = 0;
-    let trackedAny = 0;
     for (const p of keyPool) {
-      const snaps = Array.isArray(p.weeklySnaps) ? p.weeklySnaps : [];
-      const row = snaps.find(s => Number(s?.week || s?.wk) === wk);
+      const log26 = Array.isArray(p.weeklyLog2026) ? p.weeklyLog2026 : [];
+      const legacySnaps = Array.isArray(p.weeklySnaps) ? p.weeklySnaps : [];
+      const row =
+        log26.find(s => Number(s?.wk ?? s?.week) === wk) ||
+        legacySnaps.find(s => Number(s?.week ?? s?.wk) === wk);
       if (row) {
-        trackedAny += 1;
-        if (Number(row.offPct || row.defPct || row.snapPct || row.pct || 0) > 0) {
+        const snapTotal =
+          Number(row.oSn || 0) +
+          Number(row.dSn || 0) +
+          Number(row.sSn || 0) +
+          Number(row.oPct || 0) +
+          Number(row.dPct || 0) +
+          Number(row.sPct || 0) +
+          Number(row.offPct || 0) +
+          Number(row.defPct || 0) +
+          Number(row.snapPct || 0) +
+          Number(row.pct || 0);
+        if (snapTotal > 0) {
           playedKey += 1;
         }
       }
     }
-    if (trackedAny >= 6) {
-      const score = clamp(Math.round((playedKey / Math.max(1, Math.min(trackedAny, baselinePoolSize))) * 100), 42, 100);
+    if (playedKey >= 6) {
+      const score = clamp(Math.round((playedKey / poolSize) * 100), 35, 100);
       series.push({
         wk,
         label: `W${wk}`,
@@ -139,17 +152,25 @@ export function buildWeeklyTeamHealthSeries(appData = null) {
     }
   }
 
-  // Append current week's live computed health availability score
-  const pr = Array.isArray(appData?.health?.practiceReport) ? appData.health.practiceReport : [];
-  const ir = Array.isArray(appData?.health?.irAndReserveTracker) ? appData.health.irAndReserveTracker : [];
+  // Append current week's projected availability on the EXACT SAME keyPool denominator (zero scale mismatch!)
+  const prById = new Map(
+    (Array.isArray(appData?.health?.practiceReport) ? appData.health.practiceReport : [])
+      .filter(p => p?.playerId != null)
+      .map(p => [String(p.playerId), p])
+  );
   const curWk = Number(appData?.health?.week || appData?.meta?.currentWeek || (series[series.length - 1]?.wk || 0) + 1);
-  const outCount = pr.filter(p => Number(p?.playProbabilityPct ?? 90) <= 25).length;
-  const qCount = pr.filter(p => {
-    const pct = Number(p?.playProbabilityPct ?? 90);
-    return pct > 25 && pct < 80;
-  }).length;
-  const irPenalty = Math.min(18, ir.length * 2.2);
-  const curScore = clamp(Math.round(100 - outCount * 5.5 - qCount * 2.2 - irPenalty), 40, 99);
+  let expectedAvail = 0;
+  for (const p of keyPool) {
+    if (p.rosterBucket === 'ir') {
+      const pct = Number(p.health?.playProbabilityPct ?? 0);
+      expectedAvail += clamp(pct, 0, 100) / 100;
+      continue;
+    }
+    const prRow = prById.get(String(p.id));
+    const pct = Number(prRow?.playProbabilityPct ?? p.health?.playProbabilityPct ?? 98);
+    expectedAvail += clamp(pct, 0, 100) / 100;
+  }
+  const curScore = clamp(Math.round((expectedAvail / poolSize) * 100), 35, 100);
 
   if (series.length === 0 || series[series.length - 1].wk < curWk) {
     series.push({
@@ -241,16 +262,35 @@ export function renderHealthAvailabilityTrendSvg(appData = null) {
    3. 4-GAME IR RETURN PROGRESS TRACKER
    ========================================================================== */
 
-export function renderIrProgressTrackerHtml(ir = {}, currentWeek = 1) {
+export function renderIrProgressTrackerHtml(ir = {}, currentWeek = 1, schedule = []) {
   if (!ir || ir.isSeasonEnding || /^out for (?:the )?(?:\d{4} )?season\b/i.test(String(ir.projectedReturnWeek || ''))) {
     return '';
   }
   const eligWk = Number(ir.earliestEligibleWeek || 0);
   if (!eligWk) return '';
   const curWk = Math.max(1, Number(currentWeek || 1));
-  const remaining = Math.max(0, eligWk - curWk);
-  const completed = clamp(4 - remaining, 0, 4);
-  const isEligible = remaining === 0;
+  const isEligible = curWk >= eligWk;
+  let completed = 4;
+  if (!isEligible) {
+    const byeWeeks = new Set(
+      (Array.isArray(schedule) ? schedule : [])
+        .filter(g => g && g.seasonType === 'REG' && g.isByeWeek && Number(g.week) > 0)
+        .map(g => Number(g.week))
+    );
+    if (Number.isFinite(Number(ir.placedBeforeWeek)) && Number(ir.placedBeforeWeek) > 0) {
+      let served = 0;
+      for (let w = Number(ir.placedBeforeWeek); w < curWk; w++) {
+        if (!byeWeeks.has(w)) served += 1;
+      }
+      completed = clamp(served, 0, 4);
+    } else {
+      let remGames = 0;
+      for (let w = curWk; w < eligWk; w++) {
+        if (!byeWeeks.has(w)) remGames += 1;
+      }
+      completed = clamp(4 - remGames, 0, 4);
+    }
+  }
   const statusLabel = ir.isPracticeWindowOpen
     ? '21-Day Window Open'
     : isEligible
@@ -629,34 +669,45 @@ export function renderCareerTrajectorySparklineSvg(seasons = [], position = '') 
   const ordered = [...seasons].sort((a, b) => Number(a.season || 0) - Number(b.season || 0));
   const pos = String(position || '').toUpperCase();
 
+  const readPassYds = s => Number(s?.passing?.yards ?? s?.passYds ?? s?.passingYards ?? 0);
+  const readRushYds = s => Number(s?.rushing?.yards ?? s?.rushYds ?? s?.rushingYards ?? 0);
+  const readRecYds = s => Number(s?.receiving?.yards ?? s?.recYds ?? s?.receivingYards ?? 0);
+  const readSacks = s => Number(s?.defense?.sacks ?? s?.sacks ?? 0);
+  const readTackles = s => Number(s?.defense?.totalTackles ?? s?.tackles ?? s?.combTackles ?? 0);
+  const readFgMade = s => Number(s?.kicking?.fgMade ?? s?.fgMade ?? 0);
+
   let metricKey = 'games';
   let metricLabel = 'Games Played';
   if (pos === 'QB') {
-    metricKey = ordered.some(s => Number(s.passYds || s.passingYards || 0) > 0) ? 'passYds' : 'games';
+    metricKey = ordered.some(s => readPassYds(s) > 0) ? 'passYds' : 'games';
     metricLabel = metricKey === 'passYds' ? 'Passing Yards' : 'Games Played';
   } else if (['RB', 'FB'].includes(pos)) {
-    metricKey = ordered.some(s => Number(s.rushYds || s.rushingYards || 0) > 0) ? 'rushYds' : 'games';
+    metricKey = ordered.some(s => readRushYds(s) > 0) ? 'rushYds' : 'games';
     metricLabel = metricKey === 'rushYds' ? 'Rushing Yards' : 'Games Played';
   } else if (['WR', 'TE'].includes(pos)) {
-    metricKey = ordered.some(s => Number(s.recYds || s.receivingYards || 0) > 0) ? 'recYds' : 'games';
+    metricKey = ordered.some(s => readRecYds(s) > 0) ? 'recYds' : 'games';
     metricLabel = metricKey === 'recYds' ? 'Receiving Yards' : 'Games Played';
+  } else if (['K', 'PK'].includes(pos)) {
+    metricKey = ordered.some(s => readFgMade(s) > 0) ? 'fgMade' : 'games';
+    metricLabel = metricKey === 'fgMade' ? 'Field Goals Made' : 'Games Played';
   } else if (['DE', 'DT', 'EDGE', 'DL', 'NT', 'LB', 'ILB', 'OLB', 'CB', 'S', 'FS', 'SS', 'DB'].includes(pos)) {
-    if (ordered.some(s => Number(s.sacks || 0) >= 2)) {
+    if (ordered.some(s => readSacks(s) >= 2)) {
       metricKey = 'sacks';
       metricLabel = 'Sacks';
-    } else if (ordered.some(s => Number(s.tackles || s.combTackles || 0) > 0)) {
+    } else if (ordered.some(s => readTackles(s) > 0)) {
       metricKey = 'tackles';
       metricLabel = 'Tackles';
     }
   }
 
   const getVal = s => {
-    if (metricKey === 'passYds') return Number(s.passYds ?? s.passingYards ?? 0);
-    if (metricKey === 'rushYds') return Number(s.rushYds ?? s.rushingYards ?? 0);
-    if (metricKey === 'recYds') return Number(s.recYds ?? s.receivingYards ?? 0);
-    if (metricKey === 'sacks') return Number(s.sacks ?? 0);
-    if (metricKey === 'tackles') return Number(s.tackles ?? s.combTackles ?? 0);
-    return Number(s.games ?? s.gp ?? 0);
+    if (metricKey === 'passYds') return readPassYds(s);
+    if (metricKey === 'rushYds') return readRushYds(s);
+    if (metricKey === 'recYds') return readRecYds(s);
+    if (metricKey === 'sacks') return readSacks(s);
+    if (metricKey === 'tackles') return readTackles(s);
+    if (metricKey === 'fgMade') return readFgMade(s);
+    return Number(s?.games ?? s?.gp ?? 0);
   };
 
   const vals = ordered.map(getVal);
@@ -777,6 +828,7 @@ export function renderDualSpiderChartSvg(profileA = null, profileB = null, nameA
 
 export function renderPlayerCompareSheetHtml({
   playerA,
+  playerATeamAbbr = '',
   playerB = null,
   playerBTeamAbbr = '',
   playerBLoading = false,
@@ -786,8 +838,8 @@ export function renderPlayerCompareSheetHtml({
   shareCopied = false
 }) {
   const activeTeam = getActiveTeamConfig();
-  const teamA = activeTeam.abbr;
-  const teamB = playerBTeamAbbr || teamA;
+  const teamA = String(playerATeamAbbr || activeTeam.abbr).toUpperCase();
+  const teamB = String(playerBTeamAbbr || activeTeam.abbr).toUpperCase();
 
   const pickerHtml = `
     <div class="vs-picker-panel" data-vs-picker="true">
@@ -872,10 +924,18 @@ export function renderPlayerCompareSheetHtml({
   // Build head-to-head comparison metrics with automatic winner highlighting
   const extractCoreMetrics = p => {
     const prof = p?.statProfile2026 || {};
-    const rows = [...(prof.standardRows || []), ...(prof.advancedRows || [])];
+    const sectionRows = Array.isArray(prof.sections)
+      ? prof.sections.flatMap(sec => [...(sec?.coreRows || []), ...(sec?.expandedRows || [])])
+      : [];
+    const rows = [
+      ...sectionRows,
+      ...(Array.isArray(prof.standardRows) ? prof.standardRows : []),
+      ...(Array.isArray(prof.advancedRows) ? prof.advancedRows : [])
+    ];
     const map = new Map();
     for (const r of rows) {
-      if (r?.label) map.set(String(r.label).toLowerCase(), r);
+      const k = r?.key ? String(r.key).toLowerCase() : r?.label ? String(r.label).toLowerCase() : '';
+      if (k && !map.has(k)) map.set(k, r);
     }
     return map;
   };
@@ -929,21 +989,29 @@ export function renderPlayerCompareSheetHtml({
     });
   }
 
-  // Add up to 5 overlapping 2026 statistical rows (using rank comparison so lower rank = winner!)
-  let addedStats = 0;
+  // Add up to 6 overlapping 2026 statistical rows (prioritize EPA/efficiency & headline volume; compare raw value + higherIsBetter, or rank)
+  const overlapCandidates = [];
   for (const [key, rA] of mapA.entries()) {
-    if (addedStats >= 5) break;
     const rB = mapB.get(key);
     if (!rB) continue;
+    const lbl = String(rA.label || '').toLowerCase();
+    let prio = 1;
+    if (/epa|cpoe|ryoe|qbr|passer rating|yards \/ game|yards\/route|pressure|success/i.test(lbl)) prio = 3;
+    else if (/yards|touchdowns|tds|sacks|interceptions|tackles|tfl|receptions|completion/i.test(lbl)) prio = 2;
+    overlapCandidates.push({ rA, rB, prio });
+  }
+  overlapCandidates.sort((a, b) => b.prio - a.prio);
+  for (const { rA, rB } of overlapCandidates.slice(0, 6)) {
+    const hasValues = Number.isFinite(Number(rA.value)) && Number.isFinite(Number(rB.value));
+    const hasRanks = Number.isFinite(Number(rA.rank)) && Number.isFinite(Number(rB.rank));
     compRows.push({
       label: rA.label,
       aDisp: rA.displayValue,
       bDisp: rB.displayValue,
-      aNum: Number.isFinite(Number(rA.rank)) ? Number(rA.rank) : null,
-      bNum: Number.isFinite(Number(rB.rank)) ? Number(rB.rank) : null,
-      higherBetter: false // lower rank # is better!
+      aNum: hasValues ? Number(rA.value) : hasRanks ? Number(rA.rank) : null,
+      bNum: hasValues ? Number(rB.value) : hasRanks ? Number(rB.rank) : null,
+      higherBetter: hasValues ? rA.higherIsBetter !== false : false
     });
-    addedStats += 1;
   }
 
   const dualSpiderHtml = renderDualSpiderChartSvg(playerA.spiderProfile, playerB.spiderProfile, playerA.name, playerB.name);
@@ -1019,8 +1087,6 @@ export function renderCapHorizonBarChartSvg({
       simSpace = Number(simCapResult.summary.updatedCapSpace);
     } else if (hasMoves && y === String(Number(baseSimYr) + 1) && simCapResult?.summary?.updatedNextYearCapSpace != null) {
       simSpace = Number(simCapResult.summary.updatedNextYearCapSpace);
-    } else if (hasMoves && Number(y) > Number(baseSimYr) + 1 && deltaNext !== 0) {
-      simSpace = baseSpace + Math.round(deltaNext * 0.45);
     }
     return { year: y, baseSpace, simSpace, isSelected: y === selectedYrKey };
   });
@@ -1296,15 +1362,25 @@ export function renderConferenceBracketHtml(matchups = [], { conf = 'NFC', activ
       <div class="bracket-wc-grid">
         ${wcGames
           .map(m => {
-            const nums = String(m.label || '').match(/\d+/g) || ['7', '2'];
-            const lowSeed = nums[0] || '7';
-            const highSeed = nums[1] || '2';
-            const hasAct = m.low?.abbr === activeAbbr || m.high?.abbr === activeAbbr;
+            const labelNums = (String(m.label || '').match(/\d+/g) || []).map(Number).filter(Number.isFinite);
+            const fallbackHigh = labelNums.length >= 2 ? Math.min(...labelNums) : 2;
+            const fallbackLow = labelNums.length >= 2 ? Math.max(...labelNums) : 7;
+            // Always source authoritative seeds from the team objects first (m.low is the visiting lower seed #5/#6/#7; m.high is the hosting higher seed #2/#3/#4).
+            let lowTeam = m.low;
+            let highTeam = m.high;
+            let lowSeed = Number.isFinite(Number(lowTeam?.seed)) ? Number(lowTeam.seed) : fallbackLow;
+            let highSeed = Number.isFinite(Number(highTeam?.seed)) ? Number(highTeam.seed) : fallbackHigh;
+            if (lowSeed < highSeed) {
+              // Defensive self-heal: ensure visiting lower seed (larger seed number) is always top & hosting higher seed (smaller seed number) is bottom
+              [lowTeam, highTeam] = [highTeam, lowTeam];
+              [lowSeed, highSeed] = [highSeed, lowSeed];
+            }
+            const hasAct = lowTeam?.abbr === activeAbbr || highTeam?.abbr === activeAbbr;
             return `
-              <div class="bracket-wc-card ${hasAct ? 'is-active' : ''}">
+              <div class="bracket-wc-card ${hasAct ? 'is-active' : ''}" data-wc-matchup="${lowSeed}-at-${highSeed}">
                 <div class="bracket-wc-label mono">Wild Card · #${lowSeed} @ #${highSeed}</div>
-                ${renderTeamChip(m.low, lowSeed)}
-                ${renderTeamChip(m.high, highSeed)}
+                ${renderTeamChip(lowTeam, lowSeed)}
+                ${renderTeamChip(highTeam, highSeed)}
               </div>
             `;
           })
@@ -1314,26 +1390,45 @@ export function renderConferenceBracketHtml(matchups = [], { conf = 'NFC', activ
   `;
 }
 
-export function computePlayoffScenarioPreset(rootingGames = [], activeAbbr = 'SF', preset = 'wins_out') {
+export function computePlayoffScenarioPreset(
+  rootingGames = [],
+  activeAbbr = 'SF',
+  preset = 'wins_out',
+  powerRatingsByAbbr = null
+) {
   const overrides = {};
   const list = Array.isArray(rootingGames) ? rootingGames : [];
+  const normActive = String(activeAbbr || 'SF').toUpperCase();
   for (const g of list) {
-    if (!g?.gameId) continue;
-    const isTeamGame = g.is49ersGame || g.home === activeAbbr || g.away === activeAbbr;
+    const gid = g?.gameId || g?.id;
+    if (!gid) continue;
+    const home = String(g.home || '').toUpperCase();
+    const away = String(g.away || '').toUpperCase();
+    const isTeamGame = home === normActive || away === normActive;
     if (preset === 'wins_out') {
       if (isTeamGame) {
-        overrides[g.gameId] = g.home === activeAbbr ? 'HOME' : 'AWAY';
+        overrides[gid] = home === normActive ? 'HOME' : 'AWAY';
       }
     } else if (preset === 'best_case') {
       if (g.recommendedWinner === 'HOME' || g.recommendedWinner === 'AWAY') {
-        overrides[g.gameId] = g.recommendedWinner;
+        overrides[gid] = g.recommendedWinner;
       } else if (isTeamGame) {
-        overrides[g.gameId] = g.home === activeAbbr ? 'HOME' : 'AWAY';
+        overrides[gid] = home === normActive ? 'HOME' : 'AWAY';
       }
     } else if (preset === 'chalk') {
-      // Pick higher-rated / home favorite
-      const fav = g.favoriteSide || (Number(g.homeWinProb ?? 0.52) >= 0.5 ? 'HOME' : 'AWAY');
-      overrides[g.gameId] = fav;
+      let fav = g.favoriteSide || null;
+      if (!fav && Number.isFinite(Number(g.homeWinProbPct))) {
+        fav = Number(g.homeWinProbPct) >= 50 ? 'HOME' : 'AWAY';
+      } else if (!fav && Number.isFinite(Number(g.homeWinProb))) {
+        const p = Number(g.homeWinProb);
+        fav = (p > 1 ? p : p * 100) >= 50 ? 'HOME' : 'AWAY';
+      } else if (!fav && powerRatingsByAbbr) {
+        const rH = Number(powerRatingsByAbbr.get?.(home) ?? powerRatingsByAbbr[home] ?? 1500);
+        const rA = Number(powerRatingsByAbbr.get?.(away) ?? powerRatingsByAbbr[away] ?? 1500);
+        const hfa = g.neutral ? 0 : 48;
+        fav = rH + hfa >= rA ? 'HOME' : 'AWAY';
+      }
+      overrides[gid] = fav || 'HOME';
     }
   }
   return overrides;

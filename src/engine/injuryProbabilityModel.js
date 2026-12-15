@@ -1230,7 +1230,56 @@ export function hasPlacedOnIrSignal(
   return false;
 }
 
-function hasAffirmativeRuledOutSignal(
+export const DIAGNOSTIC_RULED_OUT_OBJECT_RE =
+  /\bruled\s+out\s+(?:a\s+|an\s+|any\s+|the\s+(?:possibility|risk|fear|chance)\s+of\s+(?:a\s+|an\s+)?|all\s+)?(?:major\s+|serious\s+|significant\s+|severe\s+|structural\s+|season[- ]ending\s+|long[- ]term\s+)?(?:torn\s+|ruptured\s+|broken\s+|fractured\s+|dislocated\s+|sprained\s+|strained\s+)?(?:acl|mcl|pcl|lcl|achilles|meniscus|labrum|patellar|pectoral|pec|ligament|tendon|bone|collarbone|clavicle|fibula|tibia|foot|ankle|knee|wrist|hand|rib|ribs|shoulder|concussion|head\s+injury|tear|rupture|fracture|break|dislocation|structural\s+damage|damage|surgery|major\s+injury|serious\s+injury|significant\s+injury|season[- ]ending\s+injury|setback|anything\s+(?:major|serious|structural))\b/gi;
+
+const FUTURE_TEMPORAL_HORIZON_BASE_RE =
+  /\b(?:next\s+week|the\s+following\s+week|in\s+the\s+coming\s+weeks?|in\s+(?:a\s+couple\s+(?:of\s+)?|two|2|three|3|several)\s+weeks?|later\s+this\s+month|next\s+(?:monday|tuesday|wednesday|thursday|friday|saturday)|in\s+(?:the\s+)?(?:playoffs?|postseason)|for\s+(?:the\s+)?(?:playoffs?|postseason))\b/i;
+
+const BYE_NEXT_WEEK_EXEMPTION_RE =
+  /\b(?:following|coming\s+off|after)\s+(?:the\s+|their\s+|his\s+|[a-z']+['’]s\s+)?bye\b/i;
+
+function hasFutureTemporalHorizon(text = '', currentWeek = null, { allowByeNextWeek = false } = {}) {
+  const s = String(text || '');
+  if (!s) return false;
+  if (FUTURE_TEMPORAL_HORIZON_BASE_RE.test(s)) {
+    if (allowByeNextWeek && /\bnext\s+week\b/i.test(s) && BYE_NEXT_WEEK_EXEMPTION_RE.test(s)) {
+      // e.g. "on track to play next week following their bye" refers to the upcoming game
+    } else {
+      return true;
+    }
+  }
+  const curWk = Number.isFinite(Number(currentWeek)) && Number(currentWeek) > 0 ? Number(currentWeek) : null;
+  if (curWk !== null) {
+    const wkMatches = [
+      ...s.matchAll(
+        /\b(?:in|for|until|by|ahead\s+of|starting|beginning|targeting|eyeing|aiming\s+for)\s+week\s*(\d{1,2})\b/gi
+      )
+    ];
+    if (wkMatches.some(m => Number(m[1]) > curWk)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+const NEGATED_OR_PREVENTIVE_SETBACK_SCRUB_RE = new RegExp(
+  `\\b(?:no|without\\s+(?:a|an|any)|avoid(?:s|ed|ing)?\\s+(?:a|an|any)|free\\s+of|barring\\s+(?:a|an|any)|prevent(?:s|ed|ing)?\\s+(?:a|an|any)|risk\\s+of\\s+(?:a|an|any)|fear\\s+of\\s+(?:a|an|any)|(?:if|should)\\s+(?:he|she|they)\\s+(?:suffer|have|experience)s?\\s+(?:a|an|any)|(?:didn['’]?t|did\\s+not|doesn['’]?t|does\\s+not|hasn['’]?t|has\\s+not|haven['’]?t|have\\s+not|won['’]?t|will\\s+not)\\s+(?:suffer|have|experience)\\s+(?:a|an|any)|not\\s+(?:a|an|any))\\s+(?:late[- ]week\\s+|new\\s+|further\\s+|major\\s+|significant\\s+)?setbacks?\\b`,
+  'gi'
+);
+
+const NEGATED_OR_PREVENTIVE_REAGGRAVATION_SCRUB_RE = new RegExp(
+  `\\b(?:without|avoid(?:s|ed|ing)?|prevent(?:s|ed|ing)?|no\\s+sign\\s+of|no\\s+risk\\s+of|risk\\s+of|fear\\s+of|hoping\\s+not\\s+to|trying\\s+not\\s+to|not\\s+to|(?:not|${NEG_CONTRACTION_SRC}|did\\s+not|does\\s+not|has\\s+not|have\\s+not|will\\s+not|never)\\s+(?:yet\\s+)?)\\s*(?:re-?aggravat(?:e|ed|es|ing|ion)|aggravat(?:e|ed|es|ing|ion))\\b`,
+  'gi'
+);
+
+function scrubNegatedSetbackAndReaggravation(text = '') {
+  return String(text || '')
+    .replace(NEGATED_OR_PREVENTIVE_SETBACK_SCRUB_RE, 'clear')
+    .replace(NEGATED_OR_PREVENTIVE_REAGGRAVATION_SCRUB_RE, 'clear');
+}
+
+export function hasAffirmativeRuledOutSignal(
   beatNote = '',
   { currentWeek = null, lastCompletedWeek = null, playerName = '', rosterPlayerNames = [] } = {}
 ) {
@@ -1249,16 +1298,17 @@ function hasAffirmativeRuledOutSignal(
   // or "after being ruled out for Sunday's win") never fires a current-week RULED_OUT_WEEK clamp!
   const norm = stripInitialAndHonorificDots(beatNote);
   const sentences = norm
-    .split(/(?:(?<![0-9])[.!?]+(?=\s|$)|\n+)/)
+    .split(/(?:(?<![0-9])[.!]+(?=\s|$)|(?<=\?)(?=\s|$)|\n+)/)
     .map(s => s.trim())
     .filter(Boolean);
 
   for (const sent of sentences) {
+    if (/\?\s*$/.test(sent)) continue;
     // Skip in-game remainder rulings ("ruled out for the rest/remainder of the game")
-    const scrubbedRemainder = sent.replace(
-      /\bruled\s+out\s+for\s+the\s+(?:rest|remainder)\s+of\b[^.;,]*/gi,
-      'exited prior game'
-    );
+    // AND medical diagnostic exclusions ("MRI ruled out a torn ACL", "X-rays ruled out a fracture")!
+    const scrubbedRemainder = sent
+      .replace(DIAGNOSTIC_RULED_OUT_OBJECT_RE, 'cleared medical test')
+      .replace(/\bruled\s+out\s+for\s+the\s+(?:rest|remainder)\s+of\b[^.;,]*/gi, 'exited prior game');
 
     // Check whether this sentence is explicitly about a completed past game / prior week
     const explicitlyTargetsCurrentWeek = Boolean(
@@ -1290,7 +1340,7 @@ function hasAffirmativeRuledOutSignal(
           scrubbedRemainder
         )) &&
       !new RegExp(
-        `\\b(?:not|${NEG_CONTRACTION_SRC}|hasn['’]?t\\s+been|has\\s+not\\s+been|haven['’]?t|never|neither\\b[^.;]{0,45}|won['’]?t|will\\s+not|yet\\s+to)\\s*(?:yet\\s+)?(?:been\\s+)?rule(?:d|s)?(?:\\s+[^.;,!?]{1,40})?\\s+out\\b`,
+        `\\b(?:not|${NEG_CONTRACTION_SRC}|hasn['’]?t\\s+been|has\\s+not\\s+been|haven['’]?t|never|neither\\b[^.;]{0,45}|won['’]?t|will\\s+not|yet\\s+to|could|might|may|would|should|avoid(?:s|ed|ing)?\\s+being|escap(?:e|es|ed|ing)\\s+being|in\\s+danger\\s+of\\s+being)\\s*(?:yet\\s+)?(?:been\\s+|be\\s+)?rule(?:d|s)?(?:\\s+[^.;,!?]{1,40})?\\s+out\\b|\\b(?:if|whether|unless)\\b[^.;]{0,36}\\brule(?:d|s)?\\b[^.;]{0,24}\\bout\\b`,
         'i'
       ).test(scrubbedRemainder)
     ) {
@@ -1300,16 +1350,20 @@ function hasAffirmativeRuledOutSignal(
       /\b(?:(?:it\s+(?:now\s+)?)?looks?\s+like|appears?(?:\s+that|\s+like)?|seems?\s+(?:like|that)|sounds?\s+like|likely\s+that|probably|trending\s+toward|in\s+danger\s+of|may|might|could)\b[^.;]{0,48}\b(?:will\s+not|won['’]?t)\s+play\b/i;
     if (
       /\b(?:will not|won['’]?t)\s+play\b/i.test(scrubbedRemainder) &&
-      !/\b(?:if|whether)\s+(?:he|she|they|[a-z'.-]+)\s+(?:will not|won['’]?t)\s+play\b/i.test(scrubbedRemainder) &&
+      !/\b(?:if|whether|unless)\s+(?:he|she|they|[a-z'.-]+)\s+(?:will not|won['’]?t)\s+play\b/i.test(scrubbedRemainder) &&
+      !/\b(?:will not|won['’]?t)\s+play\s+(?:a\s+full|every|all|100%|special\s+teams)\b/i.test(scrubbedRemainder) &&
       !HEDGED_DOUBTFUL_WILL_NOT_PLAY_RE.test(scrubbedRemainder)
     ) {
       return true;
     }
     const HEDGED_WILL_MISS_RE =
       /\b(?:(?:it\s+(?:now\s+)?)?looks?\s+like|appears?(?:\s+that|\s+like)?|seems?\s+(?:like|that)|sounds?\s+like|likely\s+that|probably)\b[^.;]{0,48}\bwill\s+miss\b/i;
+    const WILL_MISS_PRACTICE_ONLY_RE =
+      /\bwill\s+miss\s+(?:(?:monday|tuesday|wednesday|thursday|friday|saturday|today|tomorrow)(?:['’]?s)?\s+|(?:a|an|another|his|their|the|some|a\s+few|a\s+couple(?:\s+of)?|at\s+least\s+one|start\s+of|portion\s+of|time\s+(?:at|in))\s+){0,3}(?:practices?|walk[- ]?throughs?|sessions?|drills?|meetings?|reps|snaps|plays|warm[- ]?ups?|training\s+camp)\b/i;
     if (
       /\bwill miss\s+/i.test(scrubbedRemainder) &&
-      !/\b(?:neither\b[^.;]{0,50}\bwill miss|(?:unlikely|doubtful|not|never)\b[^.;]{0,28}\bwill miss|won['’]?t miss|will not miss)\b/i.test(
+      !WILL_MISS_PRACTICE_ONLY_RE.test(scrubbedRemainder) &&
+      !/\b(?:neither\b[^.;]{0,50}\bwill miss|(?:unlikely|doubtful|not|never|if|whether|unless)\b[^.;]{0,36}\bwill miss|won['’]?t miss|will not miss)\b/i.test(
         scrubbedRemainder
       ) &&
       !HEDGED_WILL_MISS_RE.test(scrubbedRemainder)
@@ -1326,30 +1380,45 @@ function stripInitialAndHonorificDots(str = '') {
     .replace(/\b(jr|sr|st|dr|mr|mrs|ms|vs|approx|qtr|min|sec|mon|tue|tues|wed|thu|thurs|fri|sat|sun|jan|feb|mar|apr|aug|sept|sep|oct|nov|dec)\./gi, '$1');
 }
 
+const WINDOW_DEFINITELY_NOT_OPENING_RE = new RegExp(
+  `\\b(?:(?:will not|won['’]?t|is not going to|isn['’]?t going to|are not going to|aren['’]?t going to|not going to|aren['’]?t|isn['’]?t|do not plan to|don['’]?t plan to|does not plan to|doesn['’]?t plan to|not expected to|isn['’]?t expected to|unlikely to|no plans to|decided against|opted against|not)\\s+(?:open(?:ing)?|(?:have|see|se|get)\\s+(?:his|her|the|their)\\s+(?:21-day\\s+|ir\\s+|injured\\s+reserve\\s+|pup\\s+)?(?:practice\\s+|return\\s+)?window\\s+opened)\\b[^.;]{0,58}\\b(?:21-day|practice|return|ir|injured reserve)?\\s*window|(?:21-day|practice|return)\\s+window\\s+(?:(?:will not|won['’]?t|is not going to|isn['’]?t going to|is not expected to|isn['’]?t expected to|unlikely to)\\s+(?:be\\s+)?open(?:ed)?|remains?\\s+closed|is\\s+still\\s+closed)|not\\s+(?:yet\\s+)?ready\\s+to\\s+(?:open\\b[^.;]{0,36}\\bwindow|return\\s+to\\s+practice))\\b`,
+  'i'
+);
+
 export function hasWindowDefinitelyNotOpeningSignal(beatNote = '') {
   if (!beatNote) return false;
   const norm = stripInitialAndHonorificDots(beatNote);
-  return (
-    /\b(?:(?:will not|won['’]?t|is not going to|isn['’]?t going to|are not going to|aren['’]?t going to|not going to|aren['’]?t|isn['’]?t|do not plan to|don['’]?t plan to|does not plan to|doesn['’]?t plan to|not expected to|isn['’]?t expected to|no plans to|decided against|opted against)\s+open(?:ing)?\b[^.;]{0,58}\b(?:21-day|practice|return|ir|injured reserve)?\s*window|(?:21-day|practice|return)\s+window\s+(?:will not|won['’]?t|is not going to|isn['’]?t going to|is not expected to|isn['’]?t expected to)\s+(?:be\s+)?open(?:ed)?|not\s+(?:yet\s+)?ready\s+to\s+(?:open\b[^.;]{0,36}\bwindow|return\s+to\s+practice))\b/i.test(
-      norm
-    )
-  );
+  const sentences = norm
+    .split(/(?:(?<![0-9])[.!]+(?=\s|$)|(?<=\?)(?=\s|$)|\n+|;)/)
+    .map(s => s.trim())
+    .filter(Boolean);
+  for (const sent of sentences) {
+    if (/\?\s*$/.test(sent)) continue;
+    if (/\b(?:if|whether|unless)\b[^.;]{0,42}\b(?:open(?:s|ed|ing)?|window)\b/i.test(sent)) continue;
+    if (WINDOW_DEFINITELY_NOT_OPENING_RE.test(sent)) return true;
+  }
+  return false;
 }
 
 const CONFIRMED_OPEN_21D_WINDOW_AFFIRM_RE =
-  /\b(?:designated\b[^.;]{0,80}\b(?:to|for)\s+return\b|opened\s+(?:the\s+|his\s+)?(?:[a-z0-9' -]{0,36}\s+)?(?:21-day\s+|injured\s+reserve\s+|ir\s+|pup\s+)?practice\s+window\b|(?:21-day\s+|injured\s+reserve\s+|ir\s+|pup\s+)?practice\s+window\s+(?:has\s+been\s+|was\s+|is\s+(?:now\s+)?)?opened\b|21-day\s+window\s+(?:has\s+been\s+|was\s+|is\s+(?:now\s+)?)?opened\b|had\s+his\s+(?:21-day\s+)?(?:practice\s+)?window\s+opened\b)/i;
+  /\b(?:designated\b[^.;]{0,80}\b(?:to|for)\s+return\b|(?:officially\s+|has\s+|have\s+)?opened\s+(?:the\s+|his\s+|her\s+)?(?:[a-z0-9' -]{0,36}\s+)?(?:21-day\s+|injured\s+reserve\s+|ir\s+|pup\s+)?(?:practice|return)\s+window\b|(?:21-day\s+|injured\s+reserve\s+|ir\s+|pup\s+)?(?:practice|return)\s+window\s+(?:(?:has\s+been\s+|was\s+|is\s+(?:now\s+|officially\s+)?)?opened|is\s+(?:now\s+|officially\s+)?open)\b|21-day\s+window\s+(?:(?:has\s+been\s+|was\s+|is\s+(?:now\s+|officially\s+)?)?opened|is\s+(?:now\s+|officially\s+)?open)\b|had\s+(?:his|her|their)\s+(?:21-day\s+|ir\s+|pup\s+)?(?:practice\s+|return\s+)?window\s+opened\b)/i;
 
 const PROSPECTIVE_OR_NEGATED_21D_WINDOW_RE = new RegExp(
   [
-    // Passive-future / infinitive "be designated" ("expected to be designated", "will be designated", "could be designated", "slated to be designated", etc.)
-    `\\b(?:be|being)\\s+designated\\b`,
-    // Prospective, conditional, or negated modifiers before designate/designated/open/opened/have ... window opened
-    `\\b(?:not|n['’]?t|never|yet\\s+to|could|might|may|will|would|should|won['’]?t|will\\s+not|aren['’]?t|isn['’]?t|wasn['’]?t|weren['’]?t|didn['’]?t|doesn['’]?t|don['’]?t|hasn['’]?t|haven['’]?t|hopeful\\s+to|hoping\\s+to|hope(?:s)?\\s+to|plan(?:s|ning)?\\s+(?:to|on)|expect(?:s|ed|ing)?\\s+to|likely\\s+to|unlikely\\s+to|slated\\s+to|projected\\s+to|scheduled\\s+to|set\\s+to|poised\\s+to|aiming\\s+to|looking\\s+to|trying\\s+to|eligible\\s+to|candidate\\s+to|on\\s+track\\s+to|in\\s+line\\s+to|wait(?:ing)?\\s+to|decid(?:e|ing)\\s+(?:whether|when)\\s+to|targeting\\b[^.;]{0,36}\\bto)\\s+(?:yet\\s+)?(?:soon\\s+|eventually\\s+)?(?:been\\s+|be\\s+|have\\s+(?:his|the)\\s+(?:[a-z0-9' -]{0,28}\\s+)?window\\s+)?(?:designat(?:e|ed|ing)|open(?:ed|ing)?)\\b`,
-    // Conditional clauses ("if/whether the team opens/designates...", "before/prior to being designated/opening", "without a designation to return")
-    `\\b(?:if|whether)\\b[^.;]{0,42}\\b(?:designat(?:e|ed|es|ing)|open(?:s|ed|ing)?)\\b`,
+    // Passive-future / infinitive / gerund ("to be designated", "being designated", "to be opened", "being opened")
+    `\\b(?:be|being)\\s+(?:designated|opened)\\b`,
+    // ANY infinitive or gerund verb before "... window opened" (catches "to see/se/get/have/watch his practice window opened", "seeing/getting/having his practice window opened")
+    `\\b(?:to\\s+(?:[a-z']{1,16}\\s+){1,3}|(?:see(?:ing)?|get(?:ting)?|hav(?:e|ing)|watch(?:ing)?)\\s+)(?:his|her|the|their|[a-z'.-]+'s)\\s+(?:[a-z0-9' -]{0,36}\\s+)?window\\s+opened\\b`,
+    // Negated open/opened/designated ("not yet open", "isn't open", "has not opened", "haven't designated", "remains closed")
+    `\\b(?:not|${NEG_CONTRACTION_SRC}|never|no\\s+longer|yet\\s+to|has\\s+not|have\\s+not|had\\s+not|still\\s+not)\\s+(?:yet\\s+)?(?:been\\s+|be\\s+)?(?:designated|opened|open\\b|had\\s+(?:his|her|the)\\s+(?:[a-z0-9' -]{0,28}\\s+)?window\\s+opened)\\b`,
+    `\\b(?:21-day|practice|return)\\s+window\\s+(?:is\\s+|remains?\\s+)?(?:not\\s+(?:yet\\s+)?open|closed|still\\s+closed)\\b`,
+    // Prospective, modal, conditional, or uncertainty leads before designate/open/window within the same clause
+    `\\b(?:could|might|may|will|would|should|hopeful|hoping|hopes?|plan(?:s|ning)?|expect(?:s|ed|ing)?|likely|unlikely|slated|projected|scheduled|set|poised|aiming|looking|trying|targeting|eyeing|eligible|candidate|on\\s+track|in\\s+line|close\\s+to|nearing|approaching|trending\\s+toward|optimistic|wait(?:ing)?|decid(?:e|ing)|needs?|must)\\b[^.;!?]{0,65}\\b(?:designat(?:e|ed|ing)|open(?:s|ed|ing)?\\b[^.;!?]{0,42}\\bwindow|window\\b[^.;!?]{0,28}\\bopen(?:s|ed|ing)?)\\b`,
+    // Conditional / temporal-prerequisite clauses ("if/whether/when/once/until/before/prior to ... designates/opens/window")
+    `\\b(?:if|whether|unless|assuming|when|once|until)\\b[^.;!?]{0,48}\\b(?:designat(?:e|ed|es|ing)|open(?:s|ed|ing)?\\b[^.;!?]{0,36}\\bwindow|window\\b[^.;!?]{0,24}\\b(?:is\\s+)?open(?:s|ed|ing)?)\\b`,
     `\\b(?:without\\s+(?:a\\s+designation\\s+(?:to|for)\\s+return|being\\s+designated|opening)|(?:before|prior\\s+to)\\s+(?:being\\s+designated|opening))\\b`,
     // Explicit "not (yet) ready to return to practice"
-    `\\bnot\\s+(?:yet\\s+)?ready\\s+to\\s+return\\s+to\\s+practice\\b`
+    `\\bnot\\s+(?:yet\\s+)?ready\\s+to\\s+(?:return\\s+to\\s+practice|open\\b[^.;]{0,36}\\bwindow)\\b`
   ].join('|'),
   'i'
 );
@@ -1357,36 +1426,89 @@ const PROSPECTIVE_OR_NEGATED_21D_WINDOW_RE = new RegExp(
 /**
  * Strictly determines whether a beat report, ESPN blurb, or transaction line confirms that an IR/PUP player's
  * 21-day practice window HAS ACTUALLY BEEN OPENED (past/present completed action) — NEVER returning true for
- * prospective/future-week projections like "expected to be designated for return from injured reserve in Week 16"
- * or "could open his practice window next week".
+ * prospective/future-week projections like "expected to be designated for return from injured reserve in Week 16",
+ * "remains on track to se[e] his practice window opened next week ahead of the KC game", or
+ * "could open his practice window next week".
  */
 export function hasConfirmedOpen21DayIrWindowSignal(rawText = '', { currentWeek = null } = {}) {
   const norm = stripInitialAndHonorificDots(String(rawText || '').trim());
   if (!norm) return false;
-  const curWk = Number.isFinite(Number(currentWeek)) && Number(currentWeek) > 0 ? Number(currentWeek) : null;
   const sentences = norm
-    .split(/(?<=[.!?])\s+|\s*;\s*/)
+    .split(/(?:(?<![0-9])[.!]+(?=\s|$)|(?<=\?)(?=\s|$)|\n+|\s*;\s*)/)
     .map(s => s.trim())
     .filter(Boolean);
 
   for (const sent of sentences) {
-    if (!CONFIRMED_OPEN_21D_WINDOW_AFFIRM_RE.test(sent)) continue;
-    if (hasWindowDefinitelyNotOpeningSignal(sent)) continue;
-    if (PROSPECTIVE_OR_NEGATED_21D_WINDOW_RE.test(sent)) continue;
-    // Guard shorthand future-week designations (e.g. "designated for return in Week 16" when currently Week 14)
-    if (curWk !== null) {
-      const futureDesigMatch = sent.match(
-        /\b(?:designated\b[^.;]{0,80}\b(?:to|for)\s+return|(?:21-day\s+|practice\s+)?window\s+opened)\b[^.;]{0,36}\b(?:in|for|until|by|ahead\s+of)\s+week\s+(\d{1,2})\b/i
-      );
-      if (futureDesigMatch) {
-        const refWk = Number(futureDesigMatch[1]);
-        const isTargetingReturnClause = /\b(?:targeting|aiming|hoping|eyeing)\b[^.;]{0,28}\bweek\s+\d{1,2}\b/i.test(sent);
-        if (Number.isFinite(refWk) && refWk > curWk && !isTargetingReturnClause) {
-          continue;
-        }
+    if (/\?\s*$/.test(sent)) continue;
+    // Split on explicit contrast clauses so a negated/prospective half doesn't mask a factual half or vice versa
+    const clauses = sent
+      .split(/,\s+(?=(?:but|though|although|however|while|whereas)\b)/i)
+      .map(c => c.trim())
+      .filter(Boolean);
+    for (const clause of clauses) {
+      if (!CONFIRMED_OPEN_21D_WINDOW_AFFIRM_RE.test(clause)) continue;
+      if (hasWindowDefinitelyNotOpeningSignal(clause)) continue;
+      if (PROSPECTIVE_OR_NEGATED_21D_WINDOW_RE.test(clause)) continue;
+
+      // Strip trailing game-return target phrases (", targeting a Week 15 return", ", with an eye toward Week 16")
+      // ONLY AFTER confirming the opening verb itself is non-prospective, so a genuine Wednesday window opening
+      // targeting next week's game return still passes while "designated for return in Week 16" or
+      // "window opened next week" is strictly rejected!
+      const openingClauseOnly = clause
+        .replace(
+          /,\s*(?:(?:and\s+)?(?:is\s+)?(?:targeting|aiming|hoping|eyeing)|with\s+an\s+eye\s+toward|giving\s+him|potentially\s+returning)\b[\s\S]*$/i,
+          ''
+        )
+        .trim();
+      if (hasFutureTemporalHorizon(openingClauseOnly, currentWeek, { allowByeNextWeek: false })) {
+        continue;
       }
+      return true;
     }
-    return true;
+  }
+  return false;
+}
+
+const CONFIRMED_ACTIVATED_FROM_IR_AFFIRM_RE =
+  /\b(?:activated|reinstated)\b[^.;!?]{0,75}\b(?:from|off)\s+(?:the\s+)?(?:injured\s+reserve|ir\b|pup\b|nfi\b|physically\s+unable\s+to\s+perform|non-football\s+(?:injury|illness))\b/i;
+
+const PROSPECTIVE_OR_NEGATED_ACTIVATION_RE = new RegExp(
+  [
+    // Passive-future / infinitive / gerund ("to be activated", "being activated", "to be reinstated")
+    `\\b(?:be|being)\\s+(?:activated|reinstated)\\b`,
+    // Negated ("not activated", "wasn't activated", "hasn't been activated", "has not been activated", "yet to be activated")
+    `\\b(?:not|${NEG_CONTRACTION_SRC}|never|no\\s+longer|yet\\s+to|has\\s+not|have\\s+not|had\\s+not|did\\s+not|was\\s+not|were\\s+not|will\\s+not)\\s+(?:yet\\s+)?(?:been\\s+|be\\s+)?(?:activated|reinstated)\\b`,
+    // Prospective / modal / conditional / obligation / retrospective-since leads
+    `\\b(?:could|might|may|will|would|should|if|whether|unless|assuming|when|once|until|before|prior\\s+to|without|since\\s+(?:being\\s+)?|expected|likely|unlikely|on\\s+track|slated|projected|scheduled|set|poised|hoping|hopeful|hopes?|plan(?:s|ning)?|eligible|candidate|in\\s+line|needs?|has\\s+to|have\\s+to|must|targeting|aiming|eyeing|close\\s+to|nearing|approaching)\\b[^.;!?]{0,55}\\b(?:activat(?:e|ed|es|ing)|reinstat(?:e|ed|es|ing))\\b`
+  ].join('|'),
+  'i'
+);
+
+/**
+ * Strictly determines whether a beat report, ESPN blurb, or transaction line confirms that an IR/PUP/NFI player
+ * HAS ACTUALLY BEEN ACTIVATED onto the 53-man active roster — NEVER firing on prospective/future projections
+ * like "on track to be activated from injured reserve in Week 16" or "slated to be activated Saturday".
+ */
+export function hasConfirmedActivatedFromIrSignal(rawText = '', { currentWeek = null } = {}) {
+  const norm = stripInitialAndHonorificDots(String(rawText || '').trim());
+  if (!norm) return false;
+  const sentences = norm
+    .split(/(?:(?<![0-9])[.!]+(?=\s|$)|(?<=\?)(?=\s|$)|\n+|\s*;\s*)/)
+    .map(s => s.trim())
+    .filter(Boolean);
+
+  for (const sent of sentences) {
+    if (/\?\s*$/.test(sent)) continue;
+    const clauses = sent
+      .split(/,\s+(?=(?:but|though|although|however|while|whereas)\b)/i)
+      .map(c => c.trim())
+      .filter(Boolean);
+    for (const clause of clauses) {
+      if (!CONFIRMED_ACTIVATED_FROM_IR_AFFIRM_RE.test(clause)) continue;
+      if (PROSPECTIVE_OR_NEGATED_ACTIVATION_RE.test(clause)) continue;
+      if (hasFutureTemporalHorizon(clause, currentWeek, { allowByeNextWeek: false })) continue;
+      return true;
+    }
   }
   return false;
 }
@@ -1402,7 +1524,7 @@ export function hasDefiniteIrNonActivationOrWindowClosedSignal(beatNote = '') {
       `\\b(?:(?:will not|won['’]?t|is not going to|isn['’]?t going to|are not going to|aren['’]?t going to|not going to|aren['’]?t|isn['’]?t|do not plan to|don['’]?t plan to|does not plan to|doesn['’]?t plan to|no plans to|decided not to|opted not to)\\s+(?:be\\s+)?activat(?:e|ed|ing)\\b|(?:was not|wasn['’]?t|were not|weren['’]?t|did not|didn['’]?t|has not been|hasn['’]?t been)\\s+activat(?:e|ed)\\b|(?:aren['’]?t|isn['’]?t|not)\\s+yet\\s+ready\\s+to\\s+activate\\b|not\\s+(?:yet\\s+)?ready\\s+to\\s+return\\s+to\\s+(?:game\\s+action|practice)|(?:remains?|remaining|staying|will stay|will remain)\\s+on\\s+(?:the\\s+)?(?:injured\\s+reserve|ir\\b|pup\\b)|(?:will\\s+have\\s+to\\s+wait|needs?|giving\\s+him)\\s+(?:at\\s+least\\s+)?another\\s+week\\b|holding\\s+him\\s+out\\s+(?:this\\s+week|for\\s+week|on\\s+(?:sunday|monday|thursday|saturday))|(?:not|${NEG_CONTRACTION_SRC}|no\\s+longer)\\s+(?:expected\\s+to\\s+(?:be\\s+activated|play|suit\\s+up)\\s*(?:this\\s+week|in\\s+week\\s*\\d+|sunday|monday|thursday|saturday|against|versus|vs)?|expecting\\b[^.;]{0,40}\\bthis\\s+week))\\b`,
       'i'
     ).test(norm) &&
-    !/\b(?:if|unless|whether)\s+(?:he|they|the\s+team|the\s+[a-z0-9]+)\s+(?:is\s+not|isn['’]?t|wasn['’]?t|aren['’]?t|don['’]?t|won['’]?t)\s+(?:be\s+)?activat/i.test(
+    !/\b(?:if|unless|whether)\s+(?:he|they|the\s+team|the\s+[a-z0-9]+)\s+(?:is\s+not|isn['’]?t|wasn['’]?t|aren['’]?t|don['’]?t|won['’]?t)\s+(?:be\\s+)?activat/i.test(
       norm
     )
   ) {
@@ -1886,11 +2008,9 @@ export function detectOpen21DayIrWindowFromHistory({
       if (!scoped) continue;
       const normScoped = stripInitialAndHonorificDots(scoped);
       if (
-        (/\b(?:placed\b[^.;]{0,55}\bon\s+(?:the\s+)?injured\s+reserve|activated\b[^.;]{0,70}\bfrom\s+(?:the\s+)?(?:injured\s+reserve|ir\b|pup\b))\b/i.test(
-          normScoped
-        ) ||
+        (hasPlacedOnIrSignal(normScoped, { currentWeek, playerName, rosterPlayerNames }) ||
+          hasConfirmedActivatedFromIrSignal(normScoped, { currentWeek }) ||
           hasAffirmativeSeasonEndingPhrase(normScoped)) &&
-        !new RegExp(`\\b(?:not|${NEG_CONTRACTION_SRC}|if|whether|since)\\b[^.;]{0,28}\\bactivated\\b`, 'i').test(normScoped) &&
         !/\bhas\s+been\s+on\s+(?:ir|injured\s+reserve)\s+since\b/i.test(normScoped)
       ) {
         openedAtMs = null;

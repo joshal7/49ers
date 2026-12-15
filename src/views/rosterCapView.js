@@ -16,7 +16,8 @@ import { iconSvg } from './icons.js';
 import { formatOtcDollars, formatCompactDollars } from '../engine/capSimulator.js';
 import {
   buildPositionalCapSpendModel,
-  buildUpcomingFreeAgentsModel
+  buildUpcomingFreeAgentsModel,
+  classifyCapPositionUnit
 } from '../engine/teamDeepDiveEngine.js';
 import { sanitizeExternalUrl } from '../engine/linkIntegrity.js';
 import {
@@ -881,17 +882,26 @@ function renderUpcomingFreeAgentsView({ appData, capSelectedYear, capFaFilter = 
 
 function matchesCapUnitGroup(posRaw = '', unitKey = 'ALL') {
   if (!unitKey || unitKey === 'ALL') return true;
-  const pos = String(posRaw || '').toUpperCase();
-  const k = String(unitKey || '').toUpperCase();
-  if (k.includes('QB')) return pos === 'QB';
-  if (k.includes('RB') || k.includes('BACK')) return ['RB', 'FB'].includes(pos);
-  if (k.includes('WR') || k.includes('TE') || k.includes('PASS')) return ['WR', 'TE'].includes(pos);
-  if (k.includes('OL') || k.includes('O-LINE')) return ['LT', 'LG', 'C', 'RG', 'RT', 'OT', 'OG', 'G', 'T', 'OL'].includes(pos);
-  if (k.includes('DL') || k.includes('EDGE') || k.includes('D-LINE')) return ['DE', 'DT', 'NT', 'DL', 'EDGE', 'IDL'].includes(pos);
-  if (k.includes('LB')) return ['LB', 'ILB', 'OLB', 'MLB'].includes(pos);
-  if (k.includes('DB') || k.includes('SEC')) return ['CB', 'S', 'FS', 'SS', 'DB', 'SAF'].includes(pos);
-  if (k.includes('ST') || k.includes('SPEC')) return ['K', 'PK', 'P', 'LS'].includes(pos);
-  return true;
+  const k = String(unitKey || '').trim().toLowerCase();
+  const unitId = classifyCapPositionUnit(posRaw);
+  const labelToId = {
+    'dl / edge': 'dl',
+    'dl': 'dl',
+    'off. line': 'ol',
+    'ol': 'ol',
+    'wr / te': 'wr_te',
+    'wr_te': 'wr_te',
+    'secondary': 'db',
+    'db': 'db',
+    'qb room': 'qb',
+    'qb': 'qb',
+    'linebackers': 'lb',
+    'lb': 'lb',
+    'rb / st': 'rb_st',
+    'rb_st': 'rb_st'
+  };
+  const targetId = labelToId[k] || k;
+  return unitId === targetId;
 }
 
 function renderSalaryCapAndSimulator({
@@ -1337,7 +1347,7 @@ function renderSalaryCapAndSimulator({
                 <th>${jargonTerm('Guaranteed Salary', 'guaranteed_salary')}</th>
                 <th>Cap Number</th>
                 <th style="font-family:var(--font-sans)">Roster Move</th>
-                <th>${jargonTerm('Dead Money', 'dead_cap')}</th>
+                <th>${jargonTerm('Dead Money', 'dead_money')}</th>
                 <th>Cap Savings</th>
               </tr>
             </thead>

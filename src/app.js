@@ -20,7 +20,7 @@ import {
   setCurrentNavigationContext
 } from './services/crossTeamLinkService.js';
 
-const RUNNING_APP_ASSET_VERSION = '239';
+const RUNNING_APP_ASSET_VERSION = '240';
 
 const ACTIVE_TEAM =
   typeof window !== 'undefined' && window.location
@@ -5825,7 +5825,7 @@ function bindEvents() {
 
       case 'set-news-video-sub': {
         const nextSub = btn.getAttribute('data-video-sub') || 'all';
-        state.newsVideoSubFilter = ['all', 'highlights', 'pressers', 'micd'].includes(nextSub) ? nextSub : 'all';
+        state.newsVideoSubFilter = ['all', 'highlights', 'pressers', 'micdup'].includes(nextSub) ? nextSub : 'all';
         renderMain();
         break;
       }
@@ -6398,9 +6398,11 @@ function bindEvents() {
       case 'scroll-schedule-week': {
         const wk = btn.getAttribute('data-schedule-week');
         if (wk) {
+          const escWk = CSS?.escape ? CSS.escape(wk) : wk;
           const findRow = () =>
-            document.querySelector(`[data-schedule-row-week="${CSS?.escape ? CSS.escape(wk) : wk}"]`) ||
-            document.querySelector(`tr[data-schedule-week="${CSS?.escape ? CSS.escape(wk) : wk}"]`);
+            document.querySelector(`[data-schedule-game-row][data-schedule-week="${escWk}"]`) ||
+            document.querySelector(`[data-schedule-row-week="${escWk}"]`) ||
+            document.querySelector(`tr[data-schedule-week="${escWk}"]`);
           let row = findRow();
           const prevDet = row?.closest?.('details[data-schedule-previous-games]');
           if (prevDet && !prevDet.open) {
@@ -6652,7 +6654,15 @@ function bindEvents() {
         const baseRows = Array.isArray(pp?.rootingLeverage) ? pp.rootingLeverage : [];
         const remGames = Array.isArray(pp?.simulatorInputs?.remainingGames) ? pp.simulatorInputs.remainingGames : [];
         const combined = baseRows.length > 0 ? baseRows : remGames;
-        const nextOverrides = computePlayoffScenarioPreset(combined, ACTIVE_TEAM.abbr, preset);
+        const ratingsMap = new Map();
+        for (const t of pp?.simulatorInputs?.conferenceTeams || pp?.simulatorInputs?.nfcTeams || []) {
+          if (t?.abbr && Number.isFinite(Number(t.powerRating))) ratingsMap.set(String(t.abbr).toUpperCase(), Number(t.powerRating));
+        }
+        const otherR = pp?.simulatorInputs?.otherConferencePowerRatings || pp?.simulatorInputs?.afcRatings || {};
+        for (const [k, v] of Object.entries(otherR)) {
+          if (Number.isFinite(Number(v))) ratingsMap.set(String(k).toUpperCase(), Number(v));
+        }
+        const nextOverrides = computePlayoffScenarioPreset(combined, ACTIVE_TEAM.abbr, preset, ratingsMap);
         state.prefs.playoffForcedWinners = nextOverrides;
         saveUserPrefs(state.prefs);
         renderMain();

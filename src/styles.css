@@ -14882,3 +14882,200 @@ tr.is-spark-selected td {
     padding: 5px 3px;
   }
 }
+
+/* Micro-Component Polish & Exact Class Parity */
+.ux-chart-grid {
+  stroke: var(--border-subtle);
+  stroke-width: 1;
+  stroke-dasharray: 2 3;
+}
+
+.ux-chart-zero {
+  stroke: var(--border-strong);
+  stroke-width: 1.1;
+}
+
+.health-trend-title-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.health-trend-score {
+  font-size: 13px;
+  font-weight: 800;
+  flex-shrink: 0;
+}
+
+.delta-chip.is-up {
+  background: var(--emerald-soft);
+  color: var(--emerald);
+}
+
+.delta-chip.is-down {
+  background: var(--crimson-soft);
+  color: var(--crimson);
+}
+
+.delta-chip.is-flat {
+  background: var(--bg-card);
+  color: var(--text-muted);
+  border: 1px solid var(--border-subtle);
+}
+
+.ir-progress-seg.is-served {
+  background: var(--emerald);
+}
+
+.ir-progress-seg.is-open-window {
+  background: var(--gold-bright);
+}
+
+.ir-progress-lbl {
+  font-size: 10.5px;
+  font-weight: 700;
+  color: var(--text-secondary);
+}
+
+.ir-progress-lbl.is-open-window {
+  color: var(--gold-bright);
+}
+
+[data-theme="light"] .ir-progress-lbl.is-open-window {
+  color: var(--scarlet);
+}
+
+.epa-quadrant-sub {
+  font-size: 11px;
+  color: var(--text-muted);
+  margin-top: 2px;
+}
+
+.epa-quad-jump-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--link-accent);
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.epa-quad-jump-link:hover {
+  text-decoration: underline;
+}
+
+.career-spark-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 4px;
+}
+
+.career-spark-peak {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--gold-bright);
+}
+
+[data-theme="light"] .career-spark-peak {
+  color: var(--scarlet);
+}
+
+.vs-dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  margin-right: 5px;
+  vertical-align: middle;
+}
+
+.vs-dot.is-a {
+  background: var(--scarlet-bright);
+}
+
+.vs-dot.is-b {
+  background: var(--gold-bright);
+}
+
+.vs-center-badge {
+  font-size: 12px;
+  font-weight: 900;
+  color: var(--gold-bright);
+  padding: 4px 8px;
+  border-radius: 999px;
+  background: var(--scarlet-soft);
+  border: 1px solid var(--gold-border);
+}
+
+[data-theme="light"] .vs-center-badge {
+  color: var(--scarlet);
+}
+
+.vs-hero-name {
+  font-size: 13px;
+  font-weight: 800;
+  color: var(--text-primary);
+  line-height: 1.25;
+}
+
+.vs-hero-sub {
+  font-size: 10.5px;
+  color: var(--text-muted);
+}
+
+.vs-metric-lbl {
+  font-size: 10.8px;
+  font-weight: 700;
+  color: var(--text-muted);
+  text-align: center;
+}
+
+.player-cap-bar-yr {
+  font-weight: 700;
+  color: var(--text-secondary);
+}
+
+.player-cap-bar-val {
+  font-weight: 700;
+  color: var(--text-primary);
+  text-align: right;
+}
+
+.sched-momentum-legend {
+  font-size: 10px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.cap-mix-btn.is-selected {
+  background: var(--scarlet-soft);
+  border-color: var(--gold-border);
+}
+
+.tactical-los-line {
+  top: 12%;
+}
+
+.tactical-los-line span {
+  position: absolute;
+  left: 7px;
+  top: -15px;
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  color: var(--gold-bright);
+  text-transform: uppercase;
+}
+
+[data-theme="light"] .tactical-los-line span {
+  color: #203126;
+}
+
+.bracket-team-abbr {
+  font-weight: 800;
+}

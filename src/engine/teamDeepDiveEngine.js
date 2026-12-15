@@ -1903,16 +1903,16 @@ export const DEFAULT_NFL_POSITIONAL_CAP_AVG_PCT = {
 };
 
 const CAP_UNIT_DEFS = [
-  { id: 'dl', label: 'DL / Edge', positions: new Set(['DE', 'DT', 'NT', 'DL', 'EDGE']) },
-  { id: 'ol', label: 'Off. Line', positions: new Set(['OT', 'OG', 'G', 'C', 'OL', 'T']) },
+  { id: 'dl', label: 'DL / Edge', positions: new Set(['DE', 'DT', 'NT', 'DL', 'EDGE', 'IDL']) },
+  { id: 'ol', label: 'Off. Line', positions: new Set(['OT', 'OG', 'G', 'C', 'OL', 'T', 'LT', 'LG', 'RG', 'RT']) },
   { id: 'wr_te', label: 'WR / TE', positions: new Set(['WR', 'TE']) },
   { id: 'db', label: 'Secondary', positions: new Set(['CB', 'S', 'FS', 'SS', 'DB', 'SAF']) },
   { id: 'qb', label: 'QB Room', positions: new Set(['QB']) },
   { id: 'lb', label: 'Linebackers', positions: new Set(['LB', 'ILB', 'OLB', 'MLB']) },
-  { id: 'rb_st', label: 'RB / ST', positions: new Set(['RB', 'FB', 'K', 'P', 'LS']) }
+  { id: 'rb_st', label: 'RB / ST', positions: new Set(['RB', 'FB', 'K', 'PK', 'P', 'LS']) }
 ];
 
-function classifyCapPositionUnit(pos = '') {
+export function classifyCapPositionUnit(pos = '') {
   const p = String(pos || '').toUpperCase().trim();
   for (const def of CAP_UNIT_DEFS) {
     if (def.positions.has(p)) return def.id;

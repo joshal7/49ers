@@ -2166,7 +2166,11 @@ function renderTeamHealthAndIr(appData, userPrefs = null, reportersById = null, 
             const hasIrPrac =
               Boolean(ir.isPracticeWindowOpen) &&
               ((ir.wed && ir.wed !== '-') || (ir.thu && ir.thu !== '-') || (ir.fri && ir.fri !== '-'));
-            const irProgressHtml = renderIrProgressTrackerHtml(ir, h.week || appData?.meta?.currentWeek || 1);
+            const irProgressHtml = renderIrProgressTrackerHtml(
+              ir,
+              h.week || appData?.meta?.currentWeek || 1,
+              appData?.scheduleMatchup?.schedule || []
+            );
             return `
           <div class="subcard-panel" style="cursor:pointer"
                data-action="open-player-sheet" data-player-id="${esc(ir.playerId)}" data-initial-tab="health">
@@ -4120,8 +4124,16 @@ function renderFullSchedule(appData, schedulePrevExpanded = false, mcSimResult =
   const divRivalsSet = new Set((activeTeamSched.divisionRivals || []).map(r => String(r).toUpperCase()));
   const effFilter = ['upcoming', 'all', 'home', 'away', 'division'].includes(scheduleFilter) ? scheduleFilter : 'upcoming';
 
-  const simTeamsList = appData?.seasonal?.playoffPicture?.simulatorInputs?.allTeams || appData?.seasonal?.playoffPicture?.simulatorInputs?.conferenceTeams || [];
+  const simInputs = appData?.seasonal?.playoffPicture?.simulatorInputs || {};
+  const simTeamsList = simInputs.allTeams || simInputs.conferenceTeams || simInputs.nfcTeams || [];
   const simTeamsByAbbr = new Map(simTeamsList.map(t => [String(t?.abbr || '').toUpperCase(), t]));
+  const otherRatings = simInputs.otherConferencePowerRatings || simInputs.afcRatings || simInputs.afcPowerRatings || {};
+  for (const [abbrKey, ratingVal] of Object.entries(otherRatings)) {
+    const abbrU = String(abbrKey || '').toUpperCase();
+    if (abbrU && !simTeamsByAbbr.has(abbrU) && Number.isFinite(Number(ratingVal))) {
+      simTeamsByAbbr.set(abbrU, { abbr: abbrU, powerRating: Number(ratingVal) });
+    }
+  }
   const momentumStripHtml = renderScheduleMomentumSvg(schedModel.allGames, simTeamsByAbbr);
 
   const filterGameList = list => {

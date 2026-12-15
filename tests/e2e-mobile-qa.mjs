@@ -9180,27 +9180,73 @@ async function main() {
         const quadReadoutHasLogo = Boolean(document.querySelector('.epa-quad-readout-left .team-logo-img'));
         document.querySelector('[data-action="set-stats-quadrant-mode"][data-quad-mode="epa"]')?.click();
 
-        // 3. Schedule: Momentum Strip & Filter Pills
+        // 3. Schedule: Momentum Strip, Click-to-Scroll & Filter Pills
         document.querySelector('[data-action="set-season-sub"][data-season-sub="schedule"]')?.click();
         await sleep(60);
         const hasSchedMomentum = Boolean(document.querySelector('[data-schedule-momentum="true"]'));
+        const upcomingBar = document.querySelector('.sched-mom-bar.is-upcoming');
+        const targetWk = upcomingBar?.getAttribute('data-schedule-week') || '';
+        upcomingBar?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+        await sleep(50);
+        const schedTargetRowFound = Boolean(targetWk && document.querySelector(`[data-schedule-game-row][data-schedule-week="${targetWk}"]`));
         document.querySelector('[data-action="set-schedule-filter"][data-schedule-filter="division"]')?.click();
         await sleep(30);
-        const divFilteredCount = document.querySelectorAll('[data-schedule-filtered-list] .schedule-game-row, [data-schedule-filtered-list] > *').length;
+        const divFilteredCount = document.querySelectorAll('[data-schedule-filtered-list] [data-schedule-game-row], [data-schedule-filtered-list] > *').length;
         document.querySelector('[data-action="set-schedule-filter"][data-schedule-filter="upcoming"]')?.click();
 
-        // 4. Playoffs: Compact Columns toggle + 1-Tap Wins Out Preset + Clear
+        // 4. Playoffs: Verify Exact Wild Card Seeding (#7@#2, #6@#3, #5@#4 match Standings), Compact Cols + Presets
         document.querySelector('[data-action="set-season-sub"][data-season-sub="playoffs"]')?.click();
         await sleep(60);
         const compactColsDefault = Boolean(document.querySelector('.playoff-standings-table.is-compact-cols'));
+        const wcCards = Array.from(document.querySelectorAll('.bracket-wc-card')).map(card => {
+          const lbl = card.querySelector('.bracket-wc-label')?.textContent?.trim() || '';
+          const rows = Array.from(card.querySelectorAll('.bracket-team-row')).map(r => ({
+            seed: r.querySelector('.bracket-seed-num')?.textContent?.trim() || '',
+            abbr: r.querySelector('.bracket-team-abbr')?.textContent?.trim() || ''
+          }));
+          return { lbl, rows };
+        });
+        const standingsSeedByAbbr = {};
+        for (const tr of document.querySelectorAll('#playoffStandingsCard tbody tr[data-standings-team]')) {
+          const abbr = tr.getAttribute('data-standings-team');
+          const seedTxt = tr.querySelector('.playoff-rank-num')?.textContent?.trim() || '';
+          if (abbr && /^\d+$/.test(seedTxt)) standingsSeedByAbbr[abbr] = `#${seedTxt}`;
+        }
+        const bracketSeedsExact =
+          wcCards.length === 3 &&
+          wcCards[0].lbl.includes('#7 @ #2') &&
+          wcCards[1].lbl.includes('#6 @ #3') &&
+          wcCards[2].lbl.includes('#5 @ #4') &&
+          wcCards.every(c =>
+            c.rows.length === 2 &&
+            c.rows.every(r => standingsSeedByAbbr[r.abbr] === r.seed)
+          );
         document.querySelector('[data-action="apply-playoff-preset"][data-playoff-preset="wins_out"]')?.click();
         await sleep(60);
         const simBarAfterPreset = Boolean(document.querySelector('[data-playoff-sim-bar="active"]'));
         document.querySelector('[data-action="reset-playoff-overrides"]')?.click();
         await sleep(40);
 
-        // 5. Player Dossier: Savant Percentile Sliders + 1v1 VS Mode
+        // 4b. Health: Roster Health Availability Trendline renders from weeklyLog2026
+        document.querySelector('[data-action="set-season-sub"][data-season-sub="health"]')?.click();
+        await sleep(50);
+        const hasHealthTrend = Boolean(document.querySelector('[data-health-availability-trend="true"]'));
+
+        // 4c. Cap: Positional Unit Filter (Linebackers != RBs)
         document.querySelector('[data-nav-tab="roster"]')?.click();
+        document.querySelector('[data-action="set-roster-sub"][data-roster-sub="cap"]')?.click();
+        await sleep(50);
+        const capMixDet = document.querySelector('[data-cap-positional-spend]');
+        if (capMixDet && !capMixDet.open) capMixDet.querySelector('summary')?.click();
+        await sleep(30);
+        document.querySelector('[data-action="set-cap-unit-filter"][data-cap-unit="Linebackers"]')?.click();
+        await sleep(40);
+        const lbCapText = document.getElementById('capSimulatorCard')?.textContent || '';
+        const lbFilterExact = lbCapText.includes('Fred Warner') && !lbCapText.includes('Christian McCaffrey');
+        document.querySelector('[data-action="set-cap-unit-filter"][data-cap-unit="ALL"]')?.click();
+        await sleep(30);
+
+        // 5. Player Dossier: Savant Percentile Sliders + Career Passing Yards Arc + 1v1 VS Mode (with 2026 stats)
         document.querySelector('[data-action="set-roster-sub"][data-roster-sub="roster"]')?.click();
         await sleep(50);
         const purdyRow = Array.from(document.querySelectorAll('.player-row')).find(el => el.textContent.includes('Brock Purdy'));
@@ -9209,12 +9255,16 @@ async function main() {
         document.querySelector('[data-action="set-player-tab"][data-player-tab="stats"]')?.click();
         await sleep(40);
         const hasSavantSliders = Boolean(document.querySelector('[data-savant-percentiles="true"]'));
+        document.querySelector('[data-action="set-player-stats-mode"][data-stats-mode="career"]')?.click();
+        await sleep(40);
+        const careerArcText = document.querySelector('[data-career-trajectory="true"]')?.textContent || '';
+        const careerArcExact = careerArcText.includes('Passing Yards');
         document.querySelector('[data-action="set-player-tab"][data-player-tab="compare"]')?.click();
         await sleep(40);
         document.querySelector('[data-action="select-compare-player"]')?.click();
         await sleep(150);
         const vsHeroRendered = Boolean(document.querySelector('.vs-hero-card'));
-        const vsMetricsRendered = document.querySelectorAll('.vs-metric-row').length >= 4;
+        const vsMetricsRendered = document.querySelectorAll('.vs-metric-row').length >= 6;
         document.getElementById('closeSheetBtn')?.click();
         document.querySelector('[data-nav-tab="home"]')?.click();
 
@@ -9227,10 +9277,16 @@ async function main() {
           quadReadoutVisible,
           quadReadoutHasLogo,
           hasSchedMomentum,
+          schedTargetRowFound,
           divFilteredCount,
           compactColsDefault,
+          bracketSeedsExact,
+          wcCards,
           simBarAfterPreset,
+          hasHealthTrend,
+          lbFilterExact,
           hasSavantSliders,
+          careerArcExact,
           vsHeroRendered,
           vsMetricsRendered
         };
@@ -9244,9 +9300,12 @@ async function main() {
           uxAudit.quadReadoutHasLogo,
         `Stats EPA Quadrant team-logo interaction failed: ${JSON.stringify(uxAudit)}`
       );
-      assert(uxAudit.hasSchedMomentum && uxAudit.divFilteredCount >= 1, `Schedule Momentum/Division filter failed: ${JSON.stringify(uxAudit)}`);
+      assert(uxAudit.hasSchedMomentum && uxAudit.schedTargetRowFound && uxAudit.divFilteredCount >= 1, `Schedule Momentum/Division filter failed: ${JSON.stringify(uxAudit)}`);
+      assert(uxAudit.bracketSeedsExact, `Playoff Wild Card bracket seeds must match standings (#7@#2, #6@#3, #5@#4): ${JSON.stringify(uxAudit.wcCards)}`);
       assert(uxAudit.compactColsDefault && uxAudit.simBarAfterPreset, `Playoffs compact cols / Wins Out preset failed: ${JSON.stringify(uxAudit)}`);
-      assert(uxAudit.hasSavantSliders && uxAudit.vsHeroRendered && uxAudit.vsMetricsRendered, `Player Savant Sliders / 1v1 VS Mode failed: ${JSON.stringify(uxAudit)}`);
+      assert(uxAudit.hasHealthTrend, `Health Availability Trendline missing: ${JSON.stringify(uxAudit)}`);
+      assert(uxAudit.lbFilterExact, `Cap Linebackers unit filter leaked non-LB players: ${JSON.stringify(uxAudit)}`);
+      assert(uxAudit.hasSavantSliders && uxAudit.careerArcExact && uxAudit.vsHeroRendered && uxAudit.vsMetricsRendered, `Player Savant Sliders / Career Arc / 1v1 VS Mode failed: ${JSON.stringify(uxAudit)}`);
       await cdp.assertNoOverflow('UX Overhaul Complete Interactive Suite at 390x844');
     });
 

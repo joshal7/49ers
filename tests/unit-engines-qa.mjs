@@ -36340,6 +36340,140 @@ await testAsync(
   }
 );
 
+await testAsync(
+  'Deep UX Correctness Audit: Conference Bracket Seeding Order (#7@#2/#6@#3/#5@#4), Cap Unit Filter Parity, 1v1 VS 2026 Stats + Remote TeamA, Career Nested Metrics, Health Trendline, Playoff Chalk Odds & Bye-Aware IR Bar',
+  async () => {
+    const {
+      renderConferenceBracketHtml,
+      renderPlayerCompareSheetHtml,
+      renderCareerTrajectorySparklineSvg,
+      buildWeeklyTeamHealthSeries,
+      renderHealthAvailabilityTrendSvg,
+      computePlayoffScenarioPreset,
+      renderIrProgressTrackerHtml
+    } = await import('../src/components/uxVisuals.js');
+    const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+    const sfRoster = JSON.parse(fs.readFileSync(path.join(repoRoot, 'data/teams/49ers/roster.json'), 'utf8'));
+    const sfSched = JSON.parse(fs.readFileSync(path.join(repoRoot, 'data/teams/49ers/schedule-matchup.json'), 'utf8'));
+    const sfHealth = JSON.parse(fs.readFileSync(path.join(repoRoot, 'data/teams/49ers/health.json'), 'utf8'));
+    const sfCap = JSON.parse(fs.readFileSync(path.join(repoRoot, 'data/teams/49ers/cap.json'), 'utf8'));
+    const sfSeasonal = JSON.parse(fs.readFileSync(path.join(repoRoot, 'data/teams/49ers/seasonal.json'), 'utf8'));
+
+    // 1. Conference Bracket Wild Card Seeding MUST NEVER invert high-first labels ("WC: #2 vs #7")
+    const mockMatchups = [
+      { label: '#1 Seed Bye', high: { abbr: 'SF', seed: 1, record: '12-1' }, low: null },
+      { label: 'WC: #2 vs #7', high: { abbr: 'CHI', seed: 2, record: '11-2' }, low: { abbr: 'SEA', seed: 7, record: '8-5' } },
+      { label: 'WC: #3 vs #6', high: { abbr: 'NYG', seed: 3, record: '7-5-1' }, low: { abbr: 'MIN', seed: 6, record: '10-3' } },
+      { label: 'WC: #4 vs #5', high: { abbr: 'CAR', seed: 4, record: '7-6' }, low: { abbr: 'DET', seed: 5, record: '10-3' } }
+    ];
+    const brHtml = renderConferenceBracketHtml(mockMatchups, { conf: 'NFC', activeAbbr: 'SF' });
+    assert.ok(brHtml.includes('Wild Card · #7 @ #2'), 'Bracket must format visiting lower seed @ hosting higher seed (#7 @ #2)');
+    assert.ok(brHtml.includes('Wild Card · #6 @ #3'), 'Bracket must format #6 @ #3');
+    assert.ok(brHtml.includes('Wild Card · #5 @ #4'), 'Bracket must format #5 @ #4');
+    assert.ok(!brHtml.includes('#2 @ #7') && !brHtml.includes('#3 @ #6') && !brHtml.includes('#4 @ #5'), 'Bracket must NEVER invert Wild Card seeds');
+    const seaIdx = brHtml.indexOf('#7</span>');
+    const chiIdx = brHtml.indexOf('#2</span>');
+    assert.ok(seaIdx > -1 && chiIdx > seaIdx, 'Visiting #7 SEA must appear above hosting #2 CHI');
+    assert.ok(brHtml.slice(seaIdx, chiIdx).includes('SEA'), 'Seed #7 must be attached to SEA, not CHI');
+    assert.ok(brHtml.slice(chiIdx, chiIdx + 260).includes('CHI'), 'Seed #2 must be attached to CHI, not SEA');
+
+    // Defensive self-heal if caller accidentally passes low/high swapped
+    const swappedHtml = renderConferenceBracketHtml(
+      [{ label: 'WC', high: { abbr: 'SEA', seed: 7, record: '8-5' }, low: { abbr: 'CHI', seed: 2, record: '11-2' } }],
+      { conf: 'NFC', activeAbbr: 'SF' }
+    );
+    assert.ok(swappedHtml.includes('Wild Card · #7 @ #2'), 'Bracket must self-heal swapped low/high inputs using numeric seeds');
+
+    // 2. Cap Unit Filter Exact Parity (Linebackers != RBs; Off. Line filters OL only; RB / ST includes K/P/LS)
+    const lbCapHtml = renderRosterCapViewHtml({
+      subTab: 'cap',
+      capViewMode: 'sim',
+      capUnitFilter: 'Linebackers',
+      appData: { meta: { seasonYear: 2026 }, roster: sfRoster, cap: sfCap }
+    });
+    const lbSimTable = lbCapHtml.slice(lbCapHtml.indexOf('id="capSimulatorCard"'));
+    assert.ok(lbSimTable.includes('Fred Warner') && !lbSimTable.includes('Christian McCaffrey'), 'Linebackers cap filter must show LBs and NEVER Running Backs');
+    const olCapHtml = renderRosterCapViewHtml({
+      subTab: 'cap',
+      capViewMode: 'sim',
+      capUnitFilter: 'Off. Line',
+      appData: { meta: { seasonYear: 2026 }, roster: sfRoster, cap: sfCap }
+    });
+    const olSimTable = olCapHtml.slice(olCapHtml.indexOf('id="capSimulatorCard"'));
+    assert.ok(olSimTable.includes('Trent Williams') && !olSimTable.includes('Brock Purdy'), 'Off. Line cap filter must filter exclusively to OL contracts');
+
+    // 3. 1v1 Player VS Mode renders real 2026 overlapping stats from statProfile2026.sections + honors playerATeamAbbr
+    const purdy = sfRoster.players.find(p => p.name === 'Brock Purdy');
+    const mac = sfRoster.players.find(p => p.name === 'Mac Jones');
+    const vsHtml = renderPlayerCompareSheetHtml({
+      playerA: purdy,
+      playerATeamAbbr: 'MIN',
+      playerB: mac,
+      playerBTeamAbbr: 'SF'
+    });
+    assert.ok(vsHtml.includes('QB · MIN'), 'VS Mode must display playerATeamAbbr for remote opponent dossiers');
+    assert.ok(
+      /Passing EPA|Passing Yards \/ Game|Passer Rating|Total QBR/i.test(vsHtml),
+      'VS Mode must render real 2026 overlapping statistical rows from statProfile2026.sections'
+    );
+
+    // 4. Career Trajectory Sparkline reads nested passing/rushing/receiving/defense careerSeasons stats
+    const cmc = sfRoster.players.find(p => p.name === 'Christian McCaffrey');
+    const kittle = sfRoster.players.find(p => p.name === 'George Kittle');
+    const bosa = sfRoster.players.find(p => p.name === 'Nick Bosa');
+    assert.ok(renderCareerTrajectorySparklineSvg(purdy.careerSeasons, 'QB').includes('Career Passing Yards Arc'), 'QB career sparkline must plot Passing Yards');
+    assert.ok(renderCareerTrajectorySparklineSvg(cmc.careerSeasons, 'RB').includes('Career Rushing Yards Arc'), 'RB career sparkline must plot Rushing Yards');
+    assert.ok(renderCareerTrajectorySparklineSvg(kittle.careerSeasons, 'TE').includes('Career Receiving Yards Arc'), 'TE career sparkline must plot Receiving Yards');
+    assert.ok(renderCareerTrajectorySparklineSvg(bosa.careerSeasons, 'DE').includes('Career Sacks Arc'), 'DE career sparkline must plot Sacks');
+
+    // 5. Team Health Availability Trend reads weeklyLog2026 and renders multi-week series
+    const healthSeries = buildWeeklyTeamHealthSeries({
+      meta: { currentWeek: 15 },
+      roster: sfRoster,
+      scheduleMatchup: sfSched,
+      health: sfHealth
+    });
+    assert.ok(healthSeries.length >= 5, `Expected >=5 weekly health trend points from weeklyLog2026, got ${healthSeries.length}`);
+    const historicalScores = healthSeries.filter(pt => !pt.isCurrent).map(pt => pt.score);
+    assert.ok(
+      historicalScores.some(s => s < 100),
+      `Historical health availability scores must reflect actual absences instead of flatlining at 100: ${JSON.stringify(historicalScores)}`
+    );
+    const trendSvg = renderHealthAvailabilityTrendSvg({
+      meta: { currentWeek: 15 },
+      roster: sfRoster,
+      scheduleMatchup: sfSched,
+      health: sfHealth
+    });
+    assert.ok(trendSvg.includes('data-health-availability-trend="true"'), 'Health Availability Trend SVG must render with live weeklyLog2026 data');
+
+    // 6. Playoff Chalk Preset respects homeWinProbPct (<50 picks AWAY, >=50 picks HOME) & remainingGames.id
+    const chalkRes = computePlayoffScenarioPreset(
+      [
+        { gameId: 'g_road_fav', home: 'LV', away: 'KC', homeWinProbPct: 24.5 },
+        { gameId: 'g_home_fav', home: 'SF', away: 'ARI', homeWinProbPct: 78.0 },
+        { id: 'g_rem_elo', home: 'NYJ', away: 'BUF' }
+      ],
+      'SF',
+      'chalk',
+      new Map([['NYJ', 1410], ['BUF', 1625]])
+    );
+    assert.deepEqual(
+      chalkRes,
+      { g_road_fav: 'AWAY', g_home_fav: 'HOME', g_rem_elo: 'AWAY' },
+      'Chalk preset must pick road favorites when homeWinProbPct < 50 or Elo favors away'
+    );
+
+    // 7. 4-Game IR Progress Tracker excludes Bye weeks accurately
+    const irByeHtml = renderIrProgressTrackerHtml(
+      { placedBeforeWeek: 10, earliestEligibleWeek: 15, isSeasonEnding: false, isPracticeWindowOpen: false },
+      13,
+      [{ seasonType: 'REG', week: 12, isByeWeek: true }]
+    );
+    assert.ok(irByeHtml.includes('2/4 Gms Served'), `IR progress bar must exclude Week 12 Bye (W10, W11 served = 2/4), got: ${irByeHtml}`);
+  }
+);
+
 console.log(`\n======================================================`);
 console.log(`UNIT & DATA QA SUMMARY: ${passed} Passed, ${failed} Failed`);
 console.log(`======================================================\n`);

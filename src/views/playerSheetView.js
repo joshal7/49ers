@@ -552,6 +552,7 @@ export function renderPlayerDossierSheetHtml({
   } else if (activeTab === 'compare') {
     contentHtml = renderPlayerCompareSheetHtml({
       playerA: effectivePlayer,
+      playerATeamAbbr: teamContext?.abbr || getActiveTeamConfig().abbr,
       playerB: compareState?.playerB || null,
       playerBTeamAbbr: compareState?.playerBTeamAbbr || '',
       playerBLoading: Boolean(compareState?.loading),
@@ -1609,7 +1610,9 @@ function renderHealthTab(
     </div>
   `;
 
-  const irProgressHtml = isIrOrReserve ? renderIrProgressTrackerHtml(h, currentWeek) : '';
+  const irProgressHtml = isIrOrReserve
+    ? renderIrProgressTrackerHtml(h, currentWeek, appData?.scheduleMatchup?.schedule || [])
+    : '';
   const irDetailHtml = isIrOrReserve
     ? `
     <div class="kpi-grid">
