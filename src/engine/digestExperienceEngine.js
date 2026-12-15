@@ -64,6 +64,17 @@ export function isItemRead(item, readKeysSet) {
     .toLowerCase()
     .replace(/\/+$/, '');
   if (altUrl && readKeysSet.has(altUrl)) return true;
+  if (Array.isArray(item.threadMemberIds)) {
+    for (const mid of item.threadMemberIds) {
+      if (mid && readKeysSet.has(String(mid).trim())) return true;
+    }
+  }
+  if (Array.isArray(item.threadMemberUrls)) {
+    for (const mu of item.threadMemberUrls) {
+      const normMu = String(mu || '').trim().toLowerCase().replace(/\/+$/, '');
+      if (normMu && readKeysSet.has(normMu)) return true;
+    }
+  }
   return false;
 }
 

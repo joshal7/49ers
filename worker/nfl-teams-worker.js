@@ -1221,6 +1221,20 @@ export function parseOfficialXSyndicationTimelineHtml(
     .map(e => e.content.tweet)
     .sort((a, b) => (Date.parse(b.created_at || '') || 0) - (Date.parse(a.created_at || '') || 0));
 
+  const xSelfThreadIds = new Set();
+  for (const tw of tweets) {
+    const sn = String(tw?.user?.screen_name || handle || '').trim().toLowerCase();
+    const repToUser = String(tw?.in_reply_to_screen_name || '').trim().toLowerCase();
+    const repToId = String(tw?.in_reply_to_status_id_str || '').trim();
+    const convId = String(tw?.conversation_id_str || '').trim();
+    const curId = String(tw?.id_str || tw?.id || '').trim();
+    if (sn && repToId && repToUser === sn) {
+      if (curId) xSelfThreadIds.add(curId);
+      xSelfThreadIds.add(repToId);
+      if (convId) xSelfThreadIds.add(convId);
+    }
+  }
+
   const results = [];
   const seenIds = new Set();
   for (const tw of tweets) {
@@ -1318,6 +1332,21 @@ export function parseOfficialXSyndicationTimelineHtml(
     }
 
     const screenName = String(tw.user?.screen_name || handle).trim();
+    const screenNameLower = screenName.toLowerCase();
+    const replyToScreenLower = String(tw.in_reply_to_screen_name || '').trim().toLowerCase();
+    const replyToStatusId = String(tw.in_reply_to_status_id_str || '').trim();
+    const convStatusId = String(tw.conversation_id_str || '').trim();
+    const isSelfThreadPart = Boolean(
+      (replyToStatusId && replyToScreenLower === screenNameLower) || xSelfThreadIds.has(idStr)
+    );
+    const xThreadPostId = isSelfThreadPart ? `x:${screenNameLower}:${idStr}` : undefined;
+    const xThreadRootId = isSelfThreadPart
+      ? `x:${screenNameLower}:${convStatusId || (replyToScreenLower === screenNameLower && replyToStatusId ? replyToStatusId : idStr)}`
+      : undefined;
+    const xThreadParentId =
+      replyToStatusId && replyToScreenLower === screenNameLower
+        ? `x:${screenNameLower}:${replyToStatusId}`
+        : undefined;
     const postUrl = `https://x.com/${screenName}/status/${idStr}`;
     const hasVideo = Boolean(mp4Url && (isAnimatedGif || durationMs === 0 || durationMs >= 3500));
     const durFmt = !isAnimatedGif && durationMs >= 4000 ? formatVideoDurationDisplay(Math.round(durationMs / 1000)) : '';
@@ -1333,6 +1362,9 @@ export function parseOfficialXSyndicationTimelineHtml(
       summary: quotedText && quotedText !== caption ? quotedText.slice(0, 220) : '',
       url: postUrl,
       ...(tlInlineLinks.length > 0 ? { inlineLinks: tlInlineLinks } : {}),
+      ...(xThreadPostId ? { threadPostId: xThreadPostId } : {}),
+      ...(xThreadRootId ? { threadRootId: xThreadRootId } : {}),
+      ...(xThreadParentId ? { threadParentId: xThreadParentId } : {}),
       imageUrl: /^https:\/\//i.test(thumbUrl) ? thumbUrl : '',
       ...(Array.isArray(imageUrls) && imageUrls.length > (hasVideo ? 0 : 1) ? { imageUrls } : {}),
       videoStreamUrl: hasVideo ? mp4Url : undefined,

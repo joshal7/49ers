@@ -4131,10 +4131,22 @@ export async function hydrateLiveBlueskyBeatWire(
 
   const tryUpgradeExistingSocialItem = (
     existing,
-    { cleanFull, tweetDisplay, bskyPhotos, imgThumb, hasVideo, inlineLinks, quotedPost, repostedBy, safeExtUrl, cleanExtTitle }
+    { cleanFull, tweetDisplay, bskyPhotos, imgThumb, hasVideo, inlineLinks, quotedPost, repostedBy, safeExtUrl, cleanExtTitle, threadPostId, threadRootId, threadParentId }
   ) => {
     if (!existing || typeof existing !== 'object') return false;
     let changed = false;
+    if (threadPostId && !existing.threadPostId) {
+      existing.threadPostId = threadPostId;
+      changed = true;
+    }
+    if (threadRootId && !existing.threadRootId) {
+      existing.threadRootId = threadRootId;
+      changed = true;
+    }
+    if (threadParentId && !existing.threadParentId) {
+      existing.threadParentId = threadParentId;
+      changed = true;
+    }
     const prevCount = Array.isArray(existing.imageUrls)
       ? existing.imageUrls.length
       : existing.imageUrl
@@ -4194,19 +4206,60 @@ export async function hydrateLiveBlueskyBeatWire(
         const res = await fetchSingleWithTimeout(apiUrl, { cache: 'no-store' }, 5000);
         if (!res.ok) return;
         const payload = await res.json();
-        for (const row of payload.feed || []) {
+        const feedRows = Array.isArray(payload.feed) ? payload.feed : [];
+        const selfThreadRootUris = new Set();
+        for (const r of feedRows) {
+          const p = r?.post;
+          const rc = p?.record;
+          const pDid = String(p?.author?.did || '').trim();
+          const rootUri = String(rc?.reply?.root?.uri || '').trim();
+          const parentUri = String(rc?.reply?.parent?.uri || '').trim();
+          if (
+            pDid &&
+            rootUri &&
+            parentUri &&
+            rootUri.startsWith(`at://${pDid}/`) &&
+            parentUri.startsWith(`at://${pDid}/`) &&
+            (!r?.reply?.parent?.author?.did || r.reply.parent.author.did === pDid)
+          ) {
+            selfThreadRootUris.add(rootUri);
+          }
+        }
+        for (const row of feedRows) {
           const isRepost = row?.reason?.$type === 'app.bsky.feed.defs#reasonRepost';
           if (row.reason && !isRepost) continue;
           const post = row.post;
           const rec = post?.record;
-          if (
+          const postDid = String(post?.author?.did || '').trim();
+          const postUri = String(post?.uri || '').trim();
+          const replyRootUri = String(rec?.reply?.root?.uri || '').trim();
+          const replyParentUri = String(rec?.reply?.parent?.uri || '').trim();
+          const isSelfThreadReply = Boolean(
             rec?.reply &&
-            row.reply?.parent?.author?.did &&
-            post?.author?.did &&
-            row.reply.parent.author.did !== post.author.did
-          ) {
+              postDid &&
+              replyRootUri.startsWith(`at://${postDid}/`) &&
+              replyParentUri.startsWith(`at://${postDid}/`) &&
+              (!row.reply?.parent?.author?.did || row.reply.parent.author.did === postDid)
+          );
+          if (rec?.reply && !isSelfThreadReply) {
             continue;
           }
+          const bskyRkeyForThread = postUri.split('/').pop() || '';
+          const isSelfThreadRoot = Boolean(!rec?.reply && postUri && selfThreadRootUris.has(postUri));
+          const bskyThreadPostId =
+            (isSelfThreadReply || isSelfThreadRoot) && postDid && bskyRkeyForThread
+              ? `bsky:${postDid}:${bskyRkeyForThread}`
+              : undefined;
+          const bskyThreadRootId =
+            isSelfThreadReply && postDid && replyRootUri
+              ? `bsky:${postDid}:${replyRootUri.split('/').pop() || ''}`
+              : isSelfThreadRoot
+                ? bskyThreadPostId
+                : undefined;
+          const bskyThreadParentId =
+            isSelfThreadReply && postDid && replyParentUri
+              ? `bsky:${postDid}:${replyParentUri.split('/').pop() || ''}`
+              : undefined;
           // Strict recency gate: never pull stale weeks-old or prior-season Bluesky posts (e.g. dormant SumerSports / Brett Kollmann feeds)
           const bskyPubIsoPre = rec?.createdAt || post?.indexedAt || '';
           const bskyPubMsPre = bskyPubIsoPre ? Date.parse(bskyPubIsoPre) : NaN;
@@ -4436,7 +4489,10 @@ export async function hydrateLiveBlueskyBeatWire(
               quotedPost: cleanQuotedPost,
               repostedBy: isRepost ? acct.reporterName : undefined,
               safeExtUrl: preSafeExtUrl,
-              cleanExtTitle
+              cleanExtTitle,
+              threadPostId: bskyThreadPostId,
+              threadRootId: bskyThreadRootId,
+              threadParentId: bskyThreadParentId
             });
             continue;
           }
@@ -4520,7 +4576,10 @@ export async function hydrateLiveBlueskyBeatWire(
               quotedPost: cleanQuotedPost,
               repostedBy: isRepost ? acct.reporterName : undefined,
               safeExtUrl,
-              cleanExtTitle
+              cleanExtTitle,
+              threadPostId: bskyThreadPostId,
+              threadRootId: bskyThreadRootId,
+              threadParentId: bskyThreadParentId
             });
             continue;
           }
@@ -4601,6 +4660,9 @@ export async function hydrateLiveBlueskyBeatWire(
               ...(bskyInlineLinks.length > 0 ? { inlineLinks: bskyInlineLinks } : {}),
               ...(cleanQuotedPost ? { quotedPost: cleanQuotedPost } : {}),
               ...(isRepost ? { repostedBy: acct.reporterName } : {}),
+              ...(bskyThreadPostId ? { threadPostId: bskyThreadPostId } : {}),
+              ...(bskyThreadRootId ? { threadRootId: bskyThreadRootId } : {}),
+              ...(bskyThreadParentId ? { threadParentId: bskyThreadParentId } : {}),
               outletId: parsedAttr.outletId,
               outletName: isRepost ? effectiveAuthor : parsedAttr.outletName,
               reporterId: parsedAttr.reporterId,
@@ -6609,6 +6671,9 @@ export async function hydrateLiveWorkerEdgeWire(appData, { workerBaseUrl = '', i
         externalTitle: safeRawExtUrl ? rawExtTitle : null,
         externalDescription: safeRawExtUrl ? rawExtDesc : null,
         ...(Array.isArray(raw.inlineLinks) && raw.inlineLinks.length > 0 ? { inlineLinks: raw.inlineLinks } : {}),
+        ...(raw.threadPostId ? { threadPostId: raw.threadPostId } : {}),
+        ...(raw.threadRootId ? { threadRootId: raw.threadRootId } : {}),
+        ...(raw.threadParentId ? { threadParentId: raw.threadParentId } : {}),
         outletId: raw.outletId || 'x_beat',
         outletName: decodeHtmlEntities(raw.outletName || `${activeTeam.nickname} Beat`),
         reporterId: raw.reporterId || null,

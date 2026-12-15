@@ -40,6 +40,7 @@ import {
   isUrgentBreakingBadge,
   isSalientCapOrContractItem,
   sortNewsWithBreakingPriority,
+  assembleAuthorTweetThreads,
   deduplicateAndGroupWireItems,
   balanceFeedTopSalience,
   promoteLinkDropTweetToArticle,
@@ -894,6 +895,221 @@ function renderRelatedStoriesDrawerHtml(
   `;
 }
 
+function renderTweetThreadPartsHtml(
+  threadParts = [],
+  {
+    rawAuthorName = '',
+    prioritizedRaw = [],
+    activeVideosSet = new Set(),
+    rosterPlayers = [],
+    readKey = '',
+    isCompactMode = false,
+    surface = 'news',
+    eagerImage = false
+  } = {}
+) {
+  if (!Array.isArray(threadParts) || threadParts.length < 2) return '';
+
+  const combinedChars = threadParts.reduce(
+    (sum, p) => sum + String(p?.fullText || p?.title || '').trim().length,
+    0
+  );
+  const visibleCount = isCompactMode
+    ? 1
+    : surface === 'home'
+      ? threadParts.length <= 3 && combinedChars <= 900
+        ? threadParts.length
+        : 1
+      : Math.min(3, threadParts.length);
+
+  const renderPartRow = (part, idx, isLastInGroup) => {
+    const partUrl = sanitizeExternalUrl(resolveOriginalTweetUrl(part, prioritizedRaw), null);
+    const partRawBody = stripRedundantAuthorBoilerplate(part.fullText || part.title || '', rawAuthorName);
+    const partBody = isCompactMode
+      ? formatTweetBodyForDisplay(partRawBody, SHORT_TWEET_FULL_TEXT_LIMIT).text
+      : partRawBody;
+
+    const partStreamCandidate =
+      part.videoStreamUrl && /^https:\/\//i.test(String(part.videoStreamUrl).trim())
+        ? String(part.videoStreamUrl).trim()
+        : '';
+    const partIsGif = Boolean(
+      part.isAnimatedGif ||
+        /\/tweet_video\//i.test(partStreamCandidate) ||
+        /\.gif(?:\?|$)/i.test(partStreamCandidate)
+    );
+    const partExtVideoUrl =
+      !part.videoId &&
+      !partStreamCandidate &&
+      Boolean(part.isHighlightClip && part.externalVideoUrl) &&
+      (part.externalVideoUrl || partUrl)
+        ? sanitizeExternalUrl(part.externalVideoUrl || partUrl, null)
+        : '';
+    const partEffStreamUrl = partStreamCandidate || partExtVideoUrl;
+    const partHasPlayableVideo = Boolean(part.videoId || partEffStreamUrl);
+    const partEffEmbeddable =
+      partStreamCandidate || part.videoId
+        ? part.embeddable !== false && !(part.videoId && isYouTubeVideoKnownBlocked(part.videoId))
+        : false;
+    const partVidId =
+      String(part.id || '').trim() ||
+      (part.videoId ? `yt_${part.videoId}` : '') ||
+      partUrl ||
+      partEffStreamUrl ||
+      `part_${idx}`;
+    const partVidKey = partHasPlayableVideo ? `raw_${partVidId}` : null;
+    const partVidOpen = Boolean(partVidKey && activeVideosSet.has(partVidKey));
+    const partCleanDur = formatVideoDurationDisplay(part.duration);
+
+    const partInlinePhotos = getItemInlineSocialPhotoUrls(part);
+    const partHasMultiPhotos = partInlinePhotos.length >= 2;
+    const partLinkedPreview =
+      !partHasPlayableVideo
+        ? resolveTweetLinkedArticlePreview(part, { rawStream: prioritizedRaw, resolvedItemUrl: partUrl || '' })
+        : null;
+    const partLinkedCardHtml =
+      !isCompactMode && partLinkedPreview
+        ? renderTweetLinkedArticleCardHtml(partLinkedPreview, {
+            variant: partHasMultiPhotos || !partLinkedPreview.imageUrl ? 'compact' : 'card',
+            markReadKey: readKey,
+            eager: eagerImage && idx === 0
+          })
+        : '';
+    const partLinkedOwnsMedia = Boolean(partLinkedPreview?.imageUrl && partLinkedCardHtml && !partHasMultiPhotos);
+
+    const partShowInlineChart = Boolean(
+      !isCompactMode && !partLinkedOwnsMedia && !partHasPlayableVideo && isInlineFilmPhotoOrChartTweet(part)
+    );
+    const partInlineChartHtml = partShowInlineChart
+      ? renderInlineSocialPhotoGalleryHtml(part, {
+          fallbackHref: partUrl || '',
+          altText: partBody,
+          eager: eagerImage && idx === 0,
+          markReadKey: readKey
+        })
+      : '';
+
+    const partSalientVisual =
+      !isCompactMode && !partLinkedOwnsMedia && !partInlineChartHtml && !partHasPlayableVideo
+        ? resolveSalientCardVisual(part, {
+            rosterPlayers,
+            slot: 'hero',
+            allowTeamFallback: false
+          })
+        : null;
+    const partHasEditorialPhoto = Boolean(
+      partSalientVisual && partSalientVisual.kind === 'editorial' && partSalientVisual.src
+    );
+    const partRichPhotoHtml = partHasEditorialPhoto
+      ? renderRichFeedMediaCardHtml(partSalientVisual, {
+          kind: 'tweet-photo',
+          href: partUrl || '',
+          eager: eagerImage && idx === 0,
+          markReadKey: readKey,
+          multiPhotoCount: partInlinePhotos.length,
+          galleryUrls: partInlinePhotos
+        })
+      : '';
+
+    const partQuotedHtml =
+      !isCompactMode && part.quotedPost
+        ? renderQuotedPostCardHtml(part.quotedPost, {
+            markReadKey: readKey,
+            parentShownExtUrl: partLinkedCardHtml ? partLinkedPreview?.url || '' : '',
+            eager: eagerImage && idx === 0,
+            showMedia: !partHasPlayableVideo && !partLinkedOwnsMedia && !partInlineChartHtml && !partRichPhotoHtml
+          })
+        : '';
+
+    const partVideoHtml =
+      !isCompactMode && partHasPlayableVideo
+        ? renderVideoEmbedOrFacade(
+            partVidKey,
+            part.videoId || '',
+            0,
+            part.title || `Watch Clip (${partIsGif ? 'GIF' : partCleanDur || 'Video'})`,
+            rawAuthorName || part.outletName || 'X',
+            partVidOpen,
+            partEffEmbeddable,
+            {
+              compactFooter: true,
+              richAutoplay: !isCompactMode,
+              videoStreamUrl: partEffStreamUrl || '',
+              posterUrl: part.imageUrl || '',
+              externalWatchUrl:
+                sanitizeExternalUrl(part.externalVideoUrl, null) ||
+                partUrl ||
+                sanitizeExternalUrl(part.url, '') ||
+                '',
+              isAnimatedGif: partIsGif,
+              durationLabel: partCleanDur
+            }
+          )
+        : '';
+
+    const partShowExtIcon = !partLinkedCardHtml && !partQuotedHtml && !partHasPlayableVideo && !partRichPhotoHtml;
+
+    return `
+      <div class="wire-thread-part ${isLastInGroup ? 'is-last-part' : ''}" data-thread-part="${idx + 1}">
+        <div class="wire-thread-rail" aria-hidden="true">
+          <span class="wire-thread-step-dot mono">${idx + 1}</span>
+        </div>
+        <div class="wire-thread-part-body">
+          <div class="wire-card-headline is-tweet-body wire-thread-part-text">
+            ${renderExpandableTweetBodyHtml(partBody, {
+              tweetUrl: partUrl || '',
+              item: part,
+              linkClass: 'ext-link wire-headline-link',
+              markReadKey: readKey,
+              showExternalIcon: partShowExtIcon,
+              iconSize: 11,
+              allowExpand: !isCompactMode
+            })}
+          </div>
+          ${partRichPhotoHtml}
+          ${partLinkedCardHtml}
+          ${partQuotedHtml}
+          ${partInlineChartHtml}
+          ${partVideoHtml}
+        </div>
+      </div>
+    `;
+  };
+
+  const visibleParts = threadParts.slice(0, visibleCount);
+  const hiddenParts = threadParts.slice(visibleCount);
+  const visibleHtml = visibleParts
+    .map((p, idx) => renderPartRow(p, idx, idx === visibleParts.length - 1 && hiddenParts.length === 0))
+    .join('');
+
+  if (hiddenParts.length === 0) {
+    return `<div class="wire-thread-parts" data-thread-parts-list>${visibleHtml}</div>`;
+  }
+
+  const hiddenHtml = hiddenParts
+    .map((p, offset) => renderPartRow(p, visibleCount + offset, offset === hiddenParts.length - 1))
+    .join('');
+  const toggleLabel =
+    surface === 'home' && visibleCount === 1
+      ? `Read full thread (${threadParts.length} parts)`
+      : `Show remaining ${hiddenParts.length} ${hiddenParts.length === 1 ? 'part' : 'parts'} (${visibleCount + 1}–${threadParts.length})`;
+
+  return `
+    <div class="wire-thread-parts has-hidden-parts" data-thread-parts-list>
+      ${visibleHtml}
+      <details class="compact-details wire-thread-more" data-thread-more>
+        <summary class="compact-details-summary" style="justify-content:space-between">
+          <span>${esc(toggleLabel)}</span>
+          <span class="mono" style="font-size:10px;color:var(--text-muted)">▾</span>
+        </summary>
+        <div class="wire-thread-parts is-nested-thread">
+          ${hiddenHtml}
+        </div>
+      </details>
+    </div>
+  `;
+}
+
 export function renderWireItemCardHtml(
   item,
   {
@@ -918,6 +1134,9 @@ export function renderWireItemCardHtml(
       /\.gif(?:\?|$)/i.test(safeStreamCandidate)
   );
   const isTweet = item.type === 'tweet' || item.type === 'social';
+  const threadParts =
+    isTweet && Array.isArray(item.threadParts) && item.threadParts.length >= 2 ? item.threadParts : null;
+  const isThreadCard = Boolean(threadParts);
   const isVideo = item.type === 'video';
   const isUrgent = isUrgentBreakingBadge(item.breakingBadge);
   const readKey = getItemReadKey(item);
@@ -929,18 +1148,19 @@ export function renderWireItemCardHtml(
     ? sanitizeExternalUrl(resolveOriginalTweetUrl(item, prioritizedRaw), null)
     : sanitizeExternalUrl(item.url, null);
   const externalVideoCardUrl =
+    !isThreadCard &&
     !item.videoId &&
     !safeStreamCandidate &&
     (isVideo || Boolean(item.isHighlightClip && item.externalVideoUrl)) &&
     (item.externalVideoUrl || resolvedItemUrl)
       ? sanitizeExternalUrl(item.externalVideoUrl || resolvedItemUrl, null)
       : '';
-  const effectiveStreamOrCardUrl = safeStreamCandidate || externalVideoCardUrl;
+  const effectiveStreamOrCardUrl = isThreadCard ? '' : safeStreamCandidate || externalVideoCardUrl;
   const effectiveEmbeddable =
-    safeStreamCandidate || item.videoId
+    !isThreadCard && (safeStreamCandidate || item.videoId)
       ? item.embeddable !== false && !(item.videoId && isYouTubeVideoKnownBlocked(item.videoId))
       : false;
-  const hasPlayableVideo = Boolean(item.videoId || effectiveStreamOrCardUrl);
+  const hasPlayableVideo = !isThreadCard && Boolean(item.videoId || effectiveStreamOrCardUrl);
   const uniqueVidIdentity =
     String(item.id || '').trim() ||
     (item.videoId ? `yt_${item.videoId}` : '') ||
@@ -980,7 +1200,7 @@ export function renderWireItemCardHtml(
   const inlineSocialPhotos = getItemInlineSocialPhotoUrls(item);
   const hasMultiSocialPhotos = inlineSocialPhotos.length >= 2;
   const linkedArticlePreview =
-    isTweet && !hasPlayableVideo
+    isTweet && !isThreadCard && !hasPlayableVideo
       ? resolveTweetLinkedArticlePreview(item, { rawStream: prioritizedRaw, resolvedItemUrl })
       : null;
   const linkedArticleVariant =
@@ -995,7 +1215,8 @@ export function renderWireItemCardHtml(
   const linkedCardOwnsMedia = Boolean(linkedArticlePreview?.imageUrl && linkedArticleCardHtml && !hasMultiSocialPhotos);
   const thumbTargetHref = resolvedItemUrl || safeExtUrl || '';
   const showInlineChartPhoto = Boolean(
-    !isCompactMode &&
+    !isThreadCard &&
+      !isCompactMode &&
       !linkedCardOwnsMedia &&
       !isVideo &&
       isInlineFilmPhotoOrChartTweet(item)
@@ -1012,7 +1233,7 @@ export function renderWireItemCardHtml(
   // Rich mode (Twitter/X-style): text first, followed by crisp 16:9 editorial media ONLY when a genuine image exists.
   // Compact/Scan mode preserves right-rail thumbnails for ultra-dense headline scanning.
   const salientVisual =
-    !linkedCardOwnsMedia && !inlineChartPhotoHtml && !isVideo && !hasPlayableVideo
+    !isThreadCard && !linkedCardOwnsMedia && !inlineChartPhotoHtml && !isVideo && !hasPlayableVideo
       ? resolveSalientCardVisual(item, {
           rosterPlayers,
           slot: isCompactMode ? 'thumb' : 'hero',
@@ -1058,6 +1279,7 @@ export function renderWireItemCardHtml(
       m => normCmpUrl(m.url) === normCmpUrl(safeExtUrl)
     );
   const showLinkedStory =
+    !isThreadCard &&
     !linkedArticleCardHtml &&
     !tweetAlreadyShowsExtInline &&
     Boolean(safeExtUrl) &&
@@ -1066,7 +1288,7 @@ export function renderWireItemCardHtml(
     !isRedundantProfileSelfLink(safeExtUrl, item.url) &&
     !/\bon X$/i.test(String(item.externalTitle || ''));
   const quotedPostCardHtml =
-    !isCompactMode && isTweet && item.quotedPost
+    !isThreadCard && !isCompactMode && isTweet && item.quotedPost
       ? renderQuotedPostCardHtml(item.quotedPost, {
           markReadKey: readKey,
           parentShownExtUrl: linkedArticleCardHtml || showLinkedStory ? effectiveLinkedExtUrl : '',
@@ -1128,14 +1350,29 @@ export function renderWireItemCardHtml(
         : `@${item.authorHandle}`
       : '';
   const signalBadgeHtml = renderWireSignalBadgeHtml(item, isVideo, isTweet);
+  const threadBadgeHtml = isThreadCard
+    ? `<span class="badge badge-neutral wire-thread-badge" data-thread-badge>Thread · ${threadParts.length}</span>`
+    : '';
   const showInlineHandle =
     !isCompactMode &&
     !signalBadgeHtml &&
     Boolean(authorHandleClean) &&
     authorHandleClean.replace(/^@/, '').toLowerCase() !== authorName.replace(/\s+/g, '').toLowerCase();
+  const threadPartsHtml = isThreadCard
+    ? renderTweetThreadPartsHtml(threadParts, {
+        rawAuthorName,
+        prioritizedRaw,
+        activeVideosSet,
+        rosterPlayers,
+        readKey,
+        isCompactMode,
+        surface,
+        eagerImage
+      })
+    : '';
 
   return `
-    <div class="brief-card ${isUrgent ? 'breaking-elevated' : ''} ${!isCompactMode ? 'rich-x-card' : 'compact-wire-card'} ${surface === 'home' ? 'is-home-feed-card' : ''} ${itemAlreadyRead ? 'is-read-item' : ''} ${isNewSinceVisit && !itemAlreadyRead ? 'is-new-item' : ''}" data-raw-type="${esc(item.type || 'article')}" data-raw-category="${esc(item.category || 'beat')}" data-read-key="${esc(readKey)}">
+    <div class="brief-card ${isUrgent ? 'breaking-elevated' : ''} ${!isCompactMode ? 'rich-x-card' : 'compact-wire-card'} ${isThreadCard ? 'is-tweet-thread-card' : ''} ${surface === 'home' ? 'is-home-feed-card' : ''} ${itemAlreadyRead ? 'is-read-item' : ''} ${isNewSinceVisit && !itemAlreadyRead ? 'is-new-item' : ''}" data-raw-type="${esc(item.type || 'article')}" data-raw-category="${esc(item.category || 'beat')}" data-read-key="${esc(readKey)}"${isThreadCard ? ` data-tweet-thread="true" data-thread-count="${threadParts.length}"` : ''}>
       ${repostBannerHtml}
       <div class="wire-card-meta-row">
         <div class="wire-card-meta-left">
@@ -1147,12 +1384,16 @@ export function renderWireItemCardHtml(
           }
           ${showInlineHandle ? `<span class="wire-author-handle">${esc(authorHandleClean)}</span>` : ''}
           ${signalBadgeHtml}
+          ${threadBadgeHtml}
         </div>
         <span class="mono wire-card-age" data-wire-age data-published-at="${esc(item.publishedAt || '')}" data-age-prefix="${esc(rightMetaPrefix)}">${esc(rightMetaPrefix)}${esc(formatRelativeAge(item.publishedAt))}</span>
       </div>
       <div class="wire-card-main-row ${hasThumb ? 'media-split-row' : ''}">
         <div class="wire-card-body-col">
-          <div class="wire-card-headline ${isTweet ? 'is-tweet-body' : ''}">
+          ${
+            isThreadCard
+              ? threadPartsHtml
+              : `<div class="wire-card-headline ${isTweet ? 'is-tweet-body' : ''}">
             ${
               isTweet
                 ? renderExpandableTweetBodyHtml(displayTitle, {
@@ -1168,7 +1409,8 @@ export function renderWireItemCardHtml(
                   ? `<a href="${esc(resolvedItemUrl)}" target="_blank" rel="noopener noreferrer" class="ext-link wire-headline-link" data-mark-read-key="${esc(readKey)}">${esc(displayTitle)}${!richMediaBelowTextHtml && !hasPlayableVideo ? ` <span class="wire-inline-ext">${iconSvg('externalLink', 11)}</span>` : ''}</a>`
                   : esc(displayTitle)
             }
-          </div>
+          </div>`
+          }
           ${cleanSummary ? renderExpandableSummaryHtml(cleanSummary, { className: 'wire-card-summary' }) : ''}
           ${
             showArticleDomainLinkRow
@@ -1320,7 +1562,8 @@ export function renderNewsViewHtml({
     return activeSort === 'latest' ? sorted : balanceFeedTopSalience(sorted, { nowMs, appData });
   };
 
-  const teamScopedPrioritizedRaw = prioritizedRaw.filter(i => !i.filmOnlyScope);
+  const assembledPrioritizedRaw = assembleAuthorTweetThreads(prioritizedRaw, { nowMs });
+  const teamScopedPrioritizedRaw = assembledPrioritizedRaw.filter(i => !i.filmOnlyScope);
   const dedupedRaw = applySortAndBalance(
     deduplicateAndGroupWireItems(teamScopedPrioritizedRaw, { nowMs, appData, groupSimilarStories: shouldGroupSimilar })
   );
@@ -1358,13 +1601,13 @@ export function renderNewsViewHtml({
         );
   // Film & Trench: All-22 film videos & beat GIF/video breakdowns + written film/trench/chart breakdowns (incl. league-wide analytics charts)
   const dedupedFilmVideos = deduplicateAndGroupWireItems(
-    prioritizedRaw.filter(
+    assembledPrioritizedRaw.filter(
       i => i.category === 'film' && (i.type === 'video' || Boolean(i.videoId) || Boolean(i.videoStreamUrl))
     ),
     { nowMs, preserveFormat: 'videos', appData, groupSimilarStories: shouldGroupSimilar }
   );
   const dedupedFilmArticlesAndTweets = deduplicateAndGroupWireItems(
-    prioritizedRaw.filter(
+    assembledPrioritizedRaw.filter(
       i => i.category === 'film' && i.type !== 'video' && !i.videoId && !i.videoStreamUrl
     ),
     { nowMs, appData, groupSimilarStories: shouldGroupSimilar }

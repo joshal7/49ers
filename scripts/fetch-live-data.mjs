@@ -1389,7 +1389,7 @@ async function fetchRawBlueskyFeedsForReporters(reportersData) {
   const rawEntries = [];
   const settled = await Promise.allSettled(
     bskyReps.map(async rep => {
-      const url = `https://public.api.bsky.app/xrpc/app.bsky.feed.getAuthorFeed?actor=${encodeURIComponent(rep.bskyHandle)}&limit=20&filter=posts_no_replies`;
+      const url = `https://public.api.bsky.app/xrpc/app.bsky.feed.getAuthorFeed?actor=${encodeURIComponent(rep.bskyHandle)}&limit=25&filter=posts_and_author_threads`;
       const json = await fetchJsonSafe(url, 7000);
       if (!json?.feed?.length) return [];
       return json.feed.map(entry => ({ rep, entry }));
@@ -1441,12 +1441,63 @@ function filterRawBlueskyPostsForTeam(
         )
       : null;
 
+  const selfThreadRootUris = new Set();
+  const rootPostTextByUri = new Map();
+  for (const { entry } of rawEntries) {
+    const p = entry?.post;
+    const rc = p?.record;
+    const pDid = String(p?.author?.did || '').trim();
+    const pUri = String(p?.uri || '').trim();
+    if (pUri && rc?.text && !rc?.reply) {
+      rootPostTextByUri.set(pUri, String(rc.text));
+    }
+    const rUri = String(rc?.reply?.root?.uri || '').trim();
+    const parUri = String(rc?.reply?.parent?.uri || '').trim();
+    if (
+      pDid &&
+      rUri &&
+      parUri &&
+      rUri.startsWith(`at://${pDid}/`) &&
+      parUri.startsWith(`at://${pDid}/`) &&
+      (!entry?.reply?.parent?.author?.did || entry.reply.parent.author.did === pDid)
+    ) {
+      selfThreadRootUris.add(rUri);
+    }
+  }
+
   for (const { rep, entry } of rawEntries) {
     const isRepost = entry?.reason?.$type === 'app.bsky.feed.defs#reasonRepost';
     if (entry?.reason && !isRepost) continue;
     const post = entry?.post;
     const rec = post?.record;
     if (!post || !rec?.text) continue;
+    const postDid = String(post.author?.did || '').trim();
+    const postUri = String(post.uri || '').trim();
+    const replyRootUri = String(rec.reply?.root?.uri || '').trim();
+    const replyParentUri = String(rec.reply?.parent?.uri || '').trim();
+    const isSelfThreadReply = Boolean(
+      rec.reply &&
+        postDid &&
+        replyRootUri.startsWith(`at://${postDid}/`) &&
+        replyParentUri.startsWith(`at://${postDid}/`) &&
+        (!entry?.reply?.parent?.author?.did || entry.reply.parent.author.did === postDid)
+    );
+    if (rec.reply && !isSelfThreadReply) continue;
+    const isSelfThreadRoot = Boolean(!rec.reply && postUri && selfThreadRootUris.has(postUri));
+    const bskyThreadPostId =
+      (isSelfThreadReply || isSelfThreadRoot) && postDid && postUri
+        ? `bsky:${postDid}:${postUri.split('/').pop() || ''}`
+        : undefined;
+    const bskyThreadRootId =
+      isSelfThreadReply && postDid && replyRootUri
+        ? `bsky:${postDid}:${replyRootUri.split('/').pop() || ''}`
+        : isSelfThreadRoot
+          ? bskyThreadPostId
+          : undefined;
+    const bskyThreadParentId =
+      isSelfThreadReply && postDid && replyParentUri
+        ? `bsky:${postDid}:${replyParentUri.split('/').pop() || ''}`
+        : undefined;
     const text = normalizeMultilineSocialText(decodeHtmlEntities(String(rec.text)));
     const vidEmbed =
       post.embed?.$type === 'app.bsky.embed.video#view'
@@ -1479,7 +1530,9 @@ function filterRawBlueskyPostsForTeam(
     const ageDays = (Date.now() - Date.parse(pubIso)) / 86_400_000;
     if (!Number.isFinite(ageDays) || ageDays > 10) continue;
 
+    const rootThreadContextText = isSelfThreadReply && replyRootUri ? rootPostTextByUri.get(replyRootUri) || '' : '';
     const combinedText = `${text} ${bestExt.title || ''} ${quotedPost?.text || ''} ${quotedPost?.externalTitle || ''}`.trim();
+    const relevanceText = rootThreadContextText ? `${combinedText} ${rootThreadContextText}` : combinedText;
     const isNational =
       Boolean(rep.requireTeamMention) ||
       rep.scope === 'national' ||
@@ -1488,10 +1541,10 @@ function filterRawBlueskyPostsForTeam(
       rep.category === 'analytics' ||
       rep.category === 'cap_analyst';
     const mentionsClubOrPlayer =
-      nickRe.test(combinedText) ||
-      teamEntityRe.test(combinedText) ||
-      (team.abbr === 'SF' && hasExplicit49ersEntity(combinedText)) ||
-      Boolean(starFullRe && starFullRe.test(combinedText));
+      nickRe.test(relevanceText) ||
+      teamEntityRe.test(relevanceText) ||
+      (team.abbr === 'SF' && hasExplicit49ersEntity(relevanceText)) ||
+      Boolean(starFullRe && starFullRe.test(relevanceText));
     // Native reposts must explicitly mention the active club or one of its players so off-topic boosts never leak in
     if (isRepost && !mentionsClubOrPlayer) continue;
     // Systemic local-beat off-topic guard (drops other sports, movies, unrelated NFL teams, cryptic personal posts)
@@ -1597,6 +1650,9 @@ function filterRawBlueskyPostsForTeam(
       ...(bskyInlineLinks.length > 0 ? { inlineLinks: bskyInlineLinks } : {}),
       ...(cleanQuotedPost ? { quotedPost: cleanQuotedPost } : {}),
       ...(isRepost ? { repostedBy: rep.name } : {}),
+      ...(bskyThreadPostId ? { threadPostId: bskyThreadPostId } : {}),
+      ...(bskyThreadRootId ? { threadRootId: bskyThreadRootId } : {}),
+      ...(bskyThreadParentId ? { threadParentId: bskyThreadParentId } : {}),
       ...(vidEmbed?.playlist ? { _bskyPlaylistUrl: vidEmbed.playlist } : {}),
       outletId: rep.outletId,
       outletName: isRepost ? effectiveAuthorName : rep.name,

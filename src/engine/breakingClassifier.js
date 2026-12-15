@@ -4538,6 +4538,818 @@ function mergeClusterInto(receiver, donor, { nowMs = Date.now(), forceKeepReceiv
   void nowMs;
 }
 
+/* ============================================================================
+ * Multi-Tweet Self-Thread Assembly (`1 -> N` Reading Order, Never Interrupted)
+ *
+ * Detects when the same author splits one long post across multiple consecutive
+ * tweets — via native Bluesky/X self-reply chains, explicit numbering (`-1 of 3-`,
+ * `(1/3)`, `1/3`, `1/`, `Part 1`, `🧵 1/4`), continuation cues (`(cont.)`, `👇`,
+ * trailing/leading `...`), or monotonic multi-line numbered lists — and combines
+ * them into ONE atomic thread item ordered strictly `1 -> 2 -> ... -> N`.
+ * ============================================================================ */
+
+const THREAD_STAT_BEFORE_FRACTION_RE =
+  /\b(?:went|was|were|is|are|has|had|hit|hits|made|caught|converted|completed|finished|scored|missed|won|lost|for|on|in|at|only|just|top|best|first|last|next|through|thru|down|downs|zone|red\s*zone|3rd|4th|third|fourth|fg|xp|td|tds|int|ints|dvoa|epa|cpoe|qbr|pff|drives?|passes?|targets?|catches?|receptions?|plays?|games?|quarters?|halves?|weeks?|series|attempts?|throws?|sacks?|picks?|turnovers?|conversions?|stops?|kicks?|punts?|49ers|niners|rams|seahawks|cardinals|chiefs|eagles|lions|packers|bears|vikings|cowboys|giants|commanders|falcons|panthers|saints|bucs|buccaneers|bills|dolphins|patriots|pats|jets|ravens|bengals|browns|steelers|texans|colts|jaguars|jags|titans|broncos|chargers|raiders)\s*[:—–-]?\s*$/i;
+
+const THREAD_STAT_AFTER_FRACTION_RE =
+  /^\s*(?:yards?|yds?|tds?|touchdowns?|ints?|interceptions?|completions?|attempts?|targets?|catches?|receptions?|sacks?|fg|xp|on\s+(?:3rd|4th|third|fourth)|in\s+(?:the\s+)?red\s*zone|for\s+\d)/i;
+
+const THREAD_TRAILING_URL_STRIP_RE =
+  /(?:\s*(?:https?:\/\/\S+|(?:www\.)?[a-z0-9-]+(?:\.[a-z0-9-]+)+\/\S*|↗))+\s*$/gi;
+
+const THREAD_EXPLICIT_AFTER_CUE_RE =
+  /(?:\(\s*(?:cont\.?|cont['’]d|continued|more|thread)\s*\)|(?:^|[\s—–-])(?:cont\.?|cont['’]d|continued)\s*|(?:🧵|👇|⤵️?|⬇️?)\s*)$/i;
+
+const THREAD_EXPLICIT_BEFORE_CUE_RE =
+  /^\s*(?:\(\s*(?:cont\.?|cont['’]d|continued)\s*\)|(?:cont\.?|cont['’]d|continued)\s*[:—–-]|(?:\.\.\.|…)\s*(?=[A-Za-z0-9"'“‘]))/i;
+
+const THREAD_TRAILING_ELLIPSIS_RE = /(?:\.{3}|…)\s*$/;
+const THREAD_LEADING_ELLIPSIS_RE = /^\s*(?:\.{3}|…)/;
+const THREAD_READ_MORE_BEFORE_ELLIPSIS_RE = /\b(?:read\s+more|full\s+story|watch|listen|link\s+in\s+bio|via)\s*[:—–-]?\s*$/i;
+
+function stripTrailingSocialNoiseForThreadCheck(raw = '') {
+  return String(raw || '')
+    .replace(/\r\n?/g, '\n')
+    .replace(THREAD_TRAILING_URL_STRIP_RE, '')
+    .trim();
+}
+
+/**
+ * Parses explicit multi-tweet thread markers from the start or end of a tweet:
+ * `-1 of 3-`, `(1/3)`, `[1/3]`, `1 of 3`, `Part 1`, `Pt. 1`, `Thread 1/4`, `🧵 1/3`, `1/`, `1/x`.
+ * Strictly rejects stats, scores, dates, and DVOA rank pairs (`49ers 1/7\nRams 7/2\nBears 9/10`).
+ */
+export function parseTweetThreadMarker(rawText = '') {
+  const text = stripTrailingSocialNoiseForThreadCheck(rawText);
+  if (!text) return null;
+
+  const isValidRange = (idx, tot) => {
+    if (!Number.isInteger(idx) || idx < 1 || idx > 15) return false;
+    if (tot !== null) {
+      if (!Number.isInteger(tot) || tot < 2 || tot > 15 || idx > tot) return false;
+    }
+    return true;
+  };
+
+  // 1. Explicit `k of N` at END of tweet (e.g. `-1 of 3-`, `(2 of 3)`, `\n3 of 3`, `Part 2 of 4`)
+  const endOfM = text.match(
+    /(?:^|[\n\s])([-–—(\[]\s*)?(?:(?:part|pt\.?|thread)\s+)?(\d{1,2})\s+of\s+(\d{1,2})(?:\s*[-–—)\]])?\s*$/i
+  );
+  if (endOfM) {
+    const idx = Number(endOfM[2]);
+    const tot = Number(endOfM[3]);
+    const hasWrapOrKeyword = Boolean(endOfM[1] || /\b(?:part|pt\.?|thread)\b/i.test(endOfM[0]) || endOfM[0].startsWith('\n'));
+    const prefix = text.slice(0, endOfM.index);
+    if (isValidRange(idx, tot) && (hasWrapOrKeyword || !THREAD_STAT_BEFORE_FRACTION_RE.test(prefix))) {
+      return { index: idx, total: tot, kind: 'of', position: 'end', confidence: hasWrapOrKeyword ? 1.0 : 0.85 };
+    }
+  }
+
+  // 2. Explicit `k of N` at START of tweet (e.g. `1 of 3:`, `(1 of 3)`, `Part 1 of 3 -`)
+  const startOfM = text.match(
+    /^\s*(?:🧵\s*)?([-–—(\[]\s*)?(?:(?:part|pt\.?|thread)\s+)?(\d{1,2})\s+of\s+(\d{1,2})(?:\s*[-–—)\]:.]\s*|\s+)(?=\S)/i
+  );
+  if (startOfM) {
+    const idx = Number(startOfM[2]);
+    const tot = Number(startOfM[3]);
+    const after = text.slice(startOfM[0].length);
+    if (isValidRange(idx, tot) && !THREAD_STAT_AFTER_FRACTION_RE.test(after)) {
+      return { index: idx, total: tot, kind: 'of', position: 'start', confidence: 0.95 };
+    }
+  }
+
+  // 3. Explicit wrapped/keyword `k/N` at END or START (e.g. `(1/3)`, `[2/4]`, `-1/3-`, `🧵 1/5`, `Thread 1/4`, `Part 2/3`)
+  const endWrapSlashM = text.match(
+    /(?:^|[\n\s])(?:(?:🧵|thread|part|pt\.?)\s*[-–—(\[]?\s*|[-–—(\[]\s*)(\d{1,2})\s*\/\s*(\d{1,2})(?:\s*[-–—)\]])?\s*$/i
+  );
+  if (endWrapSlashM) {
+    const idx = Number(endWrapSlashM[1]);
+    const tot = Number(endWrapSlashM[2]);
+    if (isValidRange(idx, tot)) {
+      return { index: idx, total: tot, kind: 'slash_total', position: 'end', confidence: 0.95 };
+    }
+  }
+  const startWrapSlashM = text.match(
+    /^\s*(?:(?:🧵|thread|part|pt\.?)\s*[-–—(\[]?\s*|[-–—(\[]\s*)(\d{1,2})\s*\/\s*(\d{1,2})(?:\s*[-–—)\]:.]\s*|\s+|$)/i
+  );
+  if (startWrapSlashM) {
+    const idx = Number(startWrapSlashM[1]);
+    const tot = Number(startWrapSlashM[2]);
+    const after = text.slice(startWrapSlashM[0].length);
+    if (isValidRange(idx, tot) && !THREAD_STAT_AFTER_FRACTION_RE.test(after)) {
+      return { index: idx, total: tot, kind: 'slash_total', position: 'start', confidence: 0.95 };
+    }
+  }
+
+  // 4. Bare `k/N` at START (e.g. `1/3: ...`, `1/3 ...`) or END (only when not a multi-row stat table like DVOA `1/7\n7/2\n9/10` or preceded by team/stat word)
+  const slashPairsInText = text.match(/\b\d{1,2}\s*\/\s*\d{1,2}\b/g) || [];
+  const startBareSlashM = text.match(/^\s*(\d{1,2})\s*\/\s*(\d{1,2})(?:\s*[:)\-—.]\s*|\s+)(?=\S)/);
+  if (startBareSlashM && slashPairsInText.length <= 2) {
+    const idx = Number(startBareSlashM[1]);
+    const tot = Number(startBareSlashM[2]);
+    const after = text.slice(startBareSlashM[0].length);
+    if (isValidRange(idx, tot) && !THREAD_STAT_AFTER_FRACTION_RE.test(after)) {
+      return { index: idx, total: tot, kind: 'slash_total', position: 'start', confidence: 0.8 };
+    }
+  }
+  const endBareSlashM = text.match(/(?:^|\n|\s)(\d{1,2})\s*\/\s*(\d{1,2})\s*$/);
+  if (endBareSlashM && slashPairsInText.length === 1) {
+    const idx = Number(endBareSlashM[1]);
+    const tot = Number(endBareSlashM[2]);
+    const prefix = text.slice(0, endBareSlashM.index);
+    const onOwnLine = endBareSlashM[0].startsWith('\n') || endBareSlashM.index === 0;
+    if (isValidRange(idx, tot) && (onOwnLine || !THREAD_STAT_BEFORE_FRACTION_RE.test(prefix))) {
+      return { index: idx, total: tot, kind: 'slash_total', position: 'end', confidence: onOwnLine ? 0.9 : 0.75 };
+    }
+  }
+
+  // 5. Open-ended `k/` or `k/x` or `k/n` at START or END (e.g. `1/ ...`, `2/ ...`, `(1/)`, `1/x`)
+  const startOpenSlashM = text.match(/^\s*(?:🧵\s*)?(?:[-–—(\[]\s*)?(\d{1,2})\/(?![0-9])(?:[xn\?])?(?:\s*[-–—)\]:.]\s*|\s+)(?=\S)/i);
+  if (startOpenSlashM) {
+    const idx = Number(startOpenSlashM[1]);
+    if (isValidRange(idx, null)) {
+      return { index: idx, total: null, kind: 'open_slash', position: 'start', confidence: 0.9 };
+    }
+  }
+  const endOpenSlashM = text.match(/(?:^|[\n\s])(?:🧵\s*)?(?:[-–—(\[]\s*)?(\d{1,2})\/(?![0-9])(?:[xn\?])?(?:\s*[-–—)\]])?\s*$/i);
+  if (endOpenSlashM) {
+    const idx = Number(endOpenSlashM[1]);
+    const prefix = text.slice(0, endOpenSlashM.index);
+    if (isValidRange(idx, null) && !THREAD_STAT_BEFORE_FRACTION_RE.test(prefix)) {
+      return { index: idx, total: null, kind: 'open_slash', position: 'end', confidence: 0.85 };
+    }
+  }
+
+  // 6. Explicit `Part k` / `Pt. k` at START or END
+  const startPartM = text.match(/^\s*(?:🧵\s*)?(?:[-–—(\[]\s*)?(?:part|pt\.?)\s+(\d{1,2})(?:\s*[-–—)\]:.]\s*|\s+)(?=\S)/i);
+  if (startPartM) {
+    const idx = Number(startPartM[1]);
+    if (isValidRange(idx, null)) {
+      return { index: idx, total: null, kind: 'part', position: 'start', confidence: 0.9 };
+    }
+  }
+  const endPartM = text.match(/(?:^|[\n\s])(?:[-–—(\[]\s*)?(?:part|pt\.?)\s+(\d{1,2})(?:\s*[-–—)\]])?\s*$/i);
+  if (endPartM) {
+    const idx = Number(endPartM[1]);
+    if (isValidRange(idx, null)) {
+      return { index: idx, total: null, kind: 'part', position: 'end', confidence: 0.9 };
+    }
+  }
+
+  return null;
+}
+
+/**
+ * Detects explicit continuation markers (`(cont.)`, `🧵`, `👇`, trailing/leading `...` excluding URLs).
+ */
+export function parseTweetContinuationCues(rawText = '') {
+  const text = stripTrailingSocialNoiseForThreadCheck(rawText);
+  if (!text) {
+    return { explicitAfter: false, explicitBefore: false, endsWithEllipsis: false, startsWithEllipsis: false, startsLowercase: false };
+  }
+  const explicitAfter = THREAD_EXPLICIT_AFTER_CUE_RE.test(text);
+  const explicitBefore = THREAD_EXPLICIT_BEFORE_CUE_RE.test(text);
+  const endsWithEllipsis =
+    THREAD_TRAILING_ELLIPSIS_RE.test(text) &&
+    !THREAD_READ_MORE_BEFORE_ELLIPSIS_RE.test(text.replace(THREAD_TRAILING_ELLIPSIS_RE, '').trim());
+  const startsWithEllipsis = THREAD_LEADING_ELLIPSIS_RE.test(text);
+  const firstAlphaM = text.replace(/^[\s"'“‘(\[….-]+/, '').match(/^([A-Za-z])/);
+  const startsLowercase = Boolean(firstAlphaM && firstAlphaM[1] === firstAlphaM[1].toLowerCase() && firstAlphaM[1] !== firstAlphaM[1].toUpperCase());
+  return { explicitAfter, explicitBefore, endsWithEllipsis, startsWithEllipsis, startsLowercase };
+}
+
+/**
+ * Detects multi-line monotonic numbered lists (e.g. `1, Brock Purdy...\n2, Dominick Puni` -> `2, DeForest Buckner...\n7, Dre Greenlaw` -> `8, Jaden Dugger...\n10, Deommodore Lenoir`).
+ */
+export function parseMonotonicNumberedListRange(rawText = '') {
+  const lines = String(rawText || '')
+    .replace(/\r\n?/g, '\n')
+    .split('\n')
+    .map(l => l.trim())
+    .filter(Boolean);
+  if (lines.length < 3) return null;
+  const nums = [];
+  for (const line of lines) {
+    const m = line.match(/^#?(\d{1,2})\s*(?:[.,):—–-]|\s+-)\s+\S/);
+    if (m) {
+      const n = Number(m[1]);
+      if (Number.isInteger(n) && n >= 1 && n <= 99) {
+        nums.push(n);
+      }
+    }
+  }
+  if (nums.length < 3) return null;
+  for (let i = 1; i < nums.length; i += 1) {
+    if (nums[i] < nums[i - 1] || nums[i] - nums[i - 1] > 4) return null;
+  }
+  return { start: nums[0], end: nums[nums.length - 1], count: nums.length };
+}
+
+function resolveTweetThreadAuthorKey(item = {}) {
+  if (!item || (item.type !== 'tweet' && item.type !== 'social')) return '';
+  if (item.repostedBy) {
+    const h = String(item.authorHandle || '')
+      .replace(/^@/, '')
+      .replace(/\.bsky\.social$/i, '')
+      .trim()
+      .toLowerCase();
+    if (h) return `handle:${BSKY_ACTOR_TO_X_HANDLE[`${h}.bsky.social`] || h}`;
+    const a = String(item.author || '').trim().toLowerCase();
+    return a ? `author:${a}` : '';
+  }
+  const rep = resolveReporterFromNameOrHandle(
+    item.reporterId || item.authorHandle || item.reporterName || item.author || ''
+  );
+  if (rep?.id) return `rep:${String(rep.id).toLowerCase()}`;
+  const rawRepId = String(item.reporterId || '').trim().toLowerCase();
+  if (rawRepId && !['unknown', 'nfl_wire', 'beat_wire', '49ers_beat', 'x_beat'].includes(rawRepId)) {
+    return `rep:${rawRepId}`;
+  }
+  const rawHandle = String(item.authorHandle || '')
+    .replace(/^@/, '')
+    .trim()
+    .toLowerCase();
+  if (rawHandle) {
+    const mapped = BSKY_ACTOR_TO_X_HANDLE[rawHandle] || rawHandle.replace(/\.bsky\.social$/i, '');
+    return `handle:${mapped}`;
+  }
+  const rawName = String(item.reporterName || item.author || '').trim().toLowerCase();
+  return rawName ? `author:${rawName}` : '';
+}
+
+function extractSocialPostSequenceKey(item = {}) {
+  const u = String(item?.url || '').trim();
+  const xM = u.match(/\/status\/(\d{6,24})/i);
+  if (xM) return `x:${xM[1].padStart(24, '0')}`;
+  const bM = u.match(/\/post\/([a-z0-9]{8,24})/i);
+  if (bM) return `b:${bM[1]}`;
+  const pid = String(item?.threadPostId || '').trim();
+  if (pid) {
+    const lastSeg = pid.split(':').pop() || pid;
+    return /^\d+$/.test(lastSeg) ? `x:${lastSeg.padStart(24, '0')}` : `b:${lastSeg}`;
+  }
+  return '';
+}
+
+function compareThreadPartsChronologically(a, b) {
+  const diff = (a.pubMs || 0) - (b.pubMs || 0);
+  if (Math.abs(diff) >= 500) return diff;
+  if (a.seqKey && b.seqKey && a.seqKey !== b.seqKey) {
+    return a.seqKey < b.seqKey ? -1 : 1;
+  }
+  return (a.origIdx || 0) - (b.origIdx || 0);
+}
+
+function scoreThreadPartCopyQuality(item = {}) {
+  let score = 0;
+  if (isDirectXStatusUrl(item.url)) score += 40;
+  else if (!isBlueskyPostUrl(item.url) && item.url) score += 20;
+  if (item.videoStreamUrl || item.videoId) score += 18;
+  if (Array.isArray(item.imageUrls) && item.imageUrls.length > 0) score += 12;
+  else if (item.imageUrl) score += 8;
+  if (Array.isArray(item.inlineLinks) && item.inlineLinks.length > 0) score += 6;
+  if (item.quotedPost) score += 5;
+  score += Math.min(20, Math.floor(String(item.fullText || item.title || '').length / 20));
+  return score;
+}
+
+function normalizeThreadDedupTokens(text = '') {
+  return new Set(
+    stripTrailingSocialNoiseForThreadCheck(text)
+      .toLowerCase()
+      .replace(/[^a-z0-9\s]/g, ' ')
+      .split(/\s+/)
+      .filter(w => w.length >= 3)
+  );
+}
+
+function areNearDuplicateThreadPartCopies(a = {}, b = {}) {
+  const uA = canonicalComparableUrl(a.url || '');
+  const uB = canonicalComparableUrl(b.url || '');
+  if (uA && uB && !uA.includes('x.com/search?') && uA === uB) return true;
+  if (a.threadPostId && b.threadPostId && a.threadPostId === b.threadPostId) return true;
+  const tA = stripTrailingSocialNoiseForThreadCheck(a.fullText || a.title || '').toLowerCase();
+  const tB = stripTrailingSocialNoiseForThreadCheck(b.fullText || b.title || '').toLowerCase();
+  if (!tA || !tB) return false;
+  if (tA === tB) return true;
+  const tokA = normalizeThreadDedupTokens(tA);
+  const tokB = normalizeThreadDedupTokens(tB);
+  if (tokA.size < 3 || tokB.size < 3) return false;
+  let shared = 0;
+  for (const w of tokA) {
+    if (tokB.has(w)) shared += 1;
+  }
+  const jaccard = shared / (tokA.size + tokB.size - shared);
+  return jaccard >= 0.85;
+}
+
+function buildAtomicTweetThreadItem(orderedParts = [], { declaredTotal = null } = {}) {
+  const first = orderedParts[0];
+  let newestMs = -Infinity;
+  let newestIso = first.publishedAt || '';
+  let oldestMs = Infinity;
+  let oldestIso = first.publishedAt || '';
+
+  let maxStoryRank = -Infinity;
+  let allNegativeStoryRank = true;
+  let maxBreakingPriority = -Infinity;
+  let maxSignalScore = 0;
+  let maxCredibility = Number(first.credibilityScore) || 0;
+  let bestTier = Number(first.trustTier) || 2;
+  let bestBadgePart = first;
+  let bestBadgeScore = -1;
+  let anyBreaking = false;
+  let anyUrgent = false;
+  let anyInGameInjury = false;
+  let anyPostGameInjury = false;
+  let anyHighlightClip = false;
+  let anyLiveGameHighlight = false;
+  let anyInlineChart = false;
+  let firstImg = '';
+  let firstVideoId = undefined;
+  let firstVideoStreamUrl = undefined;
+  let firstIsAnimatedGif = undefined;
+  let firstDuration = undefined;
+  let firstExternalUrl = first.externalUrl || null;
+  let firstExternalTitle = first.externalTitle || null;
+  let firstExternalDesc = first.externalDescription || null;
+  let firstQuotedPost = first.quotedPost || undefined;
+  let dominantCategory = first.category || 'beat';
+
+  const mergedPlayers = [];
+  const seenPlayerKeys = new Set();
+  const memberIds = [];
+  const memberUrls = [];
+  const combinedTexts = [];
+
+  for (const p of orderedParts) {
+    const ms = p.publishedAt ? Date.parse(p.publishedAt) : NaN;
+    if (Number.isFinite(ms)) {
+      if (ms > newestMs) {
+        newestMs = ms;
+        newestIso = p.publishedAt;
+      }
+      if (ms < oldestMs) {
+        oldestMs = ms;
+        oldestIso = p.publishedAt;
+      }
+    }
+    const sr = Number(p.storyRank);
+    if (Number.isFinite(sr)) {
+      if (sr >= 0) allNegativeStoryRank = false;
+      if (sr > maxStoryRank) maxStoryRank = sr;
+    } else {
+      allNegativeStoryRank = false;
+    }
+    const bp = Number(p.breakingPriority) || 0;
+    if (bp > maxBreakingPriority) maxBreakingPriority = bp;
+    const ss = Number(p.signalScore) || 0;
+    if (ss > maxSignalScore) maxSignalScore = ss;
+    if ((Number(p.credibilityScore) || 0) > maxCredibility) maxCredibility = Number(p.credibilityScore) || 0;
+    if (Number.isFinite(Number(p.trustTier)) && Number(p.trustTier) < bestTier) bestTier = Number(p.trustTier);
+
+    const badgeWeight = isUrgentBreakingBadge(p.breakingBadge)
+      ? 100 + bp
+      : p.breakingBadge
+        ? 40 + bp
+        : 0;
+    if (badgeWeight > bestBadgeScore) {
+      bestBadgeScore = badgeWeight;
+      bestBadgePart = p;
+    }
+    if (p.isBreaking) anyBreaking = true;
+    if (p.isUrgentBreaking || isUrgentBreakingBadge(p.breakingBadge)) anyUrgent = true;
+    if (p.isInGameInjury) anyInGameInjury = true;
+    if (p.isPostGameInjuryUpdate) anyPostGameInjury = true;
+    if (p.isHighlightClip) anyHighlightClip = true;
+    if (p.isLiveGameHighlight) anyLiveGameHighlight = true;
+    if (p.hasInlineChartImage) anyInlineChart = true;
+
+    if (!firstImg && p.imageUrl) firstImg = p.imageUrl;
+    if (!firstVideoId && p.videoId) firstVideoId = p.videoId;
+    if (!firstVideoStreamUrl && p.videoStreamUrl) {
+      firstVideoStreamUrl = p.videoStreamUrl;
+      firstIsAnimatedGif = p.isAnimatedGif || undefined;
+      firstDuration = p.duration || undefined;
+    }
+    if (!firstExternalUrl && p.externalUrl) {
+      firstExternalUrl = p.externalUrl;
+      firstExternalTitle = p.externalTitle || null;
+      firstExternalDesc = p.externalDescription || null;
+    }
+    if (!firstQuotedPost && p.quotedPost) firstQuotedPost = p.quotedPost;
+
+    if (dominantCategory === 'beat' && p.category && p.category !== 'beat') {
+      dominantCategory = p.category;
+    }
+
+    for (const mp of Array.isArray(p.mentionedPlayers) ? p.mentionedPlayers : []) {
+      const pk = String(mp?.id || mp?.name || '').trim().toLowerCase();
+      if (!pk || seenPlayerKeys.has(pk)) continue;
+      seenPlayerKeys.add(pk);
+      mergedPlayers.push(mp);
+    }
+
+    if (p.id) memberIds.push(p.id);
+    if (p.url) memberUrls.push(p.url);
+    const pt = String(p.fullText || p.title || '').trim();
+    if (pt) combinedTexts.push(pt);
+  }
+
+  const effectiveTotal = Math.max(orderedParts.length, Number(declaredTotal) || 0);
+  const cleanThreadParts = orderedParts.map((p, idx) => {
+    const partCopy = { ...p };
+    delete partCopy.confirmingReports;
+    delete partCopy.threadParts;
+    partCopy.threadPartIndex = idx + 1;
+    partCopy.threadPartTotal = effectiveTotal;
+    return partCopy;
+  });
+
+  const combinedFullText = combinedTexts.join('\n\n');
+  const firstIdClean = String(first.id || '').trim();
+  const threadId = firstIdClean ? (firstIdClean.startsWith('thread_') ? firstIdClean : `thread_${firstIdClean}`) : undefined;
+
+  return {
+    ...first,
+    ...(threadId ? { id: threadId } : {}),
+    type: 'tweet',
+    title: first.title || first.fullText || '',
+    fullText: combinedFullText || first.fullText || first.title || '',
+    isFullTweet: true,
+    publishedAt: newestIso || first.publishedAt,
+    threadStartedAt: oldestIso || first.publishedAt,
+    isTweetThread: true,
+    threadCount: cleanThreadParts.length,
+    threadDeclaredTotal: effectiveTotal,
+    threadParts: cleanThreadParts,
+    threadMemberIds: memberIds,
+    threadMemberUrls: memberUrls,
+    mentionedPlayers: mergedPlayers,
+    category: dominantCategory,
+    trustTier: bestTier,
+    credibilityScore: maxCredibility || first.credibilityScore,
+    signalScore: maxSignalScore || first.signalScore,
+    storyRank: Number.isFinite(maxStoryRank) && maxStoryRank > -Infinity
+      ? allNegativeStoryRank
+        ? maxStoryRank
+        : Math.max(0, maxStoryRank)
+      : first.storyRank,
+    breakingPriority: maxBreakingPriority > -Infinity ? maxBreakingPriority : first.breakingPriority || 0,
+    breakingBadge: bestBadgePart?.breakingBadge || first.breakingBadge || null,
+    storyTier: bestBadgePart?.storyTier || first.storyTier,
+    isBreaking: anyBreaking,
+    isUrgentBreaking: anyUrgent,
+    isInGameInjury: anyInGameInjury,
+    isPostGameInjuryUpdate: anyPostGameInjury,
+    isStalePreGameAvailability: orderedParts.every(p => Boolean(p.isStalePreGameAvailability)),
+    imageUrl: firstImg || first.imageUrl || '',
+    ...(firstVideoId ? { videoId: firstVideoId } : {}),
+    ...(firstVideoStreamUrl ? { videoStreamUrl: firstVideoStreamUrl } : {}),
+    ...(firstIsAnimatedGif ? { isAnimatedGif: firstIsAnimatedGif } : {}),
+    ...(firstDuration ? { duration: firstDuration } : {}),
+    ...(anyHighlightClip ? { isHighlightClip: true } : {}),
+    ...(anyLiveGameHighlight ? { isLiveGameHighlight: true } : {}),
+    ...(anyInlineChart ? { hasInlineChartImage: true } : {}),
+    externalUrl: firstExternalUrl,
+    externalTitle: firstExternalTitle,
+    ...(firstExternalDesc ? { externalDescription: firstExternalDesc } : {}),
+    ...(firstQuotedPost ? { quotedPost: firstQuotedPost } : {})
+  };
+}
+
+/**
+ * Reassembles same-author multi-tweet threads ("one long tweet" split across 2..N tweets)
+ * into atomic `1 -> N` thread items so they are ALWAYS read in `1 -> 2 -> ... -> N` order
+ * (never reverse-chronological) and NEVER broken up by unrelated tweets, videos, or author caps.
+ *
+ * Idempotent: already-assembled threads (`item.threadParts?.length >= 2`) pass through untouched.
+ */
+export function assembleAuthorTweetThreads(items = [], { nowMs = Date.now() } = {}) {
+  if (!Array.isArray(items) || items.length <= 1) return items;
+
+  const authorBuckets = new Map();
+  for (let i = 0; i < items.length; i += 1) {
+    const it = items[i];
+    if (!it || typeof it !== 'object') continue;
+    if (Array.isArray(it.threadParts) && it.threadParts.length >= 2) continue;
+    if (it.type !== 'tweet' && it.type !== 'social') continue;
+    const authorKey = resolveTweetThreadAuthorKey(it);
+    if (!authorKey) continue;
+    const pubMs = resolveEffectivePublishTimestampMs(it, nowMs) || 0;
+    const rawText = String(it.fullText || it.title || '').trim();
+    const entry = {
+      origIdx: i,
+      item: it,
+      pubMs,
+      seqKey: extractSocialPostSequenceKey(it),
+      marker: parseTweetThreadMarker(rawText),
+      cues: parseTweetContinuationCues(rawText),
+      listRange: parseMonotonicNumberedListRange(rawText)
+    };
+    const arr = authorBuckets.get(authorKey);
+    if (arr) arr.push(entry);
+    else authorBuckets.set(authorKey, [entry]);
+  }
+
+  const replacements = new Map(); // earliestOrigIdx -> assembledThreadItem
+  const consumedIndices = new Set();
+
+  for (const entries of authorBuckets.values()) {
+    if (entries.length < 2) continue;
+    entries.sort(compareThreadPartsChronologically);
+
+    const n = entries.length;
+    const parent = Array.from({ length: n }, (_, k) => k);
+    const find = x => {
+      let r = x;
+      while (parent[r] !== r) r = parent[r];
+      let cur = x;
+      while (parent[cur] !== r) {
+        const nxt = parent[cur];
+        parent[cur] = r;
+        cur = nxt;
+      }
+      return r;
+    };
+    const union = (a, b) => {
+      const ra = find(a);
+      const rb = find(b);
+      if (ra !== rb) parent[rb] = ra;
+    };
+
+    const getComponentBounds = root => {
+      let minMs = Infinity;
+      let maxMs = -Infinity;
+      let count = 0;
+      for (let k = 0; k < n; k += 1) {
+        if (find(k) !== root) continue;
+        count += 1;
+        if (entries[k].pubMs) {
+          if (entries[k].pubMs < minMs) minMs = entries[k].pubMs;
+          if (entries[k].pubMs > maxMs) maxMs = entries[k].pubMs;
+        }
+      }
+      return { minMs, maxMs, count };
+    };
+
+    const canMergeSpan = (i, j, maxSpanMs, maxParts = 15) => {
+      const ri = find(i);
+      const rj = find(j);
+      if (ri === rj) return true;
+      const bi = getComponentBounds(ri);
+      const bj = getComponentBounds(rj);
+      if (bi.count + bj.count > maxParts) return false;
+      const minMs = Math.min(bi.minMs, bj.minMs);
+      const maxMs = Math.max(bi.maxMs, bj.maxMs);
+      if (Number.isFinite(minMs) && Number.isFinite(maxMs) && maxMs - minMs > maxSpanMs) return false;
+      return true;
+    };
+
+    // Pass 1: Native platform self-reply chains (Bluesky `rec.reply` / X `in_reply_to_status_id_str` to self)
+    const byPostId = new Map();
+    const byRootId = new Map();
+    for (let i = 0; i < n; i += 1) {
+      const it = entries[i].item;
+      if (it.threadPostId) byPostId.set(it.threadPostId, i);
+      if (it.threadRootId) {
+        const list = byRootId.get(it.threadRootId);
+        if (list) list.push(i);
+        else byRootId.set(it.threadRootId, [i]);
+      }
+    }
+    for (let i = 0; i < n; i += 1) {
+      const it = entries[i].item;
+      if (it.threadParentId && byPostId.has(it.threadParentId)) {
+        const pIdx = byPostId.get(it.threadParentId);
+        const gap = Math.abs((entries[i].pubMs || 0) - (entries[pIdx].pubMs || 0));
+        const hasMarker = Boolean(entries[i].marker || entries[pIdx].marker);
+        const maxGap = hasMarker ? 25 * 60_000 : 20 * 60_000;
+        const maxSpan = hasMarker ? 60 * 60_000 : 45 * 60_000;
+        if (gap <= maxGap && canMergeSpan(pIdx, i, maxSpan)) {
+          union(pIdx, i);
+        }
+      }
+      if (it.threadRootId && byPostId.has(it.threadRootId)) {
+        const rIdx = byPostId.get(it.threadRootId);
+        const gap = Math.abs((entries[i].pubMs || 0) - (entries[rIdx].pubMs || 0));
+        const hasMarker = Boolean(entries[i].marker || entries[rIdx].marker);
+        const maxSpan = hasMarker ? 60 * 60_000 : 45 * 60_000;
+        if (gap <= maxSpan && canMergeSpan(rIdx, i, maxSpan)) {
+          union(rIdx, i);
+        }
+      }
+    }
+    for (const idxs of byRootId.values()) {
+      for (let k = 1; k < idxs.length; k += 1) {
+        const a = idxs[k - 1];
+        const b = idxs[k];
+        const gap = Math.abs((entries[b].pubMs || 0) - (entries[a].pubMs || 0));
+        const hasMarker = Boolean(entries[a].marker || entries[b].marker);
+        if (gap <= (hasMarker ? 25 * 60_000 : 20 * 60_000) && canMergeSpan(a, b, hasMarker ? 60 * 60_000 : 45 * 60_000)) {
+          union(a, b);
+        }
+      }
+    }
+
+    // Pass 2: Explicit numbered thread markers (`-1 of 3-`, `(1/3)`, `1/`, `Part 1`, etc.)
+    for (let i = 0; i < n; i += 1) {
+      const mA = entries[i].marker;
+      if (!mA) continue;
+      for (let j = i + 1; j < n; j += 1) {
+        const mB = entries[j].marker;
+        if (!mB) continue;
+        const gap = Math.abs((entries[j].pubMs || 0) - (entries[i].pubMs || 0));
+        if (gap > 35 * 60_000) break;
+        const totalsCompatible =
+          mA.total === null || mB.total === null
+            ? (mA.total === null || mB.index <= mA.total) && (mB.total === null || mA.index <= mB.total)
+            : mA.total === mB.total;
+        if (!totalsCompatible) continue;
+        const sameIndexCopy = mA.index === mB.index && areNearDuplicateThreadPartCopies(entries[i].item, entries[j].item);
+        const distinctParts = mA.index !== mB.index;
+        if ((distinctParts || sameIndexCopy) && canMergeSpan(i, j, 60 * 60_000)) {
+          union(i, j);
+        }
+      }
+    }
+
+    // Pass 2b: Unnumbered Lead Tweet right before a numbered `2/N`..`N/N` thread (missing Part 1 marker)
+    const compSnapshot = new Map();
+    for (let i = 0; i < n; i += 1) {
+      const r = find(i);
+      const arr = compSnapshot.get(r);
+      if (arr) arr.push(i);
+      else compSnapshot.set(r, [i]);
+    }
+    for (const idxs of compSnapshot.values()) {
+      const marked = idxs.map(i => entries[i]).filter(e => e.marker);
+      if (marked.length < 1) continue;
+      const minPartIdx = Math.min(...marked.map(e => e.marker.index));
+      const hasTotal = marked.some(e => e.marker.total !== null && e.marker.total >= 2);
+      if (minPartIdx === 2 && (marked.length >= 2 || hasTotal)) {
+        const firstIdx = Math.min(...idxs);
+        const prevIdx = firstIdx - 1;
+        if (prevIdx >= 0 && !entries[prevIdx].marker) {
+          const prevEntry = entries[prevIdx];
+          const firstEntry = entries[firstIdx];
+          const gap = (firstEntry.pubMs || 0) - (prevEntry.pubMs || 0);
+          const prevText = stripTrailingSocialNoiseForThreadCheck(prevEntry.item.fullText || prevEntry.item.title || '');
+          const looksLikeThreadOpener =
+            prevEntry.cues.explicitAfter ||
+            prevEntry.cues.endsWithEllipsis ||
+            Boolean(prevEntry.listRange) ||
+            /[:—–-]\s*$/.test(prevText);
+          if (gap >= -30_000 && gap <= 8 * 60_000 && looksLikeThreadOpener && canMergeSpan(prevIdx, firstIdx, 60 * 60_000)) {
+            prevEntry._inferredLeadIndex = 1;
+            union(prevIdx, firstIdx);
+          }
+        }
+      }
+    }
+
+    // Pass 3: Explicit continuation cues (`(cont.)`, `🧵`, `👇`, trailing+leading `...`) & monotonic numbered lists
+    for (let i = 0; i < n - 1; i += 1) {
+      const a = entries[i];
+      const b = entries[i + 1];
+      if (find(i) === find(i + 1)) continue;
+      const gap = (b.pubMs || 0) - (a.pubMs || 0);
+      if (gap < -30_000 || gap > 12 * 60_000) continue;
+
+      const listChains = Boolean(
+        a.listRange &&
+          b.listRange &&
+          gap <= 10 * 60_000 &&
+          b.listRange.start >= a.listRange.end &&
+          b.listRange.start <= a.listRange.end + 1 &&
+          b.listRange.end > a.listRange.end &&
+          b.listRange.start > a.listRange.start
+      );
+      const explicitCueChains = Boolean(
+        a.cues.explicitAfter ||
+          b.cues.explicitBefore ||
+          (a.cues.endsWithEllipsis && (b.cues.startsWithEllipsis || b.cues.startsLowercase || gap <= 4 * 60_000))
+      );
+
+      if (listChains && canMergeSpan(i, i + 1, 25 * 60_000, 12)) {
+        union(i, i + 1);
+      } else if (explicitCueChains && canMergeSpan(i, i + 1, 30 * 60_000, 12)) {
+        union(i, i + 1);
+      }
+    }
+
+    // Collect final components and assemble atomic `1 -> N` threads
+    const finalComponents = new Map();
+    for (let i = 0; i < n; i += 1) {
+      const r = find(i);
+      const arr = finalComponents.get(r);
+      if (arr) arr.push(entries[i]);
+      else finalComponents.set(r, [entries[i]]);
+    }
+
+    for (const comp of finalComponents.values()) {
+      if (comp.length < 2) continue;
+
+      // Sort strictly in `1 -> N` reading order:
+      // 1) Explicit/inferred part numbers (`1 < 2 < 3`)
+      // 2) Topological native parent -> child chain order (when self-reply links exist)
+      // 3) Monotonic numbered list start (`1 < 2 < 8`)
+      // 4) Chronological `publishedAt` asc -> social ID (`rkey` / Snowflake) asc
+      const hasAnyMarker = comp.some(e => e.marker || e._inferredLeadIndex);
+      const postIdToEntry = new Map();
+      for (const e of comp) {
+        if (e.item.threadPostId) postIdToEntry.set(e.item.threadPostId, e);
+      }
+      const depthMemo = new Map();
+      const getReplyDepth = (e, stack = new Set()) => {
+        if (depthMemo.has(e)) return depthMemo.get(e);
+        const pid = e.item.threadParentId;
+        if (!pid || !postIdToEntry.has(pid) || stack.has(e)) {
+          depthMemo.set(e, 0);
+          return 0;
+        }
+        stack.add(e);
+        const d = 1 + getReplyDepth(postIdToEntry.get(pid), stack);
+        depthMemo.set(e, d);
+        return d;
+      };
+      const hasReplyTopology = comp.some(e => e.item.threadParentId && postIdToEntry.has(e.item.threadParentId));
+
+      comp.sort((a, b) => {
+        if (hasAnyMarker) {
+          const idxA = a.marker ? a.marker.index : a._inferredLeadIndex || null;
+          const idxB = b.marker ? b.marker.index : b._inferredLeadIndex || null;
+          if (idxA !== null && idxB !== null && idxA !== idxB) return idxA - idxB;
+        }
+        if (hasReplyTopology) {
+          const dA = getReplyDepth(a);
+          const dB = getReplyDepth(b);
+          if (dA !== dB) return dA - dB;
+        }
+        if (a.listRange && b.listRange && a.listRange.start !== b.listRange.start) {
+          return a.listRange.start - b.listRange.start;
+        }
+        return compareThreadPartsChronologically(a, b);
+      });
+
+      // Deduplicate X + Bluesky cross-posted mirror copies of the same part inside the thread
+      // (Never collapse two parts with DIFFERENT explicit part indices like `1/5` vs `2/5`!)
+      const dedupedEntries = [];
+      for (const cand of comp) {
+        const dupIdx = dedupedEntries.findIndex(existing => {
+          const uA = canonicalComparableUrl(existing.item.url || '');
+          const uB = canonicalComparableUrl(cand.item.url || '');
+          if (uA && uB && !uA.includes('x.com/search?') && uA === uB) return true;
+          if (existing.item.threadPostId && cand.item.threadPostId && existing.item.threadPostId === cand.item.threadPostId) {
+            return true;
+          }
+          const bothMarked = Boolean(cand.marker && existing.marker);
+          const sameTotalCompat =
+            bothMarked &&
+            (cand.marker.total === null || existing.marker.total === null || cand.marker.total === existing.marker.total);
+          if (bothMarked && sameTotalCompat) {
+            if (cand.marker.index !== existing.marker.index) return false;
+            return true;
+          }
+          return areNearDuplicateThreadPartCopies(existing.item, cand.item);
+        });
+        if (dupIdx === -1) {
+          dedupedEntries.push(cand);
+        } else if (scoreThreadPartCopyQuality(cand.item) > scoreThreadPartCopyQuality(dedupedEntries[dupIdx].item)) {
+          dedupedEntries[dupIdx] = cand;
+        }
+      }
+
+      if (dedupedEntries.length < 2) continue;
+
+      const declaredTotals = dedupedEntries
+        .map(e => e.marker?.total)
+        .filter(t => Number.isInteger(t) && t >= 2);
+      const declaredTotal = declaredTotals.length > 0 ? Math.max(...declaredTotals) : null;
+
+      const anchorOrigIdx = Math.min(...comp.map(e => e.origIdx));
+      const assembled = buildAtomicTweetThreadItem(
+        dedupedEntries.map(e => e.item),
+        { declaredTotal }
+      );
+      replacements.set(anchorOrigIdx, assembled);
+      for (const e of comp) {
+        if (e.origIdx !== anchorOrigIdx) consumedIndices.add(e.origIdx);
+      }
+    }
+  }
+
+  if (replacements.size === 0) return items;
+
+  const out = [];
+  for (let i = 0; i < items.length; i += 1) {
+    if (consumedIndices.has(i)) continue;
+    if (replacements.has(i)) out.push(replacements.get(i));
+    else out.push(items[i]);
+  }
+  return out;
+}
+
 /**
  * Google News / Techmeme Incremental Hybrid Story Clusterer (`deduplicateAndGroupWireItems`):
  * Consolidates redundant articles, tweets, and videos covering the same underlying news event or angle
@@ -4557,6 +5369,11 @@ export function deduplicateAndGroupWireItems(
 ) {
   if (!Array.isArray(items) || items.length <= 1) return items;
 
+  // Always assemble same-author multi-tweet threads (`1 -> N` order) BEFORE story clustering or flat Latest dedup
+  // so multi-part tweets are never inverted, split by unrelated items, or swallowed into `Similar stories`.
+  const threadAssembled = assembleAuthorTweetThreads(items, { nowMs });
+  if (threadAssembled.length <= 1) return threadAssembled;
+
   const ctx = gameContext || (appData ? resolveGameNewsContext(appData, nowMs) : null);
   const rosterPlayersForGroup = Array.isArray(ctx?.rosterPlayers)
     ? ctx.rosterPlayers
@@ -4570,11 +5387,17 @@ export function deduplicateAndGroupWireItems(
     const seenUrls = new Set();
     const seenUrgentAngleStage = new Set();
     const flat = [];
-    for (const item of items) {
+    for (const item of threadAssembled) {
       if (!item || typeof item !== 'object') continue;
       const cu = canonicalComparableUrl(item.url || '');
       if (cu && !cu.includes('x.com/search?') && seenUrls.has(cu)) continue;
       if (cu) seenUrls.add(cu);
+      if (Array.isArray(item.threadMemberUrls)) {
+        for (const mu of item.threadMemberUrls) {
+          const mcu = canonicalComparableUrl(mu || '');
+          if (mcu && !mcu.includes('x.com/search?')) seenUrls.add(mcu);
+        }
+      }
       const copy = {
         ...item,
         confirmingReports: [],
@@ -4619,7 +5442,7 @@ export function deduplicateAndGroupWireItems(
     return false;
   };
 
-  for (const item of items) {
+  for (const item of threadAssembled) {
     if (!item || typeof item !== 'object') continue;
     const itemMs = resolveEffectivePublishTimestampMs(item, nowMs) || 0;
     const itemSagaInfo = analyzePlayerTransactionSaga(item, rosterPlayersForGroup, ctx?.teamConfig || null);
@@ -6380,6 +7203,9 @@ export function isArticleLinkDropTweet(item = {}) {
  * while leaving salient tweets with complementary links completely untouched as `'tweet'`.
  */
 export function promoteLinkDropTweetToArticle(item = {}) {
+  if (item?.isTweetThread || (Array.isArray(item?.threadParts) && item.threadParts.length >= 2)) {
+    return item;
+  }
   const verdict = isArticleLinkDropTweet(item);
   if (!verdict.isLinkDrop || !verdict.targetUrl) return item;
 

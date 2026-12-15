@@ -41,6 +41,7 @@ import {
   SHORT_TWEET_FULL_TEXT_LIMIT,
   isUrgentBreakingBadge,
   sortNewsWithBreakingPriority,
+  assembleAuthorTweetThreads,
   deduplicateAndGroupWireItems,
   balanceFeedTopSalience,
   stripRedundantAuthorBoilerplate,
@@ -160,7 +161,7 @@ function renderSingleDashboardCard({
   switch (block.id) {
     case 'news_briefs': {
       const nowHomeMs = Number.isFinite(nowMs) ? nowMs : Date.now();
-      const prioritizedHomeStream = sortNewsWithBreakingPriority(
+      const rawPrioritizedHomeStream = sortNewsWithBreakingPriority(
         filterFreshVideosForCurrentSlate(
           filterOutCompletedGameAvailabilityItems(
             (filteredRawItems || appData?.news?.rawStream || []).filter(i => {
@@ -178,6 +179,7 @@ function renderSingleDashboardCard({
         nowHomeMs,
         { appData }
       );
+      const prioritizedHomeStream = assembleAuthorTweetThreads(rawPrioritizedHomeStream, { nowMs: nowHomeMs });
       const groupSimilarOnHome = userPrefs?.groupSimilarStories !== false;
       const rawList = balanceFeedTopSalience(
         deduplicateAndGroupWireItems(prioritizedHomeStream, {
@@ -197,8 +199,14 @@ function renderSingleDashboardCard({
         promoteAllGameDayNews: true,
         requireAiPostGameBrief: true
       });
-      const promotedIds = new Set(breakingAboveBrief.map(it => it?.id).filter(Boolean));
-      const promotedUrls = new Set(breakingAboveBrief.map(it => it?.url).filter(Boolean));
+      const promotedIds = new Set();
+      const promotedUrls = new Set();
+      for (const it of breakingAboveBrief) {
+        if (it?.id) promotedIds.add(it.id);
+        if (it?.url) promotedUrls.add(it.url);
+        for (const mid of it?.threadMemberIds || []) if (mid) promotedIds.add(mid);
+        for (const mu of it?.threadMemberUrls || []) if (mu) promotedUrls.add(mu);
+      }
 
       const rankHomeSalience = (a, b) => {
         const srDiff = Number(b.storyRank || 0) - Number(a.storyRank || 0);
@@ -336,21 +344,53 @@ function renderSingleDashboardCard({
                           const rawAuthorName = tw.author || tw.reporterName || tw.outletName || `${getActiveTeamConfig().nickname} Beat`;
                           const authorName = formatWireSourceDisplayName(rawAuthorName, tw);
                           const resolvedTwUrl = sanitizeExternalUrl(resolveOriginalTweetUrl(tw, prioritizedHomeStream), '#');
+                          const twReadKey = getItemReadKey(tw);
+                          const twIsRead = isItemRead(tw, readKeysSet);
+                          const twThreadParts =
+                            Array.isArray(tw.threadParts) && tw.threadParts.length >= 2 ? tw.threadParts : null;
                           const cleanedTweetBody = stripRedundantAuthorBoilerplate(
-                            tw.fullText || tw.title || '',
+                            twThreadParts ? twThreadParts[0].fullText || twThreadParts[0].title || '' : tw.fullText || tw.title || '',
                             rawAuthorName
                           );
                           const fullShortTweet = formatTweetBodyForDisplay(
                             cleanedTweetBody,
                             SHORT_TWEET_FULL_TEXT_LIMIT
                           ).text;
+                          const twThreadRestHtml = twThreadParts
+                            ? `<details class="compact-details wire-thread-more" data-thread-more style="margin-top:4px">
+                                 <summary class="compact-details-summary" style="justify-content:space-between">
+                                   <span>Read full thread (${twThreadParts.length} parts)</span>
+                                   <span class="mono" style="font-size:10px;color:var(--text-muted)">▾</span>
+                                 </summary>
+                                 <div class="wire-thread-parts is-nested-thread">
+                                   ${twThreadParts
+                                     .slice(1)
+                                     .map((tp, tpOff) => {
+                                       const tpUrl = sanitizeExternalUrl(resolveOriginalTweetUrl(tp, prioritizedHomeStream), '#');
+                                       const tpText = formatTweetBodyForDisplay(
+                                         stripRedundantAuthorBoilerplate(tp.fullText || tp.title || '', rawAuthorName),
+                                         SHORT_TWEET_FULL_TEXT_LIMIT
+                                       ).text;
+                                       return `<div class="wire-thread-part ${tpOff === twThreadParts.length - 2 ? 'is-last-part' : ''}" data-thread-part="${tpOff + 2}">
+                                         <div class="wire-thread-rail" aria-hidden="true"><span class="wire-thread-step-dot mono">${tpOff + 2}</span></div>
+                                         <div class="wire-thread-part-body"><div class="home-wire-text-link">${renderTweetBodyWithInlineLinksHtml(tpText, {
+                                           tweetUrl: tpUrl,
+                                           item: tp,
+                                           linkClass: 'home-wire-text-link',
+                                           markReadKey: twReadKey,
+                                           iconSize: 11
+                                         })}</div></div>
+                                       </div>`;
+                                     })
+                                     .join('')}
+                                 </div>
+                               </details>`
+                            : '';
                           const safeTwExt = sanitizeExternalUrl(tw.externalUrl, null);
                           const twLinkedPreview = resolveTweetLinkedArticlePreview(tw, {
                             rawStream: prioritizedHomeStream,
                             resolvedItemUrl: resolvedTwUrl !== '#' ? resolvedTwUrl : ''
                           });
-                          const twReadKey = getItemReadKey(tw);
-                          const twIsRead = isItemRead(tw, readKeysSet);
                           const twLinkedCardHtml = twLinkedPreview
                             ? renderTweetLinkedArticleCardHtml(twLinkedPreview, {
                                 variant: 'compact',
@@ -396,7 +436,7 @@ function renderSingleDashboardCard({
                               })
                             : '';
                           return `
-                  <div class="home-wire-item ${isUrgentTw ? 'breaking-elevated' : ''} ${twIsRead ? 'is-read-item' : ''}" data-read-key="${esc(twReadKey)}">
+                  <div class="home-wire-item ${isUrgentTw ? 'breaking-elevated' : ''} ${twIsRead ? 'is-read-item' : ''}" data-read-key="${esc(twReadKey)}"${twThreadParts ? ` data-tweet-thread="true" data-thread-count="${twThreadParts.length}"` : ''}>
                     <div class="home-wire-meta">
                       <div style="display:flex;align-items:center;gap:5px;flex-wrap:wrap;min-width:0">
                         ${
@@ -407,6 +447,7 @@ function renderSingleDashboardCard({
                         <a href="${esc(sanitizeExternalUrl(resolveItemAuthorProfileUrl(tw, resolvedTwUrl), resolvedTwUrl))}" target="_blank" rel="noopener noreferrer" class="wire-author-link" data-wire-author-link>
                           <strong>${esc(authorName)}</strong>
                         </a>
+                        ${twThreadParts ? `<span class="badge badge-neutral wire-thread-badge" data-thread-badge>Thread · ${twThreadParts.length}</span>` : ''}
                       </div>
                       <span class="mono home-wire-age">${esc(relTime(tw.publishedAt))}</span>
                     </div>
@@ -414,11 +455,12 @@ function renderSingleDashboardCard({
                       <div class="wire-card-body-col">
                         <div class="home-wire-text-link">${renderTweetBodyWithInlineLinksHtml(fullShortTweet, {
                           tweetUrl: resolvedTwUrl,
-                          item: tw,
+                          item: twThreadParts ? twThreadParts[0] : tw,
                           linkClass: 'home-wire-text-link',
                           markReadKey: twReadKey,
                           iconSize: 11
                         })}</div>
+                        ${twThreadRestHtml}
                         ${twLinkedCardHtml}
                         ${
                           showExtChip

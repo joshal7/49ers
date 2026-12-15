@@ -35410,6 +35410,413 @@ await testAsync(
   }
 );
 
+await testAsync(
+  'Multi-tweet author self-threads assemble strictly in 1 -> N reading order, never split by unrelated tweets/videos, and reject rapid-fire separate stories & stat fractions',
+  async () => {
+    const {
+      parseTweetThreadMarker,
+      parseTweetContinuationCues,
+      parseMonotonicNumberedListRange,
+      assembleAuthorTweetThreads,
+      deduplicateAndGroupWireItems,
+      balanceFeedTopSalience,
+      sortNewsWithBreakingPriority
+    } = await import('../src/engine/breakingClassifier.js');
+    const { sortNewsFeedByMode, matchNewsItemSearchQuery, isItemRead } = await import('../src/engine/digestExperienceEngine.js');
+    const { renderWireItemCardHtml, renderNewsViewHtml } = await import('../src/views/newsView.js');
+
+    // 1. Thread marker parser precision & false-positive guards
+    assert.deepEqual(
+      parseTweetThreadMarker('49ers rankings in fan voting:\n1, Brock Purdy\n-1 of 3-'),
+      { index: 1, total: 3, kind: 'of', position: 'end', confidence: 1.0 },
+      'Must parse -1 of 3- trailing thread marker'
+    );
+    assert.deepEqual(
+      parseTweetThreadMarker('8, Jaden Dugger\n10, Deommodore Lenoir\n-3 of 3-'),
+      { index: 3, total: 3, kind: 'of', position: 'end', confidence: 1.0 },
+      'Must parse -3 of 3- trailing thread marker'
+    );
+    assert.equal(parseTweetThreadMarker('(2/4) Second part of film breakdown')?.index, 2);
+    assert.equal(parseTweetThreadMarker('(2/4) Second part of film breakdown')?.total, 4);
+    assert.equal(parseTweetThreadMarker('🧵 1/5 Why the 49ers Wide-9 held up:')?.index, 1);
+    assert.equal(parseTweetThreadMarker('2/ On the backside split-safety rotation...')?.index, 2);
+    assert.equal(parseTweetThreadMarker('Part 2: Here is how the cap rollover works')?.index, 2);
+
+    // Strictly reject DVOA / stats / fractions
+    assert.equal(
+      parseTweetThreadMarker('Teams in the top 10 of both offensive and defensive DVOA through Week 13:\n\n49ers 1/7\nRams 7/2\nBears 9/10'),
+      null,
+      'Must NOT treat DVOA table ending in Bears 9/10 as a thread marker'
+    );
+    assert.equal(
+      parseTweetThreadMarker('Brock Purdy went 2 of 3'),
+      null,
+      'Must NOT treat stat phrase "went 2 of 3" as a thread marker'
+    );
+    assert.equal(
+      parseTweetThreadMarker('49ers finished 3/4 in the red zone'),
+      null,
+      'Must NOT treat mid-sentence red-zone fraction as a thread marker'
+    );
+    assert.equal(
+      parseTweetContinuationCues('Why Brock Purdy is MVP\nsfstandard.com/2026/12/08/b...').endsWithEllipsis,
+      false,
+      'Truncated display URL ending in ... must NOT trigger continuation ellipsis'
+    );
+
+    // 2. Exact user screenshot reproduction: Matt Maiocco `-1 of 3-`, `-2 of 3-`, `-3 of 3-` + unrelated Keenan Allen video
+    const baseNowMs = Date.parse('2026-12-15T17:30:00.000Z');
+    const maioccoP1 = {
+      id: 'bsky_maiocco_pb_1',
+      type: 'tweet',
+      author: 'Matt Maiocco',
+      reporterId: 'matt_maiocco',
+      reporterName: 'Matt Maiocco',
+      authorHandle: '@MaioccoNBCS',
+      outletName: 'Matt Maiocco',
+      trustTier: 1,
+      category: 'beat',
+      url: 'https://bsky.app/profile/mattmaiocco.bsky.social/post/3n5pb11111111',
+      publishedAt: '2026-12-15T16:43:00.000Z',
+      title: '49ers rankings in fan voting for 2026 Pro Bowl (as of Monday, 10AM):\n1, Brock Purdy, quarterback\n1, George Kittle, tight end\n2, Christian McCaffrey, running back\n-1 of 3-',
+      fullText: '49ers rankings in fan voting for 2026 Pro Bowl (as of Monday, 10AM):\n1, Brock Purdy, quarterback\n1, George Kittle, tight end\n2, Christian McCaffrey, running back\n-1 of 3-',
+      mentionedPlayers: [
+        { id: '4361741', name: 'Brock Purdy', shortName: 'B. Purdy', position: 'QB', jersey: 13 },
+        { id: '3040151', name: 'George Kittle', shortName: 'G. Kittle', position: 'TE', jersey: 85 }
+      ],
+      storyRank: 4.5,
+      signalScore: 76
+    };
+    const maioccoP2 = {
+      id: 'bsky_maiocco_pb_2',
+      type: 'tweet',
+      author: 'Matt Maiocco',
+      reporterId: 'matt_maiocco',
+      reporterName: 'Matt Maiocco',
+      authorHandle: '@MaioccoNBCS',
+      outletName: 'Matt Maiocco',
+      trustTier: 1,
+      category: 'beat',
+      url: 'https://bsky.app/profile/mattmaiocco.bsky.social/post/3n5pb22222222',
+      publishedAt: '2026-12-15T16:43:20.000Z',
+      title: '2, DeForest Buckner, defensive tackle\n3, Fred Warner, inside linebacker\n6, Nick Bosa, defensive end\n7, Dre Greenlaw, outside linebacker\n-2 of 3-',
+      fullText: '2, DeForest Buckner, defensive tackle\n3, Fred Warner, inside linebacker\n6, Nick Bosa, defensive end\n7, Dre Greenlaw, outside linebacker\n-2 of 3-',
+      mentionedPlayers: [
+        { id: '3128429', name: 'Fred Warner', shortName: 'F. Warner', position: 'LB', jersey: 54 },
+        { id: '4040605', name: 'Nick Bosa', shortName: 'N. Bosa', position: 'DE', jersey: 97 }
+      ],
+      storyRank: 4.6,
+      signalScore: 76
+    };
+    const maioccoP3 = {
+      id: 'bsky_maiocco_pb_3',
+      type: 'tweet',
+      author: 'Matt Maiocco',
+      reporterId: 'matt_maiocco',
+      reporterName: 'Matt Maiocco',
+      authorHandle: '@MaioccoNBCS',
+      outletName: 'Matt Maiocco',
+      trustTier: 1,
+      category: 'beat',
+      url: 'https://bsky.app/profile/mattmaiocco.bsky.social/post/3n5pb33333333',
+      publishedAt: '2026-12-15T16:43:45.000Z',
+      title: '8, Jaden Dugger, outside linebacker\n8, Malik Mustapha, strong safety\n9, Keion White, defensive end\n10, Deommodore Lenoir, cornerback\n-3 of 3-',
+      fullText: '8, Jaden Dugger, outside linebacker\n8, Malik Mustapha, strong safety\n9, Keion White, defensive end\n10, Deommodore Lenoir, cornerback\n-3 of 3-',
+      mentionedPlayers: [
+        { id: '4696211', name: 'Malik Mustapha', shortName: 'M. Mustapha', position: 'S', jersey: 6 },
+        { id: '4242214', name: 'Deommodore Lenoir', shortName: 'D. Lenoir', position: 'CB', jersey: 2 }
+      ],
+      storyRank: 4.7,
+      signalScore: 76
+    };
+    const unrelatedVideo = {
+      id: 'sf_keenan_vid',
+      type: 'video',
+      author: 'San Francisco 49ers',
+      outletName: '@49ers Official',
+      trustTier: 1,
+      category: 'beat',
+      url: 'https://x.com/49ers/status/2000123456789012345',
+      videoStreamUrl: 'https://video.twimg.com/ext_tw_video/200012/pu/vid/720x1280/keenan.mp4',
+      imageUrl: 'https://pbs.twimg.com/ext_tw_video_thumb/200012/pu/img/keenan.jpg',
+      duration: '1:04',
+      embeddable: true,
+      publishedAt: '2026-12-15T16:43:10.000Z', // Right in the middle of the thread timestamps!
+      title: 'Keenan Allen, by popular demand!!',
+      fullText: 'Keenan Allen, by popular demand!!',
+      storyRank: 4.55,
+      signalScore: 75
+    };
+
+    // Reverse-chronological input with unrelated video inserted between parts
+    const mixedInput = [maioccoP3, maioccoP2, unrelatedVideo, maioccoP1];
+
+    // Check Top mode (deduplicateAndGroupWireItems + sortNewsFeedByMode + balanceFeedTopSalience)
+    const topOut = balanceFeedTopSalience(
+      sortNewsFeedByMode(
+        deduplicateAndGroupWireItems(mixedInput, { nowMs: baseNowMs, groupSimilarStories: true }),
+        'top',
+        { nowMs: baseNowMs }
+      ),
+      { nowMs: baseNowMs }
+    );
+    assert.equal(topOut.length, 2, 'Top mode must collapse the 3-part thread into 1 atomic card + 1 unrelated video');
+    const topThread = topOut.find(it => it.isTweetThread);
+    assert.ok(topThread, 'Top mode must contain assembled thread item');
+    assert.equal(topThread.threadParts.length, 3, 'Thread must contain all 3 parts');
+    assert.ok(topThread.threadParts[0].fullText.includes('-1 of 3-'), 'Part 1 must be first');
+    assert.ok(topThread.threadParts[1].fullText.includes('-2 of 3-'), 'Part 2 must be second');
+    assert.ok(topThread.threadParts[2].fullText.includes('-3 of 3-'), 'Part 3 must be third');
+    assert.equal(topThread.publishedAt, maioccoP3.publishedAt, 'Thread timestamp reflects newest part');
+    assert.equal(topThread.mentionedPlayers.length, 6, 'Thread unions unique mentionedPlayers across parts');
+
+    // Check Latest mode (groupSimilarStories: false + sortNewsFeedByMode 'latest')
+    const latestOut = sortNewsFeedByMode(
+      deduplicateAndGroupWireItems(mixedInput, { nowMs: baseNowMs, groupSimilarStories: false }),
+      'latest',
+      { nowMs: baseNowMs }
+    );
+    assert.equal(latestOut.length, 2, 'Latest mode must ALSO keep the 3-part thread atomic (unbroken by mid-thread video)');
+    assert.equal(latestOut[0].isTweetThread, true, 'Thread (newest part 16:43:45) sits ahead of 16:43:10 video');
+    assert.deepEqual(
+      latestOut[0].threadParts.map(p => p.id),
+      ['bsky_maiocco_pb_1', 'bsky_maiocco_pb_2', 'bsky_maiocco_pb_3'],
+      'Latest mode must strictly order thread parts 1 -> 2 -> 3 (NOT reverse-chronological 3 -> 2 -> 1)'
+    );
+
+    // Search matches players mentioned in Part 2 & Part 3!
+    assert.equal(matchNewsItemSearchQuery(topThread, 'Fred Warner').matched, true, 'Search must match Part 2 player');
+    assert.equal(matchNewsItemSearchQuery(topThread, 'Deommodore Lenoir').matched, true, 'Search must match Part 3 player');
+    assert.equal(isItemRead(topThread, new Set(['bsky_maiocco_pb_2'])), true, 'Read state must recognize thread member ID');
+
+    // Render check: unified card with 1 -> 2 -> 3 order, single header, zero interruption
+    const threadCardHtml = renderWireItemCardHtml(topThread, { isCompactMode: false });
+    assert.ok(threadCardHtml.includes('data-tweet-thread="true"'), 'Thread card must emit data-tweet-thread');
+    assert.ok(threadCardHtml.includes('Thread · 3'), 'Thread card must emit Thread · 3 badge');
+    const idx1 = threadCardHtml.indexOf('-1 of 3-');
+    const idx2 = threadCardHtml.indexOf('-2 of 3-');
+    const idx3 = threadCardHtml.indexOf('-3 of 3-');
+    assert.ok(idx1 > 0 && idx2 > idx1 && idx3 > idx2, 'Rendered HTML must present Part 1 -> Part 2 -> Part 3 in order');
+    assert.equal(
+      (threadCardHtml.match(/wire-card-meta-row/g) || []).length,
+      1,
+      'Thread card must render author header ONCE (no redundant repeated headers)'
+    );
+
+    // Full News View HTML check: inside the wire feed stream, thread parts stay contiguous and unbroken by Keenan Allen video
+    const newsHtml = renderNewsViewHtml({
+      appData: {
+        meta: { updatedAt: '2026-12-15T17:25:00.000Z', teamRecord: '11-3' },
+        roster: { players: topThread.mentionedPlayers },
+        news: {
+          rawStream: mixedInput,
+          dailyTopNewsBrief: {
+            id: 'test_brief',
+            headline: '49ers Daily Briefing',
+            generatedAt: '2026-12-15T17:00:00.000Z',
+            bullets: ['Pro Bowl fan voting opened across the NFC.'],
+            sources: []
+          }
+        },
+        scheduleMatchup: { schedule: [] }
+      },
+      newsCategoryFilter: 'all',
+      newsSortMode: 'top',
+      filteredRawItems: mixedInput,
+      userPrefs: { feedDensity: 'rich', groupSimilarStories: true },
+      nowMs: baseNowMs
+    });
+    const streamStartIdx = newsHtml.indexOf('wire-feed-stream');
+    assert.ok(streamStartIdx > 0, 'News view must render wire-feed-stream');
+    const streamHtml = newsHtml.slice(streamStartIdx);
+    const newsIdx1 = streamHtml.indexOf('49ers rankings in fan voting for 2026 Pro Bowl');
+    const newsIdx2 = streamHtml.indexOf('2, DeForest Buckner, defensive tackle');
+    const newsIdx3 = streamHtml.indexOf('8, Jaden Dugger, outside linebacker');
+    const newsIdxKeenan = streamHtml.indexOf('Keenan Allen, by popular demand!!');
+    assert.ok(
+      newsIdx1 > 0 && newsIdx2 > newsIdx1 && newsIdx3 > newsIdx2,
+      'Full News view must render thread parts strictly 1 -> 2 -> 3'
+    );
+    assert.ok(
+      !(newsIdxKeenan > newsIdx1 && newsIdxKeenan < newsIdx3),
+      'Unrelated Keenan Allen video must NEVER appear between Part 1 and Part 3 of the thread'
+    );
+
+    // 3. Native Bluesky self-reply chain (unnumbered, identical timestamps -> ordered via topological parent -> child)
+    const nativeSelfThread = [
+      {
+        id: 'bsky_sr_3',
+        type: 'tweet',
+        author: 'Matt Barrows',
+        reporterId: 'matt_barrows',
+        authorHandle: '@mattbarrows',
+        url: 'https://bsky.app/profile/mattbarrows.bsky.social/post/3n5sr33333333',
+        publishedAt: '2026-12-15T15:00:00.000Z',
+        title: 'And finally, the 49ers defense held them to 2.9 yards per carry.',
+        fullText: 'And finally, the 49ers defense held them to 2.9 yards per carry.',
+        threadPostId: 'bsky:did:plc:barrows:3n5sr33333333',
+        threadRootId: 'bsky:did:plc:barrows:3n5sr11111111',
+        threadParentId: 'bsky:did:plc:barrows:3n5sr22222222'
+      },
+      {
+        id: 'bsky_sr_2',
+        type: 'tweet',
+        author: 'Matt Barrows',
+        reporterId: 'matt_barrows',
+        authorHandle: '@mattbarrows',
+        url: 'https://bsky.app/profile/mattbarrows.bsky.social/post/3n5sr22222222',
+        publishedAt: '2026-12-15T15:00:00.000Z',
+        title: 'Second, the offensive line gave up zero sacks on 31 dropbacks.',
+        fullText: 'Second, the offensive line gave up zero sacks on 31 dropbacks.',
+        threadPostId: 'bsky:did:plc:barrows:3n5sr22222222',
+        threadRootId: 'bsky:did:plc:barrows:3n5sr11111111',
+        threadParentId: 'bsky:did:plc:barrows:3n5sr11111111'
+      },
+      {
+        id: 'bsky_sr_1',
+        type: 'tweet',
+        author: 'Matt Barrows',
+        reporterId: 'matt_barrows',
+        authorHandle: '@mattbarrows',
+        url: 'https://bsky.app/profile/mattbarrows.bsky.social/post/3n5sr11111111',
+        publishedAt: '2026-12-15T15:00:00.000Z',
+        title: 'Three quick takeaways from Santa Clara practice today:',
+        fullText: 'Three quick takeaways from Santa Clara practice today:',
+        threadPostId: 'bsky:did:plc:barrows:3n5sr11111111',
+        threadRootId: 'bsky:did:plc:barrows:3n5sr11111111'
+      }
+    ];
+    const assembledNative = assembleAuthorTweetThreads(nativeSelfThread, { nowMs: baseNowMs });
+    assert.equal(assembledNative.length, 1, 'Native self-reply chain must assemble into 1 thread');
+    assert.deepEqual(
+      assembledNative[0].threadParts.map(p => p.id),
+      ['bsky_sr_1', 'bsky_sr_2', 'bsky_sr_3'],
+      'Native self-reply chain must order root -> child -> grandchild even with identical timestamps'
+    );
+
+    // 4. Duplicate X + Bluesky mirror of Part 1 inside a thread deduplicates & prefers direct x.com URL
+    const xMirrorP1 = {
+      ...maioccoP1,
+      id: 'x_maiocco_pb_1',
+      url: 'https://x.com/MaioccoNBCS/status/2000999999999999991'
+    };
+    const dedupedMirror = assembleAuthorTweetThreads([maioccoP3, maioccoP2, maioccoP1, xMirrorP1], { nowMs: baseNowMs });
+    assert.equal(dedupedMirror.length, 1);
+    assert.equal(dedupedMirror[0].threadParts.length, 3, 'Duplicate X + Bluesky mirror of Part 1 must dedupe to 3 parts');
+    assert.equal(
+      dedupedMirror[0].threadParts[0].url,
+      'https://x.com/MaioccoNBCS/status/2000999999999999991',
+      'Thread mirror dedup must prefer direct x.com status URL over bsky.app'
+    );
+
+    // 5. Monotonic numbered list without explicit `-1 of 3-` markers + `(cont.)` continuation
+    assert.deepEqual(
+      parseMonotonicNumberedListRange('1. Purdy\n2. Kittle\n3. CMC'),
+      { start: 1, end: 3, count: 3 }
+    );
+    const contTweets = [
+      {
+        id: 'cont_2',
+        type: 'tweet',
+        author: 'David Lombardi',
+        reporterId: 'david_lombardi',
+        authorHandle: '@LombardiHimself',
+        url: 'https://x.com/LombardiHimself/status/2000888888888888802',
+        publishedAt: '2026-12-15T14:01:00.000Z',
+        title: '(cont.) And when you adjust for early-down play-action, the gap widens even further.',
+        fullText: '(cont.) And when you adjust for early-down play-action, the gap widens even further.'
+      },
+      {
+        id: 'cont_1',
+        type: 'tweet',
+        author: 'David Lombardi',
+        reporterId: 'david_lombardi',
+        authorHandle: '@LombardiHimself',
+        url: 'https://x.com/LombardiHimself/status/2000888888888888801',
+        publishedAt: '2026-12-15T14:00:00.000Z',
+        title: 'Brock Purdy leads the NFL in EPA/dropback since Week 8 (cont.)',
+        fullText: 'Brock Purdy leads the NFL in EPA/dropback since Week 8 (cont.)'
+      }
+    ];
+    const assembledCont = assembleAuthorTweetThreads(contTweets, { nowMs: baseNowMs });
+    assert.equal(assembledCont.length, 1, 'Explicit (cont.) pair must assemble into 1 thread');
+    assert.deepEqual(assembledCont[0].threadParts.map(p => p.id), ['cont_1', 'cont_2']);
+
+    // 6. CRITICAL FALSE-POSITIVE GUARD: Matt Maiocco's 3 rapid-fire separate Kyle Shanahan presser tweets within 2 minutes MUST NOT merge!
+    const separatePresserTweets = [
+      {
+        id: 'presser_3',
+        type: 'tweet',
+        author: 'Matt Maiocco',
+        reporterId: 'matt_maiocco',
+        authorHandle: '@MaioccoNBCS',
+        url: 'https://bsky.app/profile/mattmaiocco.bsky.social/post/3n44gzo6cas2j',
+        publishedAt: '2026-12-07T23:04:25.463Z',
+        title: 'Former 49ers assistant Mike McDaniel was fired today by the Chargers. Coach Kyle Shanahan said, "Nothing against Mike, but we are real good with where our staff is right now."',
+        fullText: 'Former 49ers assistant Mike McDaniel was fired today by the Chargers. Coach Kyle Shanahan said, "Nothing against Mike, but we are real good with where our staff is right now."'
+      },
+      {
+        id: 'presser_2',
+        type: 'tweet',
+        author: 'Matt Maiocco',
+        reporterId: 'matt_maiocco',
+        authorHandle: '@MaioccoNBCS',
+        url: 'https://bsky.app/profile/mattmaiocco.bsky.social/post/3n44gxkyp5c2j',
+        publishedAt: '2026-12-07T23:03:15.026Z',
+        title: '49ers S Malik Mustapha is set to undergo surgery on his fractured right forearm. Coach Kyle Shanahan said he is expected back in four to six weeks.',
+        fullText: '49ers S Malik Mustapha is set to undergo surgery on his fractured right forearm. Coach Kyle Shanahan said he is expected back in four to six weeks.'
+      },
+      {
+        id: 'presser_1',
+        type: 'tweet',
+        author: 'Matt Maiocco',
+        reporterId: 'matt_maiocco',
+        authorHandle: '@MaioccoNBCS',
+        url: 'https://bsky.app/profile/mattmaiocco.bsky.social/post/3n44gw6iiwc2j',
+        publishedAt: '2026-12-07T23:02:28.357Z',
+        title: '49ers DT CJ West sustained an MCL injury and is expected to miss three to four weeks, coach Kyle Shanahan said.',
+        fullText: '49ers DT CJ West sustained an MCL injury and is expected to miss three to four weeks, coach Kyle Shanahan said.'
+      }
+    ];
+    const presserResult = assembleAuthorTweetThreads(separatePresserTweets, { nowMs: Date.parse('2026-12-07T23:10:00.000Z') });
+    assert.equal(
+      presserResult.length,
+      3,
+      'Rapid-fire separate presser tweets by the same author MUST stay 3 separate items (never falsely merged)'
+    );
+    assert.ok(presserResult.every(it => !it.isTweetThread), 'None of the 3 separate presser tweets may be flagged as a thread');
+
+    // 7. Long 5-part thread progressive disclosure: Parts 1-3 visible, Parts 4-5 inside <details data-thread-more>
+    const fivePartInput = [5, 4, 3, 2, 1].map(k => ({
+      id: `long_t_${k}`,
+      type: 'tweet',
+      author: 'Ted Nguyen',
+      reporterId: 'ted_nguyen',
+      authorHandle: '@FB_FilmAnalysis',
+      url: `https://x.com/FB_FilmAnalysis/status/200077777777777770${k}`,
+      publishedAt: new Date(Date.parse('2026-12-15T16:00:00.000Z') + k * 25_000).toISOString(),
+      title: `(${k}/5) All-22 breakdown note number ${k} on 49ers outside zone motion.`,
+      fullText: `(${k}/5) All-22 breakdown note number ${k} on 49ers outside zone motion.`
+    }));
+    const assembledFive = assembleAuthorTweetThreads(fivePartInput, { nowMs: baseNowMs });
+    assert.equal(assembledFive.length, 1);
+    assert.deepEqual(
+      assembledFive[0].threadParts.map(p => p.threadPartIndex),
+      [1, 2, 3, 4, 5],
+      '5-part thread must strictly order 1 -> 2 -> 3 -> 4 -> 5'
+    );
+    const fiveHtml = renderWireItemCardHtml(assembledFive[0], { isCompactMode: false, surface: 'news' });
+    assert.ok(
+      fiveHtml.includes('data-thread-more') && fiveHtml.includes('Show remaining 2 parts (4–5)'),
+      '5-part thread must show parts 1-3 inline and tuck parts 4-5 in progressive disclosure details'
+    );
+    // Idempotency check
+    const reAssembled = assembleAuthorTweetThreads(assembledFive, { nowMs: baseNowMs });
+    assert.equal(reAssembled.length, 1);
+    assert.equal(reAssembled[0].threadParts.length, 5, 'assembleAuthorTweetThreads must be idempotent');
+  }
+);
+
 console.log(`\n======================================================`);
 console.log(`UNIT & DATA QA SUMMARY: ${passed} Passed, ${failed} Failed`);
 console.log(`======================================================\n`);
