@@ -20,7 +20,7 @@ import {
   setCurrentNavigationContext
 } from './services/crossTeamLinkService.js';
 
-const RUNNING_APP_ASSET_VERSION = '242';
+const RUNNING_APP_ASSET_VERSION = '243';
 
 const ACTIVE_TEAM =
   typeof window !== 'undefined' && window.location
@@ -8405,6 +8405,7 @@ async function refreshLiveFeedsInBackground(forceFull = false) {
     hydrateLiveStatsAndRankingsOverlay(liveStatsAppDataRef, {
       force: Boolean(forceFull),
       workerBaseUrl: state.prefs?.workerBaseUrl || '',
+      standingsByAbbr: liveStatsAppDataRef?._liveStandingsMap || null,
       prefs: state.prefs
     })
       .then(statsRes => {

@@ -363,9 +363,18 @@ export function computeLeagueTeamStatsPayload({
       logoUrl: recInfo.logoUrl || `https://a.espncdn.com/i/teamlogos/nfl/500/${abbr === 'WAS' ? 'wsh' : abbr.toLowerCase()}.png`
     };
 
-    const pf = safeNum(recInfo.pointsFor, safeNum(espnSt?.offPointsTotal, 0));
-    const pa = safeNum(recInfo.pointsAgainst, safeNum(espnSt?.defPointsTotal, 0));
-    const ptDiff = recInfo.pointDiff != null ? safeNum(recInfo.pointDiff) : pf - pa;
+    const hasRecPf = recInfo.pointsFor != null && Number.isFinite(Number(recInfo.pointsFor));
+    const hasRecPa = recInfo.pointsAgainst != null && Number.isFinite(Number(recInfo.pointsAgainst));
+    const hasRecScoring =
+      hasRecPf &&
+      hasRecPa &&
+      (Number(recInfo.pointsFor) > 0 || Number(recInfo.pointsAgainst) > 0 || rawStandingsGp > 0);
+    const pf = hasRecScoring ? Number(recInfo.pointsFor) : safeNum(espnSt?.offPointsTotal, 0);
+    const pa = hasRecScoring ? Number(recInfo.pointsAgainst) : safeNum(espnSt?.defPointsTotal, 0);
+    const ptDiff =
+      hasRecScoring && recInfo.pointDiff != null && Number.isFinite(Number(recInfo.pointDiff))
+        ? Number(recInfo.pointDiff)
+        : pf - pa;
 
     const passAtt = safeNum(reg.attempts);
     const sacksTaken = safeNum(reg.sacks_suffered);
@@ -755,10 +764,16 @@ export function refreshLiveStandingsMetricsInTeamStats(
       anyChanged = true;
     }
 
-    if (live.pf != null && live.pa != null && wins + losses + ties > 0) {
+    if (
+      live.pf != null &&
+      live.pa != null &&
+      Number.isFinite(Number(live.pf)) &&
+      Number.isFinite(Number(live.pa)) &&
+      wins + losses + ties > 0
+    ) {
       const pf = safeNum(live.pf);
       const pa = safeNum(live.pa);
-      const pd = live.pd != null ? safeNum(live.pd) : pf - pa;
+      const pd = live.pd != null && Number.isFinite(Number(live.pd)) ? safeNum(live.pd) : pf - pa;
       updatedRawScoring.set(abbr, {
         off_pts_game: pf / gp,
         def_pts_allowed_game: pa / gp,
@@ -768,6 +783,25 @@ export function refreshLiveStandingsMetricsInTeamStats(
   }
 
   if (updatedRawScoring.size === 0) return anyChanged;
+
+  // Guard against corrupt upstream standings responses that zero out every club's PF/PA mid-season
+  let maxNewOffPpg = 0;
+  let maxNewDefPpg = 0;
+  for (const s of updatedRawScoring.values()) {
+    if (s.off_pts_game > maxNewOffPpg) maxNewOffPpg = s.off_pts_game;
+    if (s.def_pts_allowed_game > maxNewDefPpg) maxNewDefPpg = s.def_pts_allowed_game;
+  }
+  const prevOffMax = Math.max(
+    0,
+    ...(teamStats.flatByKey?.off_pts_game?.leaderboard || []).map(x => safeNum(x?.val, 0))
+  );
+  const prevDefMax = Math.max(
+    0,
+    ...(teamStats.flatByKey?.def_pts_allowed_game?.leaderboard || []).map(x => safeNum(x?.val, 0))
+  );
+  if (maxNewOffPpg <= 0.01 && maxNewDefPpg <= 0.01 && (prevOffMax > 1 || prevDefMax > 1)) {
+    return anyChanged;
+  }
 
   const rebuildSingleMetricInPlace = (metricKey, higherIsBetter, formatFn, getValForTeam) => {
     const targetObj = teamStats.flatByKey[metricKey];

@@ -9173,6 +9173,11 @@ async function main() {
         const quadLegacyDotCount = document.querySelectorAll('[data-epa-quadrant="true"] .epa-quad-dot').length;
         document.querySelector('[data-action="set-stats-quadrant-mode"][data-quad-mode="ppg"]')?.click();
         await sleep(30);
+        const ppgLogoNodes = [...document.querySelectorAll('[data-epa-quadrant="true"] image.epa-quad-logo')];
+        const ppgUniqueX = new Set(ppgLogoNodes.map(n => n.getAttribute('x'))).size;
+        const ppgUniqueY = new Set(ppgLogoNodes.map(n => n.getAttribute('y'))).size;
+        const ppgReadoutText = document.querySelector('.epa-quad-readout')?.textContent || '';
+        const ppgHasZeroBug = /\(0\.0\)/.test(ppgReadoutText);
         const firstQuadNode = document.querySelector('[data-action="select-quadrant-team"]');
         firstQuadNode?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
         await sleep(30);
@@ -9288,6 +9293,9 @@ async function main() {
           hasEpaQuad,
           quadLogoCount,
           quadLegacyDotCount,
+          ppgUniqueX,
+          ppgUniqueY,
+          ppgHasZeroBug,
           quadReadoutVisible,
           quadReadoutHasLogo,
           hasSchedMomentum,
@@ -9311,9 +9319,12 @@ async function main() {
         uxAudit.hasEpaQuad &&
           uxAudit.quadLogoCount === 32 &&
           uxAudit.quadLegacyDotCount === 0 &&
+          uxAudit.ppgUniqueX >= 20 &&
+          uxAudit.ppgUniqueY >= 20 &&
+          !uxAudit.ppgHasZeroBug &&
           uxAudit.quadReadoutVisible &&
           uxAudit.quadReadoutHasLogo,
-        `Stats EPA Quadrant team-logo interaction failed: ${JSON.stringify(uxAudit)}`
+        `Stats EPA/PPG Quadrant team-logo interaction failed: ${JSON.stringify(uxAudit)}`
       );
       assert(uxAudit.hasSchedMomentum && uxAudit.schedTargetRowFound && uxAudit.divFilteredCount >= 1, `Schedule Momentum/Division filter failed: ${JSON.stringify(uxAudit)}`);
       assert(uxAudit.bracketSeedsExact, `Playoff Wild Card bracket seeds must match standings (#7@#2, #6@#3, #5@#4): ${JSON.stringify(uxAudit.wcCards)}`);

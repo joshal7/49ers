@@ -28,6 +28,7 @@ import {
   extractEspnBoxscoreWeeklyRows,
   extractEspnTeamStatsEntry,
   getMaxLoggedWeekInRoster,
+  isTeamStatsScoringValid,
   mergeEspnBoxscoreDeltasIntoRoster,
   parseCsvRows,
   resolvePlayerStatsSyncCadence,
@@ -40,6 +41,9 @@ import { resolveReadOnlyPlatformApiBase } from './aiWorkerClient.js';
 const LIVE_STATS_IDB_NAME = '49ers_faithful_live_stats_v1';
 const LIVE_STATS_IDB_STORE = 'team_stats_snapshots';
 const LIVE_STATS_IDB_VERSION = 1;
+// Bump snapshot payload schema whenever scoring/leaderboard serialization fixes ship
+// so previously cached clients discard stale/corrupted teamStats snapshots on boot.
+const LIVE_STATS_SNAPSHOT_SCHEMA_VERSION = 2;
 const OPTIONAL_ADV_REFRESH_TTL_MS = 6 * 3_600_000; // NGS / PFR / QBR refresh cadence
 const POWER_RANKINGS_REFRESH_TTL_MS = 45 * 60_000;
 
@@ -137,42 +141,65 @@ async function mapWithLimit(items = [], limit = 6, fn = async () => {}) {
   return out;
 }
 
-function buildTeamRecordsMapFromAppData(appData, liveStandingsMap = null) {
+export function buildTeamRecordsMapFromAppData(appData, liveStandingsMap = null) {
   const map = new Map();
-  if (liveStandingsMap && liveStandingsMap.size > 0) {
-    for (const [abbr, st] of liveStandingsMap.entries()) {
-      const norm = normalizeAnyTeamAbbr(abbr);
-      if (!norm) continue;
-      map.set(norm, {
-        wins: Number(st.wins || 0),
-        losses: Number(st.losses || 0),
-        ties: Number(st.ties || 0),
-        pointsFor: Number(st.pf ?? st.pointsFor ?? 0),
-        pointsAgainst: Number(st.pa ?? st.pointsAgainst ?? 0),
-        pointDiff: Number(st.pd ?? st.pointDiff ?? (Number(st.pf || 0) - Number(st.pa || 0))),
-        seed: Number(st.seed || 0),
-        record: st.record || `${Number(st.wins || 0)}-${Number(st.losses || 0)}${Number(st.ties || 0) ? `-${Number(st.ties)}` : ''}`
-      });
-    }
-  }
-  const simStandings = appData?.seasonal?.playoffPicture?.simulatorInputs?.standingsByAbbr || {};
-  for (const [abbr, st] of Object.entries(simStandings)) {
-    const norm = normalizeAnyTeamAbbr(abbr);
-    if (!norm || map.has(norm)) continue;
-    const w = Number(st?.wins || 0);
-    const l = Number(st?.losses || 0);
-    const t = Number(st?.ties || 0);
+  const ingestRecord = (rawAbbr, st) => {
+    const norm = normalizeAnyTeamAbbr(rawAbbr);
+    if (!norm || !st || map.has(norm)) return;
+    const w = Number(st.wins || 0);
+    const l = Number(st.losses || 0);
+    const t = Number(st.ties || 0);
+    const gp = w + l + t;
+    const rawPf = st.pf ?? st.pointsFor;
+    const rawPa = st.pa ?? st.pointsAgainst;
+    const hasPf = rawPf != null && Number.isFinite(Number(rawPf));
+    const hasPa = rawPa != null && Number.isFinite(Number(rawPa));
+    const hasScoring = hasPf && hasPa && (Number(rawPf) > 0 || Number(rawPa) > 0 || gp > 0);
+    const pf = hasScoring ? Number(rawPf) : null;
+    const pa = hasScoring ? Number(rawPa) : null;
+    const rawPd = st.pd ?? st.pointDiff;
+    const pd =
+      rawPd != null && Number.isFinite(Number(rawPd))
+        ? Number(rawPd)
+        : pf != null && pa != null
+          ? pf - pa
+          : 0;
     map.set(norm, {
       wins: w,
       losses: l,
       ties: t,
-      pointsFor: Number(st?.pf ?? st?.pointsFor ?? 0),
-      pointsAgainst: Number(st?.pa ?? st?.pointsAgainst ?? 0),
-      pointDiff: Number(st?.pd ?? st?.pointDiff ?? (Number(st?.pf || 0) - Number(st?.pa || 0))),
-      seed: Number(st?.playoffSeed ?? st?.seed ?? 0),
-      record: t > 0 ? `${w}-${l}-${t}` : `${w}-${l}`
+      pointsFor: pf,
+      pointsAgainst: pa,
+      pointDiff: pd,
+      seed: Number(st.playoffSeed ?? st.seed ?? 0),
+      record: st.record || (t > 0 ? `${w}-${l}-${t}` : `${w}-${l}`)
     });
+  };
+
+  // 1. Live ESPN standings (explicit param or hydrated runtime map on appData)
+  for (const candidateMap of [liveStandingsMap, appData?._liveStandingsMap]) {
+    if (candidateMap && typeof candidateMap.entries === 'function' && candidateMap.size > 0) {
+      for (const [abbr, st] of candidateMap.entries()) {
+        ingestRecord(abbr, st);
+      }
+    }
   }
+
+  // 2. Synchronized 32-team Playoff Simulator standings (16 conferenceTeams + 16 otherConferenceStandings)
+  const sim = appData?.seasonal?.playoffPicture?.simulatorInputs || {};
+  for (const list of [sim.conferenceTeams, sim.nfcTeams]) {
+    if (!Array.isArray(list)) continue;
+    for (const st of list) {
+      if (st?.abbr) ingestRecord(st.abbr, st);
+    }
+  }
+  for (const obj of [sim.otherConferenceStandings, sim.afcStandings, sim.standingsByAbbr]) {
+    if (!obj || typeof obj !== 'object') continue;
+    for (const [abbr, st] of Object.entries(obj)) {
+      ingestRecord(abbr, st);
+    }
+  }
+
   return map;
 }
 
@@ -192,8 +219,10 @@ function buildCompactTeamStatsSnapshot(appData, { syncedAt, syncedMaxWeek, finge
       _nflverseMaxStatWeek: p._nflverseMaxStatWeek ?? null
     };
   }
+  const candidateTeamStats = appData?.scheduleMatchup?.teamStats || null;
+  const safeTeamStats = isTeamStatsScoringValid(candidateTeamStats) ? candidateTeamStats : null;
   return {
-    v: 1,
+    v: LIVE_STATS_SNAPSHOT_SCHEMA_VERSION,
     teamSlug: resolveTeamConfig(appData?.meta?.teamAbbr || getActiveTeamConfig()).slug,
     seasonYear: Number(appData?.meta?.seasonYear) || 2026,
     syncedAt,
@@ -202,16 +231,17 @@ function buildCompactTeamStatsSnapshot(appData, { syncedAt, syncedMaxWeek, finge
     playersById,
     positionalLeaderboards: appData?.roster?.positionalLeaderboards || null,
     peerDirectory: appData?.roster?.peerDirectory || null,
-    teamStats: appData?.scheduleMatchup?.teamStats || null,
-    teamStatRankings: appData?.scheduleMatchup?.teamStatRankings || null,
+    teamStats: safeTeamStats,
+    teamStatRankings: safeTeamStats ? appData?.scheduleMatchup?.teamStatRankings || null : null,
     powerRankings: appData?.scheduleMatchup?.powerRankings || null,
     weeklyTeamStats: appData?.seasonal?.playoffPicture?.simulatorInputs?.weeklyTeamStats || null,
     pickInventory: appData?.seasonal?.draftPrep2027?.pickInventory || null
   };
 }
 
-function applyCompactTeamStatsSnapshot(appData, snap) {
+export function applyCompactTeamStatsSnapshot(appData, snap) {
   if (!appData || !snap || !snap.playersById) return false;
+  if (Number(snap.v || 0) < LIVE_STATS_SNAPSHOT_SCHEMA_VERSION) return false;
   const staticUpdatedMs = Date.parse(appData?.meta?.updatedAt || '') || 0;
   const snapSyncedMs = Date.parse(snap.syncedAt || '') || 0;
   const staticMaxWk = getMaxLoggedWeekInRoster(appData.roster);
@@ -246,7 +276,11 @@ function applyCompactTeamStatsSnapshot(appData, snap) {
   if (snap.peerDirectory && appData.roster) {
     appData.roster.peerDirectory = snap.peerDirectory;
   }
-  if (snap.teamStats?.units?.length && appData.scheduleMatchup) {
+  if (
+    snap.teamStats?.units?.length &&
+    appData.scheduleMatchup &&
+    isTeamStatsScoringValid(snap.teamStats, { referenceTeamStats: appData.scheduleMatchup.teamStats })
+  ) {
     appData.scheduleMatchup.teamStats = snap.teamStats;
     if (Array.isArray(snap.teamStatRankings)) {
       appData.scheduleMatchup.teamStatRankings = snap.teamStatRankings;
@@ -605,6 +639,7 @@ export async function hydrateLiveStatsAndRankingsOverlay(
         appData,
         statsTeamReg: leagueSnap.statsTeamReg,
         statsTeamWeek: leagueSnap.statsTeamWeek,
+        gamesRows: leagueSnap.gamesRows || [],
         espnTeamStatsByAbbr,
         teamRecordsMap,
         seasonYear,

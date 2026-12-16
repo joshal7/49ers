@@ -459,7 +459,7 @@ export function renderLeagueEpaQuadrantSvg(
   if (offLb.length < 16 || defLb.length < 16) return '';
 
   const defByTeam = new Map(defLb.map(r => [String(r.team || '').toUpperCase(), r]));
-  const points = [];
+  let points = [];
   for (const o of offLb) {
     const abbr = String(o.team || '').toUpperCase();
     const d = defByTeam.get(abbr);
@@ -476,6 +476,51 @@ export function renderLeagueEpaQuadrantSvg(
   }
   if (points.length < 16) return '';
 
+  // View-layer rescue: if PPG leaderboards are degenerate (all 0.0) despite populated 32-team
+  // standings in simulatorInputs, derive exact PPG/PAPG ranks from standings so the chart never collapses.
+  const hasDegenerateSpread = pts => {
+    const oVals = pts.map(p => p.offVal);
+    const dVals = pts.map(p => p.defVal);
+    return Math.max(...oVals) - Math.min(...oVals) < 1e-4 && Math.max(...dVals) - Math.min(...dVals) < 1e-4;
+  };
+  if (usePpg && hasDegenerateSpread(points)) {
+    const sim = appData?.seasonal?.playoffPicture?.simulatorInputs || {};
+    const byAbbr = new Map();
+    const ingestSim = (rawAbbr, st) => {
+      const ab = String(rawAbbr || '').toUpperCase().replace(/^WSH$/, 'WAS').replace(/^LA$/, 'LAR');
+      if (!ab || !st || byAbbr.has(ab)) return;
+      const gp = Number(st.wins || 0) + Number(st.losses || 0) + Number(st.ties || 0);
+      const pf = Number(st.pointsFor ?? st.pf);
+      const pa = Number(st.pointsAgainst ?? st.pa);
+      if (gp > 0 && Number.isFinite(pf) && Number.isFinite(pa) && (pf > 0 || pa > 0)) {
+        byAbbr.set(ab, { abbr: ab, offVal: pf / gp, defVal: pa / gp });
+      }
+    };
+    for (const list of [sim.conferenceTeams, sim.nfcTeams]) {
+      if (Array.isArray(list)) list.forEach(t => ingestSim(t?.abbr, t));
+    }
+    for (const obj of [sim.otherConferenceStandings, sim.afcStandings]) {
+      if (obj && typeof obj === 'object') Object.entries(obj).forEach(([ab, st]) => ingestSim(ab, st));
+    }
+    if (byAbbr.size >= 16) {
+      const rescued = [...byAbbr.values()];
+      const offSorted = [...rescued].sort((a, b) => b.offVal - a.offVal || a.abbr.localeCompare(b.abbr));
+      const defSorted = [...rescued].sort((a, b) => a.defVal - b.defVal || a.abbr.localeCompare(b.abbr));
+      const offRankMap = new Map(offSorted.map((r, i) => [r.abbr, i + 1]));
+      const defRankMap = new Map(defSorted.map((r, i) => [r.abbr, i + 1]));
+      points = rescued.map(r => ({
+        abbr: r.abbr,
+        offVal: Number(r.offVal.toFixed(4)),
+        offRank: offRankMap.get(r.abbr) || 16,
+        offDisp: r.offVal.toFixed(1),
+        defVal: Number(r.defVal.toFixed(4)),
+        defRank: defRankMap.get(r.abbr) || 16,
+        defDisp: r.defVal.toFixed(1)
+      }));
+    }
+  }
+
+  const isDegenerateZero = hasDegenerateSpread(points);
   const activeTeam = getActiveTeamConfig();
   const oppAbbr = String(appData?.scheduleMatchup?.upcomingMatchup?.oppAbbr || '').toUpperCase();
   const selected = String(selectedTeamAbbr || '').toUpperCase();
@@ -525,7 +570,7 @@ export function renderLeagueEpaQuadrantSvg(
       <div class="epa-quadrant-head">
         <div>
           <span class="sub-label" style="margin:0">32-Team ${usePpg ? 'Scoring vs. Defense' : 'EPA Efficiency'} Tiers</span>
-          <div class="epa-quadrant-sub">Tap any team logo to inspect • Top-right = Contenders</div>
+          <div class="epa-quadrant-sub">${isDegenerateZero ? 'Awaiting regular-season game totals • Top-right = Contenders' : 'Tap any team logo to inspect • Top-right = Contenders'}</div>
         </div>
         <div class="segmented-control compact-seg epa-quad-toggle" role="group" aria-label="Quadrant Metric">
           <button type="button" class="pill-btn seg-btn ${!usePpg ? 'active' : ''}" data-action="set-stats-quadrant-mode" data-quad-mode="epa">EPA/Gm</button>
@@ -545,33 +590,36 @@ export function renderLeagueEpaQuadrantSvg(
         <text x="${(svgW - padR - 5).toFixed(1)}" y="${(padT + plotH - 5).toFixed(1)}" text-anchor="end" class="epa-quad-corner">Shootout</text>
         <text x="${padL + 5}" y="${(padT + plotH - 5).toFixed(1)}" text-anchor="start" class="epa-quad-corner">Rebuilding</text>
 
-        ${sortedPts
-          .map(p => {
-            const cx = mapX(p.offVal);
-            const cy = mapY(p.defVal);
-            const isAct = p.abbr === activeTeam.abbr;
-            const isOpp = Boolean(oppAbbr && p.abbr === oppAbbr && !isAct);
-            const isSel = p.abbr === selPoint?.abbr;
-            const dotCls = isAct
-              ? 'is-active'
-              : isOpp
-                ? 'is-opp'
-                : isSel
-                  ? 'is-selected'
-                  : 'is-other';
-            const ringR = isAct ? 11.5 : isOpp || isSel ? 10.2 : 8.5;
-            const logoSz = isAct ? 19.5 : isOpp || isSel ? 17.2 : 14.8;
-            const halfSz = logoSz / 2;
-            const showLbl = isAct || isOpp || isSel;
-            const placeLblBelow = cy - ringR - 10 < padT;
-            const lblY = placeLblBelow ? cy + ringR + 8.5 : cy - ringR - 3.2;
-            const resolvedLogo = espnTeamLogoUrl(p.abbr);
-            const optLogo = optimizeImageUrlForSlot(resolvedLogo, 'logo');
-            const logoSrc = optLogo.src || resolvedLogo;
-            const tmCfg = getTeamByAbbr(p.abbr);
-            const tmName = tmCfg?.nickname || p.abbr;
-            const tooltip = `${tmName} (${p.abbr}): Off #${p.offRank} (${p.offDisp}), Def #${p.defRank} (${p.defDisp})`;
-            return `
+        ${
+          isDegenerateZero
+            ? `<text x="${(padL + plotW / 2).toFixed(1)}" y="${(padT + plotH / 2 + 3).toFixed(1)}" text-anchor="middle" class="ux-chart-axis">Scoring tiers populate after Week 1 kickoff</text>`
+            : sortedPts
+                .map(p => {
+                  const cx = mapX(p.offVal);
+                  const cy = mapY(p.defVal);
+                  const isAct = p.abbr === activeTeam.abbr;
+                  const isOpp = Boolean(oppAbbr && p.abbr === oppAbbr && !isAct);
+                  const isSel = p.abbr === selPoint?.abbr;
+                  const dotCls = isAct
+                    ? 'is-active'
+                    : isOpp
+                      ? 'is-opp'
+                      : isSel
+                        ? 'is-selected'
+                        : 'is-other';
+                  const ringR = isAct ? 11.5 : isOpp || isSel ? 10.2 : 8.5;
+                  const logoSz = isAct ? 19.5 : isOpp || isSel ? 17.2 : 14.8;
+                  const halfSz = logoSz / 2;
+                  const showLbl = isAct || isOpp || isSel;
+                  const placeLblBelow = cy - ringR - 10 < padT;
+                  const lblY = placeLblBelow ? cy + ringR + 8.5 : cy - ringR - 3.2;
+                  const resolvedLogo = espnTeamLogoUrl(p.abbr);
+                  const optLogo = optimizeImageUrlForSlot(resolvedLogo, 'logo');
+                  const logoSrc = optLogo.src || resolvedLogo;
+                  const tmCfg = getTeamByAbbr(p.abbr);
+                  const tmName = tmCfg?.nickname || p.abbr;
+                  const tooltip = `${tmName} (${p.abbr}): Off #${p.offRank} (${p.offDisp}), Def #${p.defRank} (${p.defDisp})`;
+                  return `
               <g class="epa-quad-node ${dotCls}${isSel ? ' is-inspected' : ''}" role="button" tabindex="0"
                  data-action="select-quadrant-team" data-quad-team="${esc(p.abbr)}"
                  aria-label="${esc(`${p.abbr}: Off #${p.offRank} (${p.offDisp}), Def #${p.defRank} (${p.defDisp})`)}">
@@ -591,15 +639,16 @@ export function renderLeagueEpaQuadrantSvg(
                 }
               </g>
             `;
-          })
-          .join('')}
+                })
+                .join('')
+        }
 
         <text x="${(padL + plotW / 2).toFixed(1)}" y="${svgH - 4}" text-anchor="middle" class="ux-chart-axis">Better Offense → (${usePpg ? 'Pts/Gm' : 'Off EPA/Gm'})</text>
         <text x="9" y="${(padT + plotH / 2).toFixed(1)}" text-anchor="middle" transform="rotate(-90 9 ${(padT + plotH / 2).toFixed(1)})" class="ux-chart-axis">Better Defense →</text>
       </svg>
 
       ${
-        selPoint
+        selPoint && !isDegenerateZero
           ? `
         <div class="epa-quad-readout mono" data-quad-readout="${esc(selPoint.abbr)}">
           <div class="epa-quad-readout-left">

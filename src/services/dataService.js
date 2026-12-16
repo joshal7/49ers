@@ -9065,9 +9065,19 @@ export async function hydrateLiveEspnOverlay(appData, { skipPostReconcile = fals
         const losses = Number(getStat('losses')?.value || 0);
         const ties = Number(getStat('ties')?.value || 0);
         const winPct = Number(getStat('winPercent')?.value || 0);
-        const pd = Number(getStat('pointDifferential')?.value || 0);
-        const pf = Number(getStat('pointsFor')?.value || 0);
-        const pa = Number(getStat('pointsAgainst')?.value || 0);
+        const pdStat = getStat('pointDifferential') || getStat('differential');
+        const pfStat = getStat('pointsFor');
+        const paStat = getStat('pointsAgainst');
+        const hasPf = pfStat?.value != null && Number.isFinite(Number(pfStat.value));
+        const hasPa = paStat?.value != null && Number.isFinite(Number(paStat.value));
+        const pf = hasPf ? Number(pfStat.value) : null;
+        const pa = hasPa ? Number(paStat.value) : null;
+        const pd =
+          pdStat?.value != null && Number.isFinite(Number(pdStat.value))
+            ? Number(pdStat.value)
+            : hasPf && hasPa
+              ? pf - pa
+              : 0;
         const seed = Number(getStat('playoffSeed')?.value || 1);
         const divRec = getStat('vs. Div.')?.displayValue || getStat('divisionRecord')?.displayValue || '0-0';
         const confRec = getStat('vs. Conf.')?.displayValue || getStat('conferenceRecord')?.displayValue || '0-0';
@@ -9104,7 +9114,10 @@ export async function hydrateLiveEspnOverlay(appData, { skipPostReconcile = fals
       const divIdx = Math.max(0, nfcWestRanked.findIndex(t => t.abbr === activeTeam.abbr));
       const divOrd = ['1st', '2nd', '3rd', '4th'][divIdx] || '1st';
       const newSummary = `${divOrd} in ${activeTeam.division} • #${sfSt.seed} Seed in ${activeTeam.conference}`;
-      const newPdDisp = `${sfSt.pd >= 0 ? '+' : ''}${sfSt.pd} (${sfSt.pf} PF / ${sfSt.pa} PA)`;
+      const newPdDisp =
+        sfSt.pf != null && sfSt.pa != null
+          ? `${sfSt.pd >= 0 ? '+' : ''}${sfSt.pd} (${sfSt.pf} PF / ${sfSt.pa} PA)`
+          : appData.meta.pointDifferential || `${sfSt.pd >= 0 ? '+' : ''}${sfSt.pd}`;
 
       if (appData.meta.teamRecord !== sfSt.record) standingsOrScoresChanged = true;
       appData.meta.teamRecord = sfSt.record;
@@ -9251,6 +9264,7 @@ export async function hydrateLiveEspnOverlay(appData, { skipPostReconcile = fals
       }
       if (teamRecords.size >= 16) {
         appData._liveStandingsHydrated = true;
+        appData._liveStandingsMap = teamRecords;
       }
       if (teamRecords.size >= 24) {
         if (syncLiveDraftPickSlotsFromStandings(appData, teamRecords)) {

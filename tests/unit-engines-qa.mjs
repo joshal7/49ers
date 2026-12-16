@@ -36609,6 +36609,217 @@ await testAsync(
   }
 );
 
+await testAsync(
+  'PPG Quadrant & Live Stats Sync Regression Guard: 32-Team Standings Hydration, ESPN Stat Seeding, Games Fallback, IndexedDB Self-Heal & Quadrant Spread (All 32 Teams)',
+  async () => {
+    const {
+      applyLiveTeamStatsAndPlayoffMetrics,
+      buildTeamRecordsFallbackFromGamesRows,
+      extractEspnTeamStatsEntry,
+      isTeamStatsScoringValid,
+      seedEspnTeamStatsMapFromExistingTeamStats
+    } = await import('../src/engine/liveStatsSyncEngine.js');
+    const {
+      applyCompactTeamStatsSnapshot,
+      buildTeamRecordsMapFromAppData
+    } = await import('../src/services/liveStatsService.js');
+    const { renderLeagueEpaQuadrantSvg } = await import('../src/components/uxVisuals.js');
+    const { setActiveTeamConfig } = await import('../src/config/teamRegistry.js');
+
+    const loadTeamApp = slug => {
+      const read = f => JSON.parse(fs.readFileSync(path.join(rootDir, 'data', 'teams', slug, f), 'utf8'));
+      return {
+        meta: read('meta.json'),
+        roster: read('roster.json'),
+        scheduleMatchup: read('schedule-matchup.json'),
+        seasonal: read('seasonal.json')
+      };
+    };
+
+    const sfApp = loadTeamApp('49ers');
+    const kcApp = loadTeamApp('chiefs');
+
+    // 1. buildTeamRecordsMapFromAppData MUST hydrate all 32 NFL clubs from simulatorInputs
+    //    (conferenceTeams + otherConferenceStandings) for BOTH NFC (SF) and AFC (KC) franchises
+    for (const [label, app] of [['SF (NFC)', sfApp], ['KC (AFC)', kcApp]]) {
+      const recMap = buildTeamRecordsMapFromAppData(app, null);
+      assert.equal(recMap.size, 32, `${label}: buildTeamRecordsMapFromAppData must return all 32 teams (got ${recMap.size})`);
+      const sfEntry = recMap.get('SF');
+      const kcEntry = recMap.get('KC');
+      assert.ok(sfEntry && sfEntry.pointsFor > 100 && sfEntry.pointsAgainst > 100, `${label}: SF must have real PF/PA`);
+      assert.ok(kcEntry && kcEntry.pointsFor > 100 && kcEntry.pointsAgainst > 100, `${label}: KC must have real PF/PA`);
+    }
+
+    // Live runtime _liveStandingsMap must take precedence over static simulatorInputs
+    const liveOverride = new Map([['SF', { wins: 12, losses: 1, ties: 0, pf: 400, pa: 250, pd: 150, record: '12-1', seed: 1 }]]);
+    sfApp._liveStandingsMap = liveOverride;
+    const recWithLive = buildTeamRecordsMapFromAppData(sfApp, null);
+    assert.equal(recWithLive.get('SF').pointsFor, 400, 'Live _liveStandingsMap must override static simulatorInputs');
+    assert.equal(recWithLive.size, 32, 'Remaining 31 teams must still hydrate from simulatorInputs');
+    delete sfApp._liveStandingsMap;
+
+    // 2. seedEspnTeamStatsMapFromExistingTeamStats MUST read row.team / row.val and *_allowed keys
+    const seededEspn = seedEspnTeamStatsMapFromExistingTeamStats(sfApp.scheduleMatchup.teamStats);
+    assert.equal(seededEspn.size, 32, `seedEspnTeamStatsMapFromExistingTeamStats must seed all 32 teams (got ${seededEspn.size})`);
+    const sfSeeded = seededEspn.get('SF');
+    assert.ok(sfSeeded && sfSeeded.offThirdDownPct > 20 && sfSeeded.defThirdDownPctAllowed > 20, 'Seeded ESPN stats must preserve off & def 3rd-down %');
+    assert.ok(sfSeeded.offRedZoneTdPct > 20 && sfSeeded.defRedZoneTdPctAllowed > 20, 'Seeded ESPN stats must preserve off & def red-zone TD %');
+    assert.ok(sfSeeded.puntNetAvg > 30 && sfSeeded.krAvg > 15 && sfSeeded.oppKrAvg > 15, 'Seeded ESPN stats must preserve Special Teams metrics');
+
+    // extractEspnTeamStatsEntry must support opponent as both array and { categories: [...] }
+    const parsedEspnObj = extractEspnTeamStatsEntry({
+      results: {
+        stats: { categories: [{ name: 'scoring', stats: [{ name: 'totalPoints', value: 369 }] }, { name: 'miscellaneous', stats: [{ name: 'thirdDownConvPct', value: 48.2 }] }] },
+        opponent: { categories: [{ name: 'scoring', stats: [{ name: 'totalPoints', value: 246 }] }, { name: 'miscellaneous', stats: [{ name: 'thirdDownConvPct', value: 36.1 }] }] }
+      }
+    });
+    assert.equal(parsedEspnObj.offPointsTotal, 369);
+    assert.equal(parsedEspnObj.defPointsTotal, 246);
+    assert.equal(parsedEspnObj.defThirdDownPctAllowed, 36.1);
+
+    // 3. applyLiveTeamStatsAndPlayoffMetrics with full 32-team statsTeamReg MUST preserve real PPG/PAPG
+    const all32Abbrs = Object.keys(sfApp.scheduleMatchup.teamStats.teams);
+    const synthReg = all32Abbrs.map((ab, i) => ({
+      team: ab,
+      season_type: 'REG',
+      games: '12',
+      attempts: '380',
+      sacks_suffered: '22',
+      passing_yards: String(2800 + i * 25),
+      sack_yards_lost: '140',
+      carries: '310',
+      rushing_yards: String(1350 + i * 15),
+      passing_epa: String(50 + (i - 16) * 4),
+      rushing_epa: String(10 + (i - 16) * 1.5),
+      passing_cpoe: String((i - 16) * 0.25),
+      passing_20: '42',
+      rushing_10: '48',
+      passing_first_downs: '140',
+      rushing_first_downs: '82',
+      passing_tds: '22',
+      rushing_tds: '14',
+      def_sacks: '32',
+      def_tackles_for_loss: '58',
+      def_interceptions: '11',
+      fumble_recovery_opp: '6',
+      passing_interceptions: '9',
+      fumbles_lost_total: '5',
+      fg_made: '22',
+      fg_att: '25',
+      pt_att: '44',
+      pt_net_yards: '1900',
+      pt_inside_20: '18',
+      kickoff_returns: '28',
+      kickoff_return_yards: '740',
+      punt_returns: '22',
+      punt_return_yards: '220',
+      penalties: '68',
+      penalty_yards: '560'
+    }));
+    const synthWeek = all32Abbrs.map((ab, i) => ({
+      team: ab,
+      opponent_team: all32Abbrs[(i + 1) % 32],
+      season_type: 'REG',
+      week: '12',
+      attempts: '32',
+      sacks_suffered: '2',
+      passing_yards: String(220 + i * 2),
+      sack_yards_lost: '12',
+      carries: '26',
+      rushing_yards: '110',
+      passing_epa: String((i - 16) * 0.3),
+      rushing_epa: '0.5'
+    }));
+
+    // 3A. With empty teamRecordsMap AND empty gamesRows -> must STILL preserve real PPG from prevTeamStats (never 0.0!)
+    const sfAppEmptyRec = structuredClone(sfApp);
+    const updatedFromFallback = applyLiveTeamStatsAndPlayoffMetrics({
+      appData: sfAppEmptyRec,
+      statsTeamReg: synthReg,
+      statsTeamWeek: synthWeek,
+      gamesRows: [],
+      teamRecordsMap: new Map(),
+      seasonYear: 2026,
+      teamAbbr: 'SF'
+    });
+    assert.equal(updatedFromFallback, true, 'Live teamStats rebuild must succeed using existing scoring fallback');
+    const sfOffAfterFallback = sfAppEmptyRec.scheduleMatchup.teamStats.flatByKey.off_pts_game;
+    const sfDefAfterFallback = sfAppEmptyRec.scheduleMatchup.teamStats.flatByKey.def_pts_allowed_game;
+    assert.ok(sfOffAfterFallback.value > 25 && sfOffAfterFallback.rank <= 3, `SF PPG must remain valid (got #${sfOffAfterFallback.rank} ${sfOffAfterFallback.displayValue})`);
+    assert.ok(sfDefAfterFallback.value > 15 && sfDefAfterFallback.value < 25, `SF PAPG must remain valid (got #${sfDefAfterFallback.rank} ${sfDefAfterFallback.displayValue})`);
+    assert.equal(isTeamStatsScoringValid(sfAppEmptyRec.scheduleMatchup.teamStats), true);
+
+    // 3B. buildTeamRecordsFallbackFromGamesRows computes exact W-L-T and PF/PA
+    const gamesFallback = buildTeamRecordsFallbackFromGamesRows([
+      { season: '2026', game_type: 'REG', home_team: 'SF', away_team: 'LAR', home_score: '31', away_score: '17' },
+      { season: '2026', game_type: 'REG', home_team: 'SEA', away_team: 'SF', home_score: '20', away_score: '27' }
+    ], 2026);
+    assert.equal(gamesFallback.get('SF').wins, 2);
+    assert.equal(gamesFallback.get('SF').pointsFor, 58);
+    assert.equal(gamesFallback.get('SF').pointsAgainst, 37);
+
+    // 4. IndexedDB snapshot poisoning self-heal: v1 snapshots AND zeroed v2 teamStats must be rejected
+    const poisonedTeamStats = structuredClone(sfApp.scheduleMatchup.teamStats);
+    for (const key of ['off_pts_game', 'def_pts_allowed_game']) {
+      poisonedTeamStats.flatByKey[key].value = 0;
+      poisonedTeamStats.flatByKey[key].displayValue = '0.0';
+      poisonedTeamStats.flatByKey[key].rank = 29;
+      poisonedTeamStats.flatByKey[key].leaderboard = poisonedTeamStats.flatByKey[key].leaderboard.map((r, idx) => ({
+        team: r.team,
+        rank: idx + 1,
+        val: 0,
+        disp: '0.0'
+      }));
+    }
+    assert.equal(
+      isTeamStatsScoringValid(poisonedTeamStats, { referenceTeamStats: sfApp.scheduleMatchup.teamStats }),
+      false,
+      'All-zero PPG/PAPG teamStats MUST fail isTeamStatsScoringValid'
+    );
+    const sfBootApp = structuredClone(sfApp);
+    const appliedV1 = applyCompactTeamStatsSnapshot(sfBootApp, {
+      v: 1,
+      syncedAt: new Date(Date.now() + 60000).toISOString(),
+      syncedMaxWeek: 18,
+      playersById: {},
+      teamStats: poisonedTeamStats
+    });
+    assert.equal(appliedV1, false, 'Legacy v1 IndexedDB snapshot must be rejected on boot');
+    const appliedV2Poison = applyCompactTeamStatsSnapshot(sfBootApp, {
+      v: 2,
+      syncedAt: new Date(Date.now() + 60000).toISOString(),
+      syncedMaxWeek: 18,
+      playersById: {},
+      teamStats: poisonedTeamStats
+    });
+    assert.equal(appliedV2Poison, false, 'v2 IndexedDB snapshot with zeroed PPG must be rejected');
+    assert.ok(sfBootApp.scheduleMatchup.teamStats.flatByKey.off_pts_game.value > 25, 'Static valid PPG must survive rejected snapshots');
+
+    // 5. renderLeagueEpaQuadrantSvg in PPG mode: distinct coordinates, non-zero readout, view-layer rescue & Week 0 guard
+    setActiveTeamConfig('SF');
+    const ppgSvg = renderLeagueEpaQuadrantSvg(sfApp, { mode: 'ppg' });
+    const xCoords = [...ppgSvg.matchAll(/<image class="epa-quad-logo"[^>]+x="([^"]+)"/g)].map(m => m[1]);
+    const yCoords = [...ppgSvg.matchAll(/<image class="epa-quad-logo"[^>]+y="([^"]+)"/g)].map(m => m[1]);
+    assert.equal(xCoords.length, 32, 'PPG quadrant must render all 32 team logos');
+    assert.ok(new Set(xCoords).size >= 20 && new Set(yCoords).size >= 20, `PPG logos must spread across plot (unique x=${new Set(xCoords).size}, y=${new Set(yCoords).size})`);
+    assert.ok(!ppgSvg.includes('(0.0)'), 'PPG quadrant readout must never show 0.0 during active season');
+
+    // View-layer rescue if flatByKey PPG is zeroed while simulatorInputs has standings
+    const sfPoisonViewApp = structuredClone(sfApp);
+    sfPoisonViewApp.scheduleMatchup.teamStats = poisonedTeamStats;
+    const rescuedSvg = renderLeagueEpaQuadrantSvg(sfPoisonViewApp, { mode: 'ppg' });
+    const rescuedXs = [...rescuedSvg.matchAll(/<image class="epa-quad-logo"[^>]+x="([^"]+)"/g)].map(m => m[1]);
+    assert.ok(new Set(rescuedXs).size >= 20 && !rescuedSvg.includes('(0.0)'), 'PPG quadrant must self-rescue from simulatorInputs if flatByKey PPG is zeroed');
+
+    // True Week 0 empty state (no simulator standings either) must render clean message instead of piled logos
+    const wk0App = structuredClone(sfPoisonViewApp);
+    wk0App.seasonal = {};
+    const wk0Svg = renderLeagueEpaQuadrantSvg(wk0App, { mode: 'ppg' });
+    assert.ok(wk0Svg.includes('Scoring tiers populate after Week 1 kickoff'), 'Week 0 zero-variance PPG chart must show clean empty-state note');
+    assert.ok(!wk0Svg.includes('Off <strong>#29</strong> (0.0)'), 'Week 0 PPG chart must not show bogus alphabetical #29 (0.0) readout');
+  }
+);
+
 console.log(`\n======================================================`);
 console.log(`UNIT & DATA QA SUMMARY: ${passed} Passed, ${failed} Failed`);
 console.log(`======================================================\n`);

@@ -202,17 +202,20 @@ export function resolvePlayerStatsSyncCadence({
 export function extractEspnTeamStatsEntry(espnStatsJson = null) {
   if (!espnStatsJson || typeof espnStatsJson !== 'object') return null;
   const ownCats = espnStatsJson?.results?.stats?.categories || [];
-  const oppCats = espnStatsJson?.results?.opponent || [];
+  const oppRaw = espnStatsJson?.results?.opponent;
+  const oppCats = Array.isArray(oppRaw) ? oppRaw : oppRaw?.categories || [];
   if (!ownCats.length && !oppCats.length) return null;
 
   const findVal = (cats, catName, statName) => {
     const c = (cats || []).find(x => x.name === catName);
     const s = c?.stats?.find(x => x.name === statName);
-    return s && Number.isFinite(Number(s.value)) ? Number(s.value) : null;
+    return s?.value != null && Number.isFinite(Number(s.value)) ? Number(s.value) : null;
   };
 
   return {
     gamesPlayed: findVal(ownCats, 'general', 'gamesPlayed') ?? findVal(ownCats, 'passing', 'teamGamesPlayed'),
+    offPointsTotal: findVal(ownCats, 'scoring', 'totalPoints'),
+    defPointsTotal: findVal(oppCats, 'scoring', 'totalPoints'),
     offThirdDownPct: findVal(ownCats, 'miscellaneous', 'thirdDownConvPct'),
     defThirdDownPctAllowed: findVal(oppCats, 'miscellaneous', 'thirdDownConvPct'),
     offRedZoneTdPct: findVal(ownCats, 'miscellaneous', 'redzoneTouchdownPct'),
@@ -241,20 +244,151 @@ export function seedEspnTeamStatsMapFromExistingTeamStats(existingTeamStats = nu
   const setField = (metricKey, prop) => {
     const lb = flat?.[metricKey]?.leaderboard || [];
     for (const row of lb) {
-      const abbr = normalizeAnyTeamAbbr(row?.abbr || '');
-      const val = Number(row?.value);
-      if (!abbr || !Number.isFinite(val)) continue;
+      const abbr = normalizeAnyTeamAbbr(row?.team || row?.abbr || '');
+      const rawVal = row?.val ?? row?.value;
+      const val = Number(rawVal);
+      if (!abbr || rawVal == null || !Number.isFinite(val)) continue;
       if (!out.has(abbr)) out.set(abbr, {});
       out.get(abbr)[prop] = val;
     }
   };
   setField('off_third_down_pct', 'offThirdDownPct');
-  setField('def_third_down_pct', 'defThirdDownPctAllowed');
+  setField('def_third_down_pct_allowed', 'defThirdDownPctAllowed');
   setField('off_red_zone_td_pct', 'offRedZoneTdPct');
-  setField('def_red_zone_td_pct', 'defRedZoneTdPctAllowed');
+  setField('def_red_zone_td_pct_allowed', 'defRedZoneTdPctAllowed');
   setField('st_punt_net_avg', 'puntNetAvg');
   setField('st_kr_avg', 'krAvg');
   setField('st_pr_avg', 'prAvg');
+  setField('st_opp_kr_avg', 'oppKrAvg');
+  setField('st_opp_pr_avg', 'oppPrAvg');
+  return out;
+}
+
+/**
+ * Validates that a `teamStats` payload has real, non-degenerate scoring leaderboards
+ * (`off_pts_game` & `def_pts_allowed_game`) whenever regular-season games have been played.
+ * Prevents an empty standings overlay or corrupt IndexedDB snapshot from zeroing all 32 teams
+ * to 0.0 PPG / 0.0 PAPG.
+ */
+export function isTeamStatsScoringValid(teamStats = null, { referenceTeamStats = null } = {}) {
+  const flat = teamStats?.flatByKey;
+  if (!flat || typeof flat !== 'object') return false;
+  const offLb = Array.isArray(flat.off_pts_game?.leaderboard) ? flat.off_pts_game.leaderboard : [];
+  const defLb = Array.isArray(flat.def_pts_allowed_game?.leaderboard) ? flat.def_pts_allowed_game.leaderboard : [];
+  if (offLb.length < 16 || defLb.length < 16) return false;
+
+  const maxOf = lb => lb.reduce((m, r) => Math.max(m, Number.isFinite(Number(r?.val)) ? Number(r.val) : 0), 0);
+  const maxOff = maxOf(offLb);
+  const maxDef = maxOf(defLb);
+  if (maxOff > 0.5 && maxDef > 0.5) return true;
+
+  // All-zero PPG/PAPG is invalid if reference static data or non-scoring metrics prove games were played
+  const refOffMax = maxOf(referenceTeamStats?.flatByKey?.off_pts_game?.leaderboard || []);
+  const refDefMax = maxOf(referenceTeamStats?.flatByKey?.def_pts_allowed_game?.leaderboard || []);
+  if (refOffMax > 1 || refDefMax > 1) return false;
+
+  const ydsMax = maxOf(flat.off_total_yds_game?.leaderboard || []);
+  if (ydsMax > 10) return false;
+
+  const epaVals = (flat.total_off_epa_game?.leaderboard || [])
+    .map(r => Number(r?.val))
+    .filter(Number.isFinite);
+  if (epaVals.length >= 16 && Math.max(...epaVals) - Math.min(...epaVals) > 0.05) return false;
+
+  return true;
+}
+
+/**
+ * Aggregates regular-season W-L-T and PF/PA directly from `nflverse` `games.csv` rows as a
+ * deterministic fallback whenever live ESPN standings or `simulatorInputs` omit a club's scoring.
+ */
+export function buildTeamRecordsFallbackFromGamesRows(gamesRows = [], seasonYear = 2026) {
+  const out = new Map();
+  const yr = Number(seasonYear) || 2026;
+  const ensure = abbr => {
+    if (!out.has(abbr)) {
+      out.set(abbr, { wins: 0, losses: 0, ties: 0, pointsFor: 0, pointsAgainst: 0, pointDiff: 0, record: '0-0' });
+    }
+    return out.get(abbr);
+  };
+  for (const g of gamesRows || []) {
+    if (!g || Number(g.season) !== yr) continue;
+    const gType = String(g.game_type || 'REG').toUpperCase();
+    if (gType !== 'REG') continue;
+    if (g.home_score === '' || g.home_score === 'NA' || g.home_score == null) continue;
+    if (g.away_score === '' || g.away_score === 'NA' || g.away_score == null) continue;
+    const hScore = Number(g.home_score);
+    const aScore = Number(g.away_score);
+    if (!Number.isFinite(hScore) || !Number.isFinite(aScore)) continue;
+    const home = normalizeAnyTeamAbbr(g.home_team || '');
+    const away = normalizeAnyTeamAbbr(g.away_team || '');
+    if (!home || !away || home === away) continue;
+    const h = ensure(home);
+    const a = ensure(away);
+    h.pointsFor += hScore;
+    h.pointsAgainst += aScore;
+    a.pointsFor += aScore;
+    a.pointsAgainst += hScore;
+    if (hScore > aScore) {
+      h.wins += 1;
+      a.losses += 1;
+    } else if (aScore > hScore) {
+      a.wins += 1;
+      h.losses += 1;
+    } else {
+      h.ties += 1;
+      a.ties += 1;
+    }
+  }
+  for (const st of out.values()) {
+    st.pointDiff = st.pointsFor - st.pointsAgainst;
+    st.record = `${st.wins}-${st.losses}${st.ties ? `-${st.ties}` : ''}`;
+  }
+  return out;
+}
+
+function buildTeamRecordsFallbackFromExistingTeamStats(existingTeamStats = null, regTeams = []) {
+  const out = new Map();
+  const flat = existingTeamStats?.flatByKey || {};
+  const teamsMeta = existingTeamStats?.teams || {};
+  const offByTeam = new Map(
+    (flat.off_pts_game?.leaderboard || []).map(r => [normalizeAnyTeamAbbr(r?.team || r?.abbr || ''), Number(r?.val)])
+  );
+  const defByTeam = new Map(
+    (flat.def_pts_allowed_game?.leaderboard || []).map(r => [normalizeAnyTeamAbbr(r?.team || r?.abbr || ''), Number(r?.val)])
+  );
+  const regGpByTeam = new Map();
+  for (const r of regTeams || []) {
+    if (r?.season_type && r.season_type !== 'REG') continue;
+    const ab = normalizeAnyTeamAbbr(r?.team || '');
+    const gp = Number(r?.games || 0);
+    if (ab && gp > 0) regGpByTeam.set(ab, gp);
+  }
+  const allAbbrs = new Set([...offByTeam.keys(), ...defByTeam.keys(), ...Object.keys(teamsMeta).map(normalizeAnyTeamAbbr)]);
+  for (const abbr of allAbbrs) {
+    if (!abbr) continue;
+    const recStr = String(teamsMeta[abbr]?.record || '');
+    const m = recStr.match(/^(\d+)-(\d+)(?:-(\d+))?$/);
+    const wins = m ? Number(m[1]) : 0;
+    const losses = m ? Number(m[2]) : 0;
+    const ties = m && m[3] ? Number(m[3]) : 0;
+    const recGp = wins + losses + ties;
+    const gp = recGp || regGpByTeam.get(abbr) || 0;
+    const offPpg = offByTeam.get(abbr);
+    const defPapg = defByTeam.get(abbr);
+    if (gp <= 0 || !Number.isFinite(offPpg) || !Number.isFinite(defPapg) || (offPpg <= 0 && defPapg <= 0)) continue;
+    const pf = Math.round(offPpg * gp);
+    const pa = Math.round(defPapg * gp);
+    out.set(abbr, {
+      wins,
+      losses,
+      ties,
+      pointsFor: pf,
+      pointsAgainst: pa,
+      pointDiff: pf - pa,
+      record: recGp > 0 ? recStr : '0-0'
+    });
+  }
   return out;
 }
 
@@ -1361,6 +1495,7 @@ export function applyLiveTeamStatsAndPlayoffMetrics({
   appData,
   statsTeamReg = [],
   statsTeamWeek = [],
+  gamesRows = [],
   espnTeamStatsByAbbr = new Map(),
   teamRecordsMap = new Map(),
   seasonYear = 2026,
@@ -1373,20 +1508,58 @@ export function applyLiveTeamStatsAndPlayoffMetrics({
   // 1. Rebuild 4-unit 32-team `teamStats` & `teamStatRankings`
   if (statsTeamReg.length >= 24 && statsTeamWeek.length > 0) {
     try {
-      const mergedEspnMap = seedEspnTeamStatsMapFromExistingTeamStats(appData.scheduleMatchup.teamStats);
+      const prevTeamStats = appData.scheduleMatchup.teamStats;
+      const mergedEspnMap = seedEspnTeamStatsMapFromExistingTeamStats(prevTeamStats);
       for (const [abbr, entry] of espnTeamStatsByAbbr.entries()) {
         if (!entry) continue;
         mergedEspnMap.set(abbr, { ...(mergedEspnMap.get(abbr) || {}), ...entry });
       }
+
+      // Build complete 32-team scoring/record map with deterministic fallbacks:
+      // 1) Caller `teamRecordsMap` (live ESPN standings + simulatorInputs)
+      // 2) `nflverse` `games.csv` regular-season scores
+      // 3) Existing static `teamStats` scoring/records (prevents ever zeroing out PPG/PAPG)
+      const hasValidRecordScoring = rec => {
+        if (!rec) return false;
+        const gp = Number(rec.wins || 0) + Number(rec.losses || 0) + Number(rec.ties || 0);
+        const hasPf = rec.pointsFor != null && Number.isFinite(Number(rec.pointsFor));
+        const hasPa = rec.pointsAgainst != null && Number.isFinite(Number(rec.pointsAgainst));
+        return hasPf && hasPa && (Number(rec.pointsFor) > 0 || Number(rec.pointsAgainst) > 0 || gp > 0);
+      };
+      const effectiveRecordsMap = new Map();
+      for (const [abbr, rec] of (teamRecordsMap || new Map()).entries()) {
+        const norm = normalizeAnyTeamAbbr(abbr);
+        if (norm && hasValidRecordScoring(rec)) effectiveRecordsMap.set(norm, rec);
+      }
+      if (effectiveRecordsMap.size < 32 && Array.isArray(gamesRows) && gamesRows.length > 0) {
+        const fromGames = buildTeamRecordsFallbackFromGamesRows(gamesRows, seasonYear);
+        for (const [abbr, rec] of fromGames.entries()) {
+          if (!effectiveRecordsMap.has(abbr) && hasValidRecordScoring(rec)) {
+            effectiveRecordsMap.set(abbr, rec);
+          }
+        }
+      }
+      if (effectiveRecordsMap.size < 32 && prevTeamStats) {
+        const fromPrev = buildTeamRecordsFallbackFromExistingTeamStats(prevTeamStats, statsTeamReg);
+        for (const [abbr, rec] of fromPrev.entries()) {
+          if (!effectiveRecordsMap.has(abbr) && hasValidRecordScoring(rec)) {
+            effectiveRecordsMap.set(abbr, rec);
+          }
+        }
+      }
+
       const payload = computeLeagueTeamStatsPayload({
         regTeams: statsTeamReg,
         statsTeamWeek,
         espnTeamStatsByAbbr: mergedEspnMap,
-        teamRecordsMap,
+        teamRecordsMap: effectiveRecordsMap,
         seasonYear,
         teamAbbr: activeTeam.abbr
       });
-      if (payload?.teamStats?.units?.length) {
+      if (
+        payload?.teamStats?.units?.length &&
+        isTeamStatsScoringValid(payload.teamStats, { referenceTeamStats: prevTeamStats })
+      ) {
         appData.scheduleMatchup.teamStats = payload.teamStats;
         appData.scheduleMatchup.teamStatRankings = payload.teamStatRankings;
         mutated = true;
