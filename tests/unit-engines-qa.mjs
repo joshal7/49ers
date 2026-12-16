@@ -29013,12 +29013,12 @@ await testAsync(
     assert.equal(wireRes.get('4427325')?.thu, 'LP', 'Wire extractor must preserve confirmed thu=LP');
     assert.equal(wireRes.get('4427325')?.fri || null, null, 'Wire extractor must NEVER fabricate fri=FP from speculative Friday morning blurb');
 
-    // 6. All 32 teams bumped to weeklyPractice v5 + legacy v4 cleanup key
+    // 6. All 32 teams bumped to weeklyPractice v6 + legacy v3/v4/v5 cleanup keys
     assert.equal(ALL_NFL_TEAMS.length, 32, 'Must verify all 32 NFL teams');
     for (const tm of ALL_NFL_TEAMS) {
       assert.ok(
-        String(tm.storageKeys?.weeklyPractice || '').endsWith('_weekly_practice_v5'),
-        `${tm.abbr} weeklyPractice storage key must be bumped to v5`
+        String(tm.storageKeys?.weeklyPractice || '').endsWith('_weekly_practice_v6'),
+        `${tm.abbr} weeklyPractice storage key must be bumped to v6`
       );
       assert.ok(
         String(tm.storageKeys?.weeklyPracticeLegacyV3 || '').endsWith('_weekly_practice_v3'),
@@ -29027,6 +29027,10 @@ await testAsync(
       assert.ok(
         String(tm.storageKeys?.weeklyPracticeLegacyV4 || '').endsWith('_weekly_practice_v4'),
         `${tm.abbr} must define weeklyPracticeLegacyV4 for automatic stale cache eviction`
+      );
+      assert.ok(
+        String(tm.storageKeys?.weeklyPracticeLegacyV5 || '').endsWith('_weekly_practice_v5'),
+        `${tm.abbr} must define weeklyPracticeLegacyV5 for automatic stale cache eviction`
       );
     }
   }
@@ -36606,6 +36610,237 @@ await testAsync(
     assert.ok(keyWithEst.includes('data-practice-est-legend') && keyWithEst.includes('Dashed = Beat Est.'), 'Key must explain dashed Beat Est. ring when pending');
     const keyOfficial = renderPracticePipsKeyHtml([{ wed: 'DNP', thu: 'LP', fri: 'FP', estimatedSlots: { wed: false, thu: false, fri: false } }]);
     assert.ok(!keyOfficial.includes('data-practice-est-legend'), 'Key must hide dashed Beat Est. legend once official report posts');
+  }
+);
+
+await testAsync(
+  'Holistic Estimated Injury & Short-Week Parsing Hardening: /week/REG-N Official Fetch Priority, Counterfactual Walkthroughs, Coach Same-Day Declarations, Glued Structured Lists, Source-Weighted Anti-Typo Consensus & Consecutive-Day Continuity (All 32 Teams)',
+  async () => {
+    const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+    const {
+      buildOfficialClubInjuryReportUrls,
+      extractLivePracticeParticipationFromWire,
+      extractPracticeDaysFromText,
+      resolvePracticeSlotFromReportTiming,
+      computePlayerPlayProbability,
+      reconcileRosterAndHealthWithNews
+    } = await import('../src/engine/injuryProbabilityModel.js');
+
+    // 1. Official club injury report URL builder prioritizes week-specific GSIS endpoint before bare landing page
+    assert.deepEqual(
+      buildOfficialClubInjuryReportUrls('https://www.49ers.com/team/injury-report/', { week: 15, seasonType: 'REG' }),
+      ['https://www.49ers.com/team/injury-report/week/REG-15', 'https://www.49ers.com/team/injury-report/'],
+      'REG week 15 must try /week/REG-15 first before base landing page'
+    );
+    assert.deepEqual(
+      buildOfficialClubInjuryReportUrls('https://www.chargers.com/team/injury-report/', { week: 19, seasonType: 'POST' }),
+      [
+        'https://www.chargers.com/team/injury-report/week/POST-1',
+        'https://www.chargers.com/team/injury-report/week/POST-19',
+        'https://www.chargers.com/team/injury-report/'
+      ],
+      'POST week 19 must try POST-1 / POST-19 before base landing page'
+    );
+
+    const tnfKickoffIso = '2026-12-18T01:15:00Z'; // Thu Dec 17 5:15 PM PT (Mon=wed, Tue=thu, Wed=fri)
+    const tueNowMs = Date.parse('2026-12-16T02:40:00Z'); // Tue Dec 15 6:40 PM PT
+    const lastGameEndMs = Date.parse('2026-12-14T00:30:00Z');
+    const sfRoster = JSON.parse(fs.readFileSync(path.join(repoRoot, 'data/teams/49ers/roster.json'), 'utf8')).players;
+
+    // 2. resolvePracticeSlotFromReportTiming recognizes adjectives ("Monday's estimated practice") & hyphenated walk-through
+    assert.equal(
+      resolvePracticeSlotFromReportTiming({
+        text: "Lenoir (knee) was listed on Monday's estimated practice report.",
+        kickoffIso: tnfKickoffIso
+      }),
+      'wed',
+      "Monday's estimated practice must map to Day 1 (wed) on TNF short week"
+    );
+    assert.equal(
+      resolvePracticeSlotFromReportTiming({
+        text: "Evans missed Tuesday's walk-through ahead of Thursday night.",
+        kickoffIso: tnfKickoffIso
+      }),
+      'thu',
+      "Tuesday's walk-through must map to Day 2 (thu) on TNF short week"
+    );
+
+    // 3. Short-week counterfactual walkthrough language + glued structured beat lists + source-weighted consensus
+    //    defeating a single erroneous RotoWire Monday LP typo for Deommodore Lenoir!
+    const wireItems = [
+      {
+        id: 'nn_mon_walkthrough',
+        outletId: 'ninersnation',
+        outletName: 'Niners Nation',
+        author: 'Rohan Chakravarthi',
+        trustTier: 2,
+        publishedAt: '2026-12-14T23:10:28Z',
+        title: "49ers news: Mike Evans, Deommodore Lenoir DNPs on Monday's injury report",
+        summary:
+          "The 49ers listed Mike Evans (achilles) and Deommodore Lenoir (knee) as players who would not have participated if there was a practice on Monday. Siran Neal (knee, foot), Dominick Puni (knee), Deebo Samuel (shoulder), Upton Stout (shoulder) would've all been considered limited."
+      },
+      {
+        id: 'espn_pwire_4242488_mon_typo',
+        wireSource: 'espn_player_wire',
+        outletName: 'ESPN / RotoWire',
+        trustTier: 1,
+        publishedAt: '2026-12-15T00:31:59Z',
+        primaryPlayer: { id: '4242488', name: 'Deommodore Lenoir' },
+        title: "Lenoir (knee) was a limited participant in Monday's estimated practice, Cam Inman of The San Jose Mercury News reports."
+      },
+      {
+        id: 'nn_tue_posey',
+        outletId: 'ninersnation',
+        outletName: 'Niners Nation',
+        author: 'Kyle Posey',
+        trustTier: 2,
+        publishedAt: '2026-12-15T21:51:12Z',
+        title: '49ers CB Deommodore Lenoir avoided a long-term knee injury',
+        summary:
+          'San Francisco 49ers head coach Kyle Shanahan spoke about injuries on Tuesday afternoon. The following players are not practicing: CB Deommodore Lenoir (knee) Limited: WR Mike Evans (Achilles)WR Deebo Samuel (shoulder)LB Garret Wallow (ankle)'
+      }
+    ];
+    const parsedWire = extractLivePracticeParticipationFromWire({
+      newsItems: wireItems,
+      rosterPlayers: sfRoster,
+      kickoffIso: tnfKickoffIso,
+      lastCompletedGameEndMs: lastGameEndMs,
+      nowMs: tueNowMs,
+      seasonYear: 2026,
+      currentWeek: 15
+    });
+    const lenoirP = sfRoster.find(p => /Deommodore Lenoir/i.test(p.name));
+    const evansP = sfRoster.find(p => /Mike Evans/i.test(p.name));
+    const puniP = sfRoster.find(p => /Dominick Puni/i.test(p.name));
+    const wallowP = sfRoster.find(p => /Garret Wallow/i.test(p.name));
+
+    assert.equal(parsedWire.get(lenoirP.id)?.wed, 'DNP', 'Beat Monday DNP consensus must defeat single erroneous RotoWire Monday LP typo for Lenoir');
+    assert.equal(parsedWire.get(lenoirP.id)?.thu, 'DNP', 'Tuesday structured "not practicing:" header must mark Lenoir thu=DNP');
+    assert.equal(parsedWire.get(evansP.id)?.wed, 'DNP', 'Walkthrough counterfactual must mark Evans Mon=DNP');
+    assert.equal(parsedWire.get(evansP.id)?.thu, 'LP', 'Tuesday structured Limited section must mark Evans Tue=LP without bleeding DNP');
+    assert.equal(parsedWire.get(puniP.id)?.wed, 'LP', "Walkthrough counterfactual (would've all been considered limited) must mark Puni Mon=LP");
+    assert.equal(parsedWire.get(wallowP.id)?.thu, 'LP', 'Glued ")LB Garret Wallow" boundary must parse Wallow Tue=LP');
+
+    // 4. Legitimate afternoon post-practice report MUST STILL supersede an earlier noon open-media DNP sighting!
+    const noonToAfternoonWire = extractLivePracticeParticipationFromWire({
+      newsItems: [
+        {
+          id: 'beat_noon',
+          outletId: 'beat1',
+          author: 'Matt Barrows',
+          trustTier: 1,
+          publishedAt: '2026-12-15T19:30:00Z',
+          title: 'No sign of Mike Evans at Tuesday practice during open media window.'
+        },
+        {
+          id: 'espn_pwire_16737_pm',
+          wireSource: 'espn_player_wire',
+          trustTier: 1,
+          publishedAt: '2026-12-15T21:52:00Z',
+          primaryPlayer: { id: '16737', name: 'Mike Evans' },
+          title: 'Evans (Achilles) was a limited participant in Tuesday practice.'
+        }
+      ],
+      rosterPlayers: sfRoster,
+      kickoffIso: tnfKickoffIso,
+      lastCompletedGameEndMs: lastGameEndMs,
+      nowMs: tueNowMs,
+      seasonYear: 2026,
+      currentWeek: 15
+    });
+    assert.equal(
+      noonToAfternoonWire.get(evansP.id)?.thu,
+      'LP',
+      'Afternoon post-practice LP report (>=45m later) must still supersede an earlier noon open-media DNP sighting'
+    );
+
+    // 5. Same-day unhedged coach declaration + consecutive-day backfill + speculative future guard preserved!
+    const evansTueParsed = extractPracticeDaysFromText({
+      statusRaw: 'Questionable',
+      injuryType: 'Achilles',
+      shortComment: 'San Francisco head coach Kyle Shanahan said that Evans (Achilles) will practice on a limited basis Tuesday, Matt Barrows of The Athletic reports.',
+      longComment: "Evans was estimated as a non-participant Monday for the 49ers' first injury report of Week 15, but he'll log some reps Tuesday.",
+      kickoffIso: tnfKickoffIso,
+      publishedAtMs: Date.parse('2026-12-15T21:52:00Z'),
+      nowMs: tueNowMs,
+      allowHeuristicFill: false
+    });
+    assert.deepEqual(evansTueParsed, { wed: 'DNP', thu: 'LP', fri: '-' }, 'Coach same-day LP declaration + Monday estimated non-participant must yield DNP/LP/-');
+
+    const macTueParsed = extractPracticeDaysFromText({
+      statusRaw: 'Questionable',
+      injuryType: 'Ankle',
+      shortComment: "Jones (ankle) was a limited participant at the 49ers' practice Tuesday, Cam Inman reports.",
+      longComment: 'Jones remained limited for a second straight day as he continues to nurse an ankle injury.',
+      kickoffIso: tnfKickoffIso,
+      publishedAtMs: Date.parse('2026-12-16T00:15:00Z'),
+      nowMs: tueNowMs,
+      allowHeuristicFill: false
+    });
+    assert.deepEqual(macTueParsed, { wed: 'LP', thu: 'LP', fri: '-' }, '"remained limited for a second straight day" on Tue must backfill Mon=LP');
+
+    const lenoirTueSpecParsed = extractPracticeDaysFromText({
+      statusRaw: 'Questionable',
+      injuryType: 'Knee - MCL',
+      shortComment: "Head coach Kyle Shanahan confirmed Tuesday that Lenoir sustained an MCL sprain in Sunday's win.",
+      longComment: 'Lenoir missed practice Tuesday. He will likely need to practice Wednesday for a chance to play Thursday night against the Chargers.',
+      kickoffIso: tnfKickoffIso,
+      publishedAtMs: Date.parse('2026-12-15T22:42:00Z'),
+      nowMs: tueNowMs,
+      allowHeuristicFill: false
+    });
+    assert.deepEqual(lenoirTueSpecParsed, { wed: '-', thu: 'DNP', fri: '-' }, 'Speculative "will likely need to practice Wednesday" must remain blocked (fri="-")');
+
+    // 6. reconcileRosterAndHealthWithNews consensus upgrade overrides an earlier single-blurb Est LP even with later pubMs
+    const mockAppConsensus = {
+      meta: { seasonYear: 2026, currentWeek: 15, teamAbbr: 'SF' },
+      scheduleMatchup: {
+        upcomingMatchup: { week: 15, oppName: 'Los Angeles Chargers', kickoffIso: tnfKickoffIso, dateIso: tnfKickoffIso },
+        schedule: [{ seasonType: 'REG', week: 14, completed: true, dateIso: '2026-12-13T21:05:00Z' }]
+      },
+      roster: {
+        players: [
+          {
+            ...lenoirP,
+            health: {
+              ...(lenoirP.health || {}),
+              status: 'Questionable',
+              injuryType: 'Knee - MCL',
+              isOnPracticeReport: true,
+              wed: 'LP',
+              thu: '-',
+              fri: '-',
+              _estimatedSlots: { wed: true, thu: false, fri: false },
+              _officialSlots: {},
+              _slotPubMs: { wed: Date.parse('2026-12-15T00:31:59Z'), thu: 0, fri: 0 }
+            }
+          }
+        ]
+      },
+      health: { week: 15, byeWeek: 8, practiceReport: [], irAndReserveTracker: [] },
+      news: { rawStream: wireItems }
+    };
+    reconcileRosterAndHealthWithNews(mockAppConsensus, { nowMs: tueNowMs });
+    assert.equal(mockAppConsensus.roster.players[0].health.wed, 'DNP', 'Corroborated beat consensus must override earlier single-blurb Est LP');
+    assert.equal(mockAppConsensus.roster.players[0].health.thu, 'DNP', 'Tuesday structured DNP must be applied cleanly');
+
+    // 7. Play-likelihood model must not falsely label an unconfirmed Est Day-1 walkthrough + prior-game injury as "downgraded after practicing"
+    const estWalkthroughProb = computePlayerPlayProbability({
+      name: 'Deommodore Lenoir',
+      position: 'CB',
+      gameStatus: 'Questionable',
+      injuryType: 'Knee - MCL',
+      wed: 'LP',
+      thu: 'DNP',
+      fri: '-',
+      estimatedSlots: { wed: true, thu: true, fri: false },
+      sustainedInLastGame: true,
+      kickoffIso: tnfKickoffIso
+    });
+    assert.ok(
+      !estWalkthroughProb.factors.some(f => /downgraded to Thursday DNP after practicing Wednesday/i.test(f)),
+      `Estimated walkthrough Day 1 + prior-game injury must not claim mid-week downgrade after practicing: ${JSON.stringify(estWalkthroughProb.factors)}`
+    );
   }
 );
 

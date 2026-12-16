@@ -127,6 +127,7 @@ import {
 } from '../src/engine/statsLeaderboardEngine.js';
 import {
   analyzeIrReturnTransactions,
+  buildOfficialClubInjuryReportUrls,
   canonicalInjuryPlayerKey,
   classifyIrAndReserveTimeline,
   computePlayerPlayProbability,
@@ -2180,10 +2181,25 @@ async function buildTeamBundle(team, leagueCtx, { geminiApiKey = '', overflowApi
       ])
     : [null, null, null];
 
-  // Reconcile official club injury HTML for team & opponent
-  const officialInj = clubInjuryHtml
+  // Reconcile official club injury HTML for team & opponent (automatically try `/week/REG-<N>` when base landing page still serves prior week)
+  let officialInj = clubInjuryHtml
     ? parseOfficialClubInjuryReportHtml(clubInjuryHtml, nextUnplayed?.opponent?.name || '', team)
     : null;
+  if ((!officialInj || !officialInj.reportMatchesCurrentOpponent) && nextUnplayed?.week) {
+    const weekSpecificUrls = buildOfficialClubInjuryReportUrls(team.clubInjuryUrl, {
+      week: nextUnplayed.week,
+      seasonType: nextUnplayed.seasonType || 'REG'
+    }).filter(u => u !== team.clubInjuryUrl);
+    for (const wkUrl of weekSpecificUrls) {
+      const wkHtml = await fetchTextSafe(wkUrl, 12000).catch(() => '');
+      if (!wkHtml || !wkHtml.includes('<table')) continue;
+      const wkParsed = parseOfficialClubInjuryReportHtml(wkHtml, nextUnplayed?.opponent?.name || '', team);
+      if (wkParsed.reportMatchesCurrentOpponent && (wkParsed.hasSfReport || wkParsed.hasOppReport)) {
+        officialInj = wkParsed;
+        break;
+      }
+    }
+  }
 
   // 2. Parse OverTheCap 5-year salary cap ledger & Player Identity Resolver (homonym-safe)
   // If OverTheCap transiently rate-limits (429/empty HTML), preserve the prior verified cap.json / roster.json

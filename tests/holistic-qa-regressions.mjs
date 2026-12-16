@@ -3283,17 +3283,17 @@ await testAsync(
       assert.equal(appMock.health.practiceReport[0].thu, '-', 'Poisoned legacy thu=LP must NOT restore onto practiceReport');
       assert.equal(appMock.health.practiceReport[1].fri, '-', 'Poisoned v3 premature fri=FP must NOT restore onto practiceReport');
 
-      // Now persist legitimate v5 snapshot (with estimatedSlots) and confirm v5 round-trip works
+      // Now persist legitimate v6 snapshot (with estimatedSlots) and confirm v6 round-trip works
       appMock.health.practiceReport[0].thu = 'LP';
       appMock.health.practiceReport[0].estimatedSlots = { wed: false, thu: true, fri: false };
       appMock.roster.players[0].health.thu = 'LP';
       appMock.roster.players[0].health._estimatedSlots = { wed: false, thu: true, fri: false };
       persistWeeklyPracticeSnapshot(appMock);
-      assert.equal(memStore.has('joshal_49ers_weekly_practice_v5'), true, 'Legitimate snapshot must persist under v5 cache key');
+      assert.equal(memStore.has('joshal_49ers_weekly_practice_v6'), true, 'Legitimate snapshot must persist under v6 cache key');
       assert.equal(
-        JSON.parse(memStore.get('joshal_49ers_weekly_practice_v5')).sf.mikeevans.estimatedSlots.thu,
+        JSON.parse(memStore.get('joshal_49ers_weekly_practice_v6')).sf.mikeevans.estimatedSlots.thu,
         true,
-        'v5 cache must persist estimatedSlots flag for provisional beat observations'
+        'v6 cache must persist estimatedSlots flag for provisional beat observations'
       );
 
       appMock.roster.players[0].health.thu = '-';
@@ -3301,20 +3301,20 @@ await testAsync(
       appMock.health.practiceReport[0].thu = '-';
       appMock.health.practiceReport[0].estimatedSlots = {};
       hydrateCachedWeeklyPracticeAndInactives(appMock);
-      assert.equal(appMock.roster.players[0].health.thu, 'LP', 'Legitimate v5 snapshot must restore cleanly on reload');
-      assert.equal(appMock.roster.players[0].health._estimatedSlots.thu, true, 'v5 restore must preserve estimatedSlots.thu=true');
-      assert.equal(appMock.health.practiceReport[0].estimatedSlots.thu, true, 'v5 restore must preserve practiceReport estimatedSlots.thu=true');
+      assert.equal(appMock.roster.players[0].health.thu, 'LP', 'Legitimate v6 snapshot must restore cleanly on reload');
+      assert.equal(appMock.roster.players[0].health._estimatedSlots.thu, true, 'v6 restore must preserve estimatedSlots.thu=true');
+      assert.equal(appMock.health.practiceReport[0].estimatedSlots.thu, true, 'v6 restore must preserve practiceReport estimatedSlots.thu=true');
 
-      // Once official Thursday report posts, official value must overwrite Est and clear estimatedSlots.thu in v5 cache
+      // Once official Thursday report posts, official value must overwrite Est and clear estimatedSlots.thu in v6 cache
       appMock.health._officialCoveredSlots = { wed: true, thu: true, fri: false };
       appMock.health.practiceReport[0].thu = 'DNP';
       appMock.health.practiceReport[0].estimatedSlots = { wed: false, thu: false, fri: false };
       persistWeeklyPracticeSnapshot(appMock);
-      const upgradedCache = JSON.parse(memStore.get('joshal_49ers_weekly_practice_v5')).sf.mikeevans;
-      assert.equal(upgradedCache.thu, 'DNP', 'Official Thursday value must overwrite earlier Est LP in v5 cache');
-      assert.equal(upgradedCache.estimatedSlots.thu, false, 'Official Thursday value must clear estimatedSlots.thu in v5 cache');
+      const upgradedCache = JSON.parse(memStore.get('joshal_49ers_weekly_practice_v6')).sf.mikeevans;
+      assert.equal(upgradedCache.thu, 'DNP', 'Official Thursday value must overwrite earlier Est LP in v6 cache');
+      assert.equal(upgradedCache.estimatedSlots.thu, false, 'Official Thursday value must clear estimatedSlots.thu in v6 cache');
 
-      // Authoritative official report must prune omitted healthy players from v5 cache instead of retaining them forever
+      // Authoritative official report must prune omitted healthy players from v6 cache instead of retaining them forever
       appMock.health.practiceReport.push({
         playerId: '4241464',
         name: 'Mac Jones',
@@ -3327,15 +3327,15 @@ await testAsync(
         playProbabilityPct: 20
       });
       persistWeeklyPracticeSnapshot(appMock);
-      assert.ok(JSON.parse(memStore.get('joshal_49ers_weekly_practice_v5')).sf.macjones, 'Pre-official cache temporarily held Mac Jones');
+      assert.ok(JSON.parse(memStore.get('joshal_49ers_weekly_practice_v6')).sf.macjones, 'Pre-official cache temporarily held Mac Jones');
 
       appMock.health.practiceReport = appMock.health.practiceReport.filter(r => r.name !== 'Mac Jones');
       appMock.health._hasLiveOfficialCurrentWeekSfReport = true;
       persistWeeklyPracticeSnapshot(appMock);
       assert.equal(
-        Boolean(JSON.parse(memStore.get('joshal_49ers_weekly_practice_v5')).sf.macjones),
+        Boolean(JSON.parse(memStore.get('joshal_49ers_weekly_practice_v6')).sf.macjones),
         false,
-        'Authoritative official club report omitting Mac Jones must evict him from v5 weekly practice cache'
+        'Authoritative official club report omitting Mac Jones must evict him from v6 weekly practice cache'
       );
     } finally {
       globalThis.window = prevWin;

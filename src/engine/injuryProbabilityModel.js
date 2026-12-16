@@ -3738,6 +3738,45 @@ const SPECULATIVE_OR_FUTURE_PRACTICE_GUARD_RE = new RegExp(
   'i'
 );
 
+/**
+ * Recognizes factual NFL short-week estimated walkthrough reports (past-tense counterfactuals such as
+ * "would not have participated if there was a practice Monday", "would've all been considered limited",
+ * "estimated as a non-participant Monday") so the future-tense speculative guard never rejects them!
+ */
+const SHORT_WEEK_ESTIMATED_WALKTHROUGH_RE = new RegExp(
+  [
+    `\\bwould(?:\\s+not|n['’]?t)\\s+have\\s+(?:participated|practiced|been\\s+(?:able\\s+to\\s+practice|limited|a\\s+full\\s+participant))\\b`,
+    `\\bwould(?:['’]?ve|\\s+have)\\s+(?:all\\s+)?been\\s+(?:considered\\s+|listed\\s+(?:as\\s+)?)?(?:a\\s+)?(?:dnp|non[- ]?participant|limited(?:\\s+(?:practice\\s+)?participant)?|full(?:\\s+(?:practice\\s+)?participant)?)\\b`,
+    `\\bwould(?:['’]?ve|\\s+have)\\s+(?:practiced\\s+in\\s+full|been\\s+held\\s+out|sat\\s+out|missed\\s+practice)\\b`,
+    `\\b(?:was|were|is|are)\\s+estimated\\s+(?:as\\s+(?:a\\s+)?)?(?:dnp|non[- ]?participant|limited(?:\\s+(?:practice\\s+)?participant)?|full(?:\\s+(?:practice\\s+)?participant)?)\\b[^.;]{0,42}\\b(?:${PRACTICE_DAY_WORD_SRC}|today|initial|first|estimated|walk[- ]?through)\\b`
+  ].join('|'),
+  'i'
+);
+
+/**
+ * Recognizes unhedged same-day head-coach / club pre-practice declarations
+ * (e.g., "Kyle Shanahan said that Evans (Achilles) will practice on a limited basis Tuesday",
+ * "Shanahan said Samuel will be listed as a limited participant in Tuesday's practice")
+ * while strictly excluding hedged/speculative futures ("likely", "probably", "need to", "expected", "if", "tomorrow").
+ */
+const COACH_CONFIRMED_PRACTICE_DECL_RE =
+  /\b(?:head\s+coach|coach\s+[a-z'.-]{2,20}|team|club|shanahan|mcvay|macdonald|reid|campbell|harbaugh|lafleur|o['’]?connell|sirianni|payton|ryans|vrabel|mcdaniel|mcdermott|tomlin|bowles|taylor|steichen|quinn|morris|canales|coen|johnson|glenn|moore|carroll|schottenheimer|gannon|stefanski|daboll)\b[^.;]{0,65}\b(?:said|announced|confirmed|told\s+reporters|noted|revealed)\b[^.;]{0,115}\b(?:will\s+(?:not\s+practice|not\s+participate|sit\s+out|be\s+held\s+out|miss\s+practice|practice\s+(?:on\s+a\s+limited\s+basis|in\s+a\s+limited\s+(?:capacity|role)|in\s+full|fully)|be\s+(?:listed\s+(?:as\s+)?)?(?:a\s+)?(?:dnp|non[- ]?participant|limited(?:\s+(?:practice\s+)?participant)?|full(?:\s+(?:practice\s+)?participant)?)|go\s+down\s+as\s+(?:a\s+)?(?:dnp|non[- ]?participant|limited(?:\s+(?:practice\s+)?participant)?|full(?:\s+(?:practice\s+)?participant)?))|won['’]?t\s+(?:practice|participate))\b/i;
+
+const PRACTICE_HEDGE_WORDS_RE =
+  /\b(?:likely|unlikely|probably|potentially|possibly|presumably|hopefully|hoping|hope(?:s|ful)?|expect(?:s|ed|ing)?|need(?:s)?\s+to|ha(?:s|ve)\s+to|must|could|might|may|tomorrow|next\s+week|if\s+(?:he|she|they)|unless|whether|chance\s+to|opportunit(?:y|ies)\s+to)\b/i;
+
+function isSpeculativeOrFuturePracticeClause(text = '') {
+  const s = String(text || '');
+  if (!s) return false;
+  if (SHORT_WEEK_ESTIMATED_WALKTHROUGH_RE.test(s) && !PRACTICE_HEDGE_WORDS_RE.test(s)) {
+    return false;
+  }
+  if (COACH_CONFIRMED_PRACTICE_DECL_RE.test(s) && !PRACTICE_HEDGE_WORDS_RE.test(s)) {
+    return false;
+  }
+  return SPECULATIVE_OR_FUTURE_PRACTICE_GUARD_RE.test(s);
+}
+
 const NEGATED_FP_SEG_RE = new RegExp(
   `\\b(?:not|${NEG_CONTRACTION_SRC}|never|no\\s+longer|yet\\s+to\\s+be|unlikely\\s+to\\s+be)\\s+(?:a\\s+)?(?:full\\s+(?:practice\\s+)?participant|full\\s+go|practicing\\s+in\\s+full|practiced\\s+in\\s+full|upgraded\\s+to\\s+(?:a\\s+)?full)\\b`,
   'i'
@@ -3813,17 +3852,17 @@ export function extractPracticeDaysFromText({
   const DAY_WORD_SRC = PRACTICE_DAY_WORD_SRC;
 
   const DNP_SEG_RE = new RegExp(
-    `\\b(?:did not practice|didn't practice|did not participate|didn't participate|isn't practic(?:ing|e)|aren't practic(?:ing|e)|wasn't practic(?:ing|e)|weren't practic(?:ing|e)|isn't participating|aren't participating|wasn't participating|weren't participating|not practicing|not participating|not (?:seen|spotted) (?:at|during|in) (?:(?:${DAY_WORD_SRC}|today)(?:'s)?\\s+)?practice|not on the practice field|non-participant|no practice|was an observer|observer (?:for|at)|sidelined\\s+(?:at|for|in|from|on|${DAY_WORD_SRC})|(?:sat|sitting)\\s+out|held out(?:\\s+of)?|absent\\s+from|downgraded\\s+(?:from\\s+(?:full|limited|lp|fp)\\s+)?to\\s+(?:a\\s+)?(?:dnp|non-participant|did\\s+not\\s+practice)|missed\\s+(?:(?:${DAY_WORD_SRC}|all\\s+three|consecutive|another|[\\w' -]{0,28})\\s+)?practices?|missed\\s+(?:(?:${DAY_WORD_SRC})(?:'s)?\\s+)?(?:sessions?|walk[- ]?throughs?)|missing\\s+(?:(?:${DAY_WORD_SRC}|[\\w' -]{0,24})\\s+)?practices?)\\b`,
+    `\\b(?:did not practice|didn't practice|did not participate|didn't participate|isn't practic(?:ing|e)|aren't practic(?:ing|e)|wasn't practic(?:ing|e)|weren't practic(?:ing|e)|isn't participating|aren't participating|wasn't participating|weren't participating|not practicing|not participating|not (?:seen|spotted) (?:at|during|in) (?:(?:${DAY_WORD_SRC}|today)(?:'s)?\\s+)?practice|not on the practice field|non-participants?|dnps?\\s+(?:on|in|for)\\s+(?:${DAY_WORD_SRC}|today)|listed\\s+as\\s+(?:a\\s+)?dnps?|estimated\\s+as\\s+(?:a\\s+)?(?:dnp|non-participant)|would(?:\\s+not|n't)\\s+have\\s+(?:participated|practiced)|would(?:'ve|\\s+have)\\s+(?:all\\s+)?been\\s+(?:considered\\s+|listed\\s+(?:as\\s+)?)?(?:a\\s+)?(?:dnp|non-participant)|will\\s+(?:not\\s+practice|not\\s+participate|sit\\s+out\\s+(?:[\\w' -]{0,20})?practice|be\\s+held\\s+out\\s+of\\s+(?:[\\w' -]{0,20})?practice|miss\\s+(?:[\\w' -]{0,20})?practice)|won't\\s+(?:practice|participate)|no practice|was an observer|observer (?:for|at)|sidelined\\s+(?:at|for|in|from|on|${DAY_WORD_SRC})|(?:sat|sitting)\\s+out|held out(?:\\s+of)?|absent\\s+from|downgraded\\s+(?:from\\s+(?:full|limited|lp|fp)\\s+)?to\\s+(?:a\\s+)?(?:dnp|non-participant|did\\s+not\\s+practice)|missed\\s+(?:(?:${DAY_WORD_SRC}|all\\s+three|consecutive|another|[\\w' -]{0,28})\\s+)?practices?|missed\\s+(?:(?:${DAY_WORD_SRC})(?:'s)?\\s+)?(?:sessions?|walk[- ]?throughs?)|missing\\s+(?:(?:${DAY_WORD_SRC}|[\\w' -]{0,24})\\s+)?practices?)\\b`,
     'i'
   );
 
   const LP_SEG_RE = new RegExp(
-    `\\b(?:limited\\s+(?:practice\\s+)?participant|limited\\s+participation|limited\\s+practice|limited\\s+session|limited\\s+(?:in|at|on|during)\\s+(?:[\\w' -]{0,24})?(?:practice|session|walk[- ]?through|${DAY_WORD_SRC})|(?:was|were|remained|being|stayed)\\s+limited(?!\\s+(?:in\\s+(?:the\\s+)?(?:pass\\s+rush|run\\s+game|passing\\s+game|offense|defense|red\\s+zone|snap\\s+count|touches|targets|role\\s+against)))|(?:upgraded|downgraded)\\s+(?:from\\s+(?:dnp|full|fp|non-participant)\\s+)?to\\s+(?:a\\s+)?limited|returned\\s+to\\s+limited|logged\\s+a\\s+(?:limited|capped)\\s+(?:session|practice|walk[- ]?through)|practiced\\s+(?:in\\s+a\\s+limited\\s+(?:capacity|role)|on\\s+a\\s+limited\\s+basis)|(?:(?:back\\s+at|returned\\s+to|at|in|during|working\\s+at)\\s+(?:[\\w' -]{0,20})?practice|practic(?:ing|ed))\\b[^.;]{0,48}\\b(?:non[- ]contact|no[- ]contact)\\s+jersey|(?:wearing|in)\\s+(?:a\\s+)?(?:[a-z]+,?\\s+){0,2}(?:non[- ]contact|no[- ]contact)\\s+jersey\\b[^.;]{0,48}\\b(?:(?:back\\s+at|returned\\s+to|at|in|during)\\s+(?:[\\w' -]{0,20})?practice|practic(?:ing|ed))|(?:^|[\\s,(;])limited(?=\\s+(?:${DAY_WORD_SRC})\\b))\\b`,
+    `\\b(?:limited\\s+(?:practice\\s+)?participant|limited\\s+participation|limited\\s+practice|limited\\s+session|limited\\s+(?:in|at|on|during)\\s+(?:[\\w' -]{0,24})?(?:practice|session|walk[- ]?through|${DAY_WORD_SRC})|(?:was|were|remained|being|stayed|estimated\\s+as(?:\\s+a)?)\\s+limited(?!\\s+(?:in\\s+(?:the\\s+)?(?:pass\\s+rush|run\\s+game|passing\\s+game|offense|defense|red\\s+zone|snap\\s+count|touches|targets|role\\s+against)))|would(?:'ve|\\s+have)\\s+(?:all\\s+)?been\\s+(?:considered\\s+|listed\\s+(?:as\\s+)?)?(?:a\\s+)?limited|will\\s+(?:practice\\s+(?:on\\s+a\\s+limited\\s+basis|in\\s+a\\s+limited\\s+(?:capacity|role))|be\\s+(?:listed\\s+(?:as\\s+)?)?(?:a\\s+)?limited(?:\\s+(?:practice\\s+)?participant)?|go\\s+down\\s+as\\s+(?:a\\s+)?limited(?:\\s+(?:practice\\s+)?participant)?)|(?:upgraded|downgraded)\\s+(?:from\\s+(?:dnp|full|fp|non-participant)\\s+)?to\\s+(?:a\\s+)?limited|returned\\s+to\\s+limited|logged\\s+a\\s+(?:limited|capped)\\s+(?:session|practice|walk[- ]?through)|practiced\\s+(?:in\\s+a\\s+limited\\s+(?:capacity|role)|on\\s+a\\s+limited\\s+basis)|(?:(?:back\\s+at|returned\\s+to|at|in|during|working\\s+at)\\s+(?:[\\w' -]{0,20})?practice|practic(?:ing|ed))\\b[^.;]{0,48}\\b(?:non[- ]contact|no[- ]contact)\\s+jersey|(?:wearing|in)\\s+(?:a\\s+)?(?:[a-z]+,?\\s+){0,2}(?:non[- ]contact|no[- ]contact)\\s+jersey\\b[^.;]{0,48}\\b(?:(?:back\\s+at|returned\\s+to|at|in|during)\\s+(?:[\\w' -]{0,20})?practice|practic(?:ing|ed))|(?:^|[\\s,(;])limited(?=\\s+(?:${DAY_WORD_SRC})\\b))\\b`,
     'i'
   );
 
   const FP_SEG_RE = new RegExp(
-    `\\b(?:full\\s+(?:practice\\s+)?participant|full\\s+participation|full\\s+practice|full\\s+session|full\\s+go\\s+(?:at|in|on|${DAY_WORD_SRC})|practiced\\s+in\\s+full|practiced\\s+fully|practiced\\s+without\\s+(?:limitations|restrictions)|upgraded\\s+(?:from\\s+(?:dnp|limited|lp|non-participant)\\s+)?to\\s+(?:a\\s+)?full|logged\\s+a\\s+full\\s+(?:session|practice|walk[- ]?through)|(?:^|[\\s,(;])full(?=\\s+(?:${DAY_WORD_SRC})\\b))\\b`,
+    `\\b(?:full\\s+(?:practice\\s+)?participant|full\\s+participation|full\\s+practice|full\\s+session|full\\s+go\\s+(?:at|in|on|${DAY_WORD_SRC})|practiced\\s+in\\s+full|practiced\\s+fully|practiced\\s+without\\s+(?:limitations|restrictions)|estimated\\s+as\\s+(?:a\\s+)?full(?:\\s+(?:practice\\s+)?participant)?|would(?:'ve|\\s+have)\\s+(?:all\\s+)?been\\s+(?:considered\\s+|listed\\s+(?:as\\s+)?)?(?:a\\s+)?full(?:\\s+(?:practice\\s+)?participant)?|would(?:'ve|\\s+have)\\s+practiced\\s+in\\s+full|will\\s+(?:practice\\s+in\\s+full|practice\\s+fully|be\\s+(?:listed\\s+(?:as\\s+)?)?(?:a\\s+)?full(?:\\s+(?:practice\\s+)?participant)?)|upgraded\\s+(?:from\\s+(?:dnp|limited|lp|non-participant)\\s+)?to\\s+(?:a\\s+)?full|logged\\s+a\\s+full\\s+(?:session|practice|walk[- ]?through)|(?:^|[\\s,(;])full(?=\\s+(?:${DAY_WORD_SRC})\\b))\\b`,
     'i'
   );
 
@@ -3860,7 +3899,7 @@ export function extractPracticeDaysFromText({
 
   let lastExplicitDaySlots = [];
   for (const seg of segments) {
-    if (SPECULATIVE_OR_FUTURE_PRACTICE_GUARD_RE.test(seg)) {
+    if (isSpeculativeOrFuturePracticeClause(seg)) {
       lastExplicitDaySlots = [];
       continue;
     }
@@ -3912,9 +3951,9 @@ export function extractPracticeDaysFromText({
 
   let { wed, thu, fri } = slots;
 
-  // Apply "all week" / "trio of ..." patterns ONLY on non-speculative, non-prior-week segments
+  // Apply "all week" / "trio of ..." / "second straight day" patterns ONLY on non-speculative, non-prior-week segments
   const nonSpeculativeAllWeekSegs = segments.filter(
-    seg => !SPECULATIVE_OR_FUTURE_PRACTICE_GUARD_RE.test(seg) && !/\b(?:last\s+week|prior\s+week|previous\s+week)\b/i.test(seg)
+    seg => !isSpeculativeOrFuturePracticeClause(seg) && !/\b(?:last\s+week|prior\s+week|previous\s+week)\b/i.test(seg)
   );
   const nonSpecText = nonSpeculativeAllWeekSegs.join(' ; ');
   if (/did not practice all week|missed all three practices|missing practice all week|trio of '?dnps?'?/i.test(nonSpecText)) {
@@ -3929,6 +3968,15 @@ export function extractPracticeDaysFromText({
     wed = wed || 'FP';
     thu = thu || 'FP';
     fri = fri || 'FP';
+  }
+  // Consecutive-day continuity within the same current-week blurb
+  // (e.g., "Jones remained limited for a second straight day" on Tue -> implies Mon was also LP if blank)
+  if (!wed && thu && /\b(?:second|2nd)\s+(?:straight|consecutive)\s+(?:day|practice|session|injury\s+report|participation\s+report)\b/i.test(nonSpecText)) {
+    wed = thu;
+  }
+  if (fri && /\b(?:third|3rd)\s+(?:straight|consecutive)\s+(?:day|practice|session|injury\s+report|participation\s+report)\b/i.test(nonSpecText)) {
+    if (!thu) thu = fri;
+    if (!wed) wed = fri;
   }
 
   // Causal calendar-aware future-day guard when upcoming `kickoffIso` is supplied:
@@ -4082,10 +4130,10 @@ export function resolvePracticeSlotFromReportTiming({
   const factualSentences = normLower
     .split(/(?<=[.!?])\s+|\s*[;\n]+\s*/)
     .map(s => s.trim())
-    .filter(s => s && !SPECULATIVE_OR_FUTURE_PRACTICE_GUARD_RE.test(s));
+    .filter(s => s && !isSpeculativeOrFuturePracticeClause(s));
   const factualLower = (factualSentences.length > 0 ? factualSentences.join(' ') : normLower)
     .replace(
-      /\b(?:putting\s+(?:his|their)\s+status\s+for|ahead\s+of|prior\s+to|heading\s+into|in\s+advance\s+of)\s+(?:monday|tuesday|wednesday|thursday|friday|saturday)(?:'s)?\s+(?:practice|session|walkthrough|report)\b[^.;]{0,28}/gi,
+      /\b(?:putting\s+(?:his|their)\s+status\s+for|ahead\s+of|prior\s+to|heading\s+into|in\s+advance\s+of)\s+(?:monday|tuesday|wednesday|thursday|friday|saturday)(?:'s)?\s+(?:(?:estimated|official|initial|final|first|second|third|updated|projected)\s+){0,2}(?:practice|session|walk[- ]?through|report)\b[^.;]{0,28}/gi,
       ' '
     );
 
@@ -4093,11 +4141,11 @@ export function resolvePracticeSlotFromReportTiming({
   // and ignore retrospective transition clauses like "After missing Wednesday's practice, Purdy returned Thursday"
   // or "Following Wednesday's report, here is Thursday's participation report" by taking the active (latest) practice weekday.
   const activeTimingLower = factualLower.replace(
-    /\b(?:after|following|since)\s+(?:missing|sitting\s+out|logging|being\s+(?:limited|held\s+out)|not\s+practicing(?:\s+on)?|an?\s+)?(?:monday|tuesday|wednesday|thursday|friday|saturday)(?:'s)?\s+(?:practice|session|walkthrough|injury\s+report|participation\s+report|report)\b[,;:]?\s*/gi,
+    /\b(?:after|following|since)\s+(?:missing|sitting\s+out|logging|being\s+(?:limited|held\s+out)|not\s+practicing(?:\s+on)?|an?\s+)?(?:monday|tuesday|wednesday|thursday|friday|saturday)(?:'s)?\s+(?:(?:estimated|official|initial|final|first|second|third|updated|projected)\s+){0,2}(?:practice|session|walk[- ]?through|injury\s+report|participation\s+report|report)\b[,;:]?\s*/gi,
     ' '
   );
   const practiceDayRe =
-    /\b(?:practice[d]?|particip(?:at(?:e|ed|ing|ion)|ants?)|limited|session|report|dnp|non-participants?|observer|sidelined|sat out|returned)\b[^.;]{0,36}?\b(wednesday|thursday|friday|monday|tuesday|saturday)\b|\b(wednesday|thursday|friday|monday|tuesday|saturday)(?:'s)?\s+(?:practice|session|walkthrough|injury report|participation report|pre[- ]practice)/gi;
+    /\b(?:practice[d]?|particip(?:at(?:e|ed|ing|ion)|ants?)|limited|session|report|dnp|dnps|non-participants?|observer|sidelined|sat out|returned)\b[^.;]{0,42}?\b(wednesday|thursday|friday|monday|tuesday|saturday)\b|\b(wednesday|thursday|friday|monday|tuesday|saturday)(?:'s)?\s+(?:(?:estimated|official|initial|final|first|second|third|updated|projected)\s+){0,2}(?:practice|session|walk[- ]?through|injury report|participation report|pre[- ]practice)/gi;
   const allPracticeDayMatches = [...activeTimingLower.matchAll(practiceDayRe)];
   const chosenDayMatch = allPracticeDayMatches.length > 0 ? allPracticeDayMatches[allPracticeDayMatches.length - 1] : null;
   const matchedDayWord = (chosenDayMatch?.[1] || chosenDayMatch?.[2] || '').slice(0, 3).toLowerCase();
@@ -4270,6 +4318,41 @@ function normalizeOfficialGameStatusShared(rawStatus = '') {
   if (s.includes('DOUBTFUL')) return 'Doubtful';
   if (s.includes('OUT')) return 'Out';
   return '';
+}
+
+/**
+ * Builds ordered official NFL club injury-report URLs, prioritizing the week-specific
+ * GSIS endpoint (`/week/REG-<N>`, `/week/POST-<N>`, `/week/PRE-<N>`) BEFORE the bare
+ * `/team/injury-report/` landing page (which lags on last week's table during Mon–Tue
+ * of Thursday Night Football short weeks across all 32 NFL club sites).
+ */
+export function buildOfficialClubInjuryReportUrls(clubInjuryUrl = '', { week = null, seasonType = 'REG' } = {}) {
+  const raw = String(clubInjuryUrl || '').trim();
+  if (!raw) return [];
+  const baseNoSlash = raw.replace(/\/+$/, '');
+  const baseWithSlash = `${baseNoSlash}/`;
+  const urls = [];
+  const wkNum = Number(week);
+  const st = String(seasonType || 'REG').trim().toUpperCase();
+  if (Number.isFinite(wkNum) && wkNum > 0 && /\/team\/injury-report$/i.test(baseNoSlash)) {
+    if (st === 'POST') {
+      const postIdx = wkNum > 18 ? wkNum - 18 : wkNum;
+      if (postIdx >= 1 && postIdx <= 5) {
+        urls.push(`${baseNoSlash}/week/POST-${postIdx}`);
+      }
+      if (wkNum > 18) {
+        urls.push(`${baseNoSlash}/week/POST-${wkNum}`);
+      }
+    } else if (st === 'PRE') {
+      if (wkNum >= 1 && wkNum <= 4) {
+        urls.push(`${baseNoSlash}/week/PRE-${wkNum}`);
+      }
+    } else if (wkNum >= 1 && wkNum <= 18) {
+      urls.push(`${baseNoSlash}/week/REG-${wkNum}`);
+    }
+  }
+  urls.push(baseWithSlash);
+  return [...new Set(urls)];
 }
 
 /**
@@ -4563,6 +4646,7 @@ export function extractLivePracticeParticipationFromWire({
     const fullBody = [item.fullText || item.title || item.headline || '', item.summary || '']
       .filter(Boolean)
       .join(' ')
+      .replace(/\)(?=[A-Z])/g, ') ')
       .replace(/\s+/g, ' ')
       .trim();
     if (!fullBody) continue;
@@ -4587,7 +4671,31 @@ export function extractLivePracticeParticipationFromWire({
         ? canonicalInjuryPlayerKey(item.primaryPlayer.name)
         : '';
 
-    eligibleItems.push({ item, pubMs, fullBody, isOfficial, primaryOwnerId, primaryOwnerNameKey, priorityRank: isOfficial ? 2 : 1 });
+    const sourceKey = String(
+      item.outletId ||
+        item.outletName ||
+        item.authorHandle ||
+        item.author ||
+        item.wireSource ||
+        item.id ||
+        'wire'
+    )
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '')
+      .slice(0, 32);
+    const isSinglePwireSource = item.wireSource === 'espn_player_wire' || item.wireSource === 'rotowire_rss' || Boolean(pwireIdMatch);
+
+    eligibleItems.push({
+      item,
+      pubMs,
+      fullBody,
+      isOfficial,
+      primaryOwnerId,
+      primaryOwnerNameKey,
+      sourceKey,
+      isSinglePwireSource,
+      priorityRank: isOfficial ? 2 : 1
+    });
   }
 
   // Chronological order (oldest -> newest) so official ~3-4pm report overwrites ~1pm pre-practice media viewing if changed
@@ -4602,6 +4710,8 @@ export function extractLivePracticeParticipationFromWire({
         fri: null,
         slotPubMs: { wed: 0, thu: 0, fri: 0 },
         slotEstimated: { wed: false, thu: false, fri: false },
+        slotAuthority: { wed: 0, thu: 0, fri: 0 },
+        slotVotes: { wed: [], thu: [], fri: [] },
         practicedObservedSlots: { wed: 0, thu: 0, fri: 0 },
         injuryType: '',
         openedPracticeWindow: false,
@@ -4619,7 +4729,19 @@ export function extractLivePracticeParticipationFromWire({
     return isPracticeSlotCausallyOpen(slot, kickoffIso, refMs);
   };
 
-  const recordSlotCode = (p, slot, code, injHint, noteText, pubMs, sideField = false, { isEstimated = true } = {}) => {
+  const OPEN_MEDIA_EARLY_SIGHTING_RE =
+    /\b(?:pre[- ]practice|start\s+of\s+practice|open[- ]media|not\s+(?:seen|spotted)\s+(?:at|during|in)|no\s+sign\s+of|absent\s+from\s+the\s+start|was\s+an\s+observer)\b/i;
+
+  const recordSlotCode = (
+    p,
+    slot,
+    code,
+    injHint,
+    noteText,
+    pubMs,
+    sideField = false,
+    { isEstimated = true, sourceKey = '', authority = 1.2, isOpenMediaSighting = false } = {}
+  ) => {
     if (!p || !slot || !code) return;
     if (!isSlotCausallyValid(slot, pubMs)) return;
     const rec = ensureEntry(p);
@@ -4629,21 +4751,67 @@ export function extractLivePracticeParticipationFromWire({
     if (prevWasOfficial && isEstimated) {
       return;
     }
-    if (rec[slot] && !(rec.slotEstimated?.[slot] && !isEstimated) && effPub > 0 && prevSlotPub > 0 && effPub < prevSlotPub) {
-      return;
-    }
     const hasNonRestMedicalHint = Boolean(injHint && !isRestOrPersonalInjuryLabel(injHint));
     const isRest =
       !hasNonRestMedicalHint &&
       (isRestOrPersonalInjuryLabel(injHint) || isRestOrPersonalInjuryLabel(p.health?.injuryType));
     const finalCode = code === 'DNP' && isRest ? 'Vet Rest' : code;
-    rec[slot] = finalCode;
-    if (rec.slotEstimated) {
-      rec.slotEstimated[slot] = Boolean(isEstimated);
+
+    if (!isEstimated) {
+      rec[slot] = finalCode;
+      if (rec.slotEstimated) rec.slotEstimated[slot] = false;
+      if (rec.slotAuthority) rec.slotAuthority[slot] = 10;
+      if (rec.slotPubMs && effPub >= prevSlotPub) rec.slotPubMs[slot] = effPub;
+    } else {
+      const votes = rec.slotVotes[slot];
+      const normSrc = sourceKey || `src_${votes.length}`;
+      const existingSameSrcIdx = votes.findIndex(v => v.sourceKey === normSrc);
+      const voteObj = {
+        code: finalCode,
+        sourceKey: normSrc,
+        authority: Number(authority) || 1.0,
+        pubMs: effPub,
+        isOpenMediaSighting: Boolean(isOpenMediaSighting)
+      };
+      if (existingSameSrcIdx >= 0) {
+        if (effPub >= votes[existingSameSrcIdx].pubMs) {
+          votes[existingSameSrcIdx] = voteObj;
+        }
+      } else {
+        votes.push(voteObj);
+      }
+
+      // Resolve consensus across distinct estimated sources for this (player, slot):
+      // - If an afternoon post-practice report (>=45m later) supersedes earlier noon open-media sightings, drop superseded noon sightings.
+      // - Otherwise, sum authority per code so corroborated beat reports / structured lists outvote a single erroneous RotoWire blurb!
+      const nonOpenVotes = votes.filter(v => !v.isOpenMediaSighting);
+      const latestNonOpenMs = nonOpenVotes.reduce((m, v) => Math.max(m, v.pubMs || 0), 0);
+      const activeVotes = votes.filter(
+        v => !(v.isOpenMediaSighting && latestNonOpenMs > 0 && latestNonOpenMs - (v.pubMs || 0) >= 45 * 60_000)
+      );
+      const totalsByCode = new Map();
+      for (const v of activeVotes) {
+        const cur = totalsByCode.get(v.code) || { weight: 0, maxPub: 0 };
+        cur.weight += v.authority;
+        cur.maxPub = Math.max(cur.maxPub, v.pubMs || 0);
+        totalsByCode.set(v.code, cur);
+      }
+      let winnerCode = finalCode;
+      let winnerWeight = -1;
+      let winnerPub = -1;
+      for (const [c, stat] of totalsByCode.entries()) {
+        if (stat.weight > winnerWeight + 0.35 || (Math.abs(stat.weight - winnerWeight) <= 0.35 && stat.maxPub >= winnerPub)) {
+          winnerCode = c;
+          winnerWeight = stat.weight;
+          winnerPub = stat.maxPub;
+        }
+      }
+      rec[slot] = winnerCode;
+      if (rec.slotEstimated) rec.slotEstimated[slot] = true;
+      if (rec.slotAuthority) rec.slotAuthority[slot] = winnerWeight;
+      if (rec.slotPubMs && winnerPub >= prevSlotPub) rec.slotPubMs[slot] = winnerPub;
     }
-    if (rec.slotPubMs && effPub >= prevSlotPub) {
-      rec.slotPubMs[slot] = effPub;
-    }
+
     if (injHint && (!rec.injuryType || (isRestOrPersonalInjuryLabel(rec.injuryType) && hasNonRestMedicalHint))) {
       rec.injuryType = injHint;
     }
@@ -4690,7 +4858,7 @@ export function extractLivePracticeParticipationFromWire({
     '(?:qb|rb|fb|wr|te|ol|ot|og|lt|lg|c|rg|rt|dl|dt|de|edge|nt|lb|ilb|olb|mlb|cb|nb|db|s|fs|ss|saf|k|pk|p|ls)s?\\s+[A-Z]';
   const STRUCTURED_HEADER_SUFFIX = `\\s*(?::|\\n|(?=${POS_LIST_LOOKAHEAD}))`;
   const STRUCTURED_HEADER_TOKEN_RE = new RegExp(
-    `\\b((?:not partic?ipating|did not participate|did not practice|non-participants?)${STRUCTURED_HEADER_SUFFIX}|dnp\\s*:|no practice(?:\\s+for)?${STRUCTURED_HEADER_SUFFIX}|limited(?:\\s+participants?|\\s+participation)?${STRUCTURED_HEADER_SUFFIX}|lp\\s*:|full(?:\\s+participants?|\\s+participation)?${STRUCTURED_HEADER_SUFFIX}|fp\\s*:)`,
+    `\\b((?:not partic?ipating|not practicing|did not participate|did not practice|won['’]?t practice|will not practice|non-participants?)${STRUCTURED_HEADER_SUFFIX}|dnp\\s*:|no practice(?:\\s+for)?${STRUCTURED_HEADER_SUFFIX}|limited(?:\\s+participants?|\\s+participation)?${STRUCTURED_HEADER_SUFFIX}|lp\\s*:|full(?:\\s+participants?|\\s+participation)?${STRUCTURED_HEADER_SUFFIX}|fp\\s*:)`,
     'gi'
   );
   const splitDotSafeWireSentences = raw =>
@@ -4702,7 +4870,7 @@ export function extractLivePracticeParticipationFromWire({
       .map(s => s.replace(/__IDOT__/g, '.').trim())
       .filter(Boolean);
 
-  for (const { fullBody, pubMs, primaryOwnerId, primaryOwnerNameKey } of eligibleItems) {
+  for (const { fullBody, pubMs, primaryOwnerId, primaryOwnerNameKey, sourceKey, isSinglePwireSource } of eligibleItems) {
     const slot = resolvePracticeSlotFromReportTiming({
       text: fullBody,
       publishedAtMs: pubMs,
@@ -4794,7 +4962,10 @@ export function extractLivePracticeParticipationFromWire({
         isSlotCausallyValid(slot, pubMs);
       for (const recItem of pendingStructuredRecords) {
         recordSlotCode(recItem.p, recItem.slot, recItem.segCode, recItem.inj, fullBody, pubMs, false, {
-          isEstimated: !isAuthoritativeFullSummary
+          isEstimated: !isAuthoritativeFullSummary,
+          sourceKey,
+          authority: isAuthoritativeFullSummary ? 10 : 2.2,
+          isOpenMediaSighting: false
         });
       }
       if (isAuthoritativeFullSummary) {
@@ -4814,11 +4985,11 @@ export function extractLivePracticeParticipationFromWire({
 
     let prevSolePlayer = null;
     const DNP_CLAUSE_RE =
-      /\b(?:not practicing(?:\s+today)?|are not practicing|is not practicing|isn['’]?t practic(?:ing|e)|aren['’]?t practic(?:ing|e)|wasn['’]?t practic(?:ing|e)|weren['’]?t practic(?:ing|e)|did not practice|didn['’]?t practice|did not participate|didn['’]?t participate|isn['’]?t participating|aren['’]?t participating|wasn['’]?t participating|weren['’]?t participating|not partic?ipating|not (?:seen|spotted) (?:at|during|in) (?:(?:monday|tuesday|wednesday|thursday|friday|saturday|today)(?:['’]?s)?\s+)?(?:practice|walk[- ]?through)|not on the practice field|non-participant|no practice for|missed\s+(?:(?:monday|tuesday|wednesday|thursday|friday|saturday|today)(?:['’]?s)?\s+)?(?:practice|walk[- ]?through)|held out of\s+(?:(?:monday|tuesday|wednesday|thursday|friday|saturday|today)(?:['’]?s)?\s+)?(?:practice|walk[- ]?through)|absent from\s+(?:(?:monday|tuesday|wednesday|thursday|friday|saturday|today)(?:['’]?s)?\s+)?(?:practice|walk[- ]?through)|was an observer|observer for|sat out\s+(?:practice|walk[- ]?through|monday|tuesday|wednesday|thursday|friday|saturday|today)|sidelined\s+(?:at|for|in)\s+(?:practice|walk[- ]?through)|(?:downgraded|dropped|moved)\s+(?:from\s+(?:full|limited)\s+)?to\s+(?:a\s+)?(?:dnp|non[- ]?participant|did\s+not\s+practice))\b/i;
+      /\b(?:not practicing(?:\s+today)?|are not practicing|is not practicing|isn['’]?t practic(?:ing|e)|aren['’]?t practic(?:ing|e)|wasn['’]?t practic(?:ing|e)|weren['’]?t practic(?:ing|e)|did not practice|didn['’]?t practice|did not participate|didn['’]?t participate|isn['’]?t participating|aren['’]?t participating|wasn['’]?t participating|weren['’]?t participating|not partic?ipating|not (?:seen|spotted) (?:at|during|in) (?:(?:monday|tuesday|wednesday|thursday|friday|saturday|today)(?:['’]?s)?\s+)?(?:practice|walk[- ]?through)|not on the practice field|non-participants?|dnps?\s+(?:on|in|for)\s+(?:monday|tuesday|wednesday|thursday|friday|saturday|today)|listed\s+as\s+(?:a\s+)?dnps?|estimated\s+as\s+(?:a\s+)?(?:dnp|non[- ]?participant)|would(?:\s+not|n['’]?t)\s+have\s+(?:participated|practiced)|would(?:['’]?ve|\s+have)\s+(?:all\s+)?been\s+(?:considered\s+|listed\s+(?:as\s+)?)?(?:a\s+)?(?:dnp|non[- ]?participant)|will\s+(?:not\s+practice|not\s+participate|sit\s+out\s+(?:[\w' -]{0,20})?practice|be\s+held\s+out\s+of\s+(?:[\w' -]{0,20})?practice|miss\s+(?:[\w' -]{0,20})?practice)|won['’]?t\s+(?:practice|participate)|no practice for|missed\s+(?:(?:monday|tuesday|wednesday|thursday|friday|saturday|today)(?:['’]?s)?\s+)?(?:practice|walk[- ]?through)|held out of\s+(?:(?:monday|tuesday|wednesday|thursday|friday|saturday|today)(?:['’]?s)?\s+)?(?:practice|walk[- ]?through)|absent from\s+(?:(?:monday|tuesday|wednesday|thursday|friday|saturday|today)(?:['’]?s)?\s+)?(?:practice|walk[- ]?through)|was an observer|observer for|sat out\s+(?:practice|walk[- ]?through|monday|tuesday|wednesday|thursday|friday|saturday|today)|sidelined\s+(?:at|for|in)\s+(?:practice|walk[- ]?through)|(?:downgraded|dropped|moved)\s+(?:from\s+(?:full|limited)\s+)?to\s+(?:a\s+)?(?:dnp|non[- ]?participant|did\s+not\s+practice))\b/i;
     const LP_CLAUSE_RE =
-      /(?:(?<!\bnot\s+)(?<!\bno\s+longer\s+)(?<!\bfrom\s+)\b(?:is limited(?:\s+today)?(?:\s+at|\s+in|\s+during)?\s*(?:practice|walk[- ]?through)|was (?:a )?limited(?:\s+practice)?\s*participant|was limited\s+(?:(?:at|in|during)\s+(?:[\w'’ -]{0,20})?(?:practice|session|walk[- ]?through)|(?:on\s+)?(?:monday|tuesday|wednesday|thursday|friday|saturday|today)(?:['’]?s)?(?:\s+(?:practice|session|walk[- ]?through))?)|limited\s+(?:in|at|during)\s+(?:(?:monday|tuesday|wednesday|thursday|friday|saturday|today|the)(?:['’]?s)?\s+)?(?:practice|session|walk[- ]?through)|limited\s+(?:practice\s+)?participant|limited\s+participation|limited\s+today\s+at\s+(?:practice|walk[- ]?through))|\b(?:practiced\s+(?:on\s+a\s+limited\s+basis|in\s+a\s+limited\s+(?:capacity|role))|(?:upgraded|downgraded|moved)\s+(?:from\s+(?:dnp|full|non[- ]?participant)\s+)?to\s+(?:a\s+)?limited|returned\s+to\s+limited\s+(?:practice|session)|logged\s+a\s+(?:limited|capped)\s+(?:session|practice|walk[- ]?through)|(?:(?:back\s+at|returned\s+to|at|in|during|working\s+at)\s+(?:[\w' -]{0,20})?practice|practic(?:ing|ed))\b[^.;]{0,48}\b(?:non[- ]contact|no[- ]contact)\s+jersey|(?:wearing|in)\s+(?:a\s+)?(?:[a-z]+,?\s+){0,2}(?:non[- ]contact|no[- ]contact)\s+jersey\b[^.;]{0,48}\b(?:(?:back\s+at|returned\s+to|at|in|during)\s+(?:[\w' -]{0,20})?practice|practic(?:ing|ed))))\b/i;
+      /(?:(?<!\bnot\s+)(?<!\bno\s+longer\s+)(?<!\bfrom\s+)\b(?:is limited(?:\s+today)?(?:\s+at|\s+in|\s+during)?\s*(?:practice|walk[- ]?through)|was (?:a )?limited(?:\s+practice)?\s*participant|was limited\s+(?:(?:at|in|during)\s+(?:[\w'’ -]{0,20})?(?:practice|session|walk[- ]?through)|(?:on\s+)?(?:monday|tuesday|wednesday|thursday|friday|saturday|today)(?:['’]?s)?(?:\s+(?:practice|session|walk[- ]?through))?)|limited\s+(?:in|at|during)\s+(?:(?:monday|tuesday|wednesday|thursday|friday|saturday|today|the)(?:['’]?s)?\s+)?(?:practice|session|walk[- ]?through)|limited\s+(?:practice\s+)?participant|limited\s+participation|limited\s+today\s+at\s+(?:practice|walk[- ]?through)|estimated\s+as\s+(?:a\s+)?limited|would(?:['’]?ve|\s+have)\s+(?:all\s+)?been\s+(?:considered\s+|listed\s+(?:as\s+)?)?(?:a\s+)?limited|will\s+(?:practice\s+(?:on\s+a\s+limited\s+basis|in\s+a\s+limited\s+(?:capacity|role))|be\s+(?:listed\s+(?:as\s+)?)?(?:a\s+)?limited(?:\s+(?:practice\s+)?participant)?|go\s+down\s+as\s+(?:a\s+)?limited(?:\s+(?:practice\s+)?participant)?))|\b(?:practiced\s+(?:on\s+a\s+limited\s+basis|in\s+a\s+limited\s+(?:capacity|role))|(?:upgraded|downgraded|moved)\s+(?:from\s+(?:dnp|full|non[- ]?participant)\s+)?to\s+(?:a\s+)?limited|returned\s+to\s+limited\s+(?:practice|session)|logged\s+a\s+(?:limited|capped)\s+(?:session|practice|walk[- ]?through)|(?:(?:back\s+at|returned\s+to|at|in|during|working\s+at)\s+(?:[\w' -]{0,20})?practice|practic(?:ing|ed))\b[^.;]{0,48}\b(?:non[- ]contact|no[- ]contact)\s+jersey|(?:wearing|in)\s+(?:a\s+)?(?:[a-z]+,?\s+){0,2}(?:non[- ]contact|no[- ]contact)\s+jersey\b[^.;]{0,48}\b(?:(?:back\s+at|returned\s+to|at|in|during)\s+(?:[\w' -]{0,20})?practice|practic(?:ing|ed))))\b/i;
     const FP_CLAUSE_RE =
-      /\b(?:full\s+(?:practice\s+)?participant|practiced\s+in\s+full|practiced\s+fully|practiced\s+without\s+(?:limitations|restrictions)|(?:upgraded|elevated|moved|bumped)\s+(?:from\s+(?:dnp|limited|non[- ]?participant)\s+)?to\s+(?:a\s+)?full(?:\s+(?:practice|session|participant|walk[- ]?through|participation))?|logged\s+a\s+full\s+(?:session|practice|walk[- ]?through)|full\s+participation\s+(?:in|at|on)|was\s+a\s+full\s+participant|full\s+go\s+at\s+(?:practice|walk[- ]?through))\b/i;
+      /\b(?:full\s+(?:practice\s+)?participant|practiced\s+in\s+full|practiced\s+fully|practiced\s+without\s+(?:limitations|restrictions)|estimated\s+as\s+(?:a\s+)?full(?:\s+(?:practice\s+)?participant)?|would(?:['’]?ve|\s+have)\s+(?:all\s+)?been\s+(?:considered\s+|listed\s+(?:as\s+)?)?(?:a\s+)?full(?:\s+(?:practice\s+)?participant)?|would(?:['’]?ve|\s+have)\s+practiced\s+in\s+full|will\s+(?:practice\s+in\s+full|practice\s+fully|be\s+(?:listed\s+(?:as\s+)?)?(?:a\s+)?full(?:\s+(?:practice\s+)?participant)?)|(?:upgraded|elevated|moved|bumped)\s+(?:from\s+(?:dnp|limited|non[- ]?participant)\s+)?to\s+(?:a\s+)?full(?:\s+(?:practice|session|participant|walk[- ]?through|participation))?|logged\s+a\s+full\s+(?:session|practice|walk[- ]?through)|full\s+participation\s+(?:in|at|on)|was\s+a\s+full\s+participant|full\s+go\s+at\s+(?:practice|walk[- ]?through))\b/i;
     const fullBodyMentionsPractice = /\bpractice\b/i.test(fullBody);
     const NO_PLAYER_PRACTICE_GUARD_RE =
       /^\s*(?:also\s+)?no\s+(?:(?:update|word|news|report|injury|injuries|concern|concerns|setback|setbacks|damage|structural|surgery|tear|fracture|indication|change|changes|designation|designations|surprise|surprises|issue|issues|doubt|timeline|timetable|practice\s+report|sign\s+of\s+(?:a|an|any|structural|major|lingering))\b)/i;
@@ -4834,7 +5005,7 @@ export function extractLivePracticeParticipationFromWire({
       const hasSideFieldInSent = SIDE_FIELD_REHAB_OBSERVATION_RE.test(sent);
 
       for (const clause of subClauses) {
-        if (FUTURE_PRACTICE_EXPECTATION_GUARD_RE.test(clause)) continue;
+        if (isSpeculativeOrFuturePracticeClause(clause)) continue;
 
         let clausePlayers = matchPlayersInSegment(clause, { primaryOwnerId, primaryOwnerNameKey });
         if (
@@ -4869,7 +5040,7 @@ export function extractLivePracticeParticipationFromWire({
               ? scopeBeatTextToPlayer(clause, cp.name, rosterPlayerNames)
               : clause;
           if (!playerClause) continue;
-          if (FUTURE_PRACTICE_EXPECTATION_GUARD_RE.test(playerClause)) continue;
+          if (isSpeculativeOrFuturePracticeClause(playerClause)) continue;
 
           const isNamedHealthyStarter = hasAffirmativeStarterSignal(playerClause);
           const isDnpClause =
@@ -4914,7 +5085,14 @@ export function extractLivePracticeParticipationFromWire({
               sent,
               pubMs,
               code === 'DNP' && hasSideFieldInSent && SIDE_FIELD_REHAB_OBSERVATION_RE.test(playerClause),
-              { isEstimated: true }
+              {
+                isEstimated: true,
+                sourceKey,
+                authority: isSinglePwireSource ? 1.0 : 1.5,
+                isOpenMediaSighting:
+                  code === 'DNP' &&
+                  (isOpenMediaNoPlayerRollCall || OPEN_MEDIA_EARLY_SIGHTING_RE.test(playerClause))
+              }
             );
           } else if (hasObservedPracticeReturnSignal(playerClause)) {
             const obsSlot =
@@ -5944,8 +6122,15 @@ export function computePlayerPlayProbability(input = {}) {
       prob = 0.92;
       factors.push('Logged Full Participation (FP) on Thursday');
     } else if (thu === 'DNP' && (wed === 'LP' || wed === 'FP')) {
-      prob = 0.34;
-      factors.push('Mid-week setback alert: downgraded to Thursday DNP after practicing Wednesday');
+      if (wedIsEstimated && (sustainedInLastGame || exitedPriorGameWithoutReturn)) {
+        prob = 0.30;
+        factors.push(
+          'Did not practice on Day 2 following prior-game injury (earlier Day 1 participation was unconfirmed/estimated)'
+        );
+      } else {
+        prob = 0.34;
+        factors.push('Mid-week setback alert: downgraded to Thursday DNP after practicing Wednesday');
+      }
     } else if (thu === 'DNP' && wed === 'NONE' && isActiveHealthyBaselineAddition) {
       prob = 0.34;
       factors.push('Mid-week injury addition (added Thursday DNP after clean Wednesday); elevated game-day risk');
@@ -7662,6 +7847,10 @@ export function reconcileRosterAndHealthWithNews(appData = {}, { nowMs = Date.no
           Boolean(officialCoveredSlots[slot]);
         const upgradesEstimatedToOfficial =
           !candIsEstimated && Boolean(p.health._estimatedSlots?.[slot]);
+        const upgradesEstimatedByConsensus =
+          Boolean(p.health._estimatedSlots?.[slot]) &&
+          p.health[slot] !== candSlotVal &&
+          (wirePrac.slotAuthority?.[slot] || 0) >= 1.5;
         if (
           candSlotVal &&
           !isOfficialProtected &&
@@ -7669,6 +7858,7 @@ export function reconcileRosterAndHealthWithNews(appData = {}, { nowMs = Date.no
           (!p.health[slot] ||
             p.health[slot] === '-' ||
             upgradesEstimatedToOfficial ||
+            upgradesEstimatedByConsensus ||
             (candSlotMs > 0 && candSlotMs > prevSlotMs && p.health[slot] !== candSlotVal))
         ) {
           p.health[slot] = candSlotVal;
@@ -8823,12 +9013,17 @@ export function reconcileRosterAndHealthWithNews(appData = {}, { nowMs = Date.no
             const prevMs = oppRow._slotPubMs[slot] || 0;
             const isOffProt = Boolean(oppRow._officialSlots?.[slot]) && oppRow[slot] && oppRow[slot] !== '-';
             const upgradesEst = !candIsEst && Boolean(oppRow.estimatedSlots?.[slot]);
+            const upgradesEstByConsensus =
+              Boolean(oppRow.estimatedSlots?.[slot]) &&
+              oppRow[slot] !== candVal &&
+              (wirePrac.slotAuthority?.[slot] || 0) >= 1.5;
             if (
               candVal &&
               !isOffProt &&
               (!oppRow[slot] ||
                 oppRow[slot] === '-' ||
                 upgradesEst ||
+                upgradesEstByConsensus ||
                 (candMs > 0 && candMs > prevMs && oppRow[slot] !== candVal))
             ) {
               oppRow[slot] = candVal;

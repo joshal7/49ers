@@ -13,6 +13,7 @@ import {
 } from '../engine/teamDeepDiveEngine.js';
 import {
   analyzeIrReturnTransactions,
+  buildOfficialClubInjuryReportUrls,
   canonicalInjuryPlayerKey,
   classifyIrAndReserveTimeline,
   collapseInitialDots,
@@ -168,7 +169,8 @@ const LEGACY_WEEKLY_PRACTICE_CACHE_KEY = 'joshal_49ers_weekly_practice_v1';
 const LEGACY_WEEKLY_PRACTICE_V2_CACHE_KEY = 'joshal_49ers_weekly_practice_v2';
 const LEGACY_WEEKLY_PRACTICE_V3_CACHE_KEY = 'joshal_49ers_weekly_practice_v3';
 const LEGACY_WEEKLY_PRACTICE_V4_CACHE_KEY = 'joshal_49ers_weekly_practice_v4';
-const WEEKLY_PRACTICE_CACHE_KEY = 'joshal_49ers_weekly_practice_v5';
+const LEGACY_WEEKLY_PRACTICE_V5_CACHE_KEY = 'joshal_49ers_weekly_practice_v5';
+const WEEKLY_PRACTICE_CACHE_KEY = 'joshal_49ers_weekly_practice_v6';
 const GAMEDAY_INACTIVES_CACHE_KEY = 'joshal_49ers_gameday_inactives_v1';
 const LEGACY_POST_GAME_INJURIES_CACHE_KEY = 'joshal_49ers_postgame_injuries_v1';
 const POST_GAME_INJURIES_CACHE_KEY = 'joshal_49ers_postgame_injuries_v2';
@@ -2294,6 +2296,7 @@ export function hydrateCachedWeeklyPracticeAndInactives(appData) {
   const legacyWeeklyPracticeV2Key = teamStorageKeys?.weeklyPracticeLegacyV2 || LEGACY_WEEKLY_PRACTICE_V2_CACHE_KEY;
   const legacyWeeklyPracticeV3Key = teamStorageKeys?.weeklyPracticeLegacyV3 || LEGACY_WEEKLY_PRACTICE_V3_CACHE_KEY;
   const legacyWeeklyPracticeV4Key = teamStorageKeys?.weeklyPracticeLegacyV4 || LEGACY_WEEKLY_PRACTICE_V4_CACHE_KEY;
+  const legacyWeeklyPracticeV5Key = teamStorageKeys?.weeklyPracticeLegacyV5 || LEGACY_WEEKLY_PRACTICE_V5_CACHE_KEY;
   const weeklyPracticeKey = teamStorageKeys?.weeklyPractice || WEEKLY_PRACTICE_CACHE_KEY;
   const gdInactivesKey = teamStorageKeys?.gamedayInactives || GAMEDAY_INACTIVES_CACHE_KEY;
   const um = appData.scheduleMatchup?.upcomingMatchup || {};
@@ -2308,6 +2311,7 @@ export function hydrateCachedWeeklyPracticeAndInactives(appData) {
       window.localStorage.removeItem(legacyWeeklyPracticeV2Key);
       window.localStorage.removeItem(legacyWeeklyPracticeV3Key);
       window.localStorage.removeItem(legacyWeeklyPracticeV4Key);
+      window.localStorage.removeItem(legacyWeeklyPracticeV5Key);
     } catch {}
     const rawPrac = window.localStorage.getItem(weeklyPracticeKey);
     const hydrateNowMs = Date.now();
@@ -8690,22 +8694,47 @@ export function reconcileLiveEspnSfRosterAndDepthChart(
  */
 const cachedOfficialInjuryHtmlByTeam = new Map();
 
-async function fetchOfficial49ersInjuryReportHtmlClient(nowMs = Date.now(), teamInput = null) {
+async function fetchOfficial49ersInjuryReportHtmlClient(
+  nowMs = Date.now(),
+  teamInput = null,
+  { week = null, seasonType = 'REG', oppName = '' } = {}
+) {
   const activeTeam = resolveTeamConfig(teamInput || getActiveTeamConfig());
-  const cached = cachedOfficialInjuryHtmlByTeam.get(activeTeam.abbr);
+  const wkNum = Number(week) || 0;
+  const st = String(seasonType || 'REG').trim().toUpperCase();
+  const cacheKey = `${activeTeam.abbr}:${st}:${wkNum || 'default'}`;
+  const cached = cachedOfficialInjuryHtmlByTeam.get(cacheKey);
   if (cached && cached.html && nowMs - cached.fetchedAtMs < 45_000) {
     return cached.html;
   }
-  try {
-    const res = await fetchSingleWithTimeout(activeTeam.clubInjuryUrl, { cache: 'no-store' }, 6500);
-    if (!res?.ok || typeof res.text !== 'function') return '';
-    const html = await res.text();
-    if (typeof html === 'string' && html.includes('<table')) {
-      cachedOfficialInjuryHtmlByTeam.set(activeTeam.abbr, { html, fetchedAtMs: nowMs });
-      return html;
+  const candidateUrls = buildOfficialClubInjuryReportUrls(activeTeam.clubInjuryUrl, {
+    week: wkNum || null,
+    seasonType: st
+  });
+  let fallbackHtml = '';
+  for (const url of candidateUrls) {
+    try {
+      const res = await fetchSingleWithTimeout(url, { cache: 'no-store' }, 6500);
+      if (!res?.ok || typeof res.text !== 'function') continue;
+      const html = await res.text();
+      if (typeof html !== 'string' || !html.includes('<table')) continue;
+      if (!fallbackHtml) fallbackHtml = html;
+      if (!oppName) {
+        cachedOfficialInjuryHtmlByTeam.set(cacheKey, { html, fetchedAtMs: nowMs });
+        return html;
+      }
+      const parsed = parseOfficial49ersInjuryReportHtml(html, oppName, activeTeam);
+      if (parsed.reportMatchesCurrentOpponent && (parsed.hasSfReport || parsed.hasOppReport)) {
+        cachedOfficialInjuryHtmlByTeam.set(cacheKey, { html, fetchedAtMs: nowMs });
+        return html;
+      }
+    } catch {
+      // Ignore offline / mock fetch environments cleanly
     }
-  } catch {
-    // Ignore offline / mock fetch environments cleanly
+  }
+  if (fallbackHtml) {
+    cachedOfficialInjuryHtmlByTeam.set(cacheKey, { html: fallbackHtml, fetchedAtMs: nowMs });
+    return fallbackHtml;
   }
   return '';
 }
@@ -9021,7 +9050,11 @@ export async function hydrateLiveEspnOverlay(appData, { skipPostReconcile = fals
     fetchCorsJson(`https://site.web.api.espn.com/apis/site/v2/sports/football/nfl/news?team=${activeTeam.espnId}&limit=25`).catch(() => null),
     fetchCorsJson(`https://site.web.api.espn.com/apis/site/v2/sports/football/nfl/teams/${activeTeam.espnId}/roster`).catch(() => null),
     fetchLiveEspnDepthChart(activeTeam.espnId).catch(() => null),
-    fetchOfficial49ersInjuryReportHtmlClient(Date.now(), activeTeam).catch(() => ''),
+    fetchOfficial49ersInjuryReportHtmlClient(Date.now(), activeTeam, {
+      week: appData.scheduleMatchup?.upcomingMatchup?.week || appData.health?.week || null,
+      seasonType: appData.scheduleMatchup?.upcomingMatchup?.seasonType || 'REG',
+      oppName: appData.scheduleMatchup?.upcomingMatchup?.oppName || ''
+    }).catch(() => ''),
     fetchCorsJson('https://site.web.api.espn.com/apis/site/v2/sports/football/nfl/scoreboard').catch(() => null)
   ]);
   if (liveScoreboardRaw?.events?.length && appData.seasonal?.playoffPicture) {
@@ -11469,10 +11502,29 @@ export async function hydrateLiveEspnOverlay(appData, { skipPostReconcile = fals
     }
   }
 
-  // 4b. Authoritative Live 49ers.com Weekly Practice & Injury Report Reconciliation (SF + Opponent)
-  if (!earlyWeekBlankPractice && official49ersInjHtml) {
+  // 4b. Authoritative Live Club Weekly Practice & Injury Report Reconciliation (Team + Opponent)
+  // If schedule rollover advanced `upcomingMatchup` to a newer week (e.g. Sunday W14 -> Monday W15 TNF short week),
+  // immediately fetch the week-specific `/week/REG-<N>` GSIS report so Mon/Tue official cells never wait for Wed!
+  let effectiveOfficialInjHtml = official49ersInjHtml || '';
+  if (!earlyWeekBlankPractice) {
+    const resolvedOppNameForOff = appData.scheduleMatchup?.upcomingMatchup?.oppName || '';
+    const resolvedWkForOff = appData.scheduleMatchup?.upcomingMatchup?.week || appData.health?.week || null;
+    const resolvedStForOff = appData.scheduleMatchup?.upcomingMatchup?.seasonType || 'REG';
+    const initialParsedCheck = effectiveOfficialInjHtml
+      ? parseOfficial49ersInjuryReportHtml(effectiveOfficialInjHtml, resolvedOppNameForOff, activeTeam)
+      : null;
+    if ((!initialParsedCheck || !initialParsedCheck.reportMatchesCurrentOpponent) && resolvedWkForOff) {
+      const rolledHtml = await fetchOfficial49ersInjuryReportHtmlClient(Date.now(), activeTeam, {
+        week: resolvedWkForOff,
+        seasonType: resolvedStForOff,
+        oppName: resolvedOppNameForOff
+      }).catch(() => '');
+      if (rolledHtml) effectiveOfficialInjHtml = rolledHtml;
+    }
+  }
+  if (!earlyWeekBlankPractice && effectiveOfficialInjHtml) {
     const liveOfficial = parseOfficial49ersInjuryReportHtml(
-      official49ersInjHtml,
+      effectiveOfficialInjHtml,
       appData.scheduleMatchup?.upcomingMatchup?.oppName || '',
       activeTeam
     );
