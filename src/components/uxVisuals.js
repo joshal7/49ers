@@ -416,6 +416,10 @@ export function renderMatchupSplitBarRowHtml({
     `;
   };
 
+  const labelHtml = jargonKey
+    ? jargonTerm(label, jargonKey)
+    : escJargon(label, { maxTerms: 2, maxPlayers: 0 });
+
   return `
     <div class="matchup-split-row ${isOverall ? 'is-overall' : ''}" data-matchup-split-row="${esc(metricKey)}">
       <div class="matchup-split-top">
@@ -423,7 +427,7 @@ export function renderMatchupSplitBarRowHtml({
           <span class="mono matchup-split-val">${esc(sfDisp)}</span>
           ${renderRankBtn(sfR, activeAbbr, activeName)}
         </div>
-        <div class="matchup-split-label">${escJargon(label, { maxTerms: 2, maxPlayers: 0 })}${jargonKey ? ` <span class="matchup-split-sub mono">(${esc(isOverall ? 'Composite' : '')})</span>` : ''}</div>
+        <div class="matchup-split-label">${labelHtml}</div>
         <div class="matchup-split-side is-right ${oppWins ? 'is-winner' : ''}"${isOverall ? ' data-overall-col="opp-rank"' : ''}>
           ${renderRankBtn(oppR, oppAbbr, oppName)}
           <span class="mono matchup-split-val">${esc(oppDisp)}</span>

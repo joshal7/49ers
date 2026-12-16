@@ -35942,9 +35942,23 @@ await testAsync(
     assert.ok(quadSvg.includes('data-fallback-src="https://a.espncdn.com/i/teamlogos/nfl/500/kc.png"'), 'EPA Quadrant logos must include full-res fallback URLs');
     assert.ok(quadSvg.includes('epa-quad-fallback-abbr') && quadSvg.includes('epa-quad-readout-left'), 'EPA Quadrant must include offline abbr fallback and readout team logo');
 
-    // 4. Matchup Mirrored Split-Bars
+    // 4. Matchup Mirrored Split-Bars (no "(Composite)" suffix, clickable overall jargon popover links across all 4 units)
     const matchupHtml = renderSeasonMatchupViewHtml({ seasonSub: 'matchup', appData: sfData });
     assert.ok(matchupHtml.includes('matchup-split-row'), 'Matchup tab must render mirrored split-bars');
+    assert.ok(!matchupHtml.includes('(Composite)'), 'Matchup split-bars must omit "(Composite)" text suffix');
+    for (const [unitId, expectedKey, expectedText] of [
+      ['offense', 'overall_offense_rank', 'Overall Offense Rank'],
+      ['defense', 'overall_defense_rank', 'Overall Defense Rank'],
+      ['special_teams', 'overall_st_rank', 'Overall Special Teams Rank'],
+      ['margin', 'overall_margin_rank', 'Overall Team Margin Rank']
+    ]) {
+      const unitHtml = renderSeasonMatchupViewHtml({ seasonSub: 'matchup', matchupStatsUnit: unitId, appData: sfData });
+      assert.ok(!unitHtml.includes('(Composite)'), `Matchup ${unitId} unit must omit "(Composite)" text`);
+      assert.ok(
+        unitHtml.includes(`data-jargon="${expectedKey}"`) && unitHtml.includes(`>${expectedText}</span>`),
+        `Matchup ${unitId} unit must wire subtle jargon popover link directly on "${expectedText}"`
+      );
+    }
 
     // 5. Practice 3-Pips helper
     const pipsHtml = renderPracticePipsHtml({ wed: 'DNP', thu: 'LP (Est)', fri: 'FP' });

@@ -6612,9 +6612,63 @@ async function main() {
         document.querySelector('[data-action="set-season-sub"][data-season-sub="matchup"]').click();
         await sleep(30);
         const h2hCard = document.getElementById('matchupTeamStatsCard');
-        const h2hSplitRows = h2hCard?.querySelectorAll('.matchup-split-row')?.length || 0;
-        const overallFontLargerH2h = h2hSplitRows >= 4;
-        const colsAlignedH2h = Boolean(h2hCard?.querySelector('.matchup-split-legend'));
+        const h2hSplitRows = Array.from(h2hCard?.querySelectorAll('.matchup-split-row') || []);
+        const h2hNoCompositeText = !(h2hCard?.textContent || '').includes('(Composite)');
+        const h2hOverallRow = h2hCard?.querySelector('.matchup-split-row.is-overall');
+        const h2hCompRow = h2hCard?.querySelector('.matchup-split-row:not(.is-overall)');
+        const h2hOverallJargonLink = h2hOverallRow?.querySelector('.matchup-split-label [data-jargon="overall_offense_rank"]');
+        h2hOverallJargonLink?.click();
+        await sleep(30);
+        const h2hPop = document.getElementById('jargonPopover');
+        const h2hOverallTooltipOpened = Boolean(
+          h2hPop && !h2hPop.hidden && /Weighted 32-team composite|Offensive EPA/i.test(h2hPop.textContent || '')
+        );
+        document.querySelector('[data-action="close-jargon-popover"]')?.click();
+        await sleep(20);
+
+        const overallFontLargerH2h = Boolean(
+          h2hSplitRows.length >= 4 &&
+            h2hOverallRow &&
+            h2hCompRow &&
+            parseFloat(getComputedStyle(h2hOverallRow.querySelector('.matchup-split-label')).fontSize) >
+              parseFloat(getComputedStyle(h2hCompRow.querySelector('.matchup-split-label')).fontSize) &&
+            parseFloat(getComputedStyle(h2hOverallRow.querySelector('.matchup-split-val')).fontSize) >
+              parseFloat(getComputedStyle(h2hCompRow.querySelector('.matchup-split-val')).fontSize) &&
+            parseFloat(getComputedStyle(h2hOverallRow.querySelector('.matchup-split-rank-btn .badge')).fontSize) >
+              parseFloat(getComputedStyle(h2hCompRow.querySelector('.matchup-split-rank-btn .badge')).fontSize) &&
+            h2hOverallRow.querySelector('.matchup-split-track').getBoundingClientRect().height >
+              h2hCompRow.querySelector('.matchup-split-track').getBoundingClientRect().height
+        );
+
+        const leftBadgeCenters = h2hSplitRows
+          .map(r => r.querySelector('.matchup-split-side.is-left .matchup-split-rank-btn .badge')?.getBoundingClientRect())
+          .filter(Boolean)
+          .map(b => b.left + b.width / 2);
+        const rightBadgeCenters = h2hSplitRows
+          .map(r => r.querySelector('.matchup-split-side.is-right .matchup-split-rank-btn .badge')?.getBoundingClientRect())
+          .filter(Boolean)
+          .map(b => b.left + b.width / 2);
+        const leftSpread = leftBadgeCenters.length ? Math.max(...leftBadgeCenters) - Math.min(...leftBadgeCenters) : 999;
+        const rightSpread = rightBadgeCenters.length ? Math.max(...rightBadgeCenters) - Math.min(...rightBadgeCenters) : 999;
+        const h2hZeroOverlap = h2hSplitRows.every(r => {
+          const lv = r.querySelector('.matchup-split-side.is-left .matchup-split-val')?.getBoundingClientRect();
+          const lb = r.querySelector('.matchup-split-side.is-left .matchup-split-rank-btn .badge')?.getBoundingClientRect();
+          const lbl = r.querySelector('.matchup-split-label')?.getBoundingClientRect();
+          const rb = r.querySelector('.matchup-split-side.is-right .matchup-split-rank-btn .badge')?.getBoundingClientRect();
+          const rv = r.querySelector('.matchup-split-side.is-right .matchup-split-val')?.getBoundingClientRect();
+          if (!lv || !lb || !lbl || !rb || !rv) return false;
+          return lv.right <= lb.left + 1 && lb.right <= lbl.left + 1 && lbl.right <= rb.left + 1 && rb.right <= rv.left + 1;
+        });
+        const colsAlignedH2h = Boolean(
+          h2hCard?.querySelector('.matchup-split-legend') &&
+            leftBadgeCenters.length >= 4 &&
+            rightBadgeCenters.length >= 4 &&
+            leftSpread <= 1.2 &&
+            rightSpread <= 1.2 &&
+            h2hZeroOverlap &&
+            h2hNoCompositeText &&
+            h2hOverallTooltipOpened
+        );
         const h2hHeaders = ['Metric', '49ers', 'Rank', 'Opp', 'Rank'];
         // Switch H2H unit pill to Margin & Defense, then click Opponent's #X rank badge
         h2hCard?.querySelector('[data-action="set-matchup-stats-unit"][data-unit-id="margin"]')?.click();
