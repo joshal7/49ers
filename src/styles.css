@@ -13198,34 +13198,6 @@ tr.is-pulsing,
   box-shadow: 0 0 0 3px var(--gold-soft);
 }
 
-.daily-brief-head-right {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  flex-shrink: 0;
-}
-
-.brief-listen-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  padding: 3px 9px;
-  border-radius: 999px;
-  border: 1px solid var(--gold-border);
-  background: var(--scarlet-soft);
-  color: var(--text-primary);
-  font-size: 11px;
-  font-weight: 700;
-  cursor: pointer;
-  white-space: nowrap;
-}
-
-.brief-listen-pill.is-playing {
-  background: var(--scarlet);
-  color: #ffffff;
-  border-color: var(--scarlet-bright);
-}
-
 /* Flattened Inline Underline Tabs (Replaces 3rd-Level Stacked Pill Bars) */
 .inline-underline-tabs {
   display: flex;
@@ -15290,4 +15262,78 @@ tr.is-spark-selected td {
 
 .bracket-team-abbr {
   font-weight: 800;
+}
+
+/* Unified Home Team Health & Upcoming Matchup Opponent Health rows */
+.home-opp-health-section {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 2px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.home-opp-health-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+}
+
+.home-health-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.home-health-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  font-size: 12.5px;
+  padding: 6px 9px;
+  border-radius: 9px;
+  background: var(--bg-card-alt);
+  border: 1px solid var(--border-subtle);
+  min-width: 0;
+}
+
+.home-health-row.is-clickable {
+  cursor: pointer;
+  transition: border-color 140ms ease, background 140ms ease;
+}
+
+.home-health-row.is-clickable:hover,
+.home-health-row.is-clickable:focus-visible {
+  border-color: var(--gold-border);
+  outline: none;
+}
+
+.home-health-row-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  flex: 1;
+}
+
+.home-health-row-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.home-health-row-meta {
+  color: var(--text-muted);
+}
+
+.home-health-row-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
 }

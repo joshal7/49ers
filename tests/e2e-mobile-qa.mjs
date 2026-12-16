@@ -1031,7 +1031,12 @@ async function main() {
         const externalLinksCount = document.querySelectorAll('#mainView a[href^="https://"]').length;
         const matchupCard = document.querySelector('[data-dashboard-block="upcoming_matchup"]');
         const matchupText = matchupCard?.textContent || '';
-        const matchupPlayerAvatars = matchupCard ? matchupCard.querySelectorAll('.player-avatar').length : 0;
+        const oppHealthSec = matchupCard?.querySelector('[data-home-opp-health-section]') || null;
+        const oppHealthRows = oppHealthSec ? oppHealthSec.querySelectorAll('[data-home-opp-health-row].home-health-row').length : 0;
+        const oppHealthAvatars = oppHealthSec ? oppHealthSec.querySelectorAll('[data-home-opp-health-row] .player-avatar').length : 0;
+        const matchupNonHealthPlayerAvatars = matchupCard
+          ? Array.from(matchupCard.querySelectorAll('.player-avatar')).filter(el => !el.closest('[data-home-opp-health-section]')).length
+          : 0;
         return {
           archiveBtnPresent,
           bannerPresent,
@@ -1057,7 +1062,9 @@ async function main() {
           tweetLinks,
           articleLinks,
           externalLinksCount,
-          matchupPlayerAvatars,
+          oppHealthRows,
+          oppHealthAvatars,
+          matchupNonHealthPlayerAvatars,
           expectedRecord: window.__49ersDiagnostics.getState().appData.meta.teamRecord,
           hasOpponentHealthPreview:
             matchupText.includes(window.__49ersDiagnostics.getState().appData.scheduleMatchup.upcomingMatchup.oppName) &&
@@ -1079,7 +1086,8 @@ async function main() {
       assert(homeInfo.bannerPresent === false, 'Phase banner must be removed from DOM');
       assert(homeInfo.hasCustomize === false && homeInfo.hasReorderBar === false, 'Reorder bar & Customize Order must be removed from Home');
       assert(homeInfo.homeHeaderNeutralBadges === 0, `Expected 0 redundant neutral badges in Home card headers, got ${homeInfo.homeHeaderNeutralBadges}`);
-      assert(homeInfo.matchupPlayerAvatars === 0, `Expected 0 player avatars in Home Upcoming Matchup box, got ${homeInfo.matchupPlayerAvatars}`);
+      assert(homeInfo.matchupNonHealthPlayerAvatars === 0, `Expected 0 player avatars in Home Upcoming Matchup header/scoreboard outside Opponent Health, got ${homeInfo.matchupNonHealthPlayerAvatars}`);
+      assert(homeInfo.oppHealthAvatars === homeInfo.oppHealthRows, `Expected 1 player avatar per Home Opponent Health row (${homeInfo.oppHealthRows}), got ${homeInfo.oppHealthAvatars}`);
       assert(homeInfo.navSvgCount === 5, `Expected 5 SVG icons in bottom nav, got ${homeInfo.navSvgCount}`);
       assert(homeInfo.cardBadgeSvgCount === 6, `Expected tighter 6 SVG card icon badges on Home Dashboard, got ${homeInfo.cardBadgeSvgCount}`);
       const expectedDefaultHomeBlocks = [

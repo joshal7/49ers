@@ -12064,7 +12064,13 @@ test('Salient Visual Media Engine: CDN resize transforms, 4-tier visual resoluti
   assert.ok(renderedHomeCompact.includes('data-home-section="top_wire"'), 'Home Compact mode must keep unified Top 4 Wire strip');
   assert.ok(renderedHome.includes('home-pod-art-stack'), 'Home Audio & AI card must render overlapping Beat Podcast show artwork');
   const homeMatchupMatch = renderedHome.match(/data-dashboard-block="upcoming_matchup"[\s\S]*?<\/article>/);
-  assert.ok(homeMatchupMatch && !homeMatchupMatch[0].includes('player-avatar'), 'Home Upcoming Matchup must preserve 0 player avatars');
+  const homeMatchupHeaderOnly = homeMatchupMatch
+    ? homeMatchupMatch[0].split('data-home-opp-health-section')[0]
+    : '';
+  assert.ok(
+    homeMatchupMatch && !homeMatchupHeaderOnly.includes('player-avatar'),
+    'Home Upcoming Matchup header/scoreboard must preserve 0 player avatars outside Opponent Health rows'
+  );
 });
 
 await testAsync(
@@ -36332,6 +36338,86 @@ await testAsync(
     });
     assert.ok(homeHtmlClear.includes('data-home-health-all-clear'), 'Home Team Health must render clean all-clear state when 0 players < 85%');
 
+    // Home Opponent Health visual & functional parity with Home Team Health rows
+    const renderedHomeOppHealthRows = (homeHtml7.match(/data-home-opp-health-row/g) || []).length;
+    assert.equal(renderedHomeOppHealthRows, 5, `Home Opponent Health must render all 5 opponent rows < 85% with data-home-opp-health-row, got ${renderedHomeOppHealthRows}`);
+    const homeOppParityData = {
+      ...homeDataWith7,
+      scheduleMatchup: {
+        ...homeDataWith7.scheduleMatchup,
+        upcomingMatchup: {
+          ...homeDataWith7.scheduleMatchup.upcomingMatchup,
+          week: 15,
+          oppAbbr: 'LAC',
+          oppName: 'Los Angeles Chargers',
+          opponentHealth: {
+            teamAbbr: 'LAC',
+            teamName: 'Los Angeles Chargers',
+            activeRoster: [
+              { name: 'Daiyan Henley', position: 'LB', jersey: 0, headshotUrl: 'https://a.espncdn.com/i/headshots/nfl/players/full/4361529.png' }
+            ],
+            injuryReport: [
+              {
+                playerId: '4430027',
+                name: 'Kimani Vidal',
+                position: 'RB',
+                injuryType: 'Knee',
+                headshotUrl: 'https://a.espncdn.com/i/headshots/nfl/players/full/4430027.png',
+                wed: 'DNP',
+                thu: 'LP',
+                fri: '-',
+                playProbabilityPct: 68,
+                priorDayPlayProbabilityPct: 42,
+                playBadgeLabel: '68% • GTD'
+              },
+              {
+                playerId: '4361529',
+                name: 'Daiyan Henley',
+                position: 'LB',
+                injuryType: 'Knee',
+                isIrReturnWindow: true,
+                playProbabilityPct: 45,
+                playBadgeLabel: '45% • Long Shot'
+              }
+            ],
+            irReserve: []
+          }
+        }
+      }
+    };
+    const homeOppParityHtml = renderHomeDashboardHtml({
+      orderedBlocks: [{ id: 'upcoming_matchup', title: 'Upcoming Matchup', category: 'core' }],
+      appData: homeOppParityData,
+      nowMs: tueNowMs
+    });
+    assert.ok(homeOppParityHtml.includes('data-home-opp-health-section'), 'Home Upcoming Matchup must render unified opponent health section');
+    assert.ok(homeOppParityHtml.includes('class="home-health-list" data-home-opp-health-list'), 'Home Opponent Health must use shared .home-health-list');
+    assert.equal((homeOppParityHtml.match(/class="home-health-row is-clickable"/g) || []).length, 2, 'Home Opponent Health rows must use shared clickable .home-health-row cards');
+    assert.ok(!homeOppParityHtml.includes('opp-inline-player-btn'), 'Home Opponent Health rows must use whole-row click triggers rather than dotted inline buttons');
+    assert.equal((homeOppParityHtml.match(/class="player-avatar(?:\s|")/g) || []).length, 2, 'Home Opponent Health rows must render 28px player avatars matching Team Health');
+    assert.ok(homeOppParityHtml.includes('4430027.png') && homeOppParityHtml.includes('4361529.png'), 'Home Opponent Health avatars must resolve headshots directly and from activeRoster fallback');
+    assert.ok(homeOppParityHtml.includes('data-opp-health-delta') && homeOppParityHtml.includes('DNP→LP'), 'Home Opponent Health rows must render practice trajectory delta chips matching Team Health');
+    assert.ok(homeOppParityHtml.includes('data-ir-name-tag'), 'Home Opponent Health rows must render inline IR badge for IR return-window players');
+
+    const homeOppClearHtml = renderHomeDashboardHtml({
+      orderedBlocks: [{ id: 'upcoming_matchup', title: 'Upcoming Matchup', category: 'core' }],
+      appData: {
+        ...homeOppParityData,
+        scheduleMatchup: {
+          ...homeOppParityData.scheduleMatchup,
+          upcomingMatchup: {
+            ...homeOppParityData.scheduleMatchup.upcomingMatchup,
+            opponentHealth: {
+              ...homeOppParityData.scheduleMatchup.upcomingMatchup.opponentHealth,
+              injuryReport: []
+            }
+          }
+        }
+      },
+      nowMs: tueNowMs
+    });
+    assert.ok(homeOppClearHtml.includes('data-home-opp-health-all-clear'), 'Home Opponent Health must render clean all-clear subcard when 0 opponent players < 85%');
+
     // 6. Dynamic Practice Day Column Labels across Thursday/Sunday/Monday/Saturday kickoffs
     assert.equal(resolvePracticeDayColumnLabels('2026-12-18T01:15:00Z').headerText, 'M / T / W', 'Thursday Night kickoff must display M / T / W');
     assert.equal(resolvePracticeDayColumnLabels('2026-12-13T21:25:00Z').headerText, 'W / T / F', 'Sunday kickoff must display W / T / F');
@@ -37542,6 +37628,48 @@ await testAsync(
     const ticks = [...html.matchAll(/class="ux-chart-axis">(W\d+)<\/text>/g)].map(m => m[1]);
     assert.ok(ticks.includes('W1') && ticks.includes('W14') && ticks.includes('W18'), `Expected W1/W14/W18 ticks, got ${ticks.join(',')}`);
     assert.ok(!ticks.includes('W17'), `W17 tick must be suppressed next to W18 to avoid overlap, got ${ticks.join(',')}`);
+  }
+);
+
+await testAsync(
+  'renderDailyTopNewsBriefHtml never attaches a static podcast Listen/Playing button to the Top News Brief',
+  async () => {
+    const { renderDailyTopNewsBriefHtml } = await import('../src/views/newsView.js');
+    const stalePod = {
+      id: 'ep-week9-raiders-film',
+      title: "Week 9 Trench & Scheme Preview: Bosa + Buckner Debut vs. Klint Kubiak's Raiders",
+      durationSec: 166
+    };
+    const mockBrief = {
+      id: 'daily-2026-12-16',
+      headline: 'NFC Top-Seed 49ers Manage Short-Week Injuries Ahead of Thursday Night Clash with Chargers',
+      generatedAt: '2026-12-16T01:00:00Z',
+      bullets: [
+        'Lenoir Knee Injury: Cornerback Deommodore Lenoir missed practice Tuesday with an MCL sprain.'
+      ],
+      sources: []
+    };
+    const mockApp = {
+      podcastIndex: { episodes: [stalePod] },
+      roster: { players: [] },
+      news: { rawStream: [], dailyTopNewsBrief: mockBrief }
+    };
+
+    for (const asSubcard of [true, false]) {
+      const html = renderDailyTopNewsBriefHtml(mockBrief, {
+        rawStream: [],
+        appData: mockApp,
+        asSubcard,
+        listenEpisode: stalePod,
+        audioState: { isPlaying: true, episode: stalePod },
+        nowMs: Date.parse('2026-12-16T15:00:00Z')
+      });
+      assert.ok(html.includes('data-daily-news-brief="daily-2026-12-16"'), 'Must render Top News Brief card');
+      assert.ok(html.includes('data-daily-brief-age'), 'Must keep upper-right relative age timestamp');
+      assert.ok(!html.includes('brief-listen-pill'), 'Top News Brief must NEVER render a podcast listen/playing pill');
+      assert.ok(!html.includes('play-podcast-episode'), 'Top News Brief must NEVER bind play-podcast-episode');
+      assert.ok(!html.includes('ep-week9-raiders-film'), 'Top News Brief must NEVER reference an unrelated static podcast episode');
+    }
   }
 );
 

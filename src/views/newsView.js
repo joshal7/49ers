@@ -375,8 +375,6 @@ export function renderDailyTopNewsBriefHtml(
     appData = null,
     asSubcard = false,
     readKeysSet = null,
-    listenEpisode = null,
-    audioState = null,
     nowMs = Date.now()
   } = {}
 ) {
@@ -566,19 +564,6 @@ export function renderDailyTopNewsBriefHtml(
       `
       : '';
 
-  const effectiveListenEp = listenEpisode?.id ? listenEpisode : appData?.podcastIndex?.episodes?.[0] || null;
-  const isPlayingBriefEp = Boolean(effectiveListenEp?.id && audioState?.isPlaying && audioState?.episode?.id === effectiveListenEp.id);
-  const briefDurMin = effectiveListenEp?.durationSec ? Math.max(1, Math.round(effectiveListenEp.durationSec / 60)) : null;
-  const listenPillHtml = effectiveListenEp?.id
-    ? `<button type="button" class="brief-listen-pill ${isPlayingBriefEp ? 'is-playing' : ''}"
-               data-action="${isPlayingBriefEp ? 'toggle-mini-play' : 'play-podcast-episode'}"
-               data-episode-id="${esc(effectiveListenEp.id)}"
-               title="${isPlayingBriefEp ? 'Pause audio briefing' : `Listen to ${esc(effectiveListenEp.title || 'Auto Podcast')}`}">
-         ${iconSvg(isPlayingBriefEp ? 'pause' : 'play', 10)}
-         <span>${isPlayingBriefEp ? 'Playing' : briefDurMin ? `Listen · ${briefDurMin}m` : 'Listen'}</span>
-       </button>`
-    : '';
-
   return `
     <${tagName} class="${outerCls}" data-daily-news-brief="${esc(brief.id || 'daily')}" data-brief-gen="${esc(brief.generatedAt || '')}" data-brief-headline="${esc(String(brief.headline || '').slice(0, 80))}">
       <div class="daily-brief-head">
@@ -586,10 +571,7 @@ export function renderDailyTopNewsBriefHtml(
           <div class="card-eyebrow">Top News Brief</div>
           <h3 class="card-title daily-brief-headline">${escJargon(brief.headline || `${getActiveTeamConfig().nickname} Daily Briefing`, { maxTerms: 6, maxPlayers: 3, seenKeys: seenJargon })}</h3>
         </div>
-        <div class="daily-brief-head-right">
-          ${listenPillHtml}
-          <span class="mono daily-brief-age" data-daily-brief-age data-published-at="${esc(brief.generatedAt || '')}" title="${esc(briefAgeTooltip || `Generated ${brief.generatedAt || ''}`)}">${esc(ageTiny)}</span>
-        </div>
+        <span class="mono daily-brief-age" data-daily-brief-age data-published-at="${esc(brief.generatedAt || '')}" title="${esc(briefAgeTooltip || `Generated ${brief.generatedAt || ''}`)}">${esc(ageTiny)}</span>
       </div>
       ${briefHeroHtml}
       <ul class="brief-bullets coaching-bullets daily-brief-bullets">
@@ -1932,14 +1914,11 @@ export function renderNewsViewHtml({
         `
         : '';
 
-    const briefListenEp = (Array.isArray(allEpisodes) && allEpisodes.length > 0 ? allEpisodes[0] : appData?.podcastIndex?.episodes?.[0]) || null;
     const briefHtml = renderDailyTopNewsBriefHtml(dailyBrief, {
       rawStream: teamScopedPrioritizedRaw,
       appData,
       asSubcard: false,
       readKeysSet,
-      listenEpisode: briefListenEp,
-      audioState,
       nowMs
     });
 

@@ -68,7 +68,10 @@ import {
 } from '../engine/gameDayRosterEngine.js';
 import {
   HOME_HEALTH_CONCERN_THRESHOLD_PCT,
+  canonicalOpponentHealthSnapshotKey,
+  computeOpponentPriorDayPlayProbability,
   computeTeamHealthSummary,
+  isMidWeekHealthyAdditionRow,
   selectHomeHealthConcernRows
 } from '../engine/injuryProbabilityModel.js';
 import {
@@ -170,6 +173,45 @@ export function renderHomeDashboardHtml({
     .join('');
 
   return `<div class="dashboard-grid${gameDayElevated ? ' is-gameday-elevated' : ''}">${cardsHtml}</div>`;
+}
+
+function renderHomeHealthRowHtml({
+  player,
+  avatarPlayer = player,
+  rowAttrs = '',
+  nameHtml = '',
+  delta = null,
+  deltaExtraAttrs = '',
+  rowDataAttr = 'data-home-health-row'
+}) {
+  const isIrRow =
+    player?.rosterBucket === 'ir' ||
+    Boolean(player?.isIrReturnWindow) ||
+    Boolean(player?.isRecentIrPlacement);
+  const irTagHtml = isIrRow
+    ? ' <span class="badge badge-danger mono ir-inline-tag" data-ir-name-tag>IR</span>'
+    : '';
+  const deltaChipHtml = delta
+    ? `<span class="delta-chip ${delta.tone} mono" data-health-delta${deltaExtraAttrs ? ` ${deltaExtraAttrs}` : ''} title="${esc(delta.tooltipLabel || delta.displayLabel)}">${esc(delta.displayLabel)}</span>`
+    : '';
+  const isClickable = Boolean(rowAttrs);
+  const injuryMeta = [player?.position, player?.injuryType || player?.gameStatus || 'Undisclosed']
+    .filter(Boolean)
+    .join(' • ');
+  return `
+    <div class="home-health-row${isClickable ? ' is-clickable' : ''}"${isClickable ? ` role="button" tabindex="0" ${rowAttrs}` : ''} ${rowDataAttr}>
+      <div class="home-health-row-left">
+        ${renderPlayerAvatarHtml(avatarPlayer, 28)}
+        <span class="home-health-row-name">
+          ${nameHtml || `<strong>${esc(player?.name || '')}</strong>`}${irTagHtml}${injuryMeta ? ` <span class="home-health-row-meta">(${esc(injuryMeta)})</span>` : ''}
+        </span>
+      </div>
+      <span class="home-health-row-right">
+        ${deltaChipHtml}
+        <span class="badge ${playProbBadgeClass(player?.playProbabilityPct, player)} mono">${esc(player?.playBadgeLabel || '')}</span>
+      </span>
+    </div>
+  `;
 }
 
 const HOME_CARD_CTA_LABELS = {
@@ -379,15 +421,12 @@ function renderSingleDashboardCard({
             </div>`
           : '';
 
-      const listenBriefEpisode = (Array.isArray(allEpisodes) && allEpisodes.length > 0 ? allEpisodes[0] : appData?.podcastIndex?.episodes?.[0]) || null;
       const homeDailyBriefHtml = renderDailyTopNewsBriefHtml(dailyBrief, {
         rawStream: prioritizedHomeStream,
         appData,
         nowMs: nowHomeMs,
         asSubcard: true,
-        readKeysSet,
-        listenEpisode: listenBriefEpisode,
-        audioState
+        readKeysSet
       });
 
       bodyHtml = `
@@ -545,8 +584,8 @@ function renderSingleDashboardCard({
                </div>`
             : ''
         }
-        <div class="subcard-panel" style="font-size:12px">
-          <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:${oppInj.length ? '5px' : '0'}">
+        <div class="home-opp-health-section" data-home-opp-health-section>
+          <div class="home-opp-health-head">
             ${(() => {
               const oppHealthCrossAttrs = buildCrossTeamLinkAttrs(um.oppAbbr || '', {
                 tab: 'season',
@@ -564,32 +603,88 @@ function renderSingleDashboardCard({
           </div>
           ${
             oppInj.length
-              ? `<div style="display:flex;flex-direction:column;gap:4px">
+              ? (() => {
+                  const oppTeamMeta = resolveNflTeamMeta(um.oppAbbr || '');
+                  const expectedOppKey =
+                    um.week && um.oppAbbr ? `${um.week}:${String(um.oppAbbr).trim().toUpperCase()}` : null;
+                  const oppSnapObj = userPrefs?.deltaSnapshots || {};
+                  const oppSnapValid =
+                    !expectedOppKey || !oppSnapObj.oppHealthKey || oppSnapObj.oppHealthKey === expectedOppKey;
+                  const oppSnapMap = oppSnapValid && !oppGameDay?.isActive ? oppSnapObj.oppHealthByPlayer || {} : {};
+                  const oppAvatarMetaByName = new Map();
+                  for (const ap of oppActivePool) {
+                    const k = String(ap?.name || '').trim().toLowerCase();
+                    if (!k) continue;
+                    const existing = oppAvatarMetaByName.get(k);
+                    if (!existing || (!existing.headshotUrl && ap.headshotUrl)) {
+                      oppAvatarMetaByName.set(k, {
+                        headshotUrl: ap.headshotUrl || existing?.headshotUrl || '',
+                        jersey: ap.jersey ?? existing?.jersey ?? null
+                      });
+                    }
+                  }
+                  return `<div class="home-health-list" data-home-opp-health-list data-health-threshold-pct="${HOME_HEALTH_CONCERN_THRESHOLD_PCT}">
                   ${oppInj
                     .map(op => {
-                      const oppTeamMeta = resolveNflTeamMeta(um.oppAbbr || '');
                       const oppPid = extractEspnPlayerIdFromRecord(op);
                       const oppTrigger = oppTeamMeta && op.name
                         ? `data-action="open-opponent-player-sheet" data-opp-team="${esc(oppTeamMeta.abbr)}"${oppPid ? ` data-opp-player-id="${esc(oppPid)}"` : ''} data-opp-player-name="${esc(op.name)}"${op.position ? ` data-opp-player-pos="${esc(op.position)}"` : ''}${op.espnUrl ? ` data-opp-espn-url="${esc(sanitizeExternalUrl(op.espnUrl, '') || '')}"` : ''}`
                         : '';
-                      return `
-                    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
-                      <span style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">
-                        ${
-                          oppTrigger
-                            ? `<button type="button" class="inline-player-link opp-inline-player-btn" ${oppTrigger}><strong>${esc(op.name)}</strong></button>`
-                            : op.espnUrl
-                              ? `<a href="${esc(op.espnUrl)}" target="_blank" rel="noopener noreferrer" class="ext-link"><strong>${esc(op.name)}</strong></a>`
-                              : `<strong>${esc(op.name)}</strong>`
-                        } <span style="color:var(--text-muted)">(${esc(op.position)} • ${esc(op.injuryType)})</span>
-                      </span>
-                      <span class="badge ${playProbBadgeClass(op.playProbabilityPct, op)} mono">${esc(op.playBadgeLabel)}</span>
-                    </div>
-                  `;
+                      const oppKey = canonicalOpponentHealthSnapshotKey(op, um.oppAbbr || 'OPP');
+                      const isResolvedGameDayBadge = /in \(active\)|out \(inactive\)/i.test(
+                        String(op.playBadgeLabel || '')
+                      );
+                      const resolvedPriorDayPct =
+                        op.priorDayPlayProbabilityPct !== null && op.priorDayPlayProbabilityPct !== undefined
+                          ? op.priorDayPlayProbabilityPct
+                          : computeOpponentPriorDayPlayProbability(op, {
+                              currentWeek: um.week || null,
+                              kickoffIso: um.kickoffIso || um.dateIso || ''
+                            });
+                      const resolvedMidWeekAdd =
+                        typeof op.isMidWeekAdditionDelta === 'boolean'
+                          ? op.isMidWeekAdditionDelta
+                          : isMidWeekHealthyAdditionRow(op);
+                      const oppDelta =
+                        oppGameDay?.isActive || isResolvedGameDayBadge
+                          ? null
+                          : computePracticeTrajectoryDelta(
+                              resolvedPriorDayPct !== null && resolvedPriorDayPct !== undefined
+                                ? {
+                                    ...op,
+                                    priorDayPlayProbabilityPct: resolvedPriorDayPct,
+                                    isMidWeekAdditionDelta: resolvedMidWeekAdd
+                                  }
+                                : op,
+                              oppKey ? oppSnapMap[oppKey] || null : null
+                            );
+                      const poolAvatarMeta = oppAvatarMetaByName.get(String(op.name || '').trim().toLowerCase());
+                      const avatarPlayer =
+                        op.headshotUrl || !poolAvatarMeta
+                          ? op
+                          : {
+                              ...op,
+                              headshotUrl: op.headshotUrl || poolAvatarMeta.headshotUrl || '',
+                              jersey: op.jersey ?? poolAvatarMeta.jersey ?? null
+                            };
+                      const fallbackNameHtml =
+                        !oppTrigger && op.espnUrl
+                          ? `<a href="${esc(sanitizeExternalUrl(op.espnUrl, '#'))}" target="_blank" rel="noopener noreferrer" class="ext-link"><strong>${esc(op.name)}</strong></a>`
+                          : `<strong>${esc(op.name)}</strong>`;
+                      return renderHomeHealthRowHtml({
+                        player: op,
+                        avatarPlayer,
+                        rowAttrs: oppTrigger,
+                        nameHtml: fallbackNameHtml,
+                        delta: oppDelta,
+                        deltaExtraAttrs: 'data-opp-health-delta',
+                        rowDataAttr: 'data-home-opp-health-row'
+                      });
                     })
                     .join('')}
-                </div>`
-              : `<div style="font-size:11.5px;color:var(--text-muted);margin-top:3px">Active starters cleared (${homeOppSummary.activeStartersHealthy}/${homeOppSummary.totalStarters}) • ${homeOppSummary.irCount} on IR</div>`
+                </div>`;
+                })()
+              : `<div class="subcard-panel" style="font-size:12px;color:var(--text-muted)" data-home-opp-health-all-clear>Active starters cleared (${homeOppSummary.activeStartersHealthy}/${homeOppSummary.totalStarters}) • ${homeOppSummary.irCount} on IR</div>`
           }
         </div>
       `;
@@ -619,31 +714,16 @@ function renderSingleDashboardCard({
         : 0;
       bodyHtml = pr.length > 0
         ? `
-        <div style="display:flex;flex-direction:column;gap:6px" data-home-health-list data-health-threshold-pct="${HOME_HEALTH_CONCERN_THRESHOLD_PCT}">
+        <div class="home-health-list" data-home-health-list data-health-threshold-pct="${HOME_HEALTH_CONCERN_THRESHOLD_PCT}">
           ${pr
             .map(p => {
               const delta = computePracticeTrajectoryDelta(p, healthSnapMap[String(p.playerId)] || null);
-              const deltaChipHtml = delta
-                ? `<span class="delta-chip ${delta.tone} mono" data-health-delta title="${esc(delta.tooltipLabel || delta.displayLabel)}">${esc(delta.displayLabel)}</span>`
-                : '';
-              return `
-            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:12.5px;padding:6px 9px;border-radius:9px;background:var(--bg-card-alt);border:1px solid var(--border-subtle);cursor:pointer" data-action="open-player-sheet" data-player-id="${esc(p.playerId)}" data-home-health-row>
-              <div style="display:flex;align-items:center;gap:8px;min-width:0">
-                ${renderPlayerAvatarHtml(p, 28)}
-                <span style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">
-                  <strong>${esc(p.name)}</strong>${
-                    p.rosterBucket === 'ir' || p.isIrReturnWindow || p.isRecentIrPlacement
-                      ? ' <span class="badge badge-danger mono ir-inline-tag" data-ir-name-tag>IR</span>'
-                      : ''
-                  } <span style="color:var(--text-muted)">(${esc(p.position)} • ${esc(p.injuryType)})</span>
-                </span>
-              </div>
-              <span style="display:inline-flex;align-items:center;gap:5px;flex-shrink:0">
-                ${deltaChipHtml}
-                <span class="badge ${playProbBadgeClass(p.playProbabilityPct, p)} mono">${esc(p.playBadgeLabel)}</span>
-              </span>
-            </div>
-          `;
+              return renderHomeHealthRowHtml({
+                player: p,
+                rowAttrs: `data-action="open-player-sheet" data-player-id="${esc(p.playerId)}"`,
+                delta,
+                rowDataAttr: 'data-home-health-row'
+              });
             })
             .join('')}
         </div>
