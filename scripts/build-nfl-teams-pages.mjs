@@ -85,11 +85,18 @@ export function buildNflTeamsPagesDist() {
   };
   fs.writeFileSync(path.join(DIST, '_routes.json'), JSON.stringify(routesJson, null, 2) + '\n', 'utf8');
 
-  // 6. `_headers` for fresh 60s JSON caching + CORS on `/data/*`, portal icons caching & defense-in-depth key-sync CSP
+  // 6. `_headers` for zero-staleness SW & module revalidation, fresh edge-cached `/data/*` JSON + CORS,
+  //    portal icons caching & defense-in-depth key-sync CSP
   const keySyncCsp = buildKeySyncCspHeader();
   const headersTxt = [
+    '/sw.js',
+    '  Cache-Control: no-cache, no-store, must-revalidate',
+    '',
+    '/src/*',
+    '  Cache-Control: public, max-age=0, must-revalidate',
+    '',
     '/data/*',
-    '  Cache-Control: public, max-age=60, stale-while-revalidate=300',
+    '  Cache-Control: public, max-age=0, s-maxage=60, must-revalidate',
     '  Access-Control-Allow-Origin: *',
     '',
     '/icons/*',

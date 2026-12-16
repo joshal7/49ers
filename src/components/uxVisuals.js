@@ -570,7 +570,6 @@ export function renderLeagueEpaQuadrantSvg(
       <div class="epa-quadrant-head">
         <div>
           <span class="sub-label" style="margin:0">32-Team ${usePpg ? 'Scoring vs. Defense' : 'EPA Efficiency'} Tiers</span>
-          <div class="epa-quadrant-sub">${isDegenerateZero ? 'Awaiting regular-season game totals • Top-right = Contenders' : 'Tap any team logo to inspect • Top-right = Contenders'}</div>
         </div>
         <div class="segmented-control compact-seg epa-quad-toggle" role="group" aria-label="Quadrant Metric">
           <button type="button" class="pill-btn seg-btn ${!usePpg ? 'active' : ''}" data-action="set-stats-quadrant-mode" data-quad-mode="epa">EPA/Gm</button>
@@ -692,7 +691,6 @@ export function renderPowerRankingsTrackHtml(pwr = {}) {
     <div class="pwr-range-track-wrap" data-power-range-track="true">
       <div class="pwr-range-scale mono">
         <span>#1</span>
-        <span>Range #${best}${worst > best ? `–#${worst}` : ''} across ${sources.length} outlets</span>
         <span>#32</span>
       </div>
       <div class="pwr-range-bar">
@@ -1025,7 +1023,7 @@ export function renderPlayerCompareSheetHtml({
         ${renderPlayerAvatarHtml(playerA, 42)}
         <div style="min-width:0">
           <div style="font-weight:800;font-size:14px">${esc(playerA.name)}</div>
-          <div style="font-size:11.5px;color:var(--text-secondary)">${esc(playerA.position)} · ${esc(teamA)} — pick a teammate or any NFL player below for 1v1 VS stats &amp; overlaid radar.</div>
+          <div style="font-size:11.5px;color:var(--text-secondary)">${esc(playerA.position)} · ${esc(teamA)} — pick any NFL player below to compare.</div>
         </div>
       </div>
       ${pickerHtml}
@@ -1664,7 +1662,7 @@ export function renderTacticalDepthFieldHtml(unit = {}, { depthMode = 'projected
           </div>
         </div>
       `
-          : `<div class="tactical-field-hint mono">Tap any starter node to inspect backups or open player dossier</div>`
+          : `<div class="tactical-field-hint mono">Tap any starter to view backups</div>`
       }
     </div>
   `;

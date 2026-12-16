@@ -3283,17 +3283,18 @@ await testAsync(
       assert.equal(appMock.health.practiceReport[0].thu, '-', 'Poisoned legacy thu=LP must NOT restore onto practiceReport');
       assert.equal(appMock.health.practiceReport[1].fri, '-', 'Poisoned v3 premature fri=FP must NOT restore onto practiceReport');
 
-      // Now persist legitimate v6 snapshot (with estimatedSlots) and confirm v6 round-trip works
+      // Now persist legitimate v7 snapshot (with estimatedSlots) and confirm v7 round-trip works
+      const activePracticeKey = 'joshal_49ers_weekly_practice_v7';
       appMock.health.practiceReport[0].thu = 'LP';
       appMock.health.practiceReport[0].estimatedSlots = { wed: false, thu: true, fri: false };
       appMock.roster.players[0].health.thu = 'LP';
       appMock.roster.players[0].health._estimatedSlots = { wed: false, thu: true, fri: false };
       persistWeeklyPracticeSnapshot(appMock);
-      assert.equal(memStore.has('joshal_49ers_weekly_practice_v6'), true, 'Legitimate snapshot must persist under v6 cache key');
+      assert.equal(memStore.has(activePracticeKey), true, 'Legitimate snapshot must persist under active weeklyPractice cache key');
       assert.equal(
-        JSON.parse(memStore.get('joshal_49ers_weekly_practice_v6')).sf.mikeevans.estimatedSlots.thu,
+        JSON.parse(memStore.get(activePracticeKey)).sf.mikeevans.estimatedSlots.thu,
         true,
-        'v6 cache must persist estimatedSlots flag for provisional beat observations'
+        'Active practice cache must persist estimatedSlots flag for provisional beat observations'
       );
 
       appMock.roster.players[0].health.thu = '-';
@@ -3301,20 +3302,20 @@ await testAsync(
       appMock.health.practiceReport[0].thu = '-';
       appMock.health.practiceReport[0].estimatedSlots = {};
       hydrateCachedWeeklyPracticeAndInactives(appMock);
-      assert.equal(appMock.roster.players[0].health.thu, 'LP', 'Legitimate v6 snapshot must restore cleanly on reload');
-      assert.equal(appMock.roster.players[0].health._estimatedSlots.thu, true, 'v6 restore must preserve estimatedSlots.thu=true');
-      assert.equal(appMock.health.practiceReport[0].estimatedSlots.thu, true, 'v6 restore must preserve practiceReport estimatedSlots.thu=true');
+      assert.equal(appMock.roster.players[0].health.thu, 'LP', 'Legitimate snapshot must restore cleanly on reload');
+      assert.equal(appMock.roster.players[0].health._estimatedSlots.thu, true, 'Restore must preserve estimatedSlots.thu=true');
+      assert.equal(appMock.health.practiceReport[0].estimatedSlots.thu, true, 'Restore must preserve practiceReport estimatedSlots.thu=true');
 
-      // Once official Thursday report posts, official value must overwrite Est and clear estimatedSlots.thu in v6 cache
+      // Once official Thursday report posts, official value must overwrite Est and clear estimatedSlots.thu in cache
       appMock.health._officialCoveredSlots = { wed: true, thu: true, fri: false };
       appMock.health.practiceReport[0].thu = 'DNP';
       appMock.health.practiceReport[0].estimatedSlots = { wed: false, thu: false, fri: false };
       persistWeeklyPracticeSnapshot(appMock);
-      const upgradedCache = JSON.parse(memStore.get('joshal_49ers_weekly_practice_v6')).sf.mikeevans;
-      assert.equal(upgradedCache.thu, 'DNP', 'Official Thursday value must overwrite earlier Est LP in v6 cache');
-      assert.equal(upgradedCache.estimatedSlots.thu, false, 'Official Thursday value must clear estimatedSlots.thu in v6 cache');
+      const upgradedCache = JSON.parse(memStore.get(activePracticeKey)).sf.mikeevans;
+      assert.equal(upgradedCache.thu, 'DNP', 'Official Thursday value must overwrite earlier Est LP in cache');
+      assert.equal(upgradedCache.estimatedSlots.thu, false, 'Official Thursday value must clear estimatedSlots.thu in cache');
 
-      // Authoritative official report must prune omitted healthy players from v6 cache instead of retaining them forever
+      // Authoritative official report must prune omitted healthy players from cache instead of retaining them forever
       appMock.health.practiceReport.push({
         playerId: '4241464',
         name: 'Mac Jones',
@@ -3327,15 +3328,15 @@ await testAsync(
         playProbabilityPct: 20
       });
       persistWeeklyPracticeSnapshot(appMock);
-      assert.ok(JSON.parse(memStore.get('joshal_49ers_weekly_practice_v6')).sf.macjones, 'Pre-official cache temporarily held Mac Jones');
+      assert.ok(JSON.parse(memStore.get(activePracticeKey)).sf.macjones, 'Pre-official cache temporarily held Mac Jones');
 
       appMock.health.practiceReport = appMock.health.practiceReport.filter(r => r.name !== 'Mac Jones');
       appMock.health._hasLiveOfficialCurrentWeekSfReport = true;
       persistWeeklyPracticeSnapshot(appMock);
       assert.equal(
-        Boolean(JSON.parse(memStore.get('joshal_49ers_weekly_practice_v6')).sf.macjones),
+        Boolean(JSON.parse(memStore.get(activePracticeKey)).sf.macjones),
         false,
-        'Authoritative official club report omitting Mac Jones must evict him from v6 weekly practice cache'
+        'Authoritative official club report omitting Mac Jones must evict him from weekly practice cache'
       );
     } finally {
       globalThis.window = prevWin;
@@ -4152,6 +4153,57 @@ test(
 
     const sheetHtmlOfficial = renderPlayerDossierSheetHtml({ player: deeboPlayer, activeTab: 'health', rawStream: [], appData: mockApp });
     assert.ok(!sheetHtmlOfficial.includes('Est LP'), 'Player Sheet Health tab must drop "Est" prefix once official report posts');
+  }
+);
+
+test(
+  'Mobile PWA & HTTP caching freshness invariants: non-blocking SW install, stale /src purge, HTML SWR self-heal, CDN headers & separate focus/visibility resume tracking',
+  () => {
+    const swSrc = fs.readFileSync(path.join(rootDir, 'sw.js'), 'utf8');
+    const appSrc = fs.readFileSync(path.join(rootDir, 'src/app.js'), 'utf8');
+    const pagesBuilderSrc = fs.readFileSync(path.join(rootDir, 'scripts/build-nfl-teams-pages.mjs'), 'utf8');
+    const workerSrc = fs.readFileSync(path.join(rootDir, 'worker/nfl-teams-worker.js'), 'utf8');
+    const liveStatsSrc = fs.readFileSync(path.join(rootDir, 'src/services/liveStatsService.js'), 'utf8');
+
+    assert.ok(
+      swSrc.includes('TEAM_ICON_ASSETS') &&
+        swSrc.includes('[...CORE_ASSETS, ...TEAM_ICON_ASSETS]') &&
+        !swSrc.includes("gemini-key-walkthrough.gif'"),
+      'sw.js install must precache lightweight code shell + tiny icons only (never stall skipWaiting on 11 dynamic JSON feeds or large GIF)'
+    );
+    assert.ok(
+      swSrc.includes('purgeStaleSrcFromActiveCache') &&
+        swSrc.includes("msgType === 'SKIP_WAITING'") &&
+        swSrc.includes("msgType === 'PURGE_STALE_SRC_CACHE'"),
+      'sw.js must immediately purge stale /src/* cache on deploy mismatch and honor SKIP_WAITING / PURGE_STALE_SRC_CACHE messages'
+    );
+    assert.ok(
+      swSrc.includes('FAST_CACHED_HTML_TIMEOUT_MS') &&
+        swSrc.includes('isNavigation && isRootHtmlPath && rootHtmlCacheKey'),
+      'sw.js must give HTML navigations a mobile-safe timeout and background-refresh rootHtmlCacheKey on cache fallback'
+    );
+    assert.ok(
+      pagesBuilderSrc.includes("'/sw.js'") &&
+        pagesBuilderSrc.includes('Cache-Control: no-cache, no-store, must-revalidate') &&
+        pagesBuilderSrc.includes("'/src/*'") &&
+        pagesBuilderSrc.includes('Cache-Control: public, max-age=0, s-maxage=60, must-revalidate'),
+      'Cloudflare Pages _headers must prevent browser HTTP caching of /sw.js, /src/*, and /data/* while keeping 60s CDN s-maxage on /data/*'
+    );
+    assert.ok(
+      workerSrc.includes('public, max-age=0, s-maxage=${edgeTtlSec}, must-revalidate'),
+      'Edge Worker handleCachedEdgeGet must prevent double-caching in mobile Safari HTTP cache via max-age=0, s-maxage=N'
+    );
+    assert.ok(
+      appSrc.includes('lastLightResumeMs') &&
+        appSrc.includes('lastFullResumeMs') &&
+        appSrc.includes('event?.persisted') &&
+        appSrc.includes("postMessage?.({ type: 'PURGE_STALE_SRC_CACHE' })"),
+      'app.js must track light vs full resume separately, force-refresh on iOS bfcache pageshow restore, and self-heal stale SW bundle mismatches'
+    );
+    assert.ok(
+      !liveStatsSrc.includes("cache: 'default'"),
+      'liveStatsService.js must never use browser default HTTP caching for live nflverse or ESPN statistics feeds'
+    );
   }
 );
 

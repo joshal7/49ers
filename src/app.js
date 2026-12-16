@@ -20,7 +20,7 @@ import {
   setCurrentNavigationContext
 } from './services/crossTeamLinkService.js';
 
-const RUNNING_APP_ASSET_VERSION = '245';
+const RUNNING_APP_ASSET_VERSION = '247';
 
 const ACTIVE_TEAM =
   typeof window !== 'undefined' && window.location
@@ -827,7 +827,7 @@ function applyFeedDensity(density) {
 
 const SESSION_NAV_SNAPSHOT_KEY = `nfl_nav_restore_v1:${ACTIVE_TEAM.slug || '49ers'}`;
 const SESSION_NAV_SNAPSHOT_TTL_MS = 30_000;
-const SW_BACKGROUND_RESUME_RELOAD_MIN_HIDDEN_MS = 60_000;
+const SW_BACKGROUND_RESUME_RELOAD_MIN_HIDDEN_MS = 20_000;
 const VALID_NAV_TABS = new Set(['home', 'news', 'season', 'roster', 'audio']);
 const VALID_TEAM_STATS_UNITS = new Set(TEAM_STAT_UNITS_SCHEMA.map(u => u.id));
 let userNavigatedSinceBoot = false;
@@ -4257,6 +4257,7 @@ function renderSheet({ preserveScroll = false } = {}) {
       });
       const player = merged.player;
       if (eyebrow) {
+        eyebrow.hidden = false;
         eyebrow.textContent = player
           ? `${remoteCtx.teamMeta.abbr} • ${player.position} • #${player.jersey ?? '—'}`
           : `${remoteCtx.teamMeta.abbr} Dossier`;
@@ -4309,7 +4310,10 @@ function renderSheet({ preserveScroll = false } = {}) {
     } else if (state.sheetMode === 'player') {
       applyRemoteTeamThemeToSheet(null);
       const player = getPlayerById(state.sheetPlayerId);
-      if (eyebrow) eyebrow.textContent = player ? `${player.position} • #${player.jersey ?? '—'}` : 'Player Dossier';
+      if (eyebrow) {
+        eyebrow.hidden = false;
+        eyebrow.textContent = player ? `${player.position} • #${player.jersey ?? '—'}` : 'Player Dossier';
+      }
       if (title) title.textContent = player ? player.name : 'Player Dossier';
       body.innerHTML = renderPlayerDossierSheetHtml({
         player,
@@ -4341,7 +4345,10 @@ function renderSheet({ preserveScroll = false } = {}) {
       }
     } else if (state.sheetMode === 'settings') {
       applyRemoteTeamThemeToSheet(null);
-      if (eyebrow) eyebrow.textContent = 'Preferences';
+      if (eyebrow) {
+        eyebrow.textContent = '';
+        eyebrow.hidden = true;
+      }
       if (title) title.textContent = 'Settings';
       body.innerHTML = renderSettingsSheetHtml({
         userPrefs: state.prefs,
@@ -4355,7 +4362,10 @@ function renderSheet({ preserveScroll = false } = {}) {
       if (!preserveScroll) body.scrollTop = 0;
     } else if (state.sheetMode === 'search') {
       applyRemoteTeamThemeToSheet(null);
-      if (eyebrow) eyebrow.textContent = ACTIVE_TEAM.brandName;
+      if (eyebrow) {
+        eyebrow.textContent = '';
+        eyebrow.hidden = true;
+      }
       if (title) title.textContent = 'Search';
       const filteredRawItems = getFilteredRawItemsForSearch();
       body.innerHTML = renderUniversalSearchSheetHtml({
@@ -8135,7 +8145,7 @@ function hasActiveLeagueNflGame(appData, nowMs = Date.now()) {
   return false;
 }
 
-async function executeSingleWirePollPass({ manual = false, focusPlayerId = null } = {}) {
+async function executeSingleWirePollPass({ manual = false, forceFresh = false, focusPlayerId = null } = {}) {
   if (!state.appData) return;
   const gameLive = is49ersGameLiveWindow(state.appData);
   const gameCtx = resolveGameNewsContext(state.appData, Date.now());
@@ -8158,6 +8168,7 @@ async function executeSingleWirePollPass({ manual = false, focusPlayerId = null 
         : 60_000;
   const shouldCheckEspn =
     manual ||
+    forceFresh ||
     lastEspnOverlayPollMs === 0 ||
     nowMs - lastEspnOverlayPollMs >= minEspnIntervalMs;
 
@@ -8165,14 +8176,18 @@ async function executeSingleWirePollPass({ manual = false, focusPlayerId = null 
   // `completed = true`, and `upcomingMatchup.week` advance atomically with zero concurrent mutation!
   // Pass `skipPostReconcile: true` because `hydrateLiveMultiSourceBeatWire` runs immediately next and reconciles once.
   const espnChanged = shouldCheckEspn
-    ? await hydrateLiveEspnOverlay(state.appData, { skipPostReconcile: true })
+    ? await hydrateLiveEspnOverlay(state.appData, {
+        skipPostReconcile: true,
+        forceOfficialRefresh: Boolean(manual || forceFresh)
+      })
     : false;
   if (shouldCheckEspn) lastEspnOverlayPollMs = Date.now();
   const wireResult = await hydrateLiveMultiSourceBeatWire(state.appData, {
     isGameLive: gameLive || Boolean(gameCtx.postGameImmediate),
     workerBaseUrl: state.prefs?.workerBaseUrl || '',
     focusPlayerId,
-    manual
+    manual,
+    bypassCooldowns: Boolean(manual || forceFresh)
   });
   const addedTweets = Number(wireResult?.totalAdded || 0);
   const gameDayChanged = Boolean(wireResult?.gameDayChanged);
@@ -8222,7 +8237,7 @@ async function executeSingleWirePollPass({ manual = false, focusPlayerId = null 
   }
 }
 
-async function pollLowLatencyTweetAndInjuryWire(manual = false) {
+async function pollLowLatencyTweetAndInjuryWire(manual = false, { forceFresh = false } = {}) {
   if (!state.appData) return;
   const requestedFocusPlayerId =
     state.sheetMode === 'player' && !state.sheetRemoteContext && state.sheetPlayerId
@@ -8273,6 +8288,7 @@ async function pollLowLatencyTweetAndInjuryWire(manual = false) {
     try {
       await executeSingleWirePollPass({
         manual,
+        forceFresh,
         focusPlayerId: requestedFocusPlayerId
       });
 
@@ -8336,7 +8352,7 @@ function scheduleAdaptiveSubMinuteWireLoop() {
   }, nextIntervalMs);
 }
 
-async function refreshLiveFeedsInBackground(forceFull = false) {
+async function refreshLiveFeedsInBackground(forceFull = false, { forceFresh = false } = {}) {
   if (!state.appData) return;
   if (isWirePolling) {
     queuedBackgroundRefresh = {
@@ -8364,13 +8380,17 @@ async function refreshLiveFeedsInBackground(forceFull = false) {
 
     const bgGameCtx = resolveGameNewsContext(state.appData, Date.now());
     const [espnMutated, podsMutated] = await Promise.all([
-      hydrateLiveEspnOverlay(state.appData, { skipPostReconcile: true }),
+      hydrateLiveEspnOverlay(state.appData, {
+        skipPostReconcile: true,
+        forceOfficialRefresh: Boolean(forceFull || forceFresh)
+      }),
       hydrateLive49ersPodcasts(state.appData)
     ]);
     lastEspnOverlayPollMs = Date.now();
     const wireResult = await hydrateLiveMultiSourceBeatWire(state.appData, {
       isGameLive: is49ersGameLiveWindow(state.appData) || Boolean(bgGameCtx.postGameImmediate),
-      workerBaseUrl: state.prefs?.workerBaseUrl || ''
+      workerBaseUrl: state.prefs?.workerBaseUrl || '',
+      bypassCooldowns: Boolean(forceFull || forceFresh)
     });
     const addedLivePosts = Number(wireResult?.totalAdded || 0);
     const gameDayChanged = Boolean(wireResult?.gameDayChanged);
@@ -8816,7 +8836,7 @@ async function bootOrRecoverAppData({ manual = false } = {}) {
       : Infinity;
     if (
       !Number.isFinite(upstreamAgeMs) ||
-      upstreamAgeMs > 90 * 60_000 ||
+      upstreamAgeMs > 15 * 60_000 ||
       Boolean(state.appData?._restoredFromOfflineSnapshot)
     ) {
       state.appData._awaitingInitialLiveWireSync = true;
@@ -9149,11 +9169,21 @@ async function init() {
   }
 
   // Coalesce visibilitychange + focus + pageshow triple-triggers on iOS PWA / tab resume
-  let lastForegroundResumeMs = 0;
-  const runForegroundResumeCheck = ({ includeFullRefresh = false } = {}) => {
+  // Track full vs light resume timestamps independently so an early `focus` event NEVER swallows
+  // a `visibilitychange` or bfcache `pageshow` full refresh!
+  let lastLightResumeMs = 0;
+  let lastFullResumeMs = 0;
+  let resumeHiddenAtMs = 0;
+  const runForegroundResumeCheck = ({ includeFullRefresh = false, forceFresh = false } = {}) => {
     const now = Date.now();
-    if (now - lastForegroundResumeMs < 250) return;
-    lastForegroundResumeMs = now;
+    if (includeFullRefresh) {
+      if (now - lastFullResumeMs < 250) return;
+      lastFullResumeMs = now;
+      lastLightResumeMs = now;
+    } else {
+      if (now - lastLightResumeMs < 250) return;
+      lastLightResumeMs = now;
+    }
     syncSharedGeminiKeyAcrossTeams({ triggerBriefs: true });
     if (!state.appData) {
       bootOrRecoverAppData({ manual: false });
@@ -9162,10 +9192,10 @@ async function init() {
     if (includeFullRefresh) {
       triggerFastSharedKvBriefHydration();
     }
-    if (includeFullRefresh && now - lastLiveCheckMs >= 5 * 60_000) {
-      refreshLiveFeedsInBackground(false);
-    } else if (now - lastWirePollMs >= 15_000) {
-      pollLowLatencyTweetAndInjuryWire(false);
+    if (includeFullRefresh && (forceFresh || now - lastLiveCheckMs >= 90_000)) {
+      refreshLiveFeedsInBackground(false, { forceFresh });
+    } else if (forceFresh || now - lastWirePollMs >= 15_000) {
+      pollLowLatencyTweetAndInjuryWire(false, { forceFresh });
     } else if (shouldTriggerDailyTopNewsBriefRefresh(state.appData, state.prefs)) {
       triggerDailyTopNewsBriefSync();
     }
@@ -9174,6 +9204,7 @@ async function init() {
   // Register recovery & live-sync listeners unconditionally so even an offline cold boot self-heals automatically
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'hidden') {
+      resumeHiddenAtMs = Date.now();
       stopGamecastLivePoller();
       stopAdaptiveSubMinuteWireLoop();
       // Advance persisted visit watermark cleanly after active session (>=15s) so next visit highlights new items
@@ -9185,20 +9216,29 @@ async function init() {
       return;
     }
     if (document.visibilityState === 'visible') {
+      const hiddenForMs = resumeHiddenAtMs > 0 ? Date.now() - resumeHiddenAtMs : 0;
+      resumeHiddenAtMs = 0;
       if (state.appData && !wirePollTimerId) {
         scheduleAdaptiveSubMinuteWireLoop();
       }
       if (state.appData && state.activeNavTab === 'season' && state.seasonSubTab === 'gamecast') {
-        ensureGamecastHydratedAndPolling({ forceRefresh: false });
+        ensureGamecastHydratedAndPolling({ forceRefresh: hiddenForMs >= 30_000 });
       }
-      runForegroundResumeCheck({ includeFullRefresh: true });
+      runForegroundResumeCheck({
+        includeFullRefresh: true,
+        forceFresh: hiddenForMs >= 45_000
+      });
     }
   });
   window.addEventListener('focus', () => {
     runForegroundResumeCheck({ includeFullRefresh: false });
   });
-  window.addEventListener('pageshow', () => {
-    runForegroundResumeCheck({ includeFullRefresh: false });
+  window.addEventListener('pageshow', event => {
+    const isBfcacheRestore = Boolean(event?.persisted);
+    runForegroundResumeCheck({
+      includeFullRefresh: isBfcacheRestore,
+      forceFresh: isBfcacheRestore
+    });
   });
   window.addEventListener('storage', e => {
     if (e.key === SHARED_GEMINI_KEY_STORAGE_KEY) {
@@ -9340,6 +9380,15 @@ async function init() {
     })();
     const hasStaleSwBundleMismatch = Boolean(domAppScriptV && domAppScriptV !== RUNNING_APP_ASSET_VERSION);
     swUpdateControllerState.hasStaleSwBundleMismatch = hasStaleSwBundleMismatch;
+    if (hasStaleSwBundleMismatch && hadController) {
+      // Fresh HTML requested a newer `app.js?v=N` while an older SW served a stale cached JS bundle:
+      // immediately ask the controlling SW to purge stale `/src/*` cache & mark deferred reload ready!
+      pendingSwReload = true;
+      swUpdateControllerState.pendingSwReload = true;
+      try {
+        navigator.serviceWorker.controller?.postMessage?.({ type: 'PURGE_STALE_SRC_CACHE' });
+      } catch {}
+    }
     navigator.serviceWorker.addEventListener('controllerchange', () => {
       if (!hadController || refreshingSw) return;
       // Record that a newer SW has taken control, but NEVER interrupt or kick the user out of their active session!
@@ -9351,9 +9400,27 @@ async function init() {
         .register('./sw.js', { updateViaCache: 'none' })
         .then(reg => {
           activeSwReg = reg;
+          if (reg.waiting) {
+            try {
+              reg.waiting.postMessage({ type: 'SKIP_WAITING' });
+            } catch {}
+          }
           return reg.update().catch(() => {});
         })
         .catch(() => {});
+    };
+    const triggerSwResumeUpdateCheck = ({ forceCheck = false } = {}) => {
+      if (!activeSwReg) return;
+      if (activeSwReg.waiting) {
+        try {
+          activeSwReg.waiting.postMessage({ type: 'SKIP_WAITING' });
+        } catch {}
+      }
+      const now = Date.now();
+      if (forceCheck || now - lastSwUpdateCheckMs >= 30_000) {
+        lastSwUpdateCheckMs = now;
+        activeSwReg.update().catch(() => {});
+      }
     };
     document.addEventListener('visibilitychange', () => {
       if (document.visibilityState === 'hidden') {
@@ -9371,17 +9438,18 @@ async function init() {
       ) {
         return;
       }
-      const now = Date.now();
-      if (activeSwReg && now - lastSwUpdateCheckMs >= 60_000) {
-        lastSwUpdateCheckMs = now;
-        activeSwReg.update().catch(() => {});
+      triggerSwResumeUpdateCheck({ forceCheck: wasHiddenMs >= 45_000 });
+    });
+    window.addEventListener('pageshow', event => {
+      if (event?.persisted) {
+        if (pendingSwReload && tryReloadForUpdatedSw({ allowOnlyAfterBackgroundResume: false })) {
+          return;
+        }
+        triggerSwResumeUpdateCheck({ forceCheck: true });
       }
     });
-    if (document.readyState === 'complete') {
-      registerSw();
-    } else {
-      window.addEventListener('load', registerSw, { once: true });
-    }
+    // Register & check for newer Service Worker immediately (never wait behind slow mobile images on `window.load`)
+    registerSw();
   }
 }
 

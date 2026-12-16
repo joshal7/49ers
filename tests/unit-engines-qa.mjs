@@ -6783,7 +6783,9 @@ await testAsync('Site-wide redundancy consolidation & Depth Chart scheme/alignme
     appData: fullAppData,
     activeVideosSet: new Set()
   });
-  assert.ok(playoffsHtml.includes('10,000-Run'), 'Playoffs view must keep 10,000-Run Monte Carlo eyebrow');
+  assert.ok(playoffsHtml.includes('Proj. '), 'Playoffs view must keep concise Proj. Wins eyebrow');
+  assert.ok(!playoffsHtml.includes('Live Standings &amp; Monte Carlo Odds'), 'Playoffs Standings card must omit redundant eyebrow');
+  assert.ok(playoffsHtml.includes('Pick winners to simulate '), 'Playoffs Rooting Guide must preserve non-obvious interactive eyebrow');
   assert.ok(!playoffsHtml.includes('>10,000 Runs<'), 'Playoffs view must NOT repeat 10,000 Runs badge in header');
   assert.ok(!/Rooting Slate|Week \d+ Rooting Guide/.test(playoffsHtml), 'Rooting Guide week cards must not stutter Week X + Week X Rooting Slate/Guide');
   assert.ok(!/\bWk \d+:\s+[A-Z]{2,3}\s+@\s+[A-Z]{2,3}/.test(playoffsHtml), 'Rooting Guide game rows must not repeat Wk X: inside Week X card');
@@ -19023,8 +19025,9 @@ await testAsync('NFL Hub standalone routing, team-isolated cache keys, canonical
   lionsSw.listeners.install({ waitUntil: p => (lionsInstallP = p) });
   await lionsInstallP;
   assert.ok(
-    lionsSw.fetchedUrls.some(u => u.endsWith('/data/teams/lions/meta.json')),
-    'lions.joshal.com SW must continue precaching /data/teams/lions/meta.json'
+    lionsSw.fetchedUrls.some(u => u.endsWith('/assets/teams/lions/crest.svg')) &&
+      !lionsSw.fetchedUrls.some(u => u.endsWith('/data/teams/lions/meta.json')),
+    'lions.joshal.com SW must precache lightweight team icons (/assets/teams/lions/crest.svg) without blocking install on mutable JSON feeds'
   );
 });
 
@@ -29017,8 +29020,8 @@ await testAsync(
     assert.equal(ALL_NFL_TEAMS.length, 32, 'Must verify all 32 NFL teams');
     for (const tm of ALL_NFL_TEAMS) {
       assert.ok(
-        String(tm.storageKeys?.weeklyPractice || '').endsWith('_weekly_practice_v6'),
-        `${tm.abbr} weeklyPractice storage key must be bumped to v6`
+        /_weekly_practice_v(?:[6-9]|\d{2,})$/.test(String(tm.storageKeys?.weeklyPractice || '')),
+        `${tm.abbr} weeklyPractice storage key must be bumped to >= v6`
       );
       assert.ok(
         String(tm.storageKeys?.weeklyPracticeLegacyV3 || '').endsWith('_weekly_practice_v3'),
@@ -35925,7 +35928,7 @@ await testAsync(
     assert.ok(statsHtml.includes('data-epa-quadrant="true"'), 'Stats tab must render 32-team EPA quadrant plot');
     const quadSvg = renderLeagueEpaQuadrantSvg(sfData, { mode: 'epa', selectedTeamAbbr: 'KC' });
     assert.ok(quadSvg.includes('KC') && quadSvg.includes('data-action="select-quadrant-team"'), 'EPA Quadrant must render clickable 32-team nodes');
-    assert.ok(quadSvg.includes('Tap any team logo to inspect'), 'EPA Quadrant subtitle must reference team logos');
+    assert.ok(!quadSvg.includes('epa-quadrant-sub'), 'EPA Quadrant must omit superfluous subtitle line');
     assert.ok(!quadSvg.includes('class="epa-quad-dot"'), 'EPA Quadrant must render team logos instead of legacy dots');
     const quadLogoMatches = quadSvg.match(/<image class="epa-quad-logo" href="https:\/\/a\.espncdn\.com\/[^"]+"/g) || [];
     assert.equal(quadLogoMatches.length, 32, 'EPA Quadrant must render all 32 NFL team logos');
@@ -36591,9 +36594,12 @@ await testAsync(
       appData: sfApp,
       expandedHealthPlayerIds: new Set()
     });
-    const eyebrowMatch = healthHtml.match(/<section class="card" id="weeklyInjuryReportCard">[\s\S]*?<div class="card-eyebrow">([\s\S]*?)<\/div>/);
-    assert.ok(eyebrowMatch && !eyebrowMatch[1].includes('DNP') && !eyebrowMatch[1].includes('Est = Beat'),
-      `Weekly Injury Report top eyebrow must NOT hold old DNP/LP/FP/Est key, got: ${eyebrowMatch?.[1]}`);
+    const weeklyCardMatch = healthHtml.match(/<section class="card" id="weeklyInjuryReportCard">[\s\S]*?<\/section>/);
+    assert.ok(weeklyCardMatch && !weeklyCardMatch[0].includes('card-eyebrow') && !weeklyCardMatch[0].includes('health-inline-hint'),
+      'Weekly Injury Report card must omit superfluous eyebrow and tap hint');
+    const irCardMatch = healthHtml.match(/<section class="card" id="injuredReserveCard">[\s\S]*?<\/section>/);
+    assert.ok(irCardMatch && !irCardMatch[0].includes('Bye Excluded') && !irCardMatch[0].includes('card-eyebrow'),
+      'Injured Reserve card must omit superfluous Bye Excluded eyebrow');
     const tableEndIdx = healthHtml.indexOf('</table>');
     const keyIdx = healthHtml.indexOf('data-practice-pips-key="true"');
     assert.ok(tableEndIdx > 0 && keyIdx > tableEndIdx, 'Practice pip key must render at the BOTTOM of the injury list (after </table>)');
@@ -37159,6 +37165,334 @@ await testAsync(
     const liveSfRow = liveModal.rows.find(r => r.id === 'SF');
     assert.equal(liveSfRow.rank, liveCardModel.leagueRank, 'Live QB1 injury rank drop must stay 100% synced between card badge and modal row');
     assert.equal(liveSfRow.currentScore, liveCardModel.latest.score, 'Live QB1 injury score drop must stay 100% synced between card and modal');
+  }
+);
+
+await testAsync(
+  'Streamlined Site-Wide Copy: removes superfluous eyebrows, redundant range/legend text, and verbose hints across all views while keeping non-obvious interactive cues (SF + non-SF)',
+  async () => {
+    const { setActiveTeamConfig } = await import('../src/config/teamRegistry.js');
+    const loadTeamApp = slug => {
+      const read = f => JSON.parse(fs.readFileSync(path.join(rootDir, 'data', 'teams', slug, f), 'utf8'));
+      return {
+        meta: read('meta.json'),
+        roster: read('roster.json'),
+        depthChart: read('depth-chart.json'),
+        cap: read('cap.json'),
+        health: read('health.json'),
+        scheduleMatchup: read('schedule-matchup.json'),
+        seasonal: read('seasonal.json')
+      };
+    };
+
+    for (const { abbr, slug } of [
+      { abbr: 'SF', slug: '49ers' },
+      { abbr: 'KC', slug: 'chiefs' }
+    ]) {
+      setActiveTeamConfig(abbr);
+      const teamApp = loadTeamApp(slug);
+
+      // 1. Health tab: no Active Roster eyebrow, no Bye Excluded eyebrow, no verbose tap hint
+      const healthHtml = renderSeasonMatchupViewHtml({
+        seasonSub: 'health',
+        activePhases: ['YEAR_ROUND', 'IN_SEASON'],
+        appData: teamApp,
+        expandedHealthPlayerIds: new Set()
+      });
+      assert.ok(!healthHtml.includes('Active Roster · Practice'), `${abbr}: Weekly Injury Report must omit superfluous Active Roster eyebrow`);
+      assert.ok(!healthHtml.includes('Bye Excluded'), `${abbr}: Injured Reserve must omit superfluous Bye Excluded eyebrow`);
+      assert.ok(!healthHtml.includes('health-inline-hint'), `${abbr}: Weekly Injury Report must omit redundant tap hint`);
+
+      // 2. Stats tab: no EPA quadrant helper sub-line, no Power Rankings week eyebrow, no Range #X across N outlets
+      const statsHtml = renderSeasonMatchupViewHtml({
+        seasonSub: 'stats',
+        activePhases: ['YEAR_ROUND', 'IN_SEASON'],
+        appData: teamApp
+      });
+      assert.ok(!statsHtml.includes('Tap any team logo to inspect'), `${abbr}: EPA quadrant must omit redundant sub-line`);
+      assert.ok(!statsHtml.includes('Top-right = Contenders'), `${abbr}: EPA quadrant must omit redundant Top-right = Contenders sub-line`);
+      assert.ok(!/Range #\d+(?:–#\d+)? across \d+ outlets/.test(statsHtml), `${abbr}: Power Rankings range track must omit redundant Range #X across N outlets text`);
+      const prCard = statsHtml.match(/<section class="card" id="powerRankingsCard">[\s\S]*?<\/section>/);
+      assert.ok(prCard && !prCard[0].includes('card-eyebrow'), `${abbr}: Power Rankings card must omit redundant Entering Week eyebrow`);
+
+      // 3. Playoffs tab: omits Live Standings & Monte Carlo Odds eyebrow, keeps non-obvious Rooting Guide & Proj. Wins cues
+      const playoffsHtml = renderSeasonMatchupViewHtml({
+        seasonSub: 'playoffs',
+        activePhases: ['YEAR_ROUND', 'IN_SEASON'],
+        appData: teamApp
+      });
+      assert.ok(!playoffsHtml.includes('Live Standings &amp; Monte Carlo Odds'), `${abbr}: Standings & Playoff Picture must omit redundant eyebrow`);
+      assert.ok(playoffsHtml.includes(`Pick winners to simulate ${abbr} &amp; rival odds`), `${abbr}: Rooting Guide must keep non-obvious interactive instruction`);
+      assert.ok(playoffsHtml.includes('Proj. '), `${abbr}: Playoff Odds must keep concise projected wins eyebrow`);
+
+      // 4. Draft tab: omits 3-Lens Composite eyebrow, keeps concise 1st Pick round/slot eyebrow
+      const draftHtml = renderSeasonMatchupViewHtml({
+        seasonSub: 'draft_prep',
+        activePhases: ['YEAR_ROUND', 'IN_SEASON'],
+        appData: teamApp
+      });
+      assert.ok(!draftHtml.includes('3-Lens Composite'), `${abbr}: Big Board must omit redundant 3-Lens Composite eyebrow`);
+      assert.ok(draftHtml.includes('1st Pick · Rd '), `${abbr}: Consensus Mock Draft must keep concise round/slot eyebrow`);
+
+      // 5. Trade & Cap views: omit redundant Trade Targets eyebrow and Cap Horizon eyebrow
+      const tradeHtml = renderSeasonMatchupViewHtml({
+        seasonSub: 'trade',
+        activePhases: ['YEAR_ROUND', 'IN_SEASON'],
+        appData: teamApp
+      });
+      assert.ok(!tradeHtml.includes('Prorated Cap • '), `${abbr}: Trade Targets must omit redundant Prorated Cap eyebrow`);
+      const capHtml = renderRosterCapViewHtml({
+        subTab: 'cap',
+        appData: teamApp
+      });
+      assert.ok(!capHtml.includes('Cap Horizon'), `${abbr}: Salary Cap card must omit redundant Cap Horizon eyebrow`);
+    }
+    setActiveTeamConfig('SF');
+  }
+);
+
+await testAsync(
+  'Practice estimator & mobile cache freshness: multiline beat lists, owner-scoped common surnames, Dom->Dominick nickname, and stale Est DNP self-healing (all 32 teams)',
+  async () => {
+    const {
+      extractLivePracticeParticipationFromWire,
+      doesClauseMentionPlayer,
+      reconcileRosterAndHealthWithNews
+    } = await import('../src/engine/injuryProbabilityModel.js');
+    const {
+      persistWeeklyPracticeSnapshot,
+      hydrateCachedWeeklyPracticeAndInactives
+    } = await import('../src/services/dataService.js');
+    const { ALL_NFL_TEAMS } = await import('../src/config/teamRegistry.js');
+
+    // 1. All 32 teams bumped to weeklyPractice v7 with v6 legacy eviction key
+    for (const tm of ALL_NFL_TEAMS) {
+      assert.ok(
+        String(tm.storageKeys?.weeklyPractice || '').endsWith('_weekly_practice_v7'),
+        `${tm.abbr} must use weeklyPractice v7 key`
+      );
+      assert.ok(
+        String(tm.storageKeys?.weeklyPracticeLegacyV6 || '').endsWith('_weekly_practice_v6'),
+        `${tm.abbr} must define weeklyPracticeLegacyV6 for automatic stale v6 eviction`
+      );
+    }
+
+    const rosterPlayers = [
+      { id: '1', name: 'Deommodore Lenoir', position: 'CB', rosterBucket: 'active', health: { injuryType: 'Knee', wed: '-', thu: '-', fri: '-' } },
+      { id: '16737', name: 'Mike Evans', position: 'WR', rosterBucket: 'active', health: { injuryType: 'Achilles', wed: '-', thu: '-', fri: '-' } },
+      { id: '3', name: 'Deebo Samuel Sr.', position: 'WR', rosterBucket: 'active', health: { injuryType: 'Shoulder', wed: '-', thu: '-', fri: '-' } },
+      { id: '4', name: 'Garret Wallow', position: 'LB', rosterBucket: 'active', health: { injuryType: 'Ankle', wed: '-', thu: '-', fri: '-' } },
+      { id: '5', name: 'Luke Gifford', position: 'LB', rosterBucket: 'active', health: { injuryType: 'Neck', wed: '-', thu: '-', fri: '-' } },
+      { id: '6', name: 'Dominick Puni', position: 'G', rosterBucket: 'active', health: { injuryType: 'Knee', wed: '-', thu: '-', fri: '-' } },
+      { id: '7', name: 'Upton Stout', position: 'CB', rosterBucket: 'active', health: { injuryType: 'Shoulder', wed: '-', thu: '-', fri: '-' } },
+      { id: '8', name: 'Dre Greenlaw', position: 'LB', rosterBucket: 'active', health: { injuryType: 'Neck', wed: '-', thu: '-', fri: '-' } },
+      { id: '9', name: 'Mac Jones', position: 'QB', rosterBucket: 'active', health: { injuryType: 'Ankle', wed: '-', thu: '-', fri: '-' } },
+      { id: '10', name: 'Siran Neal', position: 'S', rosterBucket: 'active', health: { injuryType: 'Knee', wed: '-', thu: '-', fri: '-' } }
+    ];
+    const kickoffIso = '2026-12-18T01:15:00Z'; // Thu Night Football Week 15
+    const lastCompletedGameEndMs = Date.parse('2026-12-14T00:00:00Z');
+    const nowMs = Date.parse('2026-12-16T02:50:00Z'); // Tue 6:50 PM PT
+
+    // 2. Multiline Bluesky beat report WITHOUT colons or position prefixes (Matt Barrows Tuesday format)
+    const barrowsRes = extractLivePracticeParticipationFromWire({
+      newsItems: [
+        {
+          id: 'bsky_barrows_tue',
+          type: 'tweet',
+          wireSource: 'bsky_mirror',
+          author: 'Matt Barrows',
+          publishedAt: '2026-12-15T21:37:39.614Z',
+          fullText:
+            '49ers for TUES\n\nDNP\nDeommodore Lenoir (knee; has a chance to play this week)\n\nLimited\nMike Evans (achilles tendinitis)\nDeebo Samuel (shoulder)\nDre Greenlaw (neck)\nDom Puni (knee)\nMac Jones (ankle)\nSiran Neal (knee, foot)\nLuke Gifford (neck)\nUpton Stout (shoulder)\nGarret Wallow (ankle)'
+        }
+      ],
+      rosterPlayers,
+      kickoffIso,
+      lastCompletedGameEndMs,
+      nowMs,
+      seasonYear: 2026,
+      currentWeek: 15
+    });
+    assert.equal(barrowsRes.get('1')?.thu, 'DNP', 'Barrows multiline DNP header must parse Lenoir as thu=DNP');
+    assert.equal(barrowsRes.get('16737')?.thu, 'LP', 'Barrows multiline Limited header must parse Mike Evans as thu=LP (never DNP)');
+    assert.equal(barrowsRes.get('4')?.thu, 'LP', 'Barrows multiline Limited header must parse Garret Wallow as thu=LP');
+    assert.equal(barrowsRes.get('6')?.thu, 'LP', 'Short first-name nickname "Dom Puni" must resolve to Dominick Puni');
+
+    // 3. Multiline Monday report with mixed position-prefixed DNP & unprefixed Limited section (Matt Maiocco format)
+    const maioccoMonRes = extractLivePracticeParticipationFromWire({
+      newsItems: [
+        {
+          id: 'bsky_maiocco_mon',
+          type: 'tweet',
+          wireSource: 'bsky_mirror',
+          author: 'Matt Maiocco',
+          publishedAt: '2026-12-14T22:37:08.849Z',
+          fullText:
+            'The 49ers did not practice, but if they did ...\nNo practice\nWR Mike Evans (Achilles)\nCB Deommodore Lenoir (knee)\n\nLimited\nLuke Gifford (neck)\nDre Greenlaw (neck)\nMac Jones (ankle)\nSiran Neal (knee, foot)\nDominick Puni (knee)\nDeebo Samuel (shoulder)\nUpton Stout (shoulder)'
+        }
+      ],
+      rosterPlayers,
+      kickoffIso,
+      lastCompletedGameEndMs,
+      nowMs,
+      seasonYear: 2026,
+      currentWeek: 15
+    });
+    assert.equal(maioccoMonRes.get('16737')?.wed, 'DNP', 'Maiocco Monday report must parse Mike Evans as wed=DNP');
+    assert.equal(maioccoMonRes.get('1')?.wed, 'DNP', 'Maiocco Monday report must parse Lenoir as wed=DNP (not LP)');
+    assert.equal(maioccoMonRes.get('5')?.wed, 'LP', 'Maiocco Monday unprefixed Limited block must parse Luke Gifford as wed=LP');
+    assert.equal(maioccoMonRes.get('6')?.wed, 'LP', 'Maiocco Monday unprefixed Limited block must parse Dominick Puni as wed=LP');
+
+    // 4. Owner-scoped common surname matching ("Evans was estimated as a non-participant Monday...")
+    assert.equal(
+      doesClauseMentionPlayer(
+        "Evans was estimated as a non-participant Monday for the 49ers' first injury report of Week 15",
+        'Mike Evans',
+        { allowSurname: true, playerPosition: 'WR', sharedSurnames: new Set(), isPrimaryOwner: true }
+      ),
+      true,
+      'Owner-scoped single-player blurb must match common surname Evans'
+    );
+    assert.equal(
+      doesClauseMentionPlayer('Brooke Evans of the 49ers official site reported team news.', 'Mike Evans', {
+        allowSurname: true,
+        playerPosition: 'WR',
+        sharedSurnames: new Set(),
+        isPrimaryOwner: true
+      }),
+      false,
+      'Guard 1 must still reject conflicting first name "Brooke Evans" even when isPrimaryOwner=true'
+    );
+
+    const espnBlurbRes = extractLivePracticeParticipationFromWire({
+      newsItems: [
+        {
+          id: 'espn_pwire_16737_65340828',
+          type: 'article',
+          wireSource: 'espn_player_wire',
+          author: 'Matt Barrows',
+          publishedAt: '2026-12-15T21:52:29Z',
+          title: 'San Francisco head coach Kyle Shanahan said that Evans (Achilles) will practice on a limited basis Tuesday, Matt Barrows of The Athletic reports.',
+          fullText: 'San Francisco head coach Kyle Shanahan said that Evans (Achilles) will practice on a limited basis Tuesday, Matt Barrows of The Athletic reports.',
+          summary:
+            "Evans was estimated as a non-participant Monday for the 49ers' first injury report of Week 15, but he'll log some reps Tuesday in what will likely be the team's most rigorous practice session leading up to Thursday's game against the Chargers.",
+          primaryPlayer: { id: '16737', name: 'Mike Evans' }
+        }
+      ],
+      rosterPlayers,
+      kickoffIso,
+      lastCompletedGameEndMs,
+      nowMs,
+      seasonYear: 2026,
+      currentWeek: 15
+    });
+    assert.equal(espnBlurbRes.get('16737')?.wed, 'DNP', 'ESPN Mike Evans blurb must extract Monday estimated DNP');
+    assert.equal(espnBlurbRes.get('16737')?.thu, 'LP', 'ESPN Mike Evans blurb must extract Tuesday limited');
+
+    // 5. Cache-restored stale Est DNP must be immediately overwritten by fresh single-source ESPN LP blurb
+    const memStore = new Map();
+    const prevWin = globalThis.window;
+    globalThis.window = {
+      localStorage: {
+        getItem: k => (memStore.has(k) ? memStore.get(k) : null),
+        setItem: (k, v) => memStore.set(k, String(v)),
+        removeItem: k => memStore.delete(k)
+      }
+    };
+    try {
+      const staleEstTs = Date.now() - 20 * 3_600_000; // >18h expired Est slot
+      memStore.set(
+        'joshal_49ers_weekly_practice_v6',
+        JSON.stringify({ seasonYear: 2026, week: 15, savedAtMs: Date.now() - 60_000, sf: { mikeevans: { wed: 'DNP', thu: 'DNP', fri: '-', estimatedSlots: { wed: true, thu: true, fri: false } } } })
+      );
+      memStore.set(
+        'joshal_49ers_weekly_practice_v7',
+        JSON.stringify({
+          schemaVersion: 7,
+          seasonYear: 2026,
+          week: 15,
+          oppAbbr: 'LAC',
+          kickoffIso: new Date(Date.now() + 48 * 3_600_000).toISOString(),
+          savedAtMs: Date.now() - 120_000,
+          sf: {
+            mikeevans: {
+              wed: 'DNP',
+              thu: 'DNP',
+              fri: '-',
+              estimatedSlots: { wed: false, thu: true, fri: false },
+              estSavedAtMs: { wed: 0, thu: staleEstTs, fri: 0 }
+            }
+          }
+        })
+      );
+      const mockApp = {
+        meta: { seasonYear: 2026, currentWeek: 15, teamAbbr: 'SF' },
+        roster: {
+          players: [
+            {
+              id: '16737',
+              name: 'Mike Evans',
+              position: 'WR',
+              rosterBucket: 'active',
+              health: { status: 'Questionable', isOnPracticeReport: true, injuryType: 'Achilles', wed: '-', thu: '-', fri: '-' }
+            }
+          ]
+        },
+        health: { week: 15, byeWeek: 8, practiceReport: [{ playerId: '16737', name: 'Mike Evans', position: 'WR', wed: '-', thu: '-', fri: '-', injuryType: 'Achilles', gameStatus: 'Questionable' }] },
+        news: { rawStream: [] },
+        scheduleMatchup: {
+          upcomingMatchup: { week: 15, oppAbbr: 'LAC', kickoffIso: new Date(Date.now() + 48 * 3_600_000).toISOString(), opponentHealth: { injuryReport: [] } },
+          schedule: [{ week: 15, dateIso: new Date(Date.now() + 48 * 3_600_000).toISOString(), completed: false }]
+        }
+      };
+      hydrateCachedWeeklyPracticeAndInactives(mockApp);
+      assert.equal(memStore.has('joshal_49ers_weekly_practice_v6'), false, 'Legacy v6 practice cache must be evicted automatically');
+      assert.equal(mockApp.roster.players[0].health.wed, 'DNP', 'Official wed=DNP must still restore from v7 cache');
+      assert.equal(mockApp.roster.players[0].health.thu, '-', 'Expired (>18h) provisional Est thu=DNP must NOT restore from v7 cache');
+
+      // Now test non-expired cached Est DNP gets overwritten by fresh single-source ESPN LP blurb in reconcileRosterAndHealthWithNews
+      mockApp.roster.players[0].health.thu = 'DNP';
+      mockApp.roster.players[0].health._estimatedSlots = { wed: false, thu: true, fri: false };
+      mockApp.roster.players[0].health._estimatedFromCache = { wed: false, thu: true, fri: false };
+      mockApp.scheduleMatchup.upcomingMatchup.kickoffIso = kickoffIso;
+      mockApp.scheduleMatchup.schedule[0].dateIso = kickoffIso;
+      mockApp.news.rawStream = [
+        {
+          id: 'espn_pwire_16737_65340828',
+          type: 'article',
+          wireSource: 'espn_player_wire',
+          author: 'Matt Barrows',
+          publishedAt: '2026-12-15T21:52:29Z',
+          title: 'San Francisco head coach Kyle Shanahan said that Evans (Achilles) will practice on a limited basis Tuesday, Matt Barrows of The Athletic reports.',
+          fullText: 'San Francisco head coach Kyle Shanahan said that Evans (Achilles) will practice on a limited basis Tuesday, Matt Barrows of The Athletic reports.',
+          summary: "Evans was estimated as a non-participant Monday for the 49ers' first injury report of Week 15.",
+          primaryPlayer: { id: '16737', name: 'Mike Evans' }
+        }
+      ];
+      reconcileRosterAndHealthWithNews(mockApp, { nowMs });
+      assert.equal(
+        mockApp.roster.players[0].health.thu,
+        'LP',
+        'Fresh ESPN Limited blurb must immediately overwrite stale cache-restored Est DNP'
+      );
+
+      // Fresh sync persist with replaceEstimatedFromFreshSync must NOT resurrect an old provisional Est slot
+      mockApp.scheduleMatchup.upcomingMatchup.kickoffIso = new Date(Date.now() + 48 * 3_600_000).toISOString();
+      mockApp.health.practiceReport[0].thu = 'LP';
+      mockApp.health.practiceReport[0].estimatedSlots = { wed: false, thu: true, fri: false };
+      persistWeeklyPracticeSnapshot(mockApp);
+      assert.equal(JSON.parse(memStore.get('joshal_49ers_weekly_practice_v7')).sf.mikeevans.thu, 'LP');
+      mockApp.health.practiceReport[0].thu = '-';
+      mockApp.health.practiceReport[0].estimatedSlots = { wed: false, thu: false, fri: false };
+      persistWeeklyPracticeSnapshot(mockApp, { replaceEstimatedFromFreshSync: true });
+      assert.equal(
+        JSON.parse(memStore.get('joshal_49ers_weekly_practice_v7')).sf.mikeevans.thu,
+        '-',
+        'replaceEstimatedFromFreshSync must never resurrect dropped provisional Est slots from localStorage'
+      );
+    } finally {
+      globalThis.window = prevWin;
+    }
   }
 );
 

@@ -2901,7 +2901,7 @@ export function resolveLeaderboardModalModel({
       focusTeamAbbr: highlightedAbbr,
       activeTeamAbbr: activeAbbr,
       title: 'Impact-Weighted Roster Health',
-      eyebrow: `${seasonYear} NFL 32-Team Health${focusCue} • Higher is Healthier`,
+      eyebrow: `${seasonYear} NFL Health${focusCue}`,
       avgLabel:
         sortMode === 'season_avg'
           ? `NFL Season Avg: ${leagueAvg.toFixed(1)}%`
@@ -2973,7 +2973,7 @@ export function resolveLeaderboardModalModel({
       focusTeamAbbr: highlightedAbbr,
       activeTeamAbbr: activeAbbr,
       title: metric.label,
-      eyebrow: `${ts.seasonYear || 2026} NFL 32-Team Leaderboard${focusCue} • ${metric.higherIsBetter ? 'Higher is Better' : 'Lower is Better'}`,
+      eyebrow: `${ts.seasonYear || 2026} NFL${focusCue}${metric.higherIsBetter ? '' : ' • Lower is Better'}`,
       avgLabel: `NFL Average: ${metric.leagueAvgDisplay}`,
       avgInsertAfterIdx,
       rows

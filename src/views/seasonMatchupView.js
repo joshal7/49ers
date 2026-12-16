@@ -359,7 +359,7 @@ function renderGameDayRosterCard(
         <div class="gameday-roster-title-wrap">
           ${renderTeamLogoHtml(teamAbbr, teamLogoUrl, 24)}
           <div>
-            <div class="card-eyebrow">${esc(teamAbbr)} Game-Day Availability • ${esc(timingLabel)}</div>
+            <div class="card-eyebrow">${esc(timingLabel)}</div>
             <div class="gameday-roster-title">${esc(teamName)} Inactives &amp; Active Roster</div>
           </div>
         </div>
@@ -441,7 +441,6 @@ function renderGameDayRosterCard(
           ? `<details class="gameday-active-collapsible" data-gameday-active-roster>
               <summary class="gameday-active-summary">
                 <span>Active Game-Day Roster (${totalActives} Players)</span>
-                <span class="gameday-summary-sub mono">Offense • Defense • ST</span>
               </summary>
               <div class="gameday-units-wrap">
                 ${unitOrder
@@ -2023,7 +2022,6 @@ function renderTeamHealthAndIr(appData, userPrefs = null, reportersById = null, 
         <div class="card-header-left">
           <div class="card-icon-badge" aria-hidden="true">${iconSvg('heartPulse', 18)}</div>
           <div class="card-title-group">
-            <div class="card-eyebrow">Active Roster · Practice &amp; Play Odds</div>
             <h2 class="card-title">${h.week ? `Week ${esc(String(h.week))} ` : 'Weekly '}Injury Report</h2>
           </div>
         </div>
@@ -2134,17 +2132,11 @@ function renderTeamHealthAndIr(appData, userPrefs = null, reportersById = null, 
         </table>
       </div>
       ${renderPracticePipsKeyHtml(sfReport, { hasEstimatedSlots: hasAnyEstimatedPracticeSlot(sfReport) })}
-      ${
-        injuryNewsByPlayerId.size > 0
-          ? `<div class="health-inline-hint mono">Tap ${iconSvg('chevronDown', 10)} on any row for latest beat update · Tap player for full Health Dossier</div>`
-          : ''
-      }
     </section>
 
     <section class="card" id="injuredReserveCard">
       <div class="card-header" style="margin-bottom:6px">
         <div class="card-title-group">
-          <div class="card-eyebrow">${h.byeWeek ? `Week ${esc(String(h.byeWeek))} Bye Excluded` : 'Bye Week Excluded'}</div>
           <h3 class="card-title">Injured Reserve (${(h.irAndReserveTracker || []).length})</h3>
         </div>
         <span class="badge badge-gold mono" data-ir-returns-badge title="${esc(irAllotment.summaryLabel)}">${jargonTerm('IR', 'ir')} Returns Left: ${esc(irAllotment.badgeLabel)}</span>
@@ -2646,7 +2638,6 @@ function renderTeamStatsAndPower(
     <section class="card" id="powerRankingsCard">
       <div class="card-header">
         <div class="card-title-group">
-          <div class="card-eyebrow">${esc(String(pwr.weekLabel || '').replace(/\s+Consensus$/i, ''))}</div>
           <h2 class="card-title">Power Rankings</h2>
         </div>
         ${
@@ -2887,11 +2878,6 @@ function renderTradeWindow(appData) {
     </section>
 
     <section class="card">
-      <div class="card-eyebrow">${
-        tradeStatus.isPostDeadlinePause
-          ? `Offseason Trade Horizon • ${jargonTerm('Rich Hill', 'rich_hill')} Pick Value`
-          : `${Math.max(1, Math.min(18, 18 - (Number(appData?.meta?.currentWeek) || 9)))}/18ths Prorated Cap • ${jargonTerm('Rich Hill', 'rich_hill')} Pick Value`
-      }</div>
       <h3 class="card-title" style="margin-bottom:8px">Trade Targets</h3>
       <div style="display:flex;flex-direction:column;gap:8px">
         ${
@@ -3648,7 +3634,7 @@ function renderPlayoffSimulator(
         <div class="card-header-left">
           <div class="card-icon-badge temporal" aria-hidden="true">${iconSvg('trophy', 18)}</div>
           <div class="card-title-group">
-            <div class="card-eyebrow">10,000-Run ${jargonTerm('Monte Carlo', 'monte_carlo')} • Proj. ${sf.projectedWins ?? 10.0} W</div>
+            <div class="card-eyebrow">Proj. ${sf.projectedWins ?? 10.0} Wins</div>
             <h2 class="card-title">Playoff Odds</h2>
           </div>
         </div>
@@ -3807,7 +3793,6 @@ function renderPlayoffSimulator(
     <section class="card" id="playoffStandingsCard" data-playoff-standings-card>
       <div class="card-header playoff-standings-header">
         <div class="card-title-group">
-          <div class="card-eyebrow">Live Standings &amp; Monte Carlo Odds</div>
           <h3 class="card-title">Standings &amp; Playoff Picture</h3>
         </div>
         <div class="playoff-standings-header-controls">
@@ -4227,7 +4212,6 @@ function renderFullSchedule(appData, schedulePrevExpanded = false, mcSimResult =
         <div class="subcard-panel" data-schedule-postseason-tracker="unclinched" style="margin-top:10px;border-color:var(--gold-border)">
           <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
             <div>
-              <div class="card-eyebrow">Postseason Qualification Tracker</div>
               <strong style="font-size:13px">${esc(postStatus.headline)}</strong>
             </div>
             <button type="button" class="btn-ghost" data-action="set-season-sub" data-season-sub="playoffs" style="font-size:11.5px;padding:4px 9px">
@@ -4800,7 +4784,7 @@ function renderDraftPrepAndCombine(appData, opts = {}) {
         <div class="card-header-left">
           <div class="card-icon-badge" aria-hidden="true">${iconSvg('trophy', 17)}</div>
           <div class="card-title-group">
-            <div class="card-eyebrow">${esc(getActiveTeamConfig().nickname)} 1st Pick • Rd ${mockDb.projectedFirstPickRound} Est. #${mockDb.projectedFirstPickOverall}</div>
+            <div class="card-eyebrow">1st Pick · Rd ${mockDb.projectedFirstPickRound} Est. #${mockDb.projectedFirstPickOverall}</div>
             <h3 class="card-title">Consensus Mock Draft</h3>
           </div>
         </div>
@@ -4889,7 +4873,6 @@ function renderDraftPrepAndCombine(appData, opts = {}) {
         <div class="card-header-left">
           <div class="card-icon-badge" aria-hidden="true">${iconSvg('radar', 17)}</div>
           <div class="card-title-group">
-            <div class="card-eyebrow">3-Lens Composite • ${esc(activeLensSpec.badge)}</div>
             <h3 class="card-title">${nextDraftYr} NFL Draft Big Board</h3>
           </div>
         </div>

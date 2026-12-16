@@ -1181,7 +1181,7 @@ function renderSalaryCapAndSimulator({
               `;
             })
             .join('')}
-          <div class="cap-mix-footnote">Tap any unit bar to filter contracts below · Tick = NFL avg</div>
+          <div class="cap-mix-footnote">Tap a unit to filter · Tick = NFL avg</div>
         </div>
       </details>
     `
@@ -1195,7 +1195,6 @@ function renderSalaryCapAndSimulator({
         <div class="card-header-left">
           <div class="card-icon-badge" aria-hidden="true">${iconSvg('cap', 18)}</div>
           <div class="card-title-group">
-            <div class="card-eyebrow">${esc(firstYrKey)}–${esc(horizonEndKey)} Cap Horizon • ${jargonTerm('Post-June 1', 'post_june_1')}</div>
             <h2 class="card-title">${esc(selectedYrKey)} Salary Cap &amp; Simulator</h2>
           </div>
         </div>

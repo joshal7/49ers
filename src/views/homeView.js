@@ -909,7 +909,7 @@ function renderSingleDashboardCard({
           ${
             pwr.consensusRank != null
               ? `<span><strong>Consensus Power Rank:</strong> #${pwr.consensusRank} NFL${pwrDelta ? ` <span class="delta-chip ${pwrDelta.tone} mono">${esc(pwrDelta.text)}</span>` : ''}</span>
-          <span class="badge badge-gold mono">Range ${esc(pwr.rangeShort || `#${pwr.consensusRank}`)}</span>`
+          ${pwr.rangeShort && /[–-]/.test(pwr.rangeShort) ? `<span class="badge badge-gold mono">Range ${esc(pwr.rangeShort)}</span>` : ''}`
               : `<span><strong>Power Rankings:</strong> Updating post-Week ${esc(String(pwr.latestCompletedWeek || ''))}</span>
           <span class="badge badge-gold mono">Syncing</span>`
           }
@@ -997,7 +997,7 @@ function renderSingleDashboardCard({
         ${
           topCapStars.length
             ? `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
-                <span style="font-size:11.5px;color:var(--text-muted)">Top 2026 Cap Hits:</span>
+                <span style="font-size:11.5px;color:var(--text-muted)">Top ${esc(baseYr)} Cap Hits:</span>
                 ${renderAvatarStackHtml(topCapStars, 25, 5)}
               </div>`
             : ''

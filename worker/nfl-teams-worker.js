@@ -800,17 +800,20 @@ async function handleCachedEdgeGet(request, teamAbbr, cacheTtlSec, fetcherFn, co
   const scopedUrl = new URL(request.url);
   if (teamAbbr) scopedUrl.searchParams.set('__team', String(teamAbbr).toUpperCase());
   const cacheKey = new Request(scopedUrl.toString(), { method: 'GET' });
-  const applyFreshCors = baseResp => {
-    if (!corsHeaders || !baseResp) return baseResp;
+  const applyClientFreshHeaders = (baseResp, edgeTtlSec = cacheTtlSec) => {
+    if (!baseResp) return baseResp;
     const out = new Response(baseResp.body, baseResp);
-    for (const [k, v] of Object.entries(corsHeaders)) {
-      out.headers.set(k, v);
+    out.headers.set('Cache-Control', `public, max-age=0, s-maxage=${edgeTtlSec}, must-revalidate`);
+    if (corsHeaders) {
+      for (const [k, v] of Object.entries(corsHeaders)) {
+        out.headers.set(k, v);
+      }
     }
     return out;
   };
   if (cache) {
     const hit = await cache.match(cacheKey);
-    if (hit) return applyFreshCors(hit);
+    if (hit) return applyClientFreshHeaders(hit, cacheTtlSec);
   }
   const resp = await fetcherFn();
   if (cache && resp && resp.ok) {
@@ -819,9 +822,9 @@ async function handleCachedEdgeGet(request, teamAbbr, cacheTtlSec, fetcherFn, co
     const cloned = new Response(resp.body, resp);
     cloned.headers.set('Cache-Control', `public, max-age=${effectiveTtl}`);
     await cache.put(cacheKey, cloned.clone());
-    return applyFreshCors(cloned);
+    return applyClientFreshHeaders(cloned, effectiveTtl);
   }
-  return applyFreshCors(resp);
+  return applyClientFreshHeaders(resp, 0);
 }
 
 /**

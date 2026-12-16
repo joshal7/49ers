@@ -862,17 +862,15 @@ function renderPodcastStudio({
 
   const activeEyebrow = isPreparingActiveAudio
     ? activeEp?.isSharedImport
-      ? 'Preparing Shared Podcast Audio…'
+      ? 'Preparing Shared Audio…'
       : 'Preparing Studio Audio…'
     : audioState?.isPlaying
       ? audioState?.usingDeviceSpeech
-        ? 'Now Playing • Device Voice'
-        : activeEp?.isSharedImport
-          ? 'Now Playing • Shared Studio Audio'
-          : 'Now Playing • Studio Stereo Audio'
-      : activeEp?.isSharedImport && !audioState?.currentTimeSec
-        ? 'Shared Podcast Ready to Play'
-        : 'Podcast Ready to Play';
+        ? 'Now Playing · Device Voice'
+        : 'Now Playing'
+      : activeEp?.isSharedImport
+        ? 'Shared Episode'
+        : '';
 
   const playBtnLabel = audioState?.isPlaying
     ? 'Pause Podcast'
@@ -945,7 +943,7 @@ function renderPodcastStudio({
           <div class="card-header-left">
             <div class="card-icon-badge temporal" aria-hidden="true">${iconSvg(audioState?.isPlaying ? 'audio' : isPreparingActiveAudio ? 'mic' : 'check', 18)}</div>
             <div class="card-title-group">
-              <div class="card-eyebrow">${esc(activeEyebrow)}</div>
+              ${activeEyebrow ? `<div class="card-eyebrow">${esc(activeEyebrow)}</div>` : ''}
               <h3 class="card-title">${esc(activeEp.title)}</h3>
             </div>
           </div>
@@ -1011,7 +1009,6 @@ function renderPodcastStudio({
         <div class="card-header-left">
           <div class="card-icon-badge" aria-hidden="true">${iconSvg('mic', 18)}</div>
           <div class="card-title-group">
-            ${activeEp?.isSharedImport ? `<div class="card-eyebrow">Create New Episode</div>` : ''}
             <h2 class="card-title">${activeEp?.isSharedImport ? 'Create Your Own Auto Podcast' : 'Auto Podcast'}</h2>
           </div>
         </div>
@@ -1247,7 +1244,7 @@ function renderDeepAnalysisRunner({
           <div class="card-header-left">
             <div class="card-icon-badge temporal" aria-hidden="true">${iconSvg('sparkles', 18)}</div>
             <div class="card-title-group">
-              <div class="card-eyebrow">Shared Scouting &amp; Cap Report • By ${esc(sharedHeroReport.createdBy || getActiveTeamConfig().brandName)}</div>
+              <div class="card-eyebrow">Shared Report · By ${esc(sharedHeroReport.createdBy || getActiveTeamConfig().brandName)}</div>
               <h3 class="card-title">${esc(sharedHeroReport.title)}</h3>
             </div>
           </div>
@@ -1273,7 +1270,6 @@ function renderDeepAnalysisRunner({
         <div class="card-header-left">
           <div class="card-icon-badge" aria-hidden="true">${iconSvg('sparkles', 18)}</div>
           <div class="card-title-group">
-            ${sharedHeroReport ? `<div class="card-eyebrow">Run Custom Analysis</div>` : ''}
             <h2 class="card-title">${sharedHeroReport ? 'Run Your Own Scouting &amp; Cap Analysis' : 'Scouting &amp; Cap Analysis'}</h2>
           </div>
         </div>

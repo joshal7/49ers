@@ -1149,7 +1149,7 @@ function renderStatsTab(
         <section class="card team-stats-card gamelog-table-card">
           ${
             !teamContext?.isRemoteTeam && logModel.rows.some(r => r.espnGameId)
-              ? `<div class="gamelog-tap-hint">Tap any game row to open Box Score &amp; Plays</div>`
+              ? `<div class="gamelog-tap-hint">Tap any game for Box Score &amp; Plays</div>`
               : ''
           }
           <div class="table-scroll">

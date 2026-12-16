@@ -7,15 +7,17 @@ const SW_SUB_MATCH = SW_HOST.match(/^([a-z0-9-]+)\.joshal\.com$/);
 const SW_RAW_SUB = SW_SUB_MATCH ? SW_SUB_MATCH[1] : '49ers';
 const SW_TEAM_SLUG = IS_NFL_HUB_HOST ? 'nfl' : SW_RAW_SUB;
 const SW_DATA_BASE = `./data/teams/${SW_TEAM_SLUG}`;
-const APP_ASSET_VERSION = '245';
+const APP_ASSET_VERSION = '247';
 const STYLES_ASSET_VERSION = '119';
 const CACHE_NAME = IS_NFL_HUB_HOST
   ? `nfl-hub-v${APP_ASSET_VERSION}`
   : `${SW_TEAM_SLUG}-app-v${APP_ASSET_VERSION}`;
 let swNewerDeployDetectedAtMs = 0;
+let swSrcPurgePromise = null;
 const PRESERVED_CACHE_PREFIXES = [`${SW_TEAM_SLUG}-podcast-studio-audio-`];
 const NETWORK_TIMEOUT_MS = 7500;
 const FAST_CACHED_NETWORK_TIMEOUT_MS = 2200;
+const FAST_CACHED_HTML_TIMEOUT_MS = 4000;
 const CORE_ASSETS = [
   './',
   './manifest.json',
@@ -70,12 +72,19 @@ const CORE_ASSETS = [
   './src/views/gamecastView.js',
   './src/views/seasonMatchupView.js',
   './src/views/audioAiView.js',
-  './src/views/settingsArchiveView.js',
-  './assets/gemini-key-walkthrough.gif'
+  './src/views/settingsArchiveView.js'
 ];
 
-const TEAM_DYNAMIC_ASSETS = IS_NFL_HUB_HOST
+const TEAM_ICON_ASSETS = IS_NFL_HUB_HOST
   ? ['./nfl-crest.svg', './nfl-icon.svg', './nfl-apple-touch-icon.png']
+  : [
+      `./assets/teams/${SW_TEAM_SLUG}/app-icon.svg`,
+      `./assets/teams/${SW_TEAM_SLUG}/crest.svg`,
+      `./assets/teams/${SW_TEAM_SLUG}/apple-touch-icon.png`
+    ];
+
+const TEAM_DYNAMIC_ASSETS = IS_NFL_HUB_HOST
+  ? TEAM_ICON_ASSETS
   : [
       `${SW_DATA_BASE}/meta.json`,
       `${SW_DATA_BASE}/roster.json`,
@@ -88,9 +97,7 @@ const TEAM_DYNAMIC_ASSETS = IS_NFL_HUB_HOST
       `${SW_DATA_BASE}/seasonal.json`,
       `${SW_DATA_BASE}/beat-podcasts.json`,
       `${SW_DATA_BASE}/podcasts/index.json`,
-      `./assets/teams/${SW_TEAM_SLUG}/app-icon.svg`,
-      `./assets/teams/${SW_TEAM_SLUG}/crest.svg`,
-      `./assets/teams/${SW_TEAM_SLUG}/apple-touch-icon.png`
+      ...TEAM_ICON_ASSETS
     ];
 
 function resolveRootHtmlCacheKey(url) {
@@ -153,12 +160,12 @@ function isCacheFirstStaticAsset(url) {
   );
 }
 
-async function precacheInBatches(cache, urls, batchSize = 8) {
+async function precacheInBatches(cache, urls, batchSize = 14, timeoutMs = 5500) {
   for (let i = 0; i < urls.length; i += batchSize) {
     const slice = urls.slice(i, i + batchSize);
     await Promise.all(
       slice.map(url =>
-        fetchWithTimeoutSw(url, { cache: 'no-cache' }, 9000)
+        fetchWithTimeoutSw(url, { cache: 'no-cache' }, timeoutMs)
           .then(async res => {
             if (!res || !res.ok) return null;
             const cleanRes = await cleanRedirectedResponse(res);
@@ -170,15 +177,60 @@ async function precacheInBatches(cache, urls, batchSize = 8) {
   }
 }
 
+async function purgeStaleSrcFromActiveCache() {
+  if (swSrcPurgePromise) return swSrcPurgePromise;
+  swSrcPurgePromise = (async () => {
+    try {
+      const cache = await caches.open(CACHE_NAME);
+      const keys = await cache.keys();
+      await Promise.all(
+        keys
+          .filter(req => {
+            try {
+              return new URL(req.url).pathname.startsWith('/src/');
+            } catch {
+              return false;
+            }
+          })
+          .map(req => cache.delete(req))
+      );
+    } catch {}
+  })().finally(() => {
+    swSrcPurgePromise = null;
+  });
+  return swSrcPurgePromise;
+}
+
+self.addEventListener('message', event => {
+  const msgType = event?.data?.type;
+  if (msgType === 'SKIP_WAITING') {
+    self.skipWaiting().catch(() => {});
+  } else if (msgType === 'PURGE_STALE_SRC_CACHE') {
+    swNewerDeployDetectedAtMs = Date.now();
+    safeWaitUntil(
+      event,
+      Promise.all([
+        purgeStaleSrcFromActiveCache(),
+        self.registration && typeof self.registration.update === 'function'
+          ? self.registration.update().catch(() => {})
+          : Promise.resolve()
+      ])
+    );
+  }
+});
+
 self.addEventListener('install', event => {
   event.waitUntil(
     caches
       .open(CACHE_NAME)
       .then(cache => {
+        // Precache ONLY the lightweight code shell & tiny team icons during install so `skipWaiting()`
+        // completes in ~1s even on flaky mobile cellular (preventing iOS PWA close/reopen from killing a slow SW upgrade).
+        // Mutable `/data/teams/<slug>/*.json` feeds are always fetched network-first at runtime + backed by IndexedDB offline.
         const installUrls = IS_NFL_HUB_HOST
-          ? ['./', './manifest.json', ...TEAM_DYNAMIC_ASSETS]
-          : [...CORE_ASSETS, ...TEAM_DYNAMIC_ASSETS];
-        return precacheInBatches(cache, installUrls, 8);
+          ? ['./', './manifest.json', ...TEAM_ICON_ASSETS]
+          : [...CORE_ASSETS, ...TEAM_ICON_ASSETS];
+        return precacheInBatches(cache, installUrls, 14, 5500);
       })
       .then(() => self.skipWaiting())
   );
@@ -197,10 +249,13 @@ self.addEventListener('activate', event => {
       if (oldKeys.length > 0) {
         try {
           const nextCache = await caches.open(CACHE_NAME);
-          // Carry forward ONLY offline data/media assets that failed to pre-fetch on a flaky cellular SW install.
-          // NEVER carry forward stale .js/.css/.html application code across cache versions!
-          for (const assetUrl of [...CORE_ASSETS, ...TEAM_DYNAMIC_ASSETS]) {
+          // Carry forward ONLY static media/icon assets that failed to pre-fetch on a flaky cellular SW install.
+          // NEVER carry forward stale .js/.css/.html application code or stale /data/*.json across cache versions!
+          for (const assetUrl of [...CORE_ASSETS, ...TEAM_ICON_ASSETS]) {
             if (!/^\.\/(?:data|assets)\//.test(assetUrl) && assetUrl !== './apple-touch-icon.png') {
+              continue;
+            }
+            if (/^\.\/data\//.test(assetUrl)) {
               continue;
             }
             const alreadyPresent = await nextCache.match(assetUrl, { ignoreSearch: true });
@@ -312,6 +367,9 @@ self.addEventListener('fetch', event => {
     const reqCssV = url.pathname === '/src/styles.css' ? String(url.searchParams.get('v') || '').trim() : '';
     if ((reqAppV && reqAppV !== APP_ASSET_VERSION) || (reqCssV && reqCssV !== STYLES_ASSET_VERSION)) {
       swNewerDeployDetectedAtMs = Date.now();
+      // Immediately evict cached `/src/*` modules from this outdated SW's cache so even if iOS restarts
+      // the SW thread mid-waterfall, sub-module imports NEVER mix new `app.js` with stale cached modules!
+      safeWaitUntil(event, purgeStaleSrcFromActiveCache());
       if (self.registration && typeof self.registration.update === 'function') {
         safeWaitUntil(event, self.registration.update());
       }
@@ -319,7 +377,7 @@ self.addEventListener('fetch', event => {
     const bypassStaleSrcCache =
       url.pathname.startsWith('/src/') &&
       swNewerDeployDetectedAtMs > 0 &&
-      Date.now() - swNewerDeployDetectedAtMs < 60_000;
+      Date.now() - swNewerDeployDetectedAtMs < 120_000;
     event.respondWith(
       (async () => {
         const cache = await caches.open(CACHE_NAME).catch(() => null);
@@ -375,13 +433,24 @@ self.addEventListener('fetch', event => {
           }
         }
       }
-      const timeoutMs = cached ? FAST_CACHED_NETWORK_TIMEOUT_MS : NETWORK_TIMEOUT_MS;
+      const isForcedNoStoreData = Boolean(dataCacheKey && event.request.cache === 'no-store');
+      const timeoutMs = isForcedNoStoreData
+        ? NETWORK_TIMEOUT_MS
+        : cached
+          ? isNavigation && isRootHtmlPath
+            ? FAST_CACHED_HTML_TIMEOUT_MS
+            : FAST_CACHED_NETWORK_TIMEOUT_MS
+          : NETWORK_TIMEOUT_MS;
       try {
         const fetchUrl =
           isNavigation && url.pathname === '/index.html'
             ? `${url.origin}/${url.search}`
             : event.request.url;
-        const rawRes = await fetchWithTimeoutSw(fetchUrl, { cache: 'no-cache' }, timeoutMs);
+        const rawRes = await fetchWithTimeoutSw(
+          fetchUrl,
+          { cache: isForcedNoStoreData ? 'no-store' : 'no-cache' },
+          timeoutMs
+        );
         let outRes = rawRes;
         if (rawRes && rawRes.redirected) {
           if (isNavigation && rawRes.url) {
@@ -417,8 +486,9 @@ self.addEventListener('fetch', event => {
         return outRes;
       } catch {
         if (cached) {
-          // Stale-while-revalidate self-heal: when the 2.2s cellular fast-timeout falls back to a cached
-          // `/data/*.json` feed, continue refreshing the SW cache in the background so the next load is fresh.
+          // Stale-while-revalidate self-heal: when the cellular fast-timeout falls back to a cached
+          // `/data/*.json` feed OR root HTML shell, continue refreshing the SW cache in the background
+          // (and check for a newer SW) so the next load/reopen is guaranteed fresh!
           if (dataCacheKey) {
             safeWaitUntil(
               event,
@@ -428,6 +498,23 @@ self.addEventListener('fetch', event => {
                 const c = await caches.open(CACHE_NAME);
                 await c.put(dataCacheKey, cleanBg.clone());
               })
+            );
+          } else if (isNavigation && isRootHtmlPath && rootHtmlCacheKey) {
+            const bgHtmlUrl =
+              url.pathname === '/index.html' ? `${url.origin}/${url.search}` : event.request.url;
+            safeWaitUntil(
+              event,
+              Promise.all([
+                fetchWithTimeoutSw(bgHtmlUrl, { cache: 'no-cache' }, 12000).then(async bgRes => {
+                  if (!bgRes || bgRes.status !== 200) return;
+                  const cleanBg = bgRes.redirected ? await cleanRedirectedResponse(bgRes) : bgRes;
+                  const c = await caches.open(CACHE_NAME);
+                  await c.put(rootHtmlCacheKey, cleanBg.clone());
+                }),
+                self.registration && typeof self.registration.update === 'function'
+                  ? self.registration.update().catch(() => {})
+                  : Promise.resolve()
+              ])
             );
           }
           return cached.redirected ? cleanRedirectedResponse(cached) : cached;

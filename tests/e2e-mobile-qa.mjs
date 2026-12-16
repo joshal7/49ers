@@ -3863,8 +3863,9 @@ async function main() {
       });
 
       assert(
-        readyAndPlaybackAudit.readyCardText.includes('Podcast Ready to Play'),
-        `Missing "Podcast Ready to Play" header: ${readyAndPlaybackAudit.readyCardText.slice(0, 160)}`
+        readyAndPlaybackAudit.readyCardText.includes('Play Podcast') &&
+          !readyAndPlaybackAudit.readyCardText.includes('Podcast Ready to Play'),
+        `Expected streamlined ready podcast card (Play Podcast CTA without redundant "Podcast Ready to Play" eyebrow): ${readyAndPlaybackAudit.readyCardText.slice(0, 160)}`
       );
       assert(
         readyAndPlaybackAudit.hiddenTurnsBeforeClick === 0 && readyAndPlaybackAudit.expandedTurnCount >= 10,

@@ -90,7 +90,6 @@ export function renderSettingsSheetHtml({
         <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
           <div style="min-width:0;flex:1 1 160px">
             <strong>All 32 NFL Team Sites</strong>
-            <div style="font-size:11.5px;color:var(--text-secondary)">Jump to any franchise hub across the NFL</div>
           </div>
           ${isNflHubMode()
             ? `<a href="./" class="source-chip-link" data-hub-portal-link="true"><span>NFL Portal</span></a>`
@@ -349,7 +348,7 @@ export function renderSettingsSheetHtml({
     <!-- Direct X Beat Lists (Synced Live with Enabled Reporters Below) -->
     <div id="settingsSourcesSection" class="subcard-panel" data-settings-x-beat-lists style="display:flex;flex-direction:column;gap:7px">
       <div class="sub-label" style="margin:0">Direct X Beat Lists</div>
-      <div style="font-size:11.5px;color:var(--text-secondary)">Live X searches synced with your enabled reporters below.</div>
+      <div style="font-size:11.5px;color:var(--text-secondary)">Synced with your enabled reporters below.</div>
       <div class="x-beat-launch-strip" aria-label="Live X Beat Search">
         <a href="${esc(buildXBeatListSearchUrl('trusted', { reporters, userPrefs }))}" target="_blank" rel="noopener noreferrer" class="source-chip-link x-beat-chip" title="All enabled Tier 1–3 ${esc(activeTeam.nickname)} Beat Reporters, Columnists &amp; Official Team handles from Settings">
           <span>Trusted Beat</span>${iconSvg('externalLink', 10)}

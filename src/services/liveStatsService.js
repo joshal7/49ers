@@ -106,7 +106,7 @@ async function writeLiveStatsSnapshotToIdb(cacheKey, snapshot) {
   });
 }
 
-async function fetchWithTimeoutSafe(url, { timeoutMs = 11000, cache = 'default' } = {}) {
+async function fetchWithTimeoutSafe(url, { timeoutMs = 11000, cache = 'no-cache' } = {}) {
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), timeoutMs);
   try {
@@ -118,7 +118,7 @@ async function fetchWithTimeoutSafe(url, { timeoutMs = 11000, cache = 'default' 
 
 async function fetchNflverseDatasetCsv(workerBase, dataset, seasonYear, { timeoutMs = 12000 } = {}) {
   const url = `${workerBase.replace(/\/+$/, '')}/api/nflverse-feed?dataset=${encodeURIComponent(dataset)}&season=${encodeURIComponent(String(seasonYear))}`;
-  const res = await fetchWithTimeoutSafe(url, { timeoutMs, cache: 'default' });
+  const res = await fetchWithTimeoutSafe(url, { timeoutMs, cache: 'no-cache' });
   if (!res.ok) return null;
   const ct = String(res.headers.get('content-type') || '').toLowerCase();
   if (ct.includes('text/html')) return null;
@@ -446,7 +446,7 @@ async function hydrateLivePowerRankingsIfDue(appData, { workerBase = '', force =
       });
       const res = await fetchWithTimeoutSafe(`${workerBase.replace(/\/+$/, '')}/api/live-power-rankings?${qs.toString()}`, {
         timeoutMs: 11000,
-        cache: 'default'
+        cache: 'no-cache'
       });
       if (res.ok) {
         const data = await res.json();
@@ -465,7 +465,7 @@ async function hydrateLivePowerRankingsIfDue(appData, { workerBase = '', force =
     try {
       const fpiRes = await fetchWithTimeoutSafe(
         `https://site.web.api.espn.com/apis/fitt/v3/sports/football/nfl/powerindex?region=us&lang=en&season=${seasonYear}&limit=32`,
-        { timeoutMs: 8000, cache: 'default' }
+        { timeoutMs: 8000, cache: 'no-cache' }
       );
       if (fpiRes.ok) {
         const fpiJson = await fpiRes.json();
@@ -621,7 +621,7 @@ export async function hydrateLiveStatsAndRankingsOverlay(
         try {
           const r = await fetchWithTimeoutSafe(
             `https://site.api.espn.com/apis/site/v2/sports/football/nfl/teams/${encodeURIComponent(club.espnAbbr || club.abbr.toLowerCase())}/statistics`,
-            { timeoutMs: 7500, cache: 'default' }
+            { timeoutMs: 7500, cache: 'no-store' }
           );
           if (!r.ok) return;
           const j = await r.json();

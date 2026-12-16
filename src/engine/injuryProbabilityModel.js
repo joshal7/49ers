@@ -549,6 +549,8 @@ function getCompiledPlayerClauseMatcher(rawPlayer) {
     surname.length >= 4 && !AMBIGUOUS_CLAUSE_SURNAMES.has(surname)
       ? new RegExp(`\\b${escapeRegexLiteral(surname)}\\b`, 'i')
       : null;
+  const anySurnameRe =
+    surname.length >= 4 ? new RegExp(`\\b${escapeRegexLiteral(surname)}\\b`, 'i') : null;
 
   cached = {
     fullStripped,
@@ -567,7 +569,8 @@ function getCompiledPlayerClauseMatcher(rawPlayer) {
     capBeforePattern,
     posPrefixRe,
     injParenRe,
-    surnameStandaloneRe
+    surnameStandaloneRe,
+    anySurnameRe
   };
   PLAYER_CLAUSE_MATCHER_CACHE.set(rawPlayer, cached);
   return cached;
@@ -632,6 +635,7 @@ export function doesClauseMentionPlayer(
 
   if (allowSurname && matcher.surname.length >= 4) {
     const { surname, targetFirst } = matcher;
+    const isSharedRosterSurname = Boolean(sharedSurnames instanceof Set && sharedSurnames.has(surname));
 
     // Guard 1: Reject immediately if every occurrence of `<CapitalizedWord> <Surname>` in `rawClause`
     // is a DIFFERENT person's first name (e.g., "LT Trent Williams (shoulder)" must NEVER match "Mykel Williams"!)
@@ -641,9 +645,15 @@ export function doesClauseMentionPlayer(
       let sawMatchingOrNeutral = false;
       for (const cm of capBeforeMatches) {
         const foundFirst = collapseInitialDots(cm[1]).toLowerCase().replace(/\./g, '');
+        const isUniqueShortFirstPrefix =
+          !isSharedRosterSurname &&
+          foundFirst.length >= 3 &&
+          targetFirst.length > foundFirst.length &&
+          targetFirst.startsWith(foundFirst);
         if (
           NON_FIRST_NAME_STOPWORDS.has(foundFirst) ||
           foundFirst === targetFirst ||
+          isUniqueShortFirstPrefix ||
           (matcher.compoundSurnamePrefixLower && foundFirst === matcher.compoundSurnamePrefixLower)
         ) {
           sawMatchingOrNeutral = true;
@@ -655,8 +665,6 @@ export function doesClauseMentionPlayer(
         return false;
       }
     }
-
-    const isSharedRosterSurname = Boolean(sharedSurnames instanceof Set && sharedSurnames.has(surname));
 
     // Check explicit position-prefixed mention (e.g., "LT Williams", "CBs Green", "DT West")
     const posPrefixMatch = matcher.posPrefixRe ? clauseNorm.match(matcher.posPrefixRe) : null;
@@ -675,7 +683,14 @@ export function doesClauseMentionPlayer(
       return false;
     }
 
-    if (matcher.surnameStandaloneRe && (!isSharedRosterSurname || isPrimaryOwner)) {
+    // For single-player owner-scoped wire blurbs (e.g., `espn_pwire_16737_*` for Mike Evans),
+    // allow unambiguous surname matching even for common surnames like Evans/Jones/Samuel/Williams
+    // once Guard 1 has verified no conflicting capitalized first name precedes the surname.
+    if (isPrimaryOwner && matcher.anySurnameRe) {
+      if (matcher.anySurnameRe.test(clauseNorm)) {
+        return true;
+      }
+    } else if (matcher.surnameStandaloneRe && !isSharedRosterSurname) {
       if (matcher.surnameStandaloneRe.test(clauseNorm)) {
         return true;
       }
@@ -4645,9 +4660,12 @@ export function extractLivePracticeParticipationFromWire({
 
     const fullBody = [item.fullText || item.title || item.headline || '', item.summary || '']
       .filter(Boolean)
-      .join(' ')
+      .join('\n')
+      .replace(/\r\n?/g, '\n')
       .replace(/\)(?=[A-Z])/g, ') ')
-      .replace(/\s+/g, ' ')
+      .replace(/[ \t\f\v]+/g, ' ')
+      .replace(/ *\n */g, '\n')
+      .replace(/\n{3,}/g, '\n\n')
       .trim();
     if (!fullBody) continue;
 
@@ -4856,9 +4874,10 @@ export function extractLivePracticeParticipationFromWire({
 
   const POS_LIST_LOOKAHEAD =
     '(?:qb|rb|fb|wr|te|ol|ot|og|lt|lg|c|rg|rt|dl|dt|de|edge|nt|lb|ilb|olb|mlb|cb|nb|db|s|fs|ss|saf|k|pk|p|ls)s?\\s+[A-Z]';
-  const STRUCTURED_HEADER_SUFFIX = `\\s*(?::|\\n|(?=${POS_LIST_LOOKAHEAD}))`;
+  const NEWLINE_LIST_ENTRY_LOOKAHEAD = `\\n+(?=[ \\t]*(?:[-•*]\\s*)?[A-Z])`;
+  const STRUCTURED_HEADER_SUFFIX = `[ \\t]*(?::|${NEWLINE_LIST_ENTRY_LOOKAHEAD}|(?=${POS_LIST_LOOKAHEAD}))`;
   const STRUCTURED_HEADER_TOKEN_RE = new RegExp(
-    `\\b((?:not partic?ipating|not practicing|did not participate|did not practice|won['’]?t practice|will not practice|non-participants?)${STRUCTURED_HEADER_SUFFIX}|dnp\\s*:|no practice(?:\\s+for)?${STRUCTURED_HEADER_SUFFIX}|limited(?:\\s+participants?|\\s+participation)?${STRUCTURED_HEADER_SUFFIX}|lp\\s*:|full(?:\\s+participants?|\\s+participation)?${STRUCTURED_HEADER_SUFFIX}|fp\\s*:)`,
+    `(?:(?:^|\\n)[ \\t]*((?:dnp|lp|fp)[ \\t]*(?::|${NEWLINE_LIST_ENTRY_LOOKAHEAD}))|\\b((?:not partic?ipating|not practicing|did not participate|did not practice|won['’]?t practice|will not practice|non-participants?)${STRUCTURED_HEADER_SUFFIX}|dnp[ \\t]*(?::|(?=${POS_LIST_LOOKAHEAD}))|no practice(?:[ \\t]+for)?${STRUCTURED_HEADER_SUFFIX}|limited(?:[ \\t]+participants?|[ \\t]+participation)?${STRUCTURED_HEADER_SUFFIX}|lp[ \\t]*(?::|(?=${POS_LIST_LOOKAHEAD}))|full(?:[ \\t]+participants?|[ \\t]+participation)?${STRUCTURED_HEADER_SUFFIX}|fp[ \\t]*(?::|(?=${POS_LIST_LOOKAHEAD}))))`,
     'gi'
   );
   const splitDotSafeWireSentences = raw =>
@@ -4912,7 +4931,7 @@ export function extractLivePracticeParticipationFromWire({
         /\b(?:will\s+start|to\s+start|making\s+(?:his\s+)?(?:first|second|third)?\s*start|gets?\s+the\s+(?:start|nod)|named\s+(?:the\s+)?starter|in\s+place\s+of|steps?\s+in\s+for|takes?\s+over\s+for|filling\s+in\s+for|with\s+[A-Z][a-z'.-]+\s+[A-Z][a-z'.-]+\s+(?:ruled\s+out|out|sidelined)|said\s+(?:friday|thursday|wednesday|today)|told\s+reporters|head\s+coach\s+[A-Z])\b/i;
       const STRUCTURED_POS_LIST_ENTRY_RE = new RegExp(`^\\s*(?:[-•*]\\s*)?${POS_LIST_LOOKAHEAD}`);
       for (let idx = 0; idx < headerMatches.length; idx++) {
-        const hdrRaw = headerMatches[idx][0].toLowerCase();
+        const hdrRaw = (headerMatches[idx][1] || headerMatches[idx][2] || headerMatches[idx][0]).trim().toLowerCase();
         const segStart = headerMatches[idx].index + headerMatches[idx][0].length;
         const segEnd = idx + 1 < headerMatches.length ? headerMatches[idx + 1].index : fullBody.length;
         let segBody = fullBody.slice(segStart, segEnd).trim();
@@ -4998,7 +5017,7 @@ export function extractLivePracticeParticipationFromWire({
     for (const sent of sentences) {
       const sentPlayers = matchPlayersInSegment(sent, { primaryOwnerId, primaryOwnerNameKey });
       const subClauses = sent
-        .split(/,\s*(?=(?:while|whereas|but|though|although)\s+)/i)
+        .split(/,\s*(?=(?:while|whereas|but|though|although)\s+)|\s+(?=\b(?:limited|full|dnp|no\s+practice|not\s+practicing|not\s+participating)\s*:)/i)
         .map(c => c.trim())
         .filter(Boolean);
 
@@ -7851,6 +7870,10 @@ export function reconcileRosterAndHealthWithNews(appData = {}, { nowMs = Date.no
           Boolean(p.health._estimatedSlots?.[slot]) &&
           p.health[slot] !== candSlotVal &&
           (wirePrac.slotAuthority?.[slot] || 0) >= 1.5;
+        const upgradesCacheRestoredEstimate =
+          Boolean(p.health._estimatedSlots?.[slot]) &&
+          Boolean(p.health._estimatedFromCache?.[slot]) &&
+          p.health[slot] !== candSlotVal;
         if (
           candSlotVal &&
           !isOfficialProtected &&
@@ -7859,10 +7882,14 @@ export function reconcileRosterAndHealthWithNews(appData = {}, { nowMs = Date.no
             p.health[slot] === '-' ||
             upgradesEstimatedToOfficial ||
             upgradesEstimatedByConsensus ||
+            upgradesCacheRestoredEstimate ||
             (candSlotMs > 0 && candSlotMs > prevSlotMs && p.health[slot] !== candSlotVal))
         ) {
           p.health[slot] = candSlotVal;
           p.health._estimatedSlots[slot] = candIsEstimated;
+          if (p.health._estimatedFromCache) {
+            p.health._estimatedFromCache[slot] = false;
+          }
           if (!candIsEstimated) {
             p.health._officialSlots[slot] = true;
           }
@@ -9017,6 +9044,10 @@ export function reconcileRosterAndHealthWithNews(appData = {}, { nowMs = Date.no
               Boolean(oppRow.estimatedSlots?.[slot]) &&
               oppRow[slot] !== candVal &&
               (wirePrac.slotAuthority?.[slot] || 0) >= 1.5;
+            const upgradesCacheRestoredOppEst =
+              Boolean(oppRow.estimatedSlots?.[slot]) &&
+              Boolean(oppRow._estimatedFromCache?.[slot]) &&
+              oppRow[slot] !== candVal;
             if (
               candVal &&
               !isOffProt &&
@@ -9024,10 +9055,14 @@ export function reconcileRosterAndHealthWithNews(appData = {}, { nowMs = Date.no
                 oppRow[slot] === '-' ||
                 upgradesEst ||
                 upgradesEstByConsensus ||
+                upgradesCacheRestoredOppEst ||
                 (candMs > 0 && candMs > prevMs && oppRow[slot] !== candVal))
             ) {
               oppRow[slot] = candVal;
               oppRow.estimatedSlots[slot] = candIsEst;
+              if (oppRow._estimatedFromCache) {
+                oppRow._estimatedFromCache[slot] = false;
+              }
               if (!candIsEst) oppRow._officialSlots[slot] = true;
               if (candMs > 0) oppRow._slotPubMs[slot] = candMs;
               oppPracChanged = true;
