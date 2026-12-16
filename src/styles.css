@@ -14750,6 +14750,15 @@ tr.is-spark-selected td {
   cursor: pointer;
 }
 
+.sched-mom-bar:focus {
+  outline: none;
+}
+
+.sched-mom-bar:focus-visible rect {
+  stroke: var(--gold-bright);
+  stroke-width: 1.5;
+}
+
 /* Playoffs: Visual 7-Team Bracket, Leverage Meter & Compact Mobile Standings */
 .playoff-bracket-visual {
   display: flex;

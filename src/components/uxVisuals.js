@@ -1359,7 +1359,7 @@ export function renderPlayerContractBarSvg(contractYears = []) {
    11. SCHEDULE MOMENTUM BAR STRIP & 7-TEAM VISUAL CONFERENCE BRACKET
    ========================================================================== */
 
-export function renderScheduleMomentumSvg(allGames = [], simTeamsByAbbr = null) {
+export function renderScheduleMomentumSvg(allGames = [], _simTeamsByAbbr = null) {
   const regGames = (Array.isArray(allGames) ? allGames : [])
     .filter(g => g && g.seasonType === 'REG' && !g.isByeWeek)
     .sort((a, b) => Number(a.week || 0) - Number(b.week || 0));
@@ -1375,6 +1375,7 @@ export function renderScheduleMomentumSvg(allGames = [], simTeamsByAbbr = null) 
   const midY = 36;
   const maxBar = 24;
   const slotW = (w - 8) / regGames.length;
+  const upcomingBarH = 4.5;
 
   return `
     <div class="sched-momentum-wrap" data-schedule-momentum="true">
@@ -1384,7 +1385,7 @@ export function renderScheduleMomentumSvg(allGames = [], simTeamsByAbbr = null) 
           <span style="color:var(--emerald)">▲ Win</span> · <span style="color:var(--crimson)">▼ Loss</span> · <span style="color:var(--gold-bright)">■ Upcoming</span>
         </span>
       </div>
-      <svg viewBox="0 0 ${w} ${h}" class="sched-momentum-svg" role="img" aria-label="Season scoring margin and upcoming schedule strength strip">
+      <svg viewBox="0 0 ${w} ${h}" class="sched-momentum-svg" role="img" aria-label="Season scoring margin and remaining schedule strip">
         <line x1="4" y1="${midY}" x2="${w - 4}" y2="${midY}" class="ux-chart-zero"/>
         ${regGames
           .map((g, idx) => {
@@ -1392,6 +1393,10 @@ export function renderScheduleMomentumSvg(allGames = [], simTeamsByAbbr = null) 
             const bw = Math.max(5, slotW - 3);
             const cx = x + bw / 2;
             const wk = Number(g.week || idx + 1);
+            const showTick = (idx % 3 === 0 && idx < regGames.length - 2) || idx === regGames.length - 1;
+            const tickHtml = showTick
+              ? `<text x="${cx.toFixed(1)}" y="${h - 2}" text-anchor="middle" class="ux-chart-axis">W${wk}</text>`
+              : '';
             if (g.completed && g.sfScore != null && g.oppScore != null) {
               const diff = Number(g.sfScore) - Number(g.oppScore);
               const bh = clamp((Math.abs(diff) / maxMargin) * maxBar, 4, maxBar);
@@ -1406,24 +1411,20 @@ export function renderScheduleMomentumSvg(allGames = [], simTeamsByAbbr = null) 
                   <rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${bw.toFixed(1)}" height="${bh.toFixed(1)}" rx="2" fill="${fill}">
                     <title>${esc(tip)}</title>
                   </rect>
-                  ${idx % 3 === 0 || idx === regGames.length - 1 ? `<text x="${cx.toFixed(1)}" y="${h - 2}" text-anchor="middle" class="ux-chart-axis">W${wk}</text>` : ''}
+                  ${tickHtml}
                 </g>
               `;
             }
             const oppAbbr = String(g.opponent?.abbr || '').toUpperCase();
-            const elo = Number(simTeamsByAbbr?.get?.(oppAbbr)?.powerRating || 1500);
-            const diffNorm = clamp((elo - 1380) / 260, 0.25, 1);
-            const bh = clamp(diffNorm * 14, 5, 14);
-            const fill = elo >= 1560 ? 'var(--amber)' : 'var(--gold)';
             const tip = `Wk ${wk} ${g.homeAway === 'away' ? '@' : 'vs'} ${oppAbbr || 'TBD'} (Upcoming)`;
             return `
               <g class="sched-mom-bar is-upcoming" role="button" tabindex="0"
                  data-action="scroll-schedule-week" data-schedule-week="${wk}"
                  aria-label="${esc(tip)}">
-                <rect x="${x.toFixed(1)}" y="${(midY - bh / 2).toFixed(1)}" width="${bw.toFixed(1)}" height="${bh.toFixed(1)}" rx="2" fill="${fill}" fill-opacity="0.48">
+                <rect x="${x.toFixed(1)}" y="${(midY - upcomingBarH / 2).toFixed(1)}" width="${bw.toFixed(1)}" height="${upcomingBarH.toFixed(1)}" rx="2" fill="var(--gold)" fill-opacity="0.45">
                   <title>${esc(tip)}</title>
                 </rect>
-                ${idx % 3 === 0 || idx === regGames.length - 1 ? `<text x="${cx.toFixed(1)}" y="${h - 2}" text-anchor="middle" class="ux-chart-axis">W${wk}</text>` : ''}
+                ${tickHtml}
               </g>
             `;
           })

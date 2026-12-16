@@ -37496,6 +37496,55 @@ await testAsync(
   }
 );
 
+await testAsync(
+  'renderScheduleMomentumSvg renders uniform upcoming pills without amber Elo spikes or W17/W18 axis collision',
+  async () => {
+    const { renderScheduleMomentumSvg } = await import('../src/components/uxVisuals.js');
+    // 17-game season with Week 8 Bye (13-1 through W14, upcoming W15 LAC, W16 KC high-Elo, W17 PHI, W18 ARI)
+    const weeks = [1, 2, 3, 4, 5, 6, 7, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18];
+    const opps = ['SEA', 'NO', 'ARI', 'JAX', 'LAR', 'TB', 'ATL', 'NYG', 'LAR', 'ARI', 'CAR', 'CLE', 'LAR', 'LAC', 'KC', 'PHI', 'ARI'];
+    const games = weeks.map((wk, i) => {
+      const done = wk <= 14;
+      const loss = wk === 7;
+      return {
+        id: `4018000${String(wk).padStart(2, '0')}`,
+        seasonType: 'REG',
+        week: wk,
+        isByeWeek: false,
+        homeAway: i % 2 === 0 ? 'home' : 'away',
+        completed: done,
+        result: done ? (loss ? 'L' : 'W') : null,
+        sfScore: done ? (loss ? 17 : 28) : null,
+        oppScore: done ? (loss ? 24 : 17) : null,
+        opponent: { abbr: opps[i] }
+      };
+    });
+    const simTeamsByAbbr = new Map([
+      ['LAC', { abbr: 'LAC', powerRating: 1354 }],
+      ['KC', { abbr: 'KC', powerRating: 1609 }],
+      ['PHI', { abbr: 'PHI', powerRating: 1378 }],
+      ['ARI', { abbr: 'ARI', powerRating: 1345 }]
+    ]);
+
+    const html = renderScheduleMomentumSvg(games, simTeamsByAbbr);
+    assert.ok(html.includes('data-schedule-momentum="true"'), 'Must render schedule momentum strip');
+    assert.ok(!html.includes('var(--amber)'), 'Upcoming bars must NEVER render an unexplained amber/yellow Elo spike');
+
+    // Verify all 4 upcoming bars share identical height (4.5) and fill (var(--gold))
+    const upcomingGroups = [...html.matchAll(/<g class="sched-mom-bar is-upcoming"[\s\S]*?<rect[^>]*height="([^"]+)"[^>]*fill="([^"]+)"/g)];
+    assert.equal(upcomingGroups.length, 4, `Expected 4 upcoming bars, got ${upcomingGroups.length}`);
+    for (const m of upcomingGroups) {
+      assert.equal(m[1], '4.5', `All upcoming bars must have uniform height 4.5, got ${m[1]}`);
+      assert.equal(m[2], 'var(--gold)', `All upcoming bars must use uniform var(--gold) fill, got ${m[2]}`);
+    }
+
+    // Verify zero W17/W18 x-axis label collision on a 17-game regular season
+    const ticks = [...html.matchAll(/class="ux-chart-axis">(W\d+)<\/text>/g)].map(m => m[1]);
+    assert.ok(ticks.includes('W1') && ticks.includes('W14') && ticks.includes('W18'), `Expected W1/W14/W18 ticks, got ${ticks.join(',')}`);
+    assert.ok(!ticks.includes('W17'), `W17 tick must be suppressed next to W18 to avoid overlap, got ${ticks.join(',')}`);
+  }
+);
+
 console.log(`\n======================================================`);
 console.log(`UNIT & DATA QA SUMMARY: ${passed} Passed, ${failed} Failed`);
 console.log(`======================================================\n`);
