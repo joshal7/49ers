@@ -36820,6 +36820,113 @@ await testAsync(
   }
 );
 
+await testAsync(
+  'Clickable 32-Team Impact-Weighted Health Leaderboard Modal: Exact Live Rank Parity, Current Week + Season Avg Sort & All-32-Team Benchmarks',
+  async () => {
+    const { buildWeeklyImpactHealthModel } = await import('../src/engine/rosterHealthTrendEngine.js');
+    const { resolveLeaderboardModalModel } = await import('../src/engine/statsLeaderboardEngine.js');
+    const { renderHealthAvailabilityTrendSvg } = await import('../src/components/uxVisuals.js');
+    const { setActiveTeamConfig, ALL_NFL_TEAMS } = await import('../src/config/teamRegistry.js');
+
+    const loadTeamApp = slug => {
+      const read = f => JSON.parse(fs.readFileSync(path.join(rootDir, 'data', 'teams', slug, f), 'utf8'));
+      return {
+        meta: read('meta.json'),
+        roster: read('roster.json'),
+        depthChart: read('depth-chart.json'),
+        health: read('health.json'),
+        scheduleMatchup: read('schedule-matchup.json'),
+        seasonal: read('seasonal.json')
+      };
+    };
+
+    // 1. Every single one of the 32 team health.json files must have 32-team season-avg benchmarks
+    for (const tm of ALL_NFL_TEAMS) {
+      const h = JSON.parse(fs.readFileSync(path.join(rootDir, 'data', 'teams', tm.slug, 'health.json'), 'utf8'));
+      const bench = h.leagueHealthBenchmark;
+      assert.ok(bench && Object.keys(bench.teamScoresCurrent || {}).length === 32, `${tm.slug}: must have 32 teamScoresCurrent entries`);
+      assert.ok(bench && Object.keys(bench.teamScoresSeasonAvg || {}).length === 32, `${tm.slug}: must have 32 teamScoresSeasonAvg entries`);
+      assert.ok(Number.isFinite(Number(bench.leagueAvgSeasonAvg)) && bench.leagueAvgSeasonAvg > 60, `${tm.slug}: must have valid leagueAvgSeasonAvg`);
+    }
+
+    // 2. Clickable pill HTML & exact parity for both NFC (SF) and AFC (KC)
+    for (const [abbr, slug] of [['SF', '49ers'], ['KC', 'chiefs']]) {
+      setActiveTeamConfig(abbr);
+      const app = loadTeamApp(slug);
+      const trendHtml = renderHealthAvailabilityTrendSvg(app);
+      assert.ok(
+        trendHtml.includes('data-action="open-stat-rank-modal"') &&
+          trendHtml.includes('data-rank-scope="health"') &&
+          trendHtml.includes('data-rank-key="impact_weighted_health"') &&
+          trendHtml.includes('data-health-league-rank'),
+        `${abbr}: Impact-Weighted Health rank badge must be a clickable button wired to health leaderboard modal`
+      );
+
+      const healthModel = buildWeeklyImpactHealthModel(app, { teamAbbr: abbr });
+      const curModal = resolveLeaderboardModalModel({
+        appData: app,
+        scope: 'health',
+        key: 'impact_weighted_health',
+        sortBy: 'current'
+      });
+      assert.ok(curModal && curModal.rows.length === 32, `${abbr}: current-week health modal must list all 32 NFL clubs`);
+      assert.equal(curModal.crossLinkSub, 'health', `${abbr}: health modal team links must target health sub-tab`);
+      const activeRow = curModal.rows.find(r => r.isHighlighted);
+      assert.ok(activeRow && activeRow.id === abbr, `${abbr}: active team must be highlighted in health modal`);
+      assert.equal(activeRow.rank, healthModel.leagueRank, `${abbr}: modal rank (#${activeRow.rank}) must match card pill (#${healthModel.leagueRank})`);
+      assert.equal(activeRow.currentScore, healthModel.latest.score, `${abbr}: modal current score must match card score`);
+      assert.ok(/^Avg \d+\.\d%$/.test(activeRow.secondaryDisplay), `${abbr}: current-week view must display Season Avg alongside current score (got ${activeRow.secondaryDisplay})`);
+      assert.ok(curModal.avgInsertAfterIdx >= 0 && curModal.avgInsertAfterIdx < 31, `${abbr}: NFL Avg divider must sit within ranked list`);
+
+      // Verify monotonic descending currentScore ordering
+      for (let i = 1; i < curModal.rows.length; i++) {
+        assert.ok(curModal.rows[i - 1].currentScore >= curModal.rows[i].currentScore - 0.05, `${abbr}: rows must be sorted descending by current week health`);
+      }
+
+      // 3. Season Avg sort mode re-ranks by seasonAvgScore and pairs W{n} current score as secondary display
+      const avgModal = resolveLeaderboardModalModel({
+        appData: app,
+        scope: 'health',
+        key: 'impact_weighted_health',
+        sortBy: 'season_avg'
+      });
+      assert.equal(avgModal.rows.length, 32);
+      assert.ok(avgModal.avgLabel.startsWith('NFL Season Avg:'), `Season Avg mode must show NFL Season Avg divider (got ${avgModal.avgLabel})`);
+      const avgActiveRow = avgModal.rows.find(r => r.isHighlighted);
+      assert.ok(avgActiveRow && /^W\d+ \d+\.\d%$/.test(avgActiveRow.secondaryDisplay), `${abbr}: Season Avg view must display current week score as secondary label (got ${avgActiveRow?.secondaryDisplay})`);
+      for (let i = 1; i < avgModal.rows.length; i++) {
+        assert.ok(avgModal.rows[i - 1].seasonAvgScore >= avgModal.rows[i].seasonAvgScore - 0.05, `${abbr}: rows must be sorted descending by seasonAvgScore`);
+      }
+    }
+
+    // 4. Live injury drop parity: ruling out QB1 dynamically updates BOTH card rank pill and modal rank identically
+    setActiveTeamConfig('SF');
+    const sfApp = loadTeamApp('49ers');
+    const purdy = sfApp.roster.players.find(p => /brock purdy/i.test(p.name));
+    assert.ok(purdy, 'Brock Purdy must exist in 49ers roster');
+    const purdyOutApp = {
+      ...sfApp,
+      health: {
+        ...sfApp.health,
+        practiceReport: [
+          ...(sfApp.health.practiceReport || []),
+          { playerId: purdy.id, name: purdy.name, playProbabilityPct: 0 }
+        ]
+      }
+    };
+    const liveCardModel = buildWeeklyImpactHealthModel(purdyOutApp, { teamAbbr: 'SF' });
+    const liveModal = resolveLeaderboardModalModel({
+      appData: purdyOutApp,
+      scope: 'health',
+      key: 'impact_weighted_health',
+      sortBy: 'current'
+    });
+    const liveSfRow = liveModal.rows.find(r => r.id === 'SF');
+    assert.equal(liveSfRow.rank, liveCardModel.leagueRank, 'Live QB1 injury rank drop must stay 100% synced between card badge and modal row');
+    assert.equal(liveSfRow.currentScore, liveCardModel.latest.score, 'Live QB1 injury score drop must stay 100% synced between card and modal');
+  }
+);
+
 console.log(`\n======================================================`);
 console.log(`UNIT & DATA QA SUMMARY: ${passed} Passed, ${failed} Failed`);
 console.log(`======================================================\n`);

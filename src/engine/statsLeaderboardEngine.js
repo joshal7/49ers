@@ -6,6 +6,7 @@
  */
 
 import { normalizeTeamAbbr } from './playoffMonteCarlo.js';
+import { buildWeeklyImpactHealthModel } from './rosterHealthTrendEngine.js';
 
 import { getActiveTeamConfig, resolveTeamConfig } from '../config/teamRegistry.js';
 
@@ -2735,9 +2736,181 @@ export function resolveLeaderboardModalModel({
   scope = 'team',
   key = '',
   playerId = null,
-  focusTeamAbbr = null
+  focusTeamAbbr = null,
+  sortBy = 'current'
 } = {}) {
   const activeAbbr = resolveTeamConfig(appData?.meta?.teamAbbr || getActiveTeamConfig()).abbr;
+  if (scope === 'health') {
+    const bench = appData?.health?.leagueHealthBenchmark;
+    const rawCurrentMap =
+      bench?.teamScoresCurrent && typeof bench.teamScoresCurrent === 'object' ? bench.teamScoresCurrent : null;
+    if (!rawCurrentMap) return null;
+
+    const liveModel = buildWeeklyImpactHealthModel(appData, { teamAbbr: activeAbbr });
+    const weekNum = Number(liveModel?.latest?.wk || appData?.health?.week || bench?.currentWeek || 0);
+    const weekLabel = weekNum > 0 ? `W${weekNum}` : 'Cur';
+    const sortMode = sortBy === 'season_avg' ? 'season_avg' : 'current';
+
+    const rawSeasonAvgMap =
+      bench?.teamScoresSeasonAvg && typeof bench.teamScoresSeasonAvg === 'object' ? bench.teamScoresSeasonAvg : {};
+    const teamsMeta = appData?.scheduleMatchup?.teamStats?.teams || {};
+    const sim = appData?.seasonal?.playoffPicture?.simulatorInputs || {};
+    const recordByAbbr = new Map();
+    for (const [abbr, meta] of Object.entries(teamsMeta)) {
+      if (meta?.record && meta.record !== '0-0') recordByAbbr.set(abbr.toUpperCase(), meta.record);
+    }
+    for (const list of [sim.conferenceTeams, sim.nfcTeams]) {
+      if (!Array.isArray(list)) continue;
+      for (const t of list) {
+        const ab = String(t?.abbr || '').toUpperCase();
+        if (!ab || recordByAbbr.has(ab)) continue;
+        const gp = Number(t.wins || 0) + Number(t.losses || 0) + Number(t.ties || 0);
+        if (gp > 0) recordByAbbr.set(ab, `${t.wins}-${t.losses}${t.ties ? `-${t.ties}` : ''}`);
+      }
+    }
+    for (const obj of [sim.otherConferenceStandings, sim.afcStandings]) {
+      if (!obj || typeof obj !== 'object') continue;
+      for (const [abRaw, t] of Object.entries(obj)) {
+        const ab = abRaw.toUpperCase();
+        if (!ab || recordByAbbr.has(ab) || !t) continue;
+        const gp = Number(t.wins || 0) + Number(t.losses || 0) + Number(t.ties || 0);
+        if (gp > 0) recordByAbbr.set(ab, `${t.wins}-${t.losses}${t.ties ? `-${t.ties}` : ''}`);
+      }
+    }
+
+    const entries = [];
+    const seen = new Set();
+    for (const [rawAbbr, rawVal] of Object.entries(rawCurrentMap)) {
+      const abbr = normalizeTeamAbbr(rawAbbr) || String(rawAbbr || '').toUpperCase();
+      if (!abbr || seen.has(abbr)) continue;
+      const benchCur = Number(rawVal);
+      const isAct = abbr === activeAbbr;
+      const curVal =
+        isAct && liveModel?.latest && Number.isFinite(Number(liveModel.latest.score))
+          ? Number(liveModel.latest.score)
+          : benchCur;
+      if (!Number.isFinite(curVal)) continue;
+      seen.add(abbr);
+
+      const benchAvg = Number(rawSeasonAvgMap[rawAbbr] ?? rawSeasonAvgMap[abbr]);
+      const avgVal =
+        isAct && liveModel?.seasonAvgScore != null && Number.isFinite(Number(liveModel.seasonAvgScore))
+          ? Number(liveModel.seasonAvgScore)
+          : Number.isFinite(benchAvg)
+            ? benchAvg
+            : curVal;
+
+      entries.push({
+        abbr,
+        currentScore: Number(curVal.toFixed(1)),
+        seasonAvgScore: Number(avgVal.toFixed(1)),
+        hasExplicitSeasonAvg:
+          (isAct && liveModel?.seasonAvgScore != null && Number.isFinite(Number(liveModel.seasonAvgScore))) ||
+          Number.isFinite(benchAvg)
+      });
+    }
+    if (entries.length < 16) return null;
+
+    const cleanFocusInput = String(focusTeamAbbr || '').trim();
+    const resolvedFocusTeam = cleanFocusInput ? resolveTeamConfig(cleanFocusInput) : null;
+    const highlightedAbbr =
+      resolvedFocusTeam && entries.some(e => e.abbr === resolvedFocusTeam.abbr)
+        ? resolvedFocusTeam.abbr
+        : entries.some(e => e.abbr === cleanFocusInput.toUpperCase())
+          ? cleanFocusInput.toUpperCase()
+          : activeAbbr;
+
+    const primaryVal = e => (sortMode === 'season_avg' ? e.seasonAvgScore : e.currentScore);
+    const secondaryVal = e => (sortMode === 'season_avg' ? e.currentScore : e.seasonAvgScore);
+
+    entries.sort((a, b) => {
+      const d1 = primaryVal(b) - primaryVal(a);
+      if (Math.abs(d1) > 0.04) return d1;
+      const d2 = secondaryVal(b) - secondaryVal(a);
+      if (Math.abs(d2) > 0.04) return d2;
+      return a.abbr.localeCompare(b.abbr);
+    });
+
+    const values = entries.map(primaryVal);
+    const minV = Math.min(...values);
+    const maxV = Math.max(...values);
+    const span = Math.max(1e-9, maxV - minV);
+    const leagueAvg = Number((values.reduce((s, v) => s + v, 0) / values.length).toFixed(1));
+
+    let curRank = 1;
+    const rows = entries.map((e, idx) => {
+      const pVal = primaryVal(e);
+      if (idx > 0) {
+        const prevVal = primaryVal(entries[idx - 1]);
+        if (prevVal - pVal > 0.04) {
+          curRank = idx + 1;
+        }
+      }
+      const tmInfo = teamsMeta[e.abbr] || NFL_TEAM_NAMES[e.abbr] || { name: e.abbr, record: '' };
+      const teamCfg = resolveTeamConfig(e.abbr);
+      const recStr = recordByAbbr.get(e.abbr) || tmInfo.record || '';
+      const barPct = ((pVal - minV) / span) * 100;
+      const primaryDisp = `${pVal.toFixed(1)}%`;
+      const secondaryDisp =
+        sortMode === 'season_avg'
+          ? `${weekLabel} ${e.currentScore.toFixed(1)}%`
+          : e.hasExplicitSeasonAvg
+            ? `Avg ${e.seasonAvgScore.toFixed(1)}%`
+            : '';
+
+      return {
+        rank: curRank,
+        id: e.abbr,
+        title: tmInfo.name || NFL_TEAM_NAMES[e.abbr]?.name || e.abbr,
+        subtitle: recStr ? `${e.abbr} • ${recStr}` : e.abbr,
+        logoUrl: tmInfo.logoUrl || '',
+        headshotUrl: '',
+        displayValue: primaryDisp,
+        secondaryDisplay: secondaryDisp,
+        currentScore: e.currentScore,
+        seasonAvgScore: e.seasonAvgScore,
+        rawValue: pVal,
+        barPct: Math.max(8, Math.min(100, Math.round(barPct))),
+        isHighlighted: e.abbr === highlightedAbbr,
+        sfPlayerId: null,
+        extUrl: teamCfg?.domain
+          ? `https://${teamCfg.domain}/?tab=season&sub=health`
+          : `https://www.espn.com/nfl/team/injuries/_/name/${e.abbr === 'WAS' ? 'wsh' : e.abbr.toLowerCase()}`
+      };
+    });
+
+    let avgInsertAfterIdx = -1;
+    for (let i = 0; i < rows.length; i++) {
+      if (rows[i].rawValue >= leagueAvg) avgInsertAfterIdx = i;
+    }
+
+    const seasonYear = Number(bench.seasonYear || appData?.meta?.seasonYear || 2026);
+    const focusMeta = teamsMeta[highlightedAbbr] || NFL_TEAM_NAMES[highlightedAbbr] || null;
+    const focusCue =
+      highlightedAbbr !== activeAbbr && focusMeta?.name ? ` • ${focusMeta.name}` : '';
+
+    return {
+      scope: 'health',
+      crossLinkSub: 'health',
+      sortBy: sortMode,
+      weekLabel,
+      sortOptions: [
+        { key: 'current', label: `${weekLabel} Current` },
+        { key: 'season_avg', label: 'Season Avg' }
+      ],
+      focusTeamAbbr: highlightedAbbr,
+      activeTeamAbbr: activeAbbr,
+      title: 'Impact-Weighted Roster Health',
+      eyebrow: `${seasonYear} NFL 32-Team Health${focusCue} • Higher is Healthier`,
+      avgLabel:
+        sortMode === 'season_avg'
+          ? `NFL Season Avg: ${leagueAvg.toFixed(1)}%`
+          : `NFL ${weekLabel} Avg: ${leagueAvg.toFixed(1)}%`,
+      avgInsertAfterIdx,
+      rows
+    };
+  }
+
   if (scope === 'team') {
     const ts = appData?.scheduleMatchup?.teamStats;
     const metric = ts?.flatByKey?.[key];

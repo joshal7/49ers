@@ -5976,6 +5976,32 @@ tr.unit-overall-banner.overall-stat-row td {
 .rank-modal-val {
   font-size: 12.8px;
   color: var(--text-primary);
+  line-height: 1.15;
+}
+
+.rank-modal-subval {
+  font-size: 10px;
+  color: var(--text-muted);
+  line-height: 1.1;
+  white-space: nowrap;
+}
+
+.rank-modal-sort-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+  padding-bottom: 7px;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.rank-modal-sort-hint {
+  font-size: 10.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-muted);
 }
 
 .rank-modal-right .mini-meter-track {
@@ -13520,6 +13546,7 @@ tr.is-pulsing,
 .health-rank-pill {
   display: inline-flex;
   align-items: center;
+  gap: 2px;
   padding: 2px 6px;
   border-radius: 999px;
   font-size: 10px;
@@ -13528,6 +13555,31 @@ tr.is-pulsing,
   border: 1px solid var(--border-subtle);
   background: var(--bg-card);
   color: var(--text-secondary);
+}
+
+.health-rank-pill.is-clickable {
+  cursor: pointer;
+  padding: 2px 6px 2px 7px;
+  transition: transform 0.12s ease, filter 0.12s ease, border-color 0.12s ease;
+}
+
+.health-rank-pill.is-clickable:hover {
+  filter: brightness(1.08);
+  border-color: currentColor;
+}
+
+.health-rank-pill.is-clickable:active {
+  transform: scale(0.97);
+}
+
+.health-rank-pill.is-clickable:focus-visible {
+  outline: 2px solid var(--gold-bright);
+  outline-offset: 2px;
+}
+
+.health-rank-pill.is-clickable svg {
+  opacity: 0.78;
+  flex-shrink: 0;
 }
 
 .health-rank-pill.is-emerald {

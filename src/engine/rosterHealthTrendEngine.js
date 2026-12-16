@@ -508,6 +508,12 @@ export function buildWeeklyImpactHealthModel(appData = null, { teamAbbr = null }
 
   const vsNflAvg = latest ? round1(latest.score - nflAvgCurrent) : 0;
   const statusTier = classifyHealthVsLeagueTier(vsNflAvg);
+  const seasonAvgScore =
+    series.length > 0
+      ? round1(series.reduce((s, pt) => s + Number(pt.score || 0), 0) / series.length)
+      : latest
+        ? latest.score
+        : null;
 
   const axisValues = [
     ...trimmed.map(s => s.score),
@@ -521,6 +527,7 @@ export function buildWeeklyImpactHealthModel(appData = null, { teamAbbr = null }
     latest,
     prev,
     deltaVsPrev,
+    seasonAvgScore,
     nflAvgCurrent,
     vsNflAvg,
     leagueRank,
@@ -543,7 +550,9 @@ export function buildWeeklyImpactHealthModel(appData = null, { teamAbbr = null }
 export function computeAll32LeagueHealthBenchmarks(teamBundles = [], { seasonYear = 2026 } = {}) {
   const byWeek = new Map();
   const teamScoresCurrent = {};
+  const teamScoresSeasonAvg = {};
   const allHistoricalScores = [];
+  let maxCurrentWeek = 0;
 
   for (const bundle of Array.isArray(teamBundles) ? teamBundles : []) {
     const abbr = String(bundle?.abbr || '').trim().toUpperCase();
@@ -560,8 +569,18 @@ export function computeAll32LeagueHealthBenchmarks(teamBundles = [], { seasonYea
     );
     if (!model.latest) continue;
     teamScoresCurrent[abbr] = model.latest.score;
+    if (Number(model.latest.wk) > maxCurrentWeek) {
+      maxCurrentWeek = Number(model.latest.wk);
+    }
 
-    for (const pt of model.fullSeries || model.series) {
+    const fullPts = model.fullSeries || model.series || [];
+    if (fullPts.length > 0) {
+      teamScoresSeasonAvg[abbr] = round1(
+        fullPts.reduce((s, pt) => s + Number(pt.score || 0), 0) / fullPts.length
+      );
+    }
+
+    for (const pt of fullPts) {
       if (!byWeek.has(pt.wk)) byWeek.set(pt.wk, []);
       byWeek.get(pt.wk).push(pt.score);
       if (!pt.isCurrent) {
@@ -578,19 +597,27 @@ export function computeAll32LeagueHealthBenchmarks(teamBundles = [], { seasonYea
   }
 
   const curVals = Object.values(teamScoresCurrent);
+  const seasonAvgVals = Object.values(teamScoresSeasonAvg);
   const leagueAvgCurrent =
     curVals.length > 0 ? round1(curVals.reduce((s, v) => s + v, 0) / curVals.length) : DEFAULT_NFL_HEALTH_AVG;
   const leagueAvgOverall =
     allHistoricalScores.length > 0
       ? round1(allHistoricalScores.reduce((s, v) => s + v, 0) / allHistoricalScores.length)
       : leagueAvgCurrent;
+  const leagueAvgSeasonAvg =
+    seasonAvgVals.length > 0
+      ? round1(seasonAvgVals.reduce((s, v) => s + v, 0) / seasonAvgVals.length)
+      : leagueAvgOverall;
 
   return {
     seasonYear,
+    currentWeek: maxCurrentWeek || null,
     teamsCount: curVals.length,
     leagueAvgCurrent,
     leagueAvgOverall,
+    leagueAvgSeasonAvg,
     leagueAvgByWeek,
-    teamScoresCurrent
+    teamScoresCurrent,
+    teamScoresSeasonAvg
   };
 }

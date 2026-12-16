@@ -228,7 +228,7 @@ export function renderHealthAvailabilityTrendSvg(appData = null) {
   const midIdx = pts.length >= 5 ? Math.floor((pts.length - 1) / 2) : -1;
   const rankBadgeHtml =
     leagueRank && leagueSize >= 16
-      ? `<span class="health-rank-pill is-${statusTier.tone} mono" data-health-league-rank title="Impact-weighted lineup health rank across all ${leagueSize} NFL clubs (#1 = healthiest)">#${leagueRank} of ${leagueSize} NFL</span>`
+      ? `<button type="button" class="health-rank-pill is-${statusTier.tone} is-clickable mono" data-health-league-rank data-action="open-stat-rank-modal" data-rank-scope="health" data-rank-key="impact_weighted_health" aria-label="${esc(`View all ${leagueSize} NFL teams ranked by Impact-Weighted Health (currently #${leagueRank})`)}" title="Tap to view all ${leagueSize} NFL teams ranked by Impact-Weighted Health (#1 = healthiest)">#${leagueRank} of ${leagueSize} NFL ${iconSvg('chevronRight', 10)}</button>`
       : `<span class="health-rank-pill is-${statusTier.tone} mono" data-health-league-rank>${esc(statusTier.shortLabel)}</span>`;
 
   const topDrags = currentDrags.slice(0, 3);

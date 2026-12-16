@@ -470,9 +470,11 @@
   ],
   "leagueHealthBenchmark": {
     "seasonYear": 2026,
+    "currentWeek": 15,
     "teamsCount": 32,
     "leagueAvgCurrent": 85.4,
     "leagueAvgOverall": 83.2,
+    "leagueAvgSeasonAvg": 83.3,
     "leagueAvgByWeek": {
       "1": 87.4,
       "2": 85.4,
@@ -522,6 +524,40 @@
       "DEN": 96.3,
       "LAC": 81.7,
       "LV": 94.4
+    },
+    "teamScoresSeasonAvg": {
+      "SF": 84.1,
+      "SEA": 83.5,
+      "LAR": 83.1,
+      "ARI": 72.2,
+      "DET": 82,
+      "MIN": 88.4,
+      "GB": 78.8,
+      "CHI": 83.2,
+      "PHI": 77.9,
+      "DAL": 87,
+      "NYG": 79.6,
+      "WAS": 78.4,
+      "TB": 90.9,
+      "NO": 81.2,
+      "ATL": 84.7,
+      "CAR": 79.7,
+      "BUF": 90,
+      "NE": 78.7,
+      "MIA": 82.7,
+      "NYJ": 86.5,
+      "BAL": 80.5,
+      "CIN": 91.3,
+      "CLE": 86.6,
+      "PIT": 85.1,
+      "HOU": 82.2,
+      "IND": 75.7,
+      "JAX": 89.6,
+      "TEN": 83.8,
+      "KC": 86.4,
+      "DEN": 89.9,
+      "LAC": 77.5,
+      "LV": 85.8
     }
   }
 }

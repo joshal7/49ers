@@ -9251,6 +9251,46 @@ async function main() {
             pracKeyEl.getBoundingClientRect().top >= sfTableEl.getBoundingClientRect().bottom - 2
         );
 
+        // 4b-ii. Health Rank Pill Click -> 32-Team Health Leaderboard Modal (Current Week + Season Avg Toggle)
+        const healthRankBtn = healthTrendEl?.querySelector('button[data-health-league-rank][data-action="open-stat-rank-modal"]');
+        healthRankBtn?.click();
+        await sleep(50);
+        const healthModalBackdrop = document.getElementById('statRankModalBackdrop');
+        const healthModalOpen = Boolean(healthModalBackdrop && !healthModalBackdrop.hidden);
+        const healthModalRowCount = document.querySelectorAll('#rankModalBody .rank-modal-row[data-rank-team]').length;
+        const healthModalSfRow = document.querySelector('#rankModalBody .rank-modal-row[data-rank-team="SF"][data-rank-highlight="true"]');
+        const healthModalCurSub = healthModalSfRow?.querySelector('.rank-modal-subval')?.textContent?.trim() || '';
+        const healthModalHasHealthCrossLink = Boolean(
+          document.querySelector('#rankModalBody .rank-modal-row[data-rank-team="KC"] a[href*="sub=health"]')
+        );
+        const healthModalCard = document.getElementById('statRankModalCard');
+        const healthModalNoOverflow = Boolean(
+          healthModalCard && healthModalCard.scrollWidth <= healthModalCard.clientWidth + 1
+        );
+        document.querySelector('#rankModalBody [data-action="set-rank-modal-sort"][data-rank-sort="season_avg"]')?.click();
+        await sleep(40);
+        const healthModalAvgActive =
+          document.querySelector('#rankModalBody .rank-modal-list')?.getAttribute('data-rank-sort-active') === 'season_avg';
+        const healthModalAvgDivider =
+          document.querySelector('#rankModalBody [data-rank-avg-divider="true"]')?.textContent?.trim() || '';
+        const healthModalAvgSub =
+          document.querySelector('#rankModalBody .rank-modal-row[data-rank-team="SF"] .rank-modal-subval')?.textContent?.trim() || '';
+        document.querySelector('[data-action="close-stat-rank-modal"]')?.click();
+        await sleep(30);
+        const healthModalClosedCleanly = Boolean(healthModalBackdrop && healthModalBackdrop.hidden);
+        const healthRankModalWorks = Boolean(
+          healthModalOpen &&
+            healthModalRowCount === 32 &&
+            healthModalSfRow &&
+            /^Avg \d+\.\d%$/.test(healthModalCurSub) &&
+            healthModalHasHealthCrossLink &&
+            healthModalNoOverflow &&
+            healthModalAvgActive &&
+            healthModalAvgDivider.includes('NFL Season Avg:') &&
+            /^W\d+ \d+\.\d%$/.test(healthModalAvgSub) &&
+            healthModalClosedCleanly
+        );
+
         // 4c. Cap: Positional Unit Filter (Linebackers != RBs)
         document.querySelector('[data-nav-tab="roster"]')?.click();
         document.querySelector('[data-action="set-roster-sub"][data-roster-sub="cap"]')?.click();
@@ -9307,6 +9347,7 @@ async function main() {
           simBarAfterPreset,
           hasHealthTrend,
           pracKeyAtBottom,
+          healthRankModalWorks,
           lbFilterExact,
           hasSavantSliders,
           careerArcExact,
@@ -9331,6 +9372,7 @@ async function main() {
       assert(uxAudit.compactColsDefault && uxAudit.simBarAfterPreset, `Playoffs compact cols / Wins Out preset failed: ${JSON.stringify(uxAudit)}`);
       assert(uxAudit.hasHealthTrend, `Impact-weighted Health Trendline (NFL avg line, rank, vs NFL, drivers) missing: ${JSON.stringify(uxAudit)}`);
       assert(uxAudit.pracKeyAtBottom, `Practice pip key must render at bottom of injury table: ${JSON.stringify(uxAudit)}`);
+      assert(uxAudit.healthRankModalWorks, `Clickable 32-team Health Rank modal (current week + season avg sort + cross-links) failed: ${JSON.stringify(uxAudit)}`);
       assert(uxAudit.lbFilterExact, `Cap Linebackers unit filter leaked non-LB players: ${JSON.stringify(uxAudit)}`);
       assert(uxAudit.hasSavantSliders && uxAudit.careerArcExact && uxAudit.vsHeroRendered && uxAudit.vsMetricsRendered, `Player Savant Sliders / Career Arc / 1v1 VS Mode failed: ${JSON.stringify(uxAudit)}`);
       await cdp.assertNoOverflow('UX Overhaul Complete Interactive Suite at 390x844');

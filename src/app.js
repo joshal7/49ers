@@ -20,7 +20,7 @@ import {
   setCurrentNavigationContext
 } from './services/crossTeamLinkService.js';
 
-const RUNNING_APP_ASSET_VERSION = '243';
+const RUNNING_APP_ASSET_VERSION = '244';
 
 const ACTIVE_TEAM =
   typeof window !== 'undefined' && window.location
@@ -3659,7 +3659,8 @@ function renderStatRankModal() {
     scope: state.rankModal.scope,
     key: state.rankModal.key,
     playerId: state.rankModal.playerId,
-    focusTeamAbbr: state.rankModal.focusTeamAbbr || null
+    focusTeamAbbr: state.rankModal.focusTeamAbbr || null,
+    sortBy: state.rankModal.sortBy || 'current'
   });
 
   if (!model || !model.rows?.length) {
@@ -3670,6 +3671,8 @@ function renderStatRankModal() {
   if (eyebrow) eyebrow.textContent = model.eyebrow;
   if (title) title.textContent = model.title;
 
+  const isTeamLikeScope = model.scope === 'team' || model.scope === 'health';
+  const crossSubTab = model.crossLinkSub || 'stats';
   const totalRows = model.rows.length;
   const rowsHtml = [];
 
@@ -3677,7 +3680,7 @@ function renderStatRankModal() {
     const scaled32 = Math.max(1, Math.min(32, Math.round((r.rank / Math.max(1, totalRows)) * 32)));
     const meterColor = scaled32 <= 8 ? 'emerald' : scaled32 <= 18 ? 'gold' : 'scarlet';
     const visualThumb =
-      model.scope === 'team'
+      isTeamLikeScope
         ? renderTeamLogoHtml(r.id, r.logoUrl, 26)
         : renderPlayerAvatarHtml({ name: r.title, headshotUrl: r.headshotUrl }, 28);
 
@@ -3686,11 +3689,11 @@ function renderStatRankModal() {
         ? resolveNflTeamMeta(r.teamAbbr)
         : null;
     const teamRowCrossAttrs =
-      model.scope === 'team' && r.id && r.id !== ACTIVE_TEAM.abbr
-        ? buildCrossTeamLinkAttrs(r.id, { tab: 'season', sub: 'stats' })
+      isTeamLikeScope && r.id && r.id !== ACTIVE_TEAM.abbr
+        ? buildCrossTeamLinkAttrs(r.id, { tab: 'season', sub: crossSubTab })
         : '';
     const nameHtml =
-      model.scope === 'team'
+      isTeamLikeScope
         ? teamRowCrossAttrs
           ? `<a ${teamRowCrossAttrs} class="ext-link"><strong>${esc(r.title)}</strong></a>`
           : `<strong>${esc(r.title)}</strong>`
@@ -3705,7 +3708,7 @@ function renderStatRankModal() {
                 : `<strong>${esc(r.title)}</strong>`;
 
     rowsHtml.push(`
-      <div class="rank-modal-row ${r.isHighlighted ? 'highlighted' : ''}" ${r.isHighlighted ? 'data-rank-highlight="true"' : ''} data-rank-num="${r.rank}"${model.scope === 'team' ? ` data-rank-team="${esc(r.id)}"` : ''}>
+      <div class="rank-modal-row ${r.isHighlighted ? 'highlighted' : ''}" ${r.isHighlighted ? 'data-rank-highlight="true"' : ''} data-rank-num="${r.rank}"${isTeamLikeScope ? ` data-rank-team="${esc(r.id)}"` : ''}>
         <div class="rank-modal-left">
           <span class="badge ${rankBadgeClass(scaled32)} mono rank-modal-num">#${r.rank}</span>
           ${visualThumb}
@@ -3716,6 +3719,7 @@ function renderStatRankModal() {
         </div>
         <div class="rank-modal-right">
           <div class="rank-modal-val mono"><strong>${esc(r.displayValue)}</strong></div>
+          ${r.secondaryDisplay ? `<div class="rank-modal-subval mono">${esc(r.secondaryDisplay)}</div>` : ''}
           ${renderMiniMeterHtml(r.barPct, meterColor)}
         </div>
       </div>
@@ -3730,7 +3734,25 @@ function renderStatRankModal() {
     }
   });
 
-  body.innerHTML = `<div class="rank-modal-list">${rowsHtml.join('')}</div>`;
+  const sortBarHtml =
+    Array.isArray(model.sortOptions) && model.sortOptions.length > 1
+      ? `
+        <div class="rank-modal-sort-bar" data-rank-modal-sort-bar="true">
+          <span class="rank-modal-sort-hint mono">Rank by</span>
+          <div class="segmented-control compact-seg" role="group" aria-label="Sort 32-team health rankings">
+            ${model.sortOptions
+              .map(
+                opt => `
+                  <button type="button" class="pill-btn seg-btn ${model.sortBy === opt.key ? 'active' : ''}" data-action="set-rank-modal-sort" data-rank-sort="${esc(opt.key)}">${esc(opt.label)}</button>
+                `
+              )
+              .join('')}
+          </div>
+        </div>
+      `
+      : '';
+
+  body.innerHTML = `${sortBarHtml}<div class="rank-modal-list" data-rank-scope="${esc(model.scope)}"${model.sortBy ? ` data-rank-sort-active="${esc(model.sortBy)}"` : ''}>${rowsHtml.join('')}</div>`;
   backdrop.hidden = false;
 
   requestAnimationFrame(() => {
@@ -6576,9 +6598,18 @@ function bindEvents() {
         const key = btn.getAttribute('data-rank-key') || '';
         const playerId = btn.getAttribute('data-player-id') || state.sheetPlayerId || null;
         const focusTeamAbbr = btn.getAttribute('data-focus-team') || null;
+        const sortBy = btn.getAttribute('data-rank-sort') || 'current';
         if (key) {
           closeJargonPopover();
-          state.rankModal = { scope, key, playerId, focusTeamAbbr };
+          state.rankModal = { scope, key, playerId, focusTeamAbbr, sortBy };
+          renderStatRankModal();
+        }
+        break;
+      }
+
+      case 'set-rank-modal-sort': {
+        if (state.rankModal) {
+          state.rankModal.sortBy = btn.getAttribute('data-rank-sort') === 'season_avg' ? 'season_avg' : 'current';
           renderStatRankModal();
         }
         break;
