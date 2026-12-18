@@ -1739,10 +1739,387 @@ export function isRetrospectivePriorWeekOrPregameClearedBlurb(
   return false;
 }
 
+export const LIVE_PBP_RETURN_MIN_BUFFER_MS = 90_000;
+
+const LIVE_PBP_ADMIN_STOPPAGE_RE =
+  /^(?:timeout\b|official\s+timeout\b|two-minute\s+warning\b|end\s+(?:quarter|of\s+\d|of\s+half|of\s+game|game)\b|coin\s+toss\b|kickoff\s+delayed\b)/i;
+
+const LIVE_PBP_INJURY_NOTE_RE =
+  /\b(?:was\s+injured\s+(?:during|on)\s+the\s+play|injured\s+(?:during|on)\s+the\s+play|injury\s+timeout|helped\s+off|carted\s+off|limped\s+off)\b/i;
+
+function summarizeLiveParticipationPlay(playText = '') {
+  const s = String(playText || '').trim();
+  if (!s) return 'back on field';
+  const ydM = s.match(/\bfor\s+(-?\d+)\s+yards?\b/i);
+  const yds = ydM ? `${ydM[1]}-yd ` : '';
+  if (/\bpass\s+incomplete\b/i.test(s)) return 'targeted on pass';
+  if (/\bpass\b[\s\S]{0,40}\bto\b/i.test(s)) return `${yds}catch`.trim();
+  if (/\bsacked\b/i.test(s)) return 'sack';
+  if (/\bintercepted\b/i.test(s)) return 'interception';
+  if (/\bkick(?:off)?\s+return|\bpunt\s+return|\breturns?\s+kick|\breturns?\s+punt|\bpunts?\b[\s\S]{0,60}\bfor\s+-?\d+\s+yards/i.test(s)) {
+    return `${yds}return`.trim();
+  }
+  if (/\b(?:left|right)\s+(?:end|tackle|guard)|up\s+the\s+middle|scrambles?|rush(?:ed|es)?\b/i.test(s)) {
+    return `${yds}run`.trim();
+  }
+  if (/\bpass\s+(?:short|deep)\b/i.test(s)) return `${yds}pass`.trim();
+  if (/\bpenalty\s+on\b/i.test(s)) return 'on-field snap';
+  if (/\([A-Z]\.[A-Za-z'’.-]+/.test(s)) return 'tackle / defensive snap';
+  return 'back on field';
+}
+
+function escapeLivePbpRegex(str = '') {
+  return String(str || '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function buildLivePbpCandidateMatchers(candidatePlayers = []) {
+  const entries = [];
+  const byId = new Map();
+  const initialLastCounts = new Map();
+
+  for (const p of candidatePlayers || []) {
+    if (!p?.name) continue;
+    const cleanName = sanitizePlayerDisplayName(p.name);
+    const key = normalizeLookupName(cleanName);
+    if (!key) continue;
+    const stripped = cleanName
+      .replace(/\s+(?:Jr\.?|Sr\.?|II|III|IV|V)$/i, '')
+      .trim();
+    const parts = stripped.split(/\s+/).filter(Boolean);
+    if (parts.length < 2) continue;
+    const first = parts[0];
+    const last = parts.slice(1).join(' ');
+    const firstInit = first.replace(/[^A-Za-z]/g, '').charAt(0).toUpperCase();
+    const firstTwo = first.replace(/[^A-Za-z]/g, '').slice(0, 2);
+    if (!firstInit || last.length < 2) continue;
+    const initLastKey = `${firstInit.toLowerCase()}.${last.toLowerCase()}`;
+    initialLastCounts.set(initLastKey, (initialLastCounts.get(initLastKey) || 0) + 1);
+    const idStr = p.id != null ? String(p.id).trim() : p.playerId != null ? String(p.playerId).trim() : '';
+    const entry = {
+      key,
+      id: idStr,
+      name: cleanName,
+      position: p.position || '',
+      first,
+      last,
+      firstInit,
+      firstTwo,
+      initLastKey,
+      fullNameRe: new RegExp(`(?<![A-Za-z])${escapeLivePbpRegex(stripped)}(?![A-Za-z])`, 'i'),
+      twoLetterRe:
+        firstTwo.length >= 2
+          ? new RegExp(`(?<![A-Za-z])${escapeLivePbpRegex(firstTwo)}\\.\\s*${escapeLivePbpRegex(last)}(?![A-Za-z])`, 'i')
+          : null,
+      initLastRe: new RegExp(
+        `(?<![A-Za-z])(?:${escapeLivePbpRegex(firstInit)}\\.(?:[A-Z]\\.)?)\\s*${escapeLivePbpRegex(last)}(?![A-Za-z])`,
+        'i'
+      )
+    };
+    entries.push(entry);
+    if (idStr) byId.set(idStr, entry);
+  }
+
+  for (const e of entries) {
+    e.hasInitialCollision = (initialLastCounts.get(e.initLastKey) || 0) > 1;
+  }
+  return { entries, byId };
+}
+
+function isPlayerInjuredInPlayText(playText = '', entry = null) {
+  if (!playText || !entry || !LIVE_PBP_INJURY_NOTE_RE.test(playText)) return false;
+  const sentences = String(playText).split(/(?<=[.!?])\s+/);
+  for (const sent of sentences) {
+    if (!LIVE_PBP_INJURY_NOTE_RE.test(sent)) continue;
+    if (
+      entry.fullNameRe.test(sent) ||
+      (entry.twoLetterRe && entry.twoLetterRe.test(sent)) ||
+      entry.initLastRe.test(sent)
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function hasOpponentTeamPrefixBeforeMatch(playText = '', matchIndex = -1, teamCanonAbbr = '') {
+  if (matchIndex <= 0 || !teamCanonAbbr) return false;
+  const before = String(playText).slice(Math.max(0, matchIndex - 7), matchIndex);
+  const m = before.match(/(?:^|[^A-Za-z])([A-Z]{2,4})-$/i);
+  if (!m) return false;
+  const prefAbbr = normalizeCanonicalTeamAbbr(m[1]);
+  return Boolean(prefAbbr && prefAbbr !== teamCanonAbbr);
+}
+
+/**
+ * Extracts live timestamped on-field play participation & box-score stat deltas from an ESPN
+ * `summary?event=<gameId>` payload for any of the 32 NFL clubs (or their opponent).
+ * Used to detect when an in-game injured player returns to action — even before any beat writer
+ * tweets the return — while protecting against same-play injury notes, opponent homonyms, and
+ * cross-game leaks.
+ */
+export function extractLiveGameParticipationFromSummary(
+  summaryRaw,
+  candidatePlayers = [],
+  { teamAbbr = '', gameId = '', prevState = null, nowMs = Date.now() } = {}
+) {
+  const hdrComp = summaryRaw?.header?.competitions?.[0] || {};
+  const resolvedGameId = String(gameId || hdrComp.id || summaryRaw?.header?.id || '').trim();
+  const teamCanon = normalizeCanonicalTeamAbbr(teamAbbr || '');
+  const stState = String(hdrComp?.status?.type?.state || '').toLowerCase();
+  const basePrev =
+    prevState && typeof prevState === 'object' && (!resolvedGameId || prevState.gameId === resolvedGameId)
+      ? prevState
+      : null;
+
+  const byKey = {};
+  if (basePrev?.byKey && typeof basePrev.byKey === 'object') {
+    for (const [k, v] of Object.entries(basePrev.byKey)) {
+      byKey[k] = {
+        ...v,
+        events: Array.isArray(v?.events) ? v.events.map(ev => ({ ...ev })) : []
+      };
+    }
+  }
+  const boxscoreSigs = { ...(basePrev?.boxscoreSigs || {}) };
+  const playFirstSeenMs = { ...(basePrev?.playFirstSeenMs || {}) };
+  const hadPriorPlayScan = Boolean(basePrev && Object.keys(basePrev.playFirstSeenMs || {}).length > 0);
+  const gameUrl = resolvedGameId
+    ? `https://www.espn.com/nfl/game/_/gameId/${encodeURIComponent(resolvedGameId)}`
+    : basePrev?.gameUrl || '';
+
+  if (!summaryRaw || typeof summaryRaw !== 'object' || !Array.isArray(candidatePlayers) || candidatePlayers.length === 0) {
+    return {
+      gameId: resolvedGameId,
+      teamAbbr: teamCanon,
+      updatedAtMs: nowMs,
+      gameUrl,
+      byKey,
+      boxscoreSigs,
+      playFirstSeenMs,
+      changed: false
+    };
+  }
+
+  const { entries, byId } = buildLivePbpCandidateMatchers(candidatePlayers);
+  if (entries.length === 0) {
+    return {
+      gameId: resolvedGameId,
+      teamAbbr: teamCanon,
+      updatedAtMs: nowMs,
+      gameUrl,
+      byKey,
+      boxscoreSigs,
+      playFirstSeenMs,
+      changed: false
+    };
+  }
+
+  let changed = false;
+  const recordEvent = (entry, ev) => {
+    if (!entry?.key || !ev || !Number.isFinite(ev.ms) || ev.ms <= 0) return;
+    if (!byKey[entry.key]) {
+      byKey[entry.key] = {
+        key: entry.key,
+        playerId: entry.id || '',
+        playerName: entry.name,
+        latestPlayMs: 0,
+        latestQuarter: '',
+        latestClock: '',
+        latestShortLabel: '',
+        latestPlayText: '',
+        events: []
+      };
+    }
+    const bucket = byKey[entry.key];
+    const already = bucket.events.some(
+      existing =>
+        (ev.id && existing.id === ev.id) ||
+        (Math.abs(existing.ms - ev.ms) < 5_000 && existing.source === ev.source)
+    );
+    if (already) return;
+    bucket.events.push(ev);
+    bucket.events.sort((a, b) => a.ms - b.ms);
+    if (bucket.events.length > 20) {
+      bucket.events = bucket.events.slice(-20);
+    }
+    const latest = bucket.events[bucket.events.length - 1];
+    bucket.latestPlayMs = latest.ms;
+    bucket.latestQuarter = latest.quarterLabel || '';
+    bucket.latestClock = latest.clock || '';
+    bucket.latestShortLabel = latest.shortLabel || 'back on field';
+    bucket.latestPlayText = latest.playText || '';
+    changed = true;
+  };
+
+  // 1. Parse Play-by-Play drives (`drives.previous` + `drives.current`)
+  const rawPrevDrives = Array.isArray(summaryRaw.drives?.previous) ? summaryRaw.drives.previous : [];
+  const rawCurrDrive =
+    summaryRaw.drives?.current && typeof summaryRaw.drives.current === 'object'
+      ? summaryRaw.drives.current
+      : null;
+  const allDrives = [...rawPrevDrives];
+  if (rawCurrDrive && Array.isArray(rawCurrDrive.plays) && rawCurrDrive.plays.length > 0) {
+    const currId = String(rawCurrDrive.id || '');
+    if (!currId || !rawPrevDrives.some(d => String(d?.id || '') === currId)) {
+      allDrives.push(rawCurrDrive);
+    }
+  }
+
+  const hdrPeriod = Number(hdrComp?.status?.period || 0);
+  const hdrQuarterLabel = hdrPeriod >= 5 ? 'OT' : hdrPeriod >= 1 ? `Q${hdrPeriod}` : '';
+  const hdrClock = String(hdrComp?.status?.displayClock || '').trim();
+
+  for (let dIdx = 0; dIdx < allDrives.length; dIdx += 1) {
+    const drive = allDrives[dIdx];
+    const plays = Array.isArray(drive?.plays) ? drive.plays : [];
+    for (let pIdx = 0; pIdx < plays.length; pIdx += 1) {
+      const pl = plays[pIdx];
+      const text = String(pl?.text || '').trim();
+      if (!text || LIVE_PBP_ADMIN_STOPPAGE_RE.test(text)) continue;
+
+      const playId = String(pl?.id || `${drive?.id || dIdx}_${pIdx}`);
+      const rawWall = pl?.wallclock || pl?.modified || '';
+      const parsedWallMs = rawWall ? Date.parse(rawWall) : NaN;
+      let playMs = Number.isFinite(parsedWallMs) ? parsedWallMs : NaN;
+      if (!Number.isFinite(playMs)) {
+        if (Number.isFinite(playFirstSeenMs[playId])) {
+          playMs = playFirstSeenMs[playId];
+        } else if (hadPriorPlayScan && stState === 'in') {
+          playMs = nowMs;
+          playFirstSeenMs[playId] = nowMs;
+        } else {
+          // Record presence on initial scan without fabricating a wallclock for pre-existing plays
+          playFirstSeenMs[playId] = 0;
+          continue;
+        }
+      } else if (!(playId in playFirstSeenMs)) {
+        playFirstSeenMs[playId] = playMs;
+      }
+
+      if (!Number.isFinite(playMs) || playMs <= 0) continue;
+
+      const qNum = Number(pl?.period?.number || drive?.start?.period?.number || hdrPeriod || 0);
+      const quarterLabel = qNum >= 5 ? 'OT' : qNum >= 1 ? `Q${qNum}` : hdrQuarterLabel;
+      const clock = String(pl?.clock?.displayValue || '').trim();
+      const shortLabel = summarizeLiveParticipationPlay(text);
+
+      // 1a. Authoritative athlete ID match via `play.participants`
+      const matchedKeys = new Set();
+      if (Array.isArray(pl?.participants)) {
+        for (const part of pl.participants) {
+          const aid = String(part?.athlete?.id || part?.id || '').trim();
+          if (!aid) continue;
+          const entry = byId.get(aid);
+          if (!entry || isPlayerInjuredInPlayText(text, entry)) continue;
+          matchedKeys.add(entry.key);
+          recordEvent(entry, {
+            id: `pbp_${playId}_${entry.key}`,
+            ms: playMs,
+            quarterLabel,
+            clock,
+            shortLabel,
+            playText: text.slice(0, 180),
+            source: 'espn_pbp',
+            confirmedById: true
+          });
+        }
+      }
+
+      // 1b. Strict play-text name matching (`D.Samuel`, `SF-D.Samuel`, `Deebo Samuel`),
+      //     rejecting opponent prefixes (`SEA-D.Samuel`), same-team initial collisions, and injury-note plays
+      for (const entry of entries) {
+        if (matchedKeys.has(entry.key)) continue;
+        if (isPlayerInjuredInPlayText(text, entry)) continue;
+        // Strip injury-note tail sentences before checking play participation so "SF-D.Samuel was injured" never matches
+        const nonInjuryText = LIVE_PBP_INJURY_NOTE_RE.test(text)
+          ? text
+              .split(/(?<=[.!?])\s+/)
+              .filter(sent => !LIVE_PBP_INJURY_NOTE_RE.test(sent))
+              .join(' ')
+          : text;
+        if (!nonInjuryText) continue;
+
+        let m = entry.fullNameRe.exec(nonInjuryText);
+        if (!m && entry.twoLetterRe) m = entry.twoLetterRe.exec(nonInjuryText);
+        if (!m && !entry.hasInitialCollision) m = entry.initLastRe.exec(nonInjuryText);
+        if (!m) continue;
+        if (hasOpponentTeamPrefixBeforeMatch(nonInjuryText, m.index, teamCanon)) continue;
+
+        matchedKeys.add(entry.key);
+        recordEvent(entry, {
+          id: `pbp_${playId}_${entry.key}`,
+          ms: playMs,
+          quarterLabel,
+          clock,
+          shortLabel,
+          playText: nonInjuryText.slice(0, 180),
+          source: 'espn_pbp',
+          confirmedById: false
+        });
+      }
+    }
+  }
+
+  // 2. Box Score Stat-Vector Delta Tracking (`boxscore.players`) during live games
+  if (stState === 'in' && Array.isArray(summaryRaw.boxscore?.players)) {
+    const teamBox = summaryRaw.boxscore.players.find(
+      b => normalizeCanonicalTeamAbbr(b?.team?.abbreviation || '') === teamCanon
+    );
+    if (teamBox) {
+      const currStatsById = new Map();
+      for (const sg of teamBox.statistics || []) {
+        const gName = String(sg?.name || '').trim().toLowerCase();
+        for (const ae of sg?.athletes || []) {
+          const aid = ae?.athlete?.id != null ? String(ae.athlete.id).trim() : '';
+          if (!aid) continue;
+          const statStr = Array.isArray(ae?.stats) ? ae.stats.join(',') : '';
+          if (!statStr) continue;
+          const prevParts = currStatsById.get(aid) || [];
+          prevParts.push(`${gName}:${statStr}`);
+          currStatsById.set(aid, prevParts);
+        }
+      }
+      for (const [aid, parts] of currStatsById.entries()) {
+        const sig = parts.sort().join('|');
+        const prevSig = boxscoreSigs[aid];
+        boxscoreSigs[aid] = sig;
+        if (prevSig && prevSig !== sig) {
+          const entry = byId.get(aid);
+          if (entry) {
+            recordEvent(entry, {
+              id: `box_${aid}_${nowMs}`,
+              ms: nowMs,
+              quarterLabel: hdrQuarterLabel,
+              clock: hdrClock,
+              shortLabel: 'new live stat',
+              playText: `Recorded live stat in ${[hdrQuarterLabel, hdrClock].filter(Boolean).join(' ') || 'game'}`,
+              source: 'espn_boxscore',
+              confirmedById: true
+            });
+          }
+        }
+      }
+    }
+  }
+
+  return {
+    gameId: resolvedGameId,
+    teamAbbr: teamCanon,
+    updatedAtMs: nowMs,
+    gameUrl,
+    byKey,
+    boxscoreSigs,
+    playFirstSeenMs,
+    changed
+  };
+}
+
 /**
  * Evaluates live post-kickoff beat tweets & wire blurbs (`[Kickoff, Final)`) to track real-time
  * in-game injuries and return probabilities for ANY active 49ers or Opponent player:
- *  - Evaluates chronologically so sequential transitions (QTR -> Returned OR QTR -> Ruled Out) resolve cleanly
+ *  - Evaluates chronologically so sequential transitions (QTR -> Returned OR QTR -> Ruled Out -> Re-Exit) resolve cleanly
+ *  - Reconciles live ESPN Play-by-Play & Box Score participation so an injured player who comes back in is
+ *    automatically updated to Active/Returned (and re-marked Injured if a later exit report arrives)
  *  - Carries active injured-player subject across multi-sentence pronoun follow-ups ("Colton McKivitz is down on the field. Air cast going on his lower leg and the cart is out.")
  *  - Excludes healthy replacement/consolation teammates ("Vederian Lowe in at RT for McKivitz", "Trent Williams came over to hug McKivitz")
  *  - Protects against lagging blurb regressions (e.g. a delayed QTR blurb cannot revert `0% • Out (In-Game)`!)
@@ -1751,7 +2128,8 @@ export function extractLiveInGameInjurySignals(
   newsItems = [],
   candidatePlayers = [],
   windowState = null,
-  pregameInactiveKeys = new Set()
+  pregameInactiveKeys = new Set(),
+  options = {}
 ) {
   const byKey = new Map();
   if (!windowState?.isActive || !windowState?.hasKickoffStarted) {
@@ -1794,7 +2172,7 @@ export function extractLiveInGameInjurySignals(
   relevantItems.sort((a, b) => a.pubMs - b.pubMs);
 
   const RE_INJURY_RE =
-    /\b(?:re-?injur(?:y|ed|ing)|aggravat(?:e|ed|es|ing|ion)|again|second\s+time|back\s+to\s+the\s+(?:blue\s+)?(?:medical\s+)?tent|headed\s+back\s+to\s+the\s+locker\s+room|exited\s+again)\b/i;
+    /\b(?:re-?injur(?:y|ed|ing)|aggravat(?:e|ed|es|ing|ion)|again|second\s+time|(?:head(?:ed|ing)|going|went|walk(?:ed|ing)|limp(?:ed|ing))\s+back\s+to\s+the\s+(?:blue\s+)?(?:medical\s+)?tent|back\s+to\s+the\s+(?:blue\s+)?(?:medical\s+)?tent|back\s+in\s+the\s+(?:blue\s+)?(?:medical\s+)?tent|(?:head(?:ed|ing)|going|went|walk(?:ed|ing)|limp(?:ed|ing))\s+back\s+to\s+the\s+locker\s+room|exited\s+again|left\s+(?:the\s+game\s+)?again|down\s+again|limped\s+off\s+again|sidelined\s+again)\b/i;
 
   for (const { item, pubMs, text } of relevantItems) {
     // Skip pre-game inactive list recaps posted right around kickoff
@@ -1884,11 +2262,11 @@ export function extractLiveInGameInjurySignals(
       const normClause = String(clause).replace(/[’‘]/g, "'");
       const normClauseDiagScrubbed = normClause.replace(DIAGNOSTIC_RULED_OUT_OBJECT_RE, 'cleared medical test');
       const isReturned =
-        /\b(returned to (?:the|tonight'?s|sunday'?s|monday'?s|tuesday'?s|wednesday'?s|thursday'?s|friday'?s|saturday'?s|today'?s)?\s*(?:game|action|contest|matchup|field)|has returned|is back in the (?:game|huddle|lineup)|back on the field|cleared to return|cleared(?:\s+from)?\s+(?:the\s+)?concussion protocol|helmet back on and in|exited (?:the )?(?:blue )?medical tent and (?:is )?back)\b/i.test(
+        /\b(returned to (?:the|tonight'?s|sunday'?s|monday'?s|tuesday'?s|wednesday'?s|thursday'?s|friday'?s|saturday'?s|today'?s)?\s*(?:game|action|contest|matchup|field)|has returned|is back in the (?:game|huddle|lineup)|came back (?:in(?:to the game)?|out of the locker room|from the locker room)|back (?:in|into) the (?:game|huddle|lineup)|back on the field|back out (?:there|on the field)|(?:back|returned) from the locker room|on the field (?:for|to start)|cleared to return|cleared(?:\s+from)?\s+(?:the\s+)?concussion protocol|helmet back on(?: and (?:in|back|heading))?|exited (?:the )?(?:blue )?medical tent and (?:is )?back)\b/i.test(
           normClause
         ) &&
         !new RegExp(
-          `\\b(?:(?:not|${GD_NEG_CONTRACTION_SRC}|never|yet\\s+to|unlikely\\s+to|questionable\\s+to|doubtful\\s+to|could|might|may|hoping\\s+to|trying\\s+to|looking\\s+to|expected\\s+to|if\\s+(?:he|they)|whether\\s+(?:he|they)|unless\\s+(?:he|they))\\s+(?:yet\\s+)?(?:been\\s+|be\\s+)?(?:return(?:ed|ing)?|back\\s+(?:in|on)|cleared(?:\\s+to|\\s+from)?))\\b`,
+          `\\b(?:(?:not|${GD_NEG_CONTRACTION_SRC}|never|yet\\s+to|unlikely\\s+to|questionable\\s+to|doubtful\\s+to|could|might|may|hoping\\s+to|trying\\s+to|looking\\s+to|expected\\s+to|if\\s+(?:he|they)|whether\\s+(?:he|they)|unless\\s+(?:he|they))\\s+(?:yet\\s+)?(?:been\\s+|be\\s+)?(?:return(?:ed|ing)?|back\\s+(?:in|on|out|from)|came\\s+back|cleared(?:\\s+to|\\s+from)?))\\b`,
           'i'
         ).test(normClause);
 
@@ -1916,7 +2294,7 @@ export function extractLiveInGameInjurySignals(
         !/\b(?:bypassed|skipped|declined|did\s+not\s+enter|didn'?t\s+enter|avoided)\s+(?:the\s+)?(?:blue\s+)?(?:medical\s+)?tent\b/i.test(normClause) &&
         !/\bnon-contact\s+(?:jersey|penalt|foul|drill|warm[- ]?up)/i.test(normClause) &&
         !/\bleft\s+the\s+game\s+(?:with\s+a\s+\d+[- ]point\s+lead|in\s+garbage\s+time|early\s+in\s+(?:a|the)\s+(?:blowout|rout))\b/i.test(normClause) &&
-        /\b(questionable to return|evaluated for (?:a|an)\b|being evaluated(?:\s+(?:for|in|by)\s+(?:a|an|the|trainers|medical))?|being checked (?:in|out in) the (?:blue )?(?:medical )?tent|blue medical tent|medical tent|(?:headed|going|went|walked|taken|limped|helped|escorted)\s+(?:off\s+)?(?:to\s+the\s+locker\s+room|(?:into|to|down)\s+the\s+tunnel)|limped off|limping off|helped off|walked off with trainers|examined by trainers|(?:trainers|medical\s+staff)\s+(?:are\s+)?(?:out|rushing|attending|tending|checking|looking\s+at|examining|surrounding|working\s+on)|being\s+tended\s+to|tended\s+to\s+by\s+trainers|receiving\s+medical\s+attention|shaken up on the play|non-contact\s+(?:injur\w*|knee|ankle|achilles|leg|fall|collapse)|(?:down|staying\s+down|remained\s+down|still\s+down)\s+on\s+(?:the\s+)?(?:field|turf|grass)|(?:went|is|was)\s+down\s+(?:hard|clutching|grabbing|holding|after\s+getting\s+rolled|in\s+(?:a\s+lot\s+of\s+|visible\s+)?pain)|rolled\s+up\s+on|concussion (?:protocol|evaluation)|(?:exited|left) (?:tonight'?s|sunday'?s|monday'?s|tuesday'?s|wednesday'?s|thursday'?s|friday'?s|saturday'?s|today'?s|the)\s+(?:game|contest|matchup)(?!\s+with\s+a\s+\d+[- ]point\s+lead)|(?:exited|left)\s+(?:with|w\/)\s*(?:a|an|his)\s+[a-z -]{2,24}\s+(?:injur\w*|issue|pain|spasm|sprain|strain))\b/i.test(
+        /\b(questionable to return|evaluated for (?:a|an)\b|being evaluated(?:\s+(?:for|in|by)\s+(?:a|an|the|trainers|medical))?|being checked (?:in|out in) the (?:blue )?(?:medical )?tent|blue medical tent|medical tent|(?:head(?:ed|ing)|going|went|walk(?:ed|ing)|taken|limp(?:ed|ing)|helped|escorted)\s+(?:off\s+)?(?:back\s+)?(?:to\s+the\s+locker\s+room|(?:into|to|down)\s+the\s+tunnel)|limped off|limping off|helped off|walked off with trainers|examined by trainers|(?:trainers|medical\s+staff)\s+(?:are\s+)?(?:out|rushing|attending|tending|checking|looking\s+at|examining|surrounding|working\s+on)|being\s+tended\s+to|tended\s+to\s+by\s+trainers|receiving\s+medical\s+attention|shaken up on the play|non-contact\s+(?:injur\w*|knee|ankle|achilles|leg|fall|collapse)|(?:down|staying\s+down|remained\s+down|still\s+down)\s+on\s+(?:the\s+)?(?:field|turf|grass)|(?:went|is|was)\s+down\s+(?:hard|clutching|grabbing|holding|after\s+getting\s+rolled|in\s+(?:a\s+lot\s+of\s+|visible\s+)?pain)|rolled\s+up\s+on|concussion (?:protocol|evaluation)|(?:exited|left) (?:tonight'?s|sunday'?s|monday'?s|tuesday'?s|wednesday'?s|thursday'?s|friday'?s|saturday'?s|today'?s|the)\s+(?:game|contest|matchup)(?!\s+with\s+a\s+\d+[- ]point\s+lead)|(?:exited|left)\s+(?:with|w\/)\s*(?:a|an|his)\s+[a-z -]{2,24}\s+(?:injur\w*|issue|pain|spasm|sprain|strain))\b/i.test(
           normClause
         );
 
@@ -2035,6 +2413,55 @@ export function extractLiveInGameInjurySignals(
           latestItem: item
         });
       }
+    }
+  }
+
+  // Reconcile against live ESPN Play-by-Play & Box Score participation events (if available):
+  // If an actively injured player records a verified on-field play / live stat strictly AFTER their
+  // latest exit report (>= 90s buffer), transition them to `returned` (`99% • In (Active)`) cleanly!
+  // If a newer beat exit report arrives AFTER that play (`sig.pubMs > ev.ms - 90s`), the exit stands!
+  const liveParticipation = options?.liveParticipation || windowState?.liveParticipation || null;
+  if (liveParticipation?.byKey && typeof liveParticipation.byKey === 'object') {
+    for (const [k, sig] of byKey.entries()) {
+      if (!sig || sig.state === 'returned') continue;
+      const pEntry = liveParticipation.byKey[k];
+      const events = Array.isArray(pEntry?.events) ? pEntry.events : [];
+      if (events.length === 0) continue;
+      const minReturnMs = (Number(sig.pubMs) || 0) + LIVE_PBP_RETURN_MIN_BUFFER_MS;
+      const qualifying = events.filter(ev => {
+        if (!ev || !Number.isFinite(ev.ms) || ev.ms < minReturnMs) return false;
+        // If explicitly ruled OUT on the wire, require an authoritative ESPN athlete-ID match (PBP participant or boxscore delta)
+        if (sig.state === 'out' && !ev.confirmedById) return false;
+        return true;
+      });
+      if (qualifying.length === 0) continue;
+      const latestEv = qualifying[qualifying.length - 1];
+      const qClock = [latestEv.quarterLabel, latestEv.clock].filter(Boolean).join(' ').trim();
+      const shortAct = latestEv.shortLabel || 'back on field';
+      const detailStr = qClock ? `Returned to game (${qClock} — ${shortAct})` : `Returned to game (${shortAct})`;
+      const sourceLabel = latestEv.source === 'espn_boxscore' ? 'ESPN Live Box Score' : 'ESPN Live Play-by-Play';
+      byKey.set(k, {
+        ...sig,
+        state: 'returned',
+        probabilityPct: 99,
+        status: 'Active',
+        badgeLabel: '99% • In (Active)',
+        returnedAtMs: latestEv.ms,
+        returnedAt: new Date(latestEv.ms).toISOString(),
+        returnEvidence: {
+          returnedAtMs: latestEv.ms,
+          returnedAt: new Date(latestEv.ms).toISOString(),
+          quarterLabel: latestEv.quarterLabel || '',
+          clock: latestEv.clock || '',
+          shortLabel: shortAct,
+          detail: detailStr,
+          playText: latestEv.playText || '',
+          source: latestEv.source || 'espn_pbp',
+          sourceLabel,
+          sourceUrl: liveParticipation.gameUrl || ''
+        },
+        latestSummary: sig.latestSummary ? `${detailStr} • Earlier: ${sig.latestSummary}` : detailStr
+      });
     }
   }
 

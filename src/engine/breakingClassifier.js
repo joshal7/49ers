@@ -59,7 +59,7 @@ const IN_GAME_EXPLICIT_INJURY_REGEX =
   /\b(questionable to return|probable to return|doubtful to return|ruled out(?:\s+for\s+(?:the\s+(?:rest|remainder)|tonight|today|the\s+game))?|downgraded to out|out for the (?:rest|remainder|game|night|day|season|year)|will not return|won['’]?t return|did not return(?!\s+(?:the\s+|a\s+|that\s+|his\s+)?(?:punt|kick|kickoff|fumble|interception)|\s+to\s+practice)|done for the (?:day|night|game|season|year)|cleared to return|cleared concussion protocol|blue medical tent|medical tent|evaluated for (?:a )?concussion|concussion (?:evaluation|protocol)|being evaluated(?:\s+(?:for|in|by)\s+(?:a|an|the|trainers|medical|concussion|head|knee|ankle|shoulder|back|neck))|being checked (?:in|out in) the (?:blue )?(?:medical )?tent|carted (?:off|to|away|from|back|into|down)|(?:onto|on|into)\s+(?:a|the)\s+(?:medical\s+)?cart|loaded\s+onto\s+(?:a|the)\s+(?:medical\s+)?cart|cart\s+(?:is\s+)?(?:coming|comes|came|rolling|rolled|heading|headed)?\s*out|(?:bringing|brought|bring|calling|called|motion(?:ed|ing)?|wav(?:ed|ing)?)\s+(?:out\s+the\s+|for\s+the\s+)cart|medical\s+cart|in an air\s*cast|air\s*cast|splint\b|immobiliz\w*|on crutches|walking boot|non-contact (?:injury|knee|ankle|leg)|(?:down|staying\s+down|remained\s+down|still\s+down)\s+on\s+(?:the\s+)?(?:field|turf|grass)|went\s+down\s+(?:hard|clutching|grabbing|holding|with|on\s+the\s+play|after\s+getting\s+rolled)|rolled\s+up\s+on|limped off|limping off|helped off(?: the field)?|walked off with trainers|with athletic trainers|examined by trainers|examined on the sideline|(?:trainers|medical\s+staff)\s+(?:are\s+)?(?:out|rushing|attending|tending|checking|looking\s+at|examining|surrounding)|being\s+tended\s+to|tended\s+to\s+by\s+trainers|receiving\s+medical\s+attention|(?:left|exited) (?:the|tonight['’]?s|sunday['’]?s|monday['’]?s|thursday['’]?s|saturday['’]?s|today['’]?s) (?:game|contest|matchup)|(?:lower[- ]|upper[- ]|right\s+|left\s+)?leg\s+injur\w*|gruesome\s+(?:[a-z-]+\s+)?injur\w*|in-game injury|injury update:\s*(?:[a-z0-9'. -]{2,42}\s+)?(?:questionable|doubtful|out|ruled\s+out|carted|tent|locker\s+room|concussion|will\s+not\s+return|won['’]?t\s+return|did\s+not\s+return|torn|fracture|broken|sprain|strain))\b/i;
 
 const LOCKER_ROOM_OR_TUNNEL_EXIT_REGEX =
-  /\b(?:headed|going|went|walked|taken|limped|helped|escorted|carted)\s+(?:off\s+)?(?:to\s+the\s+locker\s+room|(?:into|to|down)\s+the\s+tunnel)\b/i;
+  /\b(?:head(?:ed|ing)|going|went|walk(?:ed|ing)|taken|limp(?:ed|ing)|helped|escorted|carted)\s+(?:off\s+)?(?:back\s+)?(?:to\s+the\s+locker\s+room|(?:into|to|down)\s+the\s+tunnel)\b/i;
 
 const ROUTINE_HALFTIME_OR_POSTGAME_LOCKER_ROOM_REGEX =
   /\b(?:at\s+halftime|for\s+halftime|into\s+halftime|before\s+halftime|for\s+the\s+half|at\s+the\s+half|end\s+of\s+the\s+(?:first\s+)?half|after\s+the\s+(?:game|win|loss|victory))\b/i;
@@ -107,12 +107,19 @@ const NON_PLAYER_RETURN_SUBJECT_WORDS = new Set([
 ]);
 
 const EXPLICIT_RETURNED_TO_ACTION_REGEX =
-  /\b(?:returned\s+to\s+(?:the|tonight['’]?s|sunday['’]?s|monday['’]?s|thursday['’]?s|saturday['’]?s|today['’]?s)?\s*(?:game|action)|returning\s+to\s+(?:the|tonight['’]?s|sunday['’]?s|monday['’]?s|thursday['’]?s|saturday['’]?s|today['’]?s)?\s*(?:game|action))\b/i;
+  /\b(?:returned\s+to\s+(?:the|tonight['’]?s|sunday['’]?s|monday['’]?s|thursday['’]?s|saturday['’]?s|today['’]?s)?\s*(?:game|action|contest|matchup|field)|returning\s+to\s+(?:the|tonight['’]?s|sunday['’]?s|monday['’]?s|thursday['’]?s|saturday['’]?s|today['’]?s)?\s*(?:game|action|contest|matchup|field)|has\s+returned(?:\s+to\s+(?:the\s+)?(?:game|action|field|huddle|lineup))?|cleared\s+to\s+return|cleared(?:\s+from)?\s+(?:the\s+)?concussion\s+protocol|returned\s+from\s+the\s+locker\s+room|back\s+from\s+the\s+locker\s+room|came\s+back\s+(?:in(?:to\s+the\s+game)?|out\s+of\s+the\s+locker\s+room|from\s+the\s+locker\s+room)|exited\s+(?:the\s+)?(?:blue\s+)?medical\s+tent\s+and\s+(?:is\s+)?back)\b/i;
 
-const BACK_IN_THE_GAME_PHRASE_REGEX = /\bback\s+in\s+the\s+(?:game|huddle|lineup)\b/i;
+const BACK_IN_THE_GAME_PHRASE_REGEX =
+  /\b(?:back\s+(?:in|into)\s+the\s+(?:game|huddle|lineup)|back\s+on\s+the\s+field|back\s+out\s+(?:there|on\s+the\s+field)|helmet\s+back\s+on\s+and\s+(?:in|back)|on\s+the\s+field\s+(?:for\s+the\s+(?:opening|next|start|second|third|fourth|2nd|3rd|4th)|to\s+start\s+the\s+(?:second|third|fourth|2nd|3rd|4th)))\b/i;
 
 const PLAYER_SUBJECT_BACK_IN_GAME_REGEX =
-  /(?:^|[.!?;:\n]\s*|\s)((?:[A-Z][a-z'.-]{1,16}(?:\s+[A-Z][a-z'.-]{1,16})?)|[Hh]e)(?:\s+(?:is|was|looks|appears|heading|headed|now|already|officially)|['’]s|\s)\s*back\s+in\s+the\s+(?:game|huddle|lineup)\b/;
+  /(?:^|[.!?;:\n]\s*|\s)((?:[A-Z][a-z'.-]{1,16}(?:\s+[A-Z][a-z'.-]{1,16})?)|[Hh]e)(?:\s+(?:is|was|looks|appears|heading|headed|now|already|officially|has)|['’]s|\s)\s*(?:back\s+(?:in|into)\s+the\s+(?:game|huddle|lineup)|back\s+on\s+the\s+field|back\s+out\s+(?:there|on\s+the\s+field)|on\s+the\s+field\s+(?:for|to\s+start))\b/;
+
+const NEGATED_OR_CONDITIONAL_RETURN_REGEX =
+  /\b(?:not|isn['’]?t|wasn['’]?t|hasn['’]?t|haven['’]?t|won['’]?t|will\s+not|didn['’]?t|did\s+not|never|yet\s+to|unlikely\s+to|questionable\s+to|doubtful\s+to|could|might|may|hoping\s+to|trying\s+to|looking\s+to|expected\s+to|if\s+(?:he|they)|whether\s+(?:he|they)|unless\s+(?:he|they))\s+(?:yet\s+)?(?:been\s+|be\s+)?(?:return(?:ed|ing)?|back\s+(?:in|into|on|out|from)|came\s+back|cleared(?:\s+to|\s+from)?)\b/i;
+
+const RE_EXIT_AFTER_RETURN_IN_SAME_TEXT_REGEX =
+  /\b(?:return(?:ed|ing)?|back\s+(?:in|on))[^.!?\n]{0,80}\b(?:then\s+(?:left|exited|headed\s+back|went\s+back|ruled\s+out)|(?:left|exited)\s+(?:the\s+game\s+)?again|re-?injur\w*|re-?aggravat\w*|ruled\s+out\s+for\s+the\s+(?:rest|remainder|game|night|day)|will\s+not\s+return|won['’]?t\s+return|headed\s+back\s+to\s+the\s+(?:locker\s+room|tent)|went\s+back\s+to\s+the\s+(?:locker\s+room|tent))\b/i;
 
 function matchesGuardedPlayerReturnToGame(text = '') {
   const s = String(text || '').trim();
@@ -120,6 +127,10 @@ function matchesGuardedPlayerReturnToGame(text = '') {
   const hasReturnedOrReturning = EXPLICIT_RETURNED_TO_ACTION_REGEX.test(s);
   const hasBackInGame = BACK_IN_THE_GAME_PHRASE_REGEX.test(s);
   if (!hasReturnedOrReturning && !hasBackInGame) return false;
+
+  if (NEGATED_OR_CONDITIONAL_RETURN_REGEX.test(s)) {
+    return false;
+  }
 
   const hasMedicalCue = INJURY_OR_MEDICAL_CONTEXT_REGEX.test(s);
 
@@ -140,7 +151,7 @@ function matchesGuardedPlayerReturnToGame(text = '') {
     return true;
   }
 
-  // For ambiguous "back in the game/huddle/lineup", require either explicit medical context
+  // For ambiguous "back in the game/huddle/lineup" or "back on the field", require either explicit medical context
   // OR a genuine singular player subject directly preceding the return phrase.
   if (hasMedicalCue) return true;
   const subjMatch = s.match(PLAYER_SUBJECT_BACK_IN_GAME_REGEX);
@@ -149,6 +160,26 @@ function matchesGuardedPlayerReturnToGame(text = '') {
   const words = rawSubject.split(/\s+/).filter(Boolean);
   if (words.length === 0) return false;
   if (words.every(w => NON_PLAYER_RETURN_SUBJECT_WORDS.has(w))) return false;
+  return true;
+}
+
+/**
+ * Returns true when a live-game tweet/headline indicates a player came BACK into the game
+ * (and does NOT simultaneously report that they re-exited or were subsequently ruled out).
+ */
+export function isInGameReturnToGameText(text = '') {
+  const s = String(text || '').trim();
+  if (!s) return false;
+  if (!matchesGuardedPlayerReturnToGame(s)) return false;
+  if (RE_EXIT_AFTER_RETURN_IN_SAME_TEXT_REGEX.test(s)) return false;
+  // Guard against tweets that say "ruled out" / "will not return" / "carted off" in another clause
+  if (
+    /\b(?:ruled\s+out(?:\s+for\s+(?:the\s+(?:rest|remainder)|tonight|today|the\s+game))?|downgraded\s+to\s+out|will\s+not\s+return|won['’]?t\s+return|done\s+for\s+the\s+(?:day|night|game|season)|carted\s+off|in\s+an\s+air\s*cast)\b/i.test(
+      s
+    )
+  ) {
+    return false;
+  }
   return true;
 }
 
@@ -187,7 +218,7 @@ const CATASTROPHIC_IN_GAME_INJURY_REGEX =
   /\b(carted (?:off|to|away|from|back|into|down)|(?:onto|on|into)\s+(?:a|the)\s+(?:medical\s+)?cart|loaded\s+onto\s+(?:a|the)\s+(?:medical\s+)?cart|cart\s+(?:is\s+)?(?:coming|comes|came|rolling|rolled|heading|headed)?\s*out|(?:bringing|brought|bring|calling|called|motion(?:ed|ing)?|wav(?:ed|ing)?)\s+(?:out\s+the\s+|for\s+the\s+)cart|medical\s+cart|in an air\s*cast|air\s*cast|splint\b|non-contact (?:injury|knee|ankle|leg)|torn (?:acl|achilles|pectoral|patellar)|season-ending|out for (?:the )?(?:rest of (?:the )?)?(?:\d{4} )?season|fracture[d]?|broken (?:ankle|leg|arm|foot|collarbone|wrist|hand|fibula|tibia)|fibula|tibia|gruesome\s+(?:[a-z-]+\s+)?injur\w*|dislocat(?:ed|ion)|ambulance|hospital|immobiliz)\b/i;
 
 const SERIOUS_IN_GAME_INJURY_REGEX =
-  /\b(ruled out(?:\s+for\s+(?:the\s+(?:rest|remainder)|tonight|today|the\s+game))?|downgraded to out|out for the (?:rest|remainder|game|night|day|season|year)|will not return|won['’]?t return|did not return(?!\s+(?:the\s+|a\s+|that\s+|his\s+)?(?:punt|kick|kickoff|fumble|interception))|done for the (?:day|night|game|season|year)|doubtful to return|unlikely to return|(?:headed|going|went|walked|taken|limped|helped|escorted)\s+(?:off\s+)?(?:to\s+the\s+locker\s+room|(?:into|to|down)\s+the\s+tunnel)|concussion (?:evaluation|protocol)|evaluated for (?:a )?concussion|on crutches|walking boot|high[- ]ankle sprain|out (?:at least )?(?:\d+(?:-\d+)?|multiple|several) weeks)\b/i;
+  /\b(ruled out(?:\s+for\s+(?:the\s+(?:rest|remainder)|tonight|today|the\s+game))?|downgraded to out|out for the (?:rest|remainder|game|night|day|season|year)|will not return|won['’]?t return|did not return(?!\s+(?:the\s+|a\s+|that\s+|his\s+)?(?:punt|kick|kickoff|fumble|interception))|done for the (?:day|night|game|season|year)|doubtful to return|unlikely to return|(?:head(?:ed|ing)|going|went|walk(?:ed|ing)|taken|limp(?:ed|ing)|helped|escorted)\s+(?:off\s+)?(?:back\s+)?(?:to\s+the\s+locker\s+room|(?:into|to|down)\s+the\s+tunnel)|concussion (?:evaluation|protocol)|evaluated for (?:a )?concussion|on crutches|walking boot|high[- ]ankle sprain|out (?:at least )?(?:\d+(?:-\d+)?|multiple|several) weeks)\b/i;
 
 const CONFIRMED_IN_GAME_STATUS_REGEX =
   /\b(ruled out|downgraded to out|questionable to return|doubtful to return|probable to return|out for the (?:rest|remainder|game|night|day|season|year)|will not return|won['’]?t return|did not return(?!\s+(?:the\s+|a\s+|that\s+|his\s+)?(?:punt|kick|kickoff|fumble|interception))|done for the (?:day|night|game|season|year)|cleared to return|cleared concussion protocol|returned to (?:the|tonight['’]?s|sunday['’]?s|monday['’]?s|thursday['’]?s|saturday['’]?s|today['’]?s)?\s*(?:game|action)|blue medical tent|medical tent|locker room|(?:into|to|down)\s+the\s+tunnel|carted|(?:onto|on|into)\s+(?:a|the)\s+(?:medical\s+)?cart|cart\s+(?:is\s+)?(?:coming|comes|came|rolling|rolled|heading|headed)?\s*out|(?:bringing|brought|bring|calling|called|motion(?:ed|ing)?|wav(?:ed|ing)?)\s+(?:out\s+the\s+|for\s+the\s+)cart|medical\s+cart|air\s*cast|splint\b|walked off with trainers|helped off(?: the field)?|examined by trainers|(?:trainers|medical\s+staff)\s+(?:are\s+)?(?:out|rushing|attending|tending|checking|examining)|concussion (?:evaluation|protocol)|mri|x-rays?|ct scan|confirmed|diagnosed)\b/i;
@@ -833,7 +864,8 @@ export function resolveGameNewsContext(appData = null, nowMs = Date.now()) {
     inactivesDeclaredWindow,
     inactivesOfficialPosted,
     tradeDeadlineMs,
-    rosterPlayers: Array.isArray(appData?.roster?.players) ? appData.roster.players : []
+    rosterPlayers: Array.isArray(appData?.roster?.players) ? appData.roster.players : [],
+    liveInGameParticipation: appData?._liveInGameParticipation || null
   };
 
   // 1. Check if a 49ers game is currently in progress (from kickoff until completion; supports OT & weather delays)
@@ -862,6 +894,7 @@ export function resolveGameNewsContext(appData = null, nowMs = Date.now()) {
         postGame48h: false,
         postGameImmediate: false,
         midWeekFilmWindow: false,
+        activeGameId: g?.id ? String(g.id) : null,
         activeKickoffMs: Number.isFinite(koMs) ? koMs : ts - 30 * 60_000,
         activeWeek: Number(g.week) || upcomingWeek,
         activeOppAbbr: String(g.opponent?.abbr || upcomingOppAbbr).toUpperCase(),
@@ -886,6 +919,7 @@ export function resolveGameNewsContext(appData = null, nowMs = Date.now()) {
       postGame48h: false,
       postGameImmediate: false,
       midWeekFilmWindow: false,
+      activeGameId: upcoming?.gameId ? String(upcoming.gameId) : null,
       activeKickoffMs: Number.isFinite(upKoMs) ? upKoMs : ts - 30 * 60_000,
       activeWeek: upcomingWeek,
       activeOppAbbr: upcomingOppAbbr,
@@ -1516,6 +1550,12 @@ export function classifyBreakingItem(item = {}, nowMs = Date.now(), gameContext 
     DIAGNOSTIC_SCHEDULED_ONLY_REGEX.test(leadClaim) && !MATERIAL_INJURY_DIAGNOSIS_REGEX.test(activeInjuryLeadNoNegations);
   const isNegatedCatastrophicTear = NEGATED_CATASTROPHIC_INJURY_REGEX.test(leadClaim);
 
+  const isReturnToGameClaim =
+    !isSpeculative &&
+    !isSecondaryOrCommentary &&
+    !isOpposingTeamOnlySubject &&
+    isInGameReturnToGameText(inGameClaimText);
+
   const matchesInGame =
     !isSpeculative &&
     !isSecondaryOrCommentary &&
@@ -1630,6 +1670,20 @@ export function classifyBreakingItem(item = {}, nowMs = Date.now(), gameContext 
         storyTier: isSideNote ? 'side_note' : 'standard',
         breakingPriority: 0,
         breakingBadge: null,
+        ageHours
+      };
+    }
+
+    // Player returned to the game: update clearly with calm `RETURNED TO GAME` badge & do NOT keep pinned at #1!
+    if (isReturnToGameClaim && (effectiveTrustTier <= 2 || hasConfirmedInGameStatus)) {
+      return {
+        isBreaking: false,
+        isUrgentBreaking: false,
+        isInGameInjury: false,
+        inGameReturned: true,
+        storyTier: 'in_game_injury_returned',
+        breakingPriority: 1.65,
+        breakingBadge: 'RETURNED TO GAME',
         ageHours
       };
     }
@@ -1793,6 +1847,27 @@ export function classifyBreakingItem(item = {}, nowMs = Date.now(), gameContext 
   //    Guard against midweek practice/status updates (e.g. Wednesday "cleared concussion protocol" or Friday
   //    "downgraded to out") wearing red `LIVE INJURY UPDATE` when no game is active/recent and there is no
   //    explicit sideline-exit / return-to-game cue (`blue medical tent`, `questionable to return`, `carted`, etc.).
+  if (isReturnToGameClaim && ageHours <= 16 && (effectiveTrustTier <= 2 || hasConfirmedInGameStatus)) {
+    const hasExplicitReturnGameCue =
+      /\b(?:returned\s+to\s+(?:the|tonight['’]?s|sunday['’]?s|monday['’]?s|tuesday['’]?s|wednesday['’]?s|thursday['’]?s|friday['’]?s|saturday['’]?s|today['’]?s)?\s*(?:game|action|field)|back\s+(?:in|into)\s+the\s+(?:game|huddle|lineup)|back\s+on\s+the\s+field|back\s+from\s+the\s+locker\s+room|returned\s+from\s+the\s+locker\s+room|came\s+back\s+in|blue\s+medical\s+tent|medical\s+tent)\b/i.test(
+        inGameClaimText
+      );
+    const isInOrNearReturnWindow = Boolean(ctx?.inGame || ctx?.postGame48h || hasExplicitReturnGameCue);
+    if (isInOrNearReturnWindow) {
+      return {
+        isBreaking: false,
+        isUrgentBreaking: false,
+        isInGameInjury: false,
+        inGameReturned: true,
+        isPostGameInjuryUpdate: Boolean(ctx?.postGame48h),
+        storyTier: 'in_game_injury_returned',
+        breakingPriority: decayPriority(1.65, ageHours, 6.0),
+        breakingBadge: ageHours <= 8 ? 'RETURNED TO GAME' : 'INJURY UPDATE',
+        ageHours
+      };
+    }
+  }
+
   if (matchesInGame && ageHours <= 16 && (effectiveTrustTier <= 2 || hasConfirmedInGameStatus || Boolean(item.isFirstMoverInjuryScoop))) {
     const injPri = computeInGameInjuryPriority(item, ctx?.rosterPlayers, activeTeam);
     if (injPri.severityTier !== 'minor') {
@@ -2026,9 +2101,10 @@ export function computeWireStoryRank(item = {}, nowMs = Date.now(), ctx = null) 
       ? item._clusterNewestAgeHours
       : rawAgeHours;
 
-  // Live In-Game Override: prioritize confirmed injuries by Severity × Player Value (e.g. serious CMC > serious Valdez > routine plays/minor knocks)
+  // Live In-Game Override: prioritize confirmed ACTIVE injuries by Severity × Player Value (e.g. serious CMC > serious Valdez > routine plays/minor knocks).
+  // Once a player returns to the game (`inGameReturned`), do NOT keep the card pinned above fresh live highlights/tweets!
   if (ctx?.inGame) {
-    if (item.isInGameInjury) {
+    if (item.isInGameInjury && !item.inGameReturned) {
       const impact = Number.isFinite(Number(item.injuryImpactScore))
         ? Number(item.injuryImpactScore)
         : computeInGameInjuryPriority(item, ctx?.rosterPlayers).impactScore;
@@ -2036,6 +2112,9 @@ export function computeWireStoryRank(item = {}, nowMs = Date.now(), ctx = null) 
         return 500 + impact * 70 - Math.min(40, clusterAnchorAge * 12);
       }
       return 430 + impact * 65 - Math.min(40, clusterAnchorAge * 12);
+    }
+    if (item.inGameReturned || item.storyTier === 'in_game_injury_returned') {
+      return 355 - Math.min(55, clusterAnchorAge * 14);
     }
     if (item.storyTier === 'live_in_game_highlight') return 385 - Math.min(55, clusterAnchorAge * 16);
     if (item.storyTier === 'live_in_game') return 360 - Math.min(50, clusterAnchorAge * 14);
@@ -2051,6 +2130,10 @@ export function computeWireStoryRank(item = {}, nowMs = Date.now(), ctx = null) 
     case 'in_game_injury':
       eventMagnitude = 152;
       gravity = 1.26;
+      break;
+    case 'in_game_injury_returned':
+      eventMagnitude = 62;
+      gravity = 1.38;
       break;
     case 'tier1_major':
       eventMagnitude = 148;
@@ -2619,10 +2702,12 @@ export function sortNewsWithBreakingPriority(
         isBreaking: withinWindow ? cls.isBreaking : false,
         isUrgentBreaking: withinWindow ? Boolean(cls.isUrgentBreaking) : false,
         isInGameInjury: withinWindow ? cls.isInGameInjury : false,
+        inGameReturned: withinWindow ? Boolean(cls.inGameReturned) : false,
         isPostGameInjuryUpdate: Boolean(cls.isPostGameInjuryUpdate),
         isStalePreGameAvailability: Boolean(cls.isStalePreGameAvailability),
         breakingPriority: withinWindow ? cls.breakingPriority : 0,
         breakingBadge: withinWindow ? cls.breakingBadge : null,
+        inGameReturnUpdate: it.inGameReturnUpdate || null,
         ...(Number.isFinite(cls.injuryImpactScore)
           ? {
               injurySeverityScore: cls.injurySeverityScore,
@@ -2635,8 +2720,24 @@ export function sortNewsWithBreakingPriority(
       };
       enriched.storyRank = computeWireStoryRank(enriched, nowMs, ctx);
       return enriched;
-    })
-    .sort((a, b) => {
+    });
+
+  // Reconcile live in-game injuries against both live ESPN Play-by-Play / Box Score participation
+  // and beat/wire return posts: if an injured player returned to the game, update their live injury
+  // update to indicate they came back in (`RETURNED TO GAME`) and unpin it — unless they go back out again!
+  const rosterPlayersForDedup = Array.isArray(ctx?.rosterPlayers)
+    ? ctx.rosterPlayers
+    : Array.isArray(appData?.roster?.players)
+      ? appData.roster.players
+      : [];
+  const afterReturnReconcile = reconcileInGameInjuryReturns(scored, {
+    nowMs,
+    ctx,
+    rosterPlayers: rosterPlayersForDedup,
+    teamConfig: ctx?.teamConfig || null
+  });
+
+  afterReturnReconcile.sort((a, b) => {
       const aNeg = (a.breakingPriority || 0) < 0;
       const bNeg = (b.breakingPriority || 0) < 0;
       if (aNeg !== bNeg) return aNeg ? 1 : -1;
@@ -2670,17 +2771,12 @@ export function sortNewsWithBreakingPriority(
 
   // Enforce at most ONE breaking / top-pinned injury update per injured player BEFORE the feed-wide scarcity cap
   // so 3 tweets about the same player's injury never stack at the top or crowd out other injured players!
-  const rosterPlayersForDedup = Array.isArray(ctx?.rosterPlayers)
-    ? ctx.rosterPlayers
-    : Array.isArray(appData?.roster?.players)
-      ? appData.roster.players
-      : [];
-  const afterPerPlayerInj = enforceSingleBreakingInjuryPerPlayer(scored, {
+  const afterPerPlayerInj = enforceSingleBreakingInjuryPerPlayer(afterReturnReconcile, {
     nowMs,
     rosterPlayers: rosterPlayersForDedup,
     teamConfig: ctx?.teamConfig || null
   });
-  if (afterPerPlayerInj !== scored) {
+  if (afterPerPlayerInj !== afterReturnReconcile) {
     afterPerPlayerInj.sort((a, b) => {
       const aNeg = (a.breakingPriority || 0) < 0;
       const bNeg = (b.breakingPriority || 0) < 0;
@@ -3213,12 +3309,14 @@ function analyzeSinglePlayerInjuryItem(item = {}, rosterPlayers = [], teamInput 
   const milestone = resolveInjuryMilestoneBucket(`${lead} ${String(item.fullText || item.summary || '').slice(0, 140)}`);
   const hasInjurySignal =
     Boolean(item.isInGameInjury) ||
+    Boolean(item.inGameReturned) ||
     Boolean(item.isPostGameInjuryUpdate) ||
     item.storyTier === 'in_game_injury' ||
+    item.storyTier === 'in_game_injury_returned' ||
     item.storyTier === 'post_game_injury' ||
     item.storyTier === 'practice_injury' ||
     item.category === 'injury' ||
-    /^(?:LIVE )?INJURY\b/i.test(String(item.breakingBadge || '')) ||
+    /^(?:LIVE )?INJURY\b|^RETURNED TO GAME$/i.test(String(item.breakingBadge || '')) ||
     (milestone && milestone !== 'pre_game_availability') ||
     progLevel >= 1 ||
     (isSpeculative && SINGLE_PLAYER_INJURY_CUE_RE.test(full));
@@ -3239,7 +3337,328 @@ function analyzeSinglePlayerInjuryItem(item = {}, rosterPlayers = [], teamInput 
   };
 }
 
+const IN_GAME_RETURN_PBP_MIN_BUFFER_MS = 90_000;
+
+function extractMentionedActiveRosterSlugs(item = {}, rosterPlayers = [], teamInput = null) {
+  const slugs = new Set();
+  const primary = resolvePrimaryInjuredPlayerSlug(item, rosterPlayers, teamInput);
+  if (primary) slugs.add(primary);
+  const lead = extractPrimaryClaimText(item);
+  const full = `${lead} ${String(item.fullText || item.title || '').slice(0, 260)}`.toLowerCase();
+  if (Array.isArray(item.mentionedPlayers)) {
+    for (const mp of item.mentionedPlayers) {
+      const nm = String(mp?.name || '').trim();
+      const s = normalizeRosterSlug(nm);
+      if (s && nm && full.includes(nm.toLowerCase().replace(/\s+(?:jr\.?|sr\.?|ii|iii|iv|v)$/i, '').trim())) {
+        slugs.add(s);
+      }
+    }
+  }
+  return [...slugs];
+}
+
+function buildLiveReturnDetailString(ret = {}) {
+  if (!ret) return 'Returned to game';
+  if (ret.source === 'wire') {
+    const src = String(ret.sourceLabel || '').trim();
+    return src ? `Returned to game (via ${src})` : 'Returned to game';
+  }
+  const qClock = [ret.quarterLabel, ret.clock].filter(Boolean).join(' ').trim();
+  const act = String(ret.shortLabel || '').trim();
+  if (qClock && act && act !== 'back on field') {
+    return `Back in game · ${qClock} (${act})`;
+  }
+  if (qClock) {
+    return `Back in game · ${qClock}`;
+  }
+  if (act && act !== 'back on field') {
+    return `Back in game (${act})`;
+  }
+  return 'Back in game';
+}
+
+/**
+ * Reconciles live in-game injury items against BOTH:
+ *  1. Live ESPN Play-by-Play & Box Score participation events (`ctx.liveInGameParticipation`), AND
+ *  2. Beat / wire return-to-game updates in the stream.
+ *
+ * Chronological state machine per injured player (all 32 NFL clubs):
+ *  - Exit (`T1`) -> Return (`T2 > T1`, with >=90s buffer for ESPN PBP/boxscore) =>
+ *      Updates the live injury update card to `RETURNED TO GAME` (`inGameReturned: true`, `inGameReturnUpdate`)
+ *      and unpins it (`isInGameInjury: false`, `isUrgentBreaking: false`, `isBreaking: false`).
+ *  - Exit (`T1`) -> Return (`T2`) -> Re-Exit (`T3 > T2`) =>
+ *      Keeps the NEW exit (`T3`) pinned as `LIVE INJURY UPDATE`, while stripping active `RETURNED TO GAME`
+ *      status from the superseded earlier return (`T2`) and earlier exit (`T1`).
+ */
+export function reconcileInGameInjuryReturns(
+  items = [],
+  { nowMs = Date.now(), ctx = null, rosterPlayers = [], teamConfig = null } = {}
+) {
+  if (!Array.isArray(items) || items.length === 0) return items;
+
+  const livePart = ctx?.liveInGameParticipation || null;
+  const hasPartEvents = Boolean(livePart?.byKey && Object.keys(livePart.byKey).length > 0);
+  const inOrRecentGame = Boolean(ctx?.inGame || ctx?.postGame48h);
+  const anyRelevantItem = items.some(
+    it =>
+      Boolean(it?.isInGameInjury) ||
+      Boolean(it?.inGameReturned) ||
+      it?.storyTier === 'in_game_injury' ||
+      it?.storyTier === 'in_game_injury_returned' ||
+      it?.breakingBadge === 'LIVE INJURY UPDATE' ||
+      it?.breakingBadge === 'RETURNED TO GAME'
+  );
+  if (!anyRelevantItem && !hasPartEvents) return items;
+
+  // Scope reconciliation strictly to the active/current game window so prior-week injuries never collide
+  const gameFloorMs = ctx?.inGame && Number.isFinite(ctx.activeKickoffMs)
+    ? ctx.activeKickoffMs - 10 * 60_000
+    : inOrRecentGame && Number.isFinite(ctx?.completedKickoffMs)
+      ? ctx.completedKickoffMs - 10 * 60_000
+      : nowMs - 8 * 3_600_000;
+
+  const rosterNameBySlug = new Map();
+  for (const p of rosterPlayers || []) {
+    const s = normalizeRosterSlug(p?.name || '');
+    if (s && p?.name && !rosterNameBySlug.has(s)) rosterNameBySlug.set(s, p.name);
+  }
+
+  // Group chronological exit & return events per player slug
+  const byPlayer = new Map();
+  const ensurePlayer = slug => {
+    if (!byPlayer.has(slug)) {
+      byPlayer.set(slug, { exits: [], returns: [] });
+    }
+    return byPlayer.get(slug);
+  };
+
+  const itemAnalysis = new Array(items.length);
+  for (let i = 0; i < items.length; i += 1) {
+    const it = items[i];
+    if (!it || typeof it !== 'object') continue;
+    const ms = resolveEffectivePublishTimestampMs(it, nowMs);
+    if (!Number.isFinite(ms) || ms < gameFloorMs) continue;
+
+    const isTweet = it.type === 'tweet' || it.type === 'social';
+    const claimText = isTweet
+      ? String(it.fullText || it.title || it.headline || '').trim()
+      : extractPrimaryClaimText(it);
+    const isReturnText = Boolean(it.inGameReturned) || isInGameReturnToGameText(claimText);
+    const info = analyzeSinglePlayerInjuryItem(it, rosterPlayers, teamConfig || ctx?.teamConfig || null);
+    if (!info.isInjury || !info.playerSlug) continue;
+
+    const mentionedSlugs = extractMentionedActiveRosterSlugs(it, rosterPlayers, teamConfig || ctx?.teamConfig || null);
+    const isRuledOut =
+      /\b(?:ruled\s+out(?:\s+for\s+(?:the\s+(?:rest|remainder)|tonight|today|the\s+game))?|downgraded\s+to\s+out|out\s+for\s+the\s+(?:rest|remainder|game|night|day|season|year)|will\s+not\s+return|won['’]?t\s+return|did\s+not\s+return|done\s+for\s+the\s+(?:day|night|game|season|year))\b/i.test(
+        claimText
+      );
+    const isExit =
+      !isReturnText &&
+      (Boolean(it.isInGameInjury) ||
+        it.storyTier === 'in_game_injury' ||
+        it.breakingBadge === 'LIVE INJURY UPDATE' ||
+        (info.progLevel >= 1 && info.progLevel <= 4 && matchesInGameInjuryOrReturn(claimText)));
+
+    itemAnalysis[i] = { info, ms, isReturnText, isExit, isRuledOut, mentionedSlugs };
+
+    const bucket = ensurePlayer(info.playerSlug);
+    if (isReturnText) {
+      const srcLabel = String(it.author || it.reporterName || it.outletName || '').trim();
+      bucket.returns.push({
+        ms,
+        source: 'wire',
+        playerName: rosterNameBySlug.get(info.playerSlug) || '',
+        sourceLabel: srcLabel,
+        sourceUrl: it.url || '',
+        confirmedById: true,
+        itemIdx: i
+      });
+    } else if (isExit) {
+      bucket.exits.push({
+        ms,
+        isRuledOut,
+        itemIdx: i
+      });
+    }
+  }
+
+  // Merge ESPN Play-by-Play & Box Score participation events (strictly scoped to the active game ID when known!)
+  const partGameMatches =
+    !ctx?.activeGameId || !livePart?.gameId || String(livePart.gameId) === String(ctx.activeGameId);
+  if (hasPartEvents && partGameMatches) {
+    for (const [rawKey, pEntry] of Object.entries(livePart.byKey)) {
+      const slug = normalizeRosterSlug(pEntry?.playerName || rawKey);
+      if (!slug || !byPlayer.has(slug)) continue;
+      const bucket = byPlayer.get(slug);
+      for (const ev of Array.isArray(pEntry?.events) ? pEntry.events : []) {
+        if (!ev || !Number.isFinite(ev.ms) || ev.ms < gameFloorMs) continue;
+        bucket.returns.push({
+          ms: ev.ms,
+          source: ev.source || 'espn_pbp',
+          playerName: pEntry.playerName || rosterNameBySlug.get(slug) || '',
+          quarterLabel: ev.quarterLabel || '',
+          clock: ev.clock || '',
+          shortLabel: ev.shortLabel || 'back on field',
+          playText: ev.playText || '',
+          sourceLabel: ev.source === 'espn_boxscore' ? 'ESPN Live Box Score' : 'ESPN Live Play-by-Play',
+          sourceUrl: livePart.gameUrl || '',
+          confirmedById: Boolean(ev.confirmedById)
+        });
+      }
+    }
+  }
+
+  // Evaluate each player's chronological current state: `returned` vs `active_injured`
+  const playerState = new Map();
+  for (const [slug, bucket] of byPlayer.entries()) {
+    bucket.exits.sort((a, b) => a.ms - b.ms);
+    bucket.returns.sort((a, b) => a.ms - b.ms);
+    const latestExit = bucket.exits.length > 0 ? bucket.exits[bucket.exits.length - 1] : null;
+
+    if (!latestExit) {
+      const latestRet = bucket.returns.length > 0 ? bucket.returns[bucket.returns.length - 1] : null;
+      if (latestRet) {
+        playerState.set(slug, { status: 'returned', latestExit: null, latestReturn: latestRet, prevReturn: null });
+      }
+      continue;
+    }
+
+    // Find the latest return event that legitimately beats `latestExit`
+    let qualifyingReturn = null;
+    for (let j = bucket.returns.length - 1; j >= 0; j -= 1) {
+      const ret = bucket.returns[j];
+      if (ret.source === 'wire') {
+        if (ret.ms >= latestExit.ms) {
+          qualifyingReturn = ret;
+          break;
+        }
+      } else {
+        // ESPN PBP / Boxscore: require >= 90s buffer after the exit tweet, and if ruled OUT require confirmed athlete ID
+        if (ret.ms >= latestExit.ms + IN_GAME_RETURN_PBP_MIN_BUFFER_MS) {
+          if (!latestExit.isRuledOut || ret.confirmedById) {
+            qualifyingReturn = ret;
+            break;
+          }
+        }
+      }
+    }
+
+    if (qualifyingReturn) {
+      playerState.set(slug, {
+        status: 'returned',
+        latestExit,
+        latestReturn: qualifyingReturn,
+        prevReturn: null
+      });
+    } else {
+      // Player is currently actively injured (either first exit, OR went back out again after an earlier return!)
+      const prevReturn = bucket.returns.filter(r => r.ms < latestExit.ms).pop() || null;
+      playerState.set(slug, {
+        status: 'active_injured',
+        latestExit,
+        latestReturn: null,
+        prevReturn
+      });
+    }
+  }
+
+  if (playerState.size === 0) return items;
+
+  let mutated = false;
+  const result = items.map((it, idx) => {
+    const meta = itemAnalysis[idx];
+    if (!meta) return it;
+    const pSt = playerState.get(meta.info.playerSlug);
+    if (!pSt) return it;
+
+    // Multi-player safety guard: if a single tweet names 2+ injured players and ANY other mentioned player
+    // is still actively injured, do NOT unpin the shared tweet!
+    if (pSt.status === 'returned' && meta.isExit && meta.mentionedSlugs.length > 1) {
+      const anotherStillOut = meta.mentionedSlugs.some(
+        s => s !== meta.info.playerSlug && playerState.get(s)?.status === 'active_injured'
+      );
+      if (anotherStillOut) return it;
+    }
+
+    // State A: Player came back into the game -> update live injury exit card & unpin it!
+    if (pSt.status === 'returned' && meta.isExit && pSt.latestReturn && meta.ms <= pSt.latestReturn.ms) {
+      mutated = true;
+      const ret = pSt.latestReturn;
+      const detail = buildLiveReturnDetailString(ret);
+      const updated = {
+        ...it,
+        isInGameInjury: false,
+        isUrgentBreaking: false,
+        isBreaking: false,
+        inGameReturned: true,
+        storyTier: 'in_game_injury_returned',
+        breakingPriority: Math.min(Number(it.breakingPriority) || 1.65, 1.65),
+        breakingBadge: 'RETURNED TO GAME',
+        inGameReturnUpdate: {
+          playerName: ret.playerName || rosterNameBySlug.get(meta.info.playerSlug) || '',
+          returnedAt: new Date(ret.ms).toISOString(),
+          returnedAtMs: ret.ms,
+          quarterLabel: ret.quarterLabel || '',
+          clock: ret.clock || '',
+          shortLabel: ret.shortLabel || '',
+          detail,
+          source: ret.source,
+          sourceLabel: ret.sourceLabel || '',
+          sourceUrl: ret.sourceUrl || '',
+          isFromPlayByPlay: ret.source !== 'wire'
+        }
+      };
+      updated.storyRank = computeWireStoryRank(updated, nowMs, ctx);
+      return updated;
+    }
+
+    // State B: Player went BACK OUT again after an earlier return ->
+    // strip misleading `RETURNED TO GAME` from the superseded earlier return & demote the older exit!
+    if (pSt.status === 'active_injured' && pSt.prevReturn && pSt.latestExit) {
+      if (meta.isReturnText && meta.ms < pSt.latestExit.ms) {
+        mutated = true;
+        const updated = {
+          ...it,
+          inGameReturned: false,
+          isInGameInjury: false,
+          isUrgentBreaking: false,
+          isBreaking: false,
+          isSupersededInjuryUpdate: true,
+          storyTier: 'standard',
+          breakingPriority: 0.8,
+          breakingBadge: null,
+          inGameReturnUpdate: null
+        };
+        updated.storyRank = Math.min(Number(it.storyRank) || 40, 40);
+        return updated;
+      }
+      if (meta.isExit && meta.ms < pSt.prevReturn.ms) {
+        mutated = true;
+        const updated = {
+          ...it,
+          isInGameInjury: false,
+          isUrgentBreaking: false,
+          isBreaking: false,
+          isSupersededInjuryUpdate: true,
+          breakingPriority: Math.min(Number(it.breakingPriority) || 0, 0.9),
+          breakingBadge: 'INJURY UPDATE'
+        };
+        updated.storyRank = Math.min(Number(it.storyRank) || 42, 42);
+        return updated;
+      }
+    }
+
+    return it;
+  });
+
+  return mutated ? result : items;
+}
+
 function isBetterSinglePlayerInjuryLead(cand, winner) {
+  const cSup = Boolean(cand.item?.isSupersededInjuryUpdate);
+  const wSup = Boolean(winner.item?.isSupersededInjuryUpdate);
+  if (cSup !== wSup) return !cSup;
+
   const cSpec = Boolean(cand.info?.isSpeculative || cand.info?.progLevel === 0);
   const wSpec = Boolean(winner.info?.isSpeculative || winner.info?.progLevel === 0);
   if (cSpec !== wSpec) return !cSpec;
@@ -3248,6 +3667,24 @@ function isBetterSinglePlayerInjuryLead(cand, winner) {
   const wProg = Number(winner.info?.progLevel || 0);
   const cMs = Number(cand.ms || 0);
   const wMs = Number(winner.ms || 0);
+
+  // Re-exit after an earlier return: a newer active injury exit (>2m after return) ALWAYS beats the older return!
+  const cIsRet = Boolean(
+    cand.item?.inGameReturned ||
+      cand.item?.storyTier === 'in_game_injury_returned' ||
+      isInGameReturnToGameText(`${cand.item?.title || ''} ${cand.item?.fullText || ''}`)
+  );
+  const wIsRet = Boolean(
+    winner.item?.inGameReturned ||
+      winner.item?.storyTier === 'in_game_injury_returned' ||
+      isInGameReturnToGameText(`${winner.item?.title || ''} ${winner.item?.fullText || ''}`)
+  );
+  if (!cIsRet && wIsRet && cProg >= 1 && cMs > wMs + 2 * 60_000) {
+    return true;
+  }
+  if (cIsRet && !wIsRet && wProg >= 1 && wMs > cMs + 2 * 60_000) {
+    return false;
+  }
 
   // Higher injury progression stage wins unless it is >30m older than a genuinely newer major update
   if (cProg !== wProg) {
@@ -3309,9 +3746,10 @@ export function enforceSingleBreakingInjuryPerPlayer(
     if (!info.isInjury || !info.playerSlug) continue;
     const ms = resolveClusterLatestTimestampMs(it, nowMs) || 0;
     const isActiveInjuryCandidate =
-      isUrgentBreakingBadge(it?.breakingBadge) ||
-      Boolean(it?.isUrgentBreaking || it?.isBreaking || it?.isInGameInjury || it?.isPostGameInjuryUpdate) ||
-      info.progLevel >= 1;
+      !it?.isSupersededInjuryUpdate &&
+      (isUrgentBreakingBadge(it?.breakingBadge) ||
+        Boolean(it?.isUrgentBreaking || it?.isBreaking || it?.isInGameInjury || it?.isPostGameInjuryUpdate) ||
+        info.progLevel >= 1);
     if (!isActiveInjuryCandidate) continue;
     if (!byPlayer.has(info.playerSlug)) byPlayer.set(info.playerSlug, []);
     byPlayer.get(info.playerSlug).push({ idx: i, item: it, info, ms });
@@ -3420,7 +3858,7 @@ export function computeInjuryProgressionLevel(item = {}) {
     ROUTINE_HALFTIME_OR_POSTGAME_LOCKER_ROOM_REGEX.test(full) &&
     !INJURY_OR_MEDICAL_CONTEXT_REGEX.test(full.replace(/\b(?:locker\s+room|tunnel)\b/gi, ''));
   if (
-    (/\b(questionable to return|probable to return|concussion (?:evaluation|protocol)|evaluated for (?:a )?concussion|(?:headed|going|went|walked|taken) to the locker room)\b/i.test(
+    (/\b(questionable to return|probable to return|concussion (?:evaluation|protocol)|evaluated for (?:a )?concussion|(?:head(?:ed|ing)|going|went|walk(?:ed|ing)|taken|limp(?:ed|ing))\s+(?:off\s+)?(?:back\s+)?to the locker room)\b/i.test(
       full
     ) &&
       !isRoutineHalftimeWalk) ||
@@ -5915,16 +6353,45 @@ export function deduplicateAndGroupWireItems(
       matchedCluster.injInfo?.isSpeculative || (isInjuryCluster && existingProg === 0)
     );
     const candIsSpeculativeInj = Boolean(itemInjInfo.isSpeculative || (isInjuryCluster && candProg === 0));
+    const existingIsReturned = Boolean(
+      matchedCluster.lead.inGameReturned ||
+        matchedCluster.lead.storyTier === 'in_game_injury_returned' ||
+        isInGameReturnToGameText(`${matchedCluster.lead.title || ''} ${matchedCluster.lead.fullText || ''}`)
+    );
+    const candIsReturned = Boolean(
+      item.inGameReturned ||
+        item.storyTier === 'in_game_injury_returned' ||
+        isInGameReturnToGameText(`${item.title || ''} ${item.fullText || ''}`)
+    );
+    const candIsReExitAfterReturn = Boolean(
+      !candIsReturned &&
+        !item.isSupersededInjuryUpdate &&
+        (existingIsReturned || matchedCluster.lead.isSupersededInjuryUpdate) &&
+        candProg >= 1 &&
+        itemMs > existingMs + 2 * 60_000
+    );
+    const existingIsReExitAfterReturn = Boolean(
+      (candIsReturned || item.isSupersededInjuryUpdate) &&
+        !existingIsReturned &&
+        !matchedCluster.lead.isSupersededInjuryUpdate &&
+        existingProg >= 1 &&
+        existingMs > itemMs + 2 * 60_000
+    );
     const candAdvancesInjuryStage =
-      (existingIsSpeculativeInj && !candIsSpeculativeInj) ||
-      candProg > existingProg ||
-      (candProg >= 1 &&
-        candProg === existingProg &&
-        !existingBody &&
-        Boolean(candBody) &&
-        itemMs >= existingMs - 10 * 60_000);
+      !existingIsReExitAfterReturn &&
+      (candIsReExitAfterReturn ||
+        (existingIsSpeculativeInj && !candIsSpeculativeInj) ||
+        candProg > existingProg ||
+        (candProg >= 1 &&
+          candProg === existingProg &&
+          !existingBody &&
+          Boolean(candBody) &&
+          itemMs >= existingMs - 10 * 60_000));
     const existingHasHigherInjuryStage =
-      (!existingIsSpeculativeInj && candIsSpeculativeInj) || existingProg > candProg;
+      !candIsReExitAfterReturn &&
+      (existingIsReExitAfterReturn ||
+        (!existingIsSpeculativeInj && candIsSpeculativeInj) ||
+        existingProg > candProg);
 
     // Progression- & specificity-aware transaction-saga lead promotion:
     // Inside a player transaction/FA saga cluster (e.g. waiver_clear_market: confirmed waiver clear 2.5 > rumored interest 2.0),
@@ -6039,7 +6506,8 @@ export function deduplicateAndGroupWireItems(
               (!item.imageUrl || bestClusterImg === demotedPrev.imageUrl)
             ? demotedPrev.imageUrls
             : undefined;
-      const inheritPrevBadge = !candIsSpeculativeInj && !item.breakingBadge && Boolean(demotedPrev.breakingBadge);
+      const inheritPrevBadge =
+        !candIsReturned && !candIsSpeculativeInj && !item.breakingBadge && Boolean(demotedPrev.breakingBadge);
       matchedCluster.lead = {
         ...item,
         imageUrl: bestClusterImg,
@@ -6056,16 +6524,26 @@ export function deduplicateAndGroupWireItems(
           : Array.isArray(demotedPrev.inlineLinks) && demotedPrev.inlineLinks.length > 0 && item.url === demotedPrev.url
             ? { inlineLinks: demotedPrev.inlineLinks }
             : {}),
-        // Keep the newer/higher-stage update's own badge when present, only inheriting from prior lead when non-speculative
+        // Keep the newer/higher-stage update's own badge when present, only inheriting from prior lead when non-speculative.
+        // Never re-pin a returned-to-game cluster by inheriting `isInGameInjury` / `breakingPriority` from the superseded exit!
         breakingBadge: item.breakingBadge || (inheritPrevBadge ? demotedPrev.breakingBadge : null),
-        isBreaking: Boolean(item.isBreaking || (inheritPrevBadge && matchedCluster.lead.isBreaking)),
-        isUrgentBreaking: Boolean(item.isUrgentBreaking || (inheritPrevBadge && matchedCluster.lead.isUrgentBreaking)),
-        isInGameInjury: Boolean(
-          item.isInGameInjury || (!candAdvancesInjuryStage && !candIsSpeculativeInj && matchedCluster.lead.isInGameInjury)
-        ),
-        breakingPriority: Math.max(item.breakingPriority || 0, demotedPrev.breakingPriority || 0),
-        storyTier:
-          (item.breakingPriority || 0) >= (demotedPrev.breakingPriority || 0)
+        isBreaking: candIsReturned ? false : Boolean(item.isBreaking || (inheritPrevBadge && matchedCluster.lead.isBreaking)),
+        isUrgentBreaking: candIsReturned
+          ? false
+          : Boolean(item.isUrgentBreaking || (inheritPrevBadge && matchedCluster.lead.isUrgentBreaking)),
+        isInGameInjury: candIsReturned
+          ? false
+          : Boolean(
+              item.isInGameInjury || (!candAdvancesInjuryStage && !candIsSpeculativeInj && matchedCluster.lead.isInGameInjury)
+            ),
+        inGameReturned: candIsReturned,
+        inGameReturnUpdate: candIsReturned ? item.inGameReturnUpdate || demotedPrev.inGameReturnUpdate || null : null,
+        breakingPriority: candIsReturned
+          ? Number(item.breakingPriority) || 1.65
+          : Math.max(item.breakingPriority || 0, demotedPrev.breakingPriority || 0),
+        storyTier: candIsReturned
+          ? 'in_game_injury_returned'
+          : (item.breakingPriority || 0) >= (demotedPrev.breakingPriority || 0)
             ? item.storyTier
             : demotedPrev.storyTier || item.storyTier,
         confirmingReports: [demotedPrev, ...priorConfirming]
@@ -6093,15 +6571,21 @@ export function deduplicateAndGroupWireItems(
       ) {
         matchedCluster.lead.imageUrl = item.imageUrl;
       }
-      if (!matchedCluster.lead.breakingBadge && item.breakingBadge && !existingIsSpeculativeInj) {
+      if (!existingIsReturned && !matchedCluster.lead.breakingBadge && item.breakingBadge && !existingIsSpeculativeInj) {
         matchedCluster.lead.breakingBadge = item.breakingBadge;
         matchedCluster.lead.isBreaking = Boolean(item.isBreaking);
         matchedCluster.lead.isUrgentBreaking = Boolean(item.isUrgentBreaking);
       }
-      matchedCluster.lead.breakingPriority = Math.max(
-        matchedCluster.lead.breakingPriority || 0,
-        item.breakingPriority || 0
-      );
+      if (existingIsReturned) {
+        if (!matchedCluster.lead.inGameReturnUpdate && item.inGameReturnUpdate) {
+          matchedCluster.lead.inGameReturnUpdate = item.inGameReturnUpdate;
+        }
+      } else {
+        matchedCluster.lead.breakingPriority = Math.max(
+          matchedCluster.lead.breakingPriority || 0,
+          item.breakingPriority || 0
+        );
+      }
     }
   }
 

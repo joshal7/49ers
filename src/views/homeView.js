@@ -393,11 +393,21 @@ function renderSingleDashboardCard({
           : '';
         const badgeHtml = isUrgent
           ? `<span class="badge ${it.isInGameInjury ? 'badge-danger' : 'badge-scarlet'}" style="font-size:9px;padding:1px 5px">${esc(it.breakingBadge)}</span>`
-          : '';
+          : it.breakingBadge === 'RETURNED TO GAME'
+            ? `<span class="badge badge-positive" data-returned-to-game-badge style="font-size:9px;padding:1px 5px">RETURNED TO GAME</span>`
+            : '';
+        const returnNoteHtml =
+          it.inGameReturned &&
+          it.inGameReturnUpdate?.detail &&
+          !/\b(?:returned\s+to\s+(?:the\s+)?(?:game|action|field)|back\s+(?:in|into)\s+the\s+(?:game|huddle|lineup)|back\s+on\s+the\s+field|came\s+back\s+in)\b/i.test(
+            rawTitle
+          )
+            ? `<div class="home-return-update-note" data-in-game-return-update>${iconSvg('check', 10)}<span>${esc(it.inGameReturnUpdate.detail)}</span></div>`
+            : '';
         return `
           <a href="${esc(href)}" target="_blank" rel="noopener noreferrer"
              class="home-article-row home-wire-compact-row ${isUrgent ? 'breaking-elevated' : ''} ${isRead ? 'is-read-item' : ''}"
-             data-read-key="${esc(readKey)}" data-mark-read-key="${esc(readKey)}">
+             data-read-key="${esc(readKey)}" data-mark-read-key="${esc(readKey)}"${it.inGameReturned ? ' data-in-game-returned="true"' : ''}>
             <div style="min-width:0;flex:1">
               <div class="home-article-byline" style="margin-top:0;margin-bottom:2px">
                 <span style="display:inline-flex;align-items:center;gap:5px;min-width:0;flex-wrap:wrap">
@@ -407,6 +417,7 @@ function renderSingleDashboardCard({
                 <span class="mono home-article-age">${esc(relTime(it.publishedAt))}</span>
               </div>
               <div class="home-article-title">${esc(rawTitle)}</div>
+              ${returnNoteHtml}
             </div>
             ${thumbHtml}
           </a>

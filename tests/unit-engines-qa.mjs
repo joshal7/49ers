@@ -4728,9 +4728,13 @@ await testAsync('X-Beat Attribution, Trust-Tier + First-Mover Injury Scoop Ranki
     assert.equal(firstPass.bySource.transactions, 1, 'Expected 1 Official 49ers Transaction item');
     assert.equal(firstPass.bySource.bluesky, 1, 'Expected 1 Bluesky beat post');
     assert.equal(firstPass.totalAdded, 4);
-    assert.equal(mockAppData.news.rawStream[0].isInGameInjury, true, 'Kittle medical tent return update must rank #1');
-    assert.equal(mockAppData.news.rawStream[0].authorHandle, '@MaioccoNBCS');
-    assert.equal(mockAppData.news.rawStream[0].authorProfileUrl, 'https://x.com/MaioccoNBCS');
+    const kittleItem = mockAppData.news.rawStream.find(it => /George Kittle/i.test(`${it.title || ''} ${it.summary || ''}`));
+    assert.ok(kittleItem, 'Kittle medical tent return update must be ingested');
+    assert.equal(kittleItem.inGameReturned, true, 'Kittle medical tent return update must be marked inGameReturned=true');
+    assert.equal(kittleItem.isInGameInjury, false, 'Kittle returned-to-game update must NOT stay pinned as active in-game injury');
+    assert.equal(kittleItem.breakingBadge, 'RETURNED TO GAME', 'Kittle return update must wear calm RETURNED TO GAME badge');
+    assert.equal(kittleItem.authorHandle, '@MaioccoNBCS');
+    assert.equal(kittleItem.authorProfileUrl, 'https://x.com/MaioccoNBCS');
     assert.ok(mockAppData.roster.players[0].recentNews.length >= 1, 'Purdy recentNews must be hydrated live');
 
     const secondPass = await hydrateLiveMultiSourceBeatWire(mockAppData, { isGameLive: true });
@@ -19188,13 +19192,19 @@ test('Team comeback "back in the game" chatter, halftime locker-room walks, and 
     assert.equal(isAcuteInjuryOrAvailabilityScoop(fp.text), false, `${fp.id} must NOT trigger acute injury scoop`);
   }
 
-  // 3. Genuine live injuries and genuine player returns from injury MUST STILL get LIVE INJURY UPDATE!
-  const truePositiveTweets = [
+  // 3. Genuine live injuries wear LIVE INJURY UPDATE (pinned), while genuine player returns wear calm RETURNED TO GAME (unpinned)!
+  const truePositiveExits = [
     {
       id: 'tp_mckivitz_cart',
       text: 'McKivitz (lower leg) was carted off the field Sunday night against the Vikings.',
       mentionedPlayers: [{ name: 'Colton McKivitz' }]
     },
+    {
+      id: 'tp_warner_locker',
+      text: 'Fred Warner headed to the locker room with athletic trainers.'
+    }
+  ];
+  const truePositiveReturns = [
     {
       id: 'tp_kittle_tent_back',
       text: 'George Kittle is back in the game after being checked in the blue medical tent.'
@@ -19204,16 +19214,12 @@ test('Team comeback "back in the game" chatter, halftime locker-room walks, and 
       text: 'George Kittle is back in the game on this drive.'
     },
     {
-      id: 'tp_warner_locker',
-      text: 'Fred Warner headed to the locker room with athletic trainers.'
-    },
-    {
       id: 'tp_cmc_returned',
       text: 'Christian McCaffrey returned to the game after getting his ankle taped.'
     }
   ];
 
-  for (const tp of truePositiveTweets) {
+  for (const tp of truePositiveExits) {
     const tw = {
       id: tp.id,
       type: 'tweet',
@@ -19228,6 +19234,23 @@ test('Team comeback "back in the game" chatter, halftime locker-room walks, and 
     const clsLive = classifyBreakingItem(tw, liveNowMs, { appData: liveApp });
     assert.equal(clsLive.isInGameInjury, true, `${tp.id} MUST still be classified as isInGameInjury=true`);
     assert.equal(clsLive.breakingBadge, 'LIVE INJURY UPDATE', `${tp.id} MUST still wear LIVE INJURY UPDATE`);
+  }
+  for (const tp of truePositiveReturns) {
+    const tw = {
+      id: tp.id,
+      type: 'tweet',
+      author: 'Matt Maiocco',
+      authorHandle: '@MaioccoNBCS',
+      trustTier: 1,
+      title: tp.text,
+      fullText: tp.text,
+      mentionedPlayers: tp.mentionedPlayers || [],
+      publishedAt: new Date(liveNowMs - 8 * 60_000).toISOString()
+    };
+    const clsLive = classifyBreakingItem(tw, liveNowMs, { appData: liveApp });
+    assert.equal(clsLive.inGameReturned, true, `${tp.id} MUST be classified as inGameReturned=true`);
+    assert.equal(clsLive.isInGameInjury, false, `${tp.id} return update must NOT stay pinned as isInGameInjury=true`);
+    assert.equal(clsLive.breakingBadge, 'RETURNED TO GAME', `${tp.id} MUST wear calm RETURNED TO GAME badge`);
   }
 
   // 4. End-to-end sortNewsWithBreakingPriority confirms McKivitz ranks #1 with LIVE INJURY UPDATE while JLC has zero badge
@@ -38492,6 +38515,341 @@ await testAsync(
       if (origWindow === undefined) delete globalThis.window;
       else globalThis.window = origWindow;
     }
+  }
+);
+
+await testAsync(
+  'Live In-Game Injury Return Polling, Card Update, Unpinning, Re-Injury Re-Pinning & 32-Team Parity QA',
+  async () => {
+    const {
+      extractLiveGameParticipationFromSummary,
+      extractLiveInGameInjurySignals
+    } = await import('../src/engine/gameDayRosterEngine.js');
+    const {
+      reconcileInGameInjuryReturns,
+      sortNewsWithBreakingPriority,
+      deduplicateAndGroupWireItems,
+      partitionBreakingNewsAboveBrief
+    } = await import('../src/engine/breakingClassifier.js');
+    const { syncLiveGameParticipationIntoAppData, hydrateLiveEspnGameHighlightsAndPlays } = await import(
+      '../src/services/dataService.js'
+    );
+    const { renderWireSignalBadgeHtml } = await import('../src/views/newsView.js');
+
+    const koMs = Date.parse('2026-12-18T01:15:00Z');
+    const exitMs = koMs + 85 * 60_000; // Q2 late: Deebo goes to locker room early
+    const returnPlayMs = exitMs + 24 * 60_000; // Q3: Deebo catches a 14-yd pass (24m later)
+    const nowMs = returnPlayMs + 5 * 60_000;
+
+    const sfPlayers = [
+      { id: '3126486', name: 'Deebo Samuel Sr.', position: 'WR', jersey: 19, rosterBucket: 'active', isStarter: true, capHit2026: 18_500_000, health: { status: 'Active' }, recentNews: [] },
+      { id: '3040151', name: 'George Kittle', position: 'TE', jersey: 85, rosterBucket: 'active', isStarter: true, capHit2026: 22_000_000, health: { status: 'Active' }, recentNews: [] },
+      { id: '4361741', name: 'Brock Purdy', position: 'QB', jersey: 13, rosterBucket: 'active', isStarter: true, capHit2026: 42_000_000, health: { status: 'Active' }, recentNews: [] }
+    ];
+
+    const makeLiveApp = (rawStream = [], teamAbbr = 'SF', players = sfPlayers, oppAbbr = 'LAR') => ({
+      meta: { teamAbbr, currentWeek: 16, seasonYear: 2026 },
+      roster: { players },
+      health: { week: 16, practiceReport: [], irAndReserveTracker: [] },
+      scheduleMatchup: {
+        schedule: [
+          {
+            id: '401873201',
+            week: 16,
+            dateIso: new Date(koMs).toISOString(),
+            statusState: 'in',
+            isLive: true,
+            statusDetail: 'Q3 11:42',
+            opponent: { abbr: oppAbbr, name: oppAbbr === 'LAR' ? 'Los Angeles Rams' : 'Detroit Lions' }
+          }
+        ],
+        upcomingMatchup: {
+          gameId: '401873201',
+          week: 16,
+          oppAbbr,
+          dateIso: new Date(koMs).toISOString(),
+          liveState: 'in',
+          isGameInProgress: true,
+          statusDetail: 'Q3 11:42'
+        }
+      },
+      news: { rawStream }
+    });
+
+    const deeboExitTweet = {
+      id: 'tw_jlc_deebo_locker',
+      type: 'tweet',
+      author: 'Jennifer Lee Chan',
+      authorHandle: '@jenniferleechan',
+      trustTier: 1,
+      title: '#49ers Deebo Samuel just went to the locker room a little early.',
+      fullText: '#49ers Deebo Samuel just went to the locker room a little early.',
+      mentionedPlayers: [{ id: '3126486', name: 'Deebo Samuel Sr.' }],
+      publishedAt: new Date(exitMs).toISOString(),
+      url: 'https://x.com/jenniferleechan/status/20001'
+    };
+    const newerHighlight = {
+      id: 'vid_sf_hl_1',
+      type: 'video',
+      title: 'Brock Purdy fires 22-yard dart to George Kittle on 3rd down',
+      summary: '49ers highlight',
+      videoStreamUrl: 'https://media.video-cdn.espn.com/purdy_kittle_22.mp4',
+      isLiveGameHighlight: true,
+      isHighlightClip: true,
+      wireSource: 'espn_live_highlights',
+      mentionedPlayers: [{ id: '4361741', name: 'Brock Purdy' }, { id: '3040151', name: 'George Kittle' }],
+      publishedAt: new Date(nowMs - 2 * 60_000).toISOString(),
+      url: 'https://www.espn.com/video/clip?id=20002'
+    };
+
+    // 1. BEFORE return: Deebo's locker-room exit tweet IS pinned #1 with LIVE INJURY UPDATE
+    const appBefore = makeLiveApp([deeboExitTweet, newerHighlight]);
+    const sortedBefore = sortNewsWithBreakingPriority(appBefore.news.rawStream, nowMs, { appData: appBefore });
+    assert.equal(sortedBefore[0].id, 'tw_jlc_deebo_locker', 'Before return, Deebo locker-room exit MUST be pinned #1');
+    assert.equal(sortedBefore[0].breakingBadge, 'LIVE INJURY UPDATE');
+    assert.equal(sortedBefore[0].isInGameInjury, true);
+
+    // 2. Anti-false-positive guards on ESPN Play-by-Play:
+    //    - Same-play injury note ("SF-D.Samuel was injured during the play") MUST NOT trigger a return!
+    //    - Opponent penalty prefix ("PENALTY on LAR-D.Samuel") MUST NOT trigger a return!
+    //    - Play within <90s buffer after exit tweet MUST NOT trigger a return!
+    const falsePositiveSummary = {
+      header: {
+        id: '401873201',
+        competitions: [{ id: '401873201', status: { period: 2, displayClock: '0:42', type: { state: 'in' } } }]
+      },
+      drives: {
+        previous: [
+          {
+            id: 'd1',
+            team: { abbreviation: 'SF' },
+            plays: [
+              {
+                id: 'pl_inj_play',
+                period: { number: 2 },
+                clock: { displayValue: '1:20' },
+                wallclock: new Date(exitMs + 120_000).toISOString(),
+                text: 'B.Purdy pass short middle to D.Samuel for 8 yards. SF-D.Samuel was injured during the play.'
+              },
+              {
+                id: 'pl_opp_prefix',
+                period: { number: 2 },
+                clock: { displayValue: '0:55' },
+                wallclock: new Date(exitMs + 180_000).toISOString(),
+                text: 'PENALTY on LAR-D.Samuel, Defensive Holding, 5 yards, enforced at SF 30.'
+              },
+              {
+                id: 'pl_too_close',
+                period: { number: 2 },
+                clock: { displayValue: '0:42' },
+                wallclock: new Date(exitMs + 35_000).toISOString(),
+                text: 'B.Purdy pass short left to D.Samuel for 4 yards.'
+              }
+            ]
+          }
+        ]
+      }
+    };
+    const fpPart = extractLiveGameParticipationFromSummary(falsePositiveSummary, sfPlayers, {
+      teamAbbr: 'SF',
+      gameId: '401873201',
+      nowMs
+    });
+    assert.equal(
+      (fpPart.byKey.deebosamuel?.events || []).filter(ev => ev.ms >= exitMs + 90_000).length,
+      0,
+      'Injury-note play, opponent-prefixed penalty, and <90s buffer play must produce 0 qualifying return events'
+    );
+
+    // 3. Regular live poll receives ESPN summary with Deebo's Q3 catch -> detects return, updates card & UNPINS!
+    const returnSummary = {
+      header: {
+        id: '401873201',
+        competitions: [
+          {
+            id: '401873201',
+            status: { period: 3, displayClock: '11:42', type: { state: 'in', shortDetail: '11:42 - 3rd' } },
+            competitors: [
+              { homeAway: 'home', score: '17', team: { abbreviation: 'SF', id: '25' } },
+              { homeAway: 'away', score: '14', team: { abbreviation: 'LAR', id: '14' } }
+            ]
+          }
+        ]
+      },
+      drives: {
+        current: {
+          id: 'd_q3',
+          team: { abbreviation: 'SF' },
+          plays: [
+            {
+              id: 'pl_q3_deebo_back',
+              period: { number: 3 },
+              clock: { displayValue: '12:14' },
+              wallclock: new Date(returnPlayMs).toISOString(),
+              text: 'B.Purdy pass short left to D.Samuel pushed ob at LAR 38 for 14 yards.'
+            }
+          ]
+        }
+      },
+      boxscore: {
+        players: [
+          {
+            team: { abbreviation: 'SF' },
+            statistics: [
+              {
+                name: 'receiving',
+                athletes: [{ athlete: { id: '3126486', displayName: 'Deebo Samuel Sr.', jersey: '19' }, stats: ['4', '58', '14.5', '0', '22', '5'] }]
+              }
+            ]
+          }
+        ]
+      },
+      scoringPlays: [],
+      videos: []
+    };
+
+    const appReturned = makeLiveApp([deeboExitTweet, newerHighlight]);
+    const origFetch = globalThis.fetch;
+    try {
+      globalThis.fetch = async url => {
+        if (String(url).includes('/summary?event=401873201')) {
+          return { ok: true, json: async () => returnSummary };
+        }
+        return { ok: true, json: async () => ({}) };
+      };
+      await hydrateLiveEspnGameHighlightsAndPlays(appReturned, { isGameLive: true, nowMs });
+    } finally {
+      globalThis.fetch = origFetch;
+    }
+
+    assert.ok(appReturned._liveInGameParticipation?.byKey?.deebosamuel?.events?.length >= 1, 'Live PBP poll must capture Deebo Q3 catch');
+    const sortedAfterReturn = sortNewsWithBreakingPriority(appReturned.news.rawStream, nowMs, { appData: appReturned });
+    assert.equal(sortedAfterReturn[0].id, 'vid_sf_hl_1', 'Once Deebo returned, his old exit tweet MUST unpin below newer live highlight');
+    const updatedDeeboCard = sortedAfterReturn.find(it => it.id === 'tw_jlc_deebo_locker');
+    assert.equal(updatedDeeboCard.inGameReturned, true, 'Exit card must be flagged inGameReturned=true');
+    assert.equal(updatedDeeboCard.isInGameInjury, false, 'Exit card must lose isInGameInjury top-pinning');
+    assert.equal(updatedDeeboCard.isUrgentBreaking, false, 'Exit card must lose isUrgentBreaking');
+    assert.equal(updatedDeeboCard.breakingBadge, 'RETURNED TO GAME', 'Exit card must wear calm RETURNED TO GAME badge');
+    assert.ok(
+      updatedDeeboCard.inGameReturnUpdate?.detail?.includes('Q3 12:14') &&
+        updatedDeeboCard.inGameReturnUpdate?.detail?.includes('14-yd catch'),
+      `Return update strip must show Q3 12:14 and play detail (got: ${updatedDeeboCard.inGameReturnUpdate?.detail})`
+    );
+    const badgeHtml = renderWireSignalBadgeHtml(updatedDeeboCard, false, true);
+    assert.ok(badgeHtml.includes('badge-positive') && badgeHtml.includes('RETURNED TO GAME'), 'UI badge must render green RETURNED TO GAME');
+
+    // Also verify partitionBreakingNewsAboveBrief drops Deebo's returned card out of pinned bucket 3!
+    const mockBrief = { headline: 'Pre-Game Brief', generatedAt: new Date(koMs - 120 * 60_000).toISOString(), bullets: ['Pre-game notes'] };
+    const partAfterReturn = partitionBreakingNewsAboveBrief(sortedAfterReturn, mockBrief, nowMs, {
+      appData: appReturned,
+      promoteAllGameDayNews: true
+    });
+    assert.equal(partAfterReturn.breakingAboveBrief[0].id, 'vid_sf_hl_1', 'In Game-Day live mode, newer highlight must sit ABOVE unpinned returned card');
+
+    // Also verify Health/GameDay inGameSignals flips Deebo from QTR -> 99% Active via liveParticipation!
+    const liveWin = { isActive: true, hasKickoffStarted: true, kickoffMs: koMs, week: 16, teamAbbr: 'SF', oppAbbr: 'LAR' };
+    const sigAfterReturn = extractLiveInGameInjurySignals([deeboExitTweet], sfPlayers, liveWin, new Set(), {
+      liveParticipation: appReturned._liveInGameParticipation
+    });
+    assert.equal(sigAfterReturn.byKey.get('deebosamuel')?.state, 'returned', 'Health inGameSignals must flip Deebo to returned via live PBP');
+    assert.equal(sigAfterReturn.byKey.get('deebosamuel')?.probabilityPct, 99);
+
+    // 4. RE-INJURY ("unless they go back out again"): Deebo goes BACK to the locker room 10m AFTER returning!
+    const reExitMs = returnPlayMs + 10 * 60_000;
+    const nowAfterReExitMs = reExitMs + 2 * 60_000;
+    const deeboReExitTweet = {
+      id: 'tw_barrows_deebo_reexit',
+      type: 'tweet',
+      author: 'Matt Barrows',
+      authorHandle: '@mattbarrows',
+      trustTier: 1,
+      title: 'Deebo Samuel is heading back to the locker room after coming up limping on that drive.',
+      fullText: 'Deebo Samuel is heading back to the locker room after coming up limping on that drive.',
+      mentionedPlayers: [{ id: '3126486', name: 'Deebo Samuel Sr.' }],
+      publishedAt: new Date(reExitMs).toISOString(),
+      url: 'https://x.com/mattbarrows/status/20009'
+    };
+    const deeboReturnTweet = {
+      id: 'tw_maiocco_deebo_returned',
+      type: 'tweet',
+      author: 'Matt Maiocco',
+      authorHandle: '@MaioccoNBCS',
+      trustTier: 1,
+      title: 'Deebo Samuel is back in the game for the 49ers to open the 3rd quarter.',
+      fullText: 'Deebo Samuel is back in the game for the 49ers to open the 3rd quarter.',
+      mentionedPlayers: [{ id: '3126486', name: 'Deebo Samuel Sr.' }],
+      publishedAt: new Date(returnPlayMs - 60_000).toISOString(),
+      url: 'https://x.com/MaioccoNBCS/status/20005'
+    };
+
+    const appReInjured = makeLiveApp([deeboExitTweet, deeboReturnTweet, newerHighlight, deeboReExitTweet]);
+    appReInjured._liveInGameParticipation = appReturned._liveInGameParticipation;
+    const sortedReInjured = sortNewsWithBreakingPriority(appReInjured.news.rawStream, nowAfterReExitMs, {
+      appData: appReInjured
+    });
+    assert.equal(sortedReInjured[0].id, 'tw_barrows_deebo_reexit', 'When Deebo goes back out again, NEW exit tweet MUST re-pin at #1');
+    assert.equal(sortedReInjured[0].breakingBadge, 'LIVE INJURY UPDATE', 'Re-exit MUST wear urgent red LIVE INJURY UPDATE');
+    assert.equal(sortedReInjured[0].isInGameInjury, true);
+    const oldReturnAfterReExit = sortedReInjured.find(it => it.id === 'tw_maiocco_deebo_returned');
+    assert.equal(oldReturnAfterReExit.inGameReturned, false, 'Superseded earlier return tweet must NOT stay marked RETURNED TO GAME after re-exit');
+    assert.notEqual(oldReturnAfterReExit.breakingBadge, 'RETURNED TO GAME');
+
+    // Clustered view also keeps the re-exit as the pinned #1 lead (NOT eclipsed by the earlier return!)
+    const clusteredReInj = deduplicateAndGroupWireItems(sortedReInjured, {
+      nowMs: nowAfterReExitMs,
+      appData: appReInjured
+    });
+    assert.equal(clusteredReInj[0].id, 'tw_barrows_deebo_reexit', 'Clustered view must promote re-exit to #1 lead over earlier return');
+    assert.equal(clusteredReInj[0].breakingBadge, 'LIVE INJURY UPDATE');
+
+    // Health inGameSignals also flips BACK from returned -> questionable on re-exit!
+    const sigReExit = extractLiveInGameInjurySignals([deeboExitTweet, deeboReturnTweet, deeboReExitTweet], sfPlayers, liveWin, new Set(), {
+      liveParticipation: appReturned._liveInGameParticipation
+    });
+    assert.equal(sigReExit.byKey.get('deebosamuel')?.state, 'questionable', 'Health inGameSignals must flip Deebo BACK to questionable on re-exit');
+
+    // 5. Box Score Stat-Delta Detection (works even if `drives` is absent on a partial live ESPN summary!)
+    const minPlayers = [
+      { id: '4262921', name: 'Justin Jefferson', position: 'WR', jersey: 18, rosterBucket: 'active', isStarter: true, capHit2026: 35_000_000, health: { status: 'Active' }, recentNews: [] }
+    ];
+    const minExitTweet = {
+      id: 'tw_min_jj_exit',
+      type: 'tweet',
+      author: 'Kevin Seifert',
+      authorHandle: '@SeifertESPN',
+      trustTier: 1,
+      title: 'Vikings WR Justin Jefferson headed to the blue medical tent.',
+      fullText: 'Vikings WR Justin Jefferson headed to the blue medical tent.',
+      mentionedPlayers: [{ id: '4262921', name: 'Justin Jefferson' }],
+      publishedAt: new Date(exitMs).toISOString(),
+      url: 'https://x.com/SeifertESPN/status/30001'
+    };
+    const minApp = makeLiveApp([minExitTweet], 'MIN', minPlayers, 'DET');
+    // Poll 1: baseline boxscore snapshot (3 rec, 42 yds)
+    syncLiveGameParticipationIntoAppData(
+      minApp,
+      {
+        header: { id: '401873201', competitions: [{ id: '401873201', status: { period: 2, displayClock: '3:00', type: { state: 'in' } } }] },
+        boxscore: { players: [{ team: { abbreviation: 'MIN' }, statistics: [{ name: 'receiving', athletes: [{ athlete: { id: '4262921' }, stats: ['3', '42'] }] }] }] }
+      },
+      { eventId: '401873201', nowMs: exitMs + 30_000 }
+    );
+    // Still injured right after baseline snapshot
+    let minSorted = sortNewsWithBreakingPriority(minApp.news.rawStream, exitMs + 60_000, { appData: minApp });
+    assert.equal(minSorted[0].breakingBadge, 'LIVE INJURY UPDATE', 'MIN Jefferson baseline snapshot must NOT falsely unpin');
+    // Poll 2 (12m later): Jefferson catches a 4th pass -> boxscore stat vector changes -> auto-detected return!
+    syncLiveGameParticipationIntoAppData(
+      minApp,
+      {
+        header: { id: '401873201', competitions: [{ id: '401873201', status: { period: 3, displayClock: '10:15', type: { state: 'in' } } }] },
+        boxscore: { players: [{ team: { abbreviation: 'MIN' }, statistics: [{ name: 'receiving', athletes: [{ athlete: { id: '4262921' }, stats: ['4', '61'] }] }] }] }
+      },
+      { eventId: '401873201', nowMs: exitMs + 12 * 60_000 }
+    );
+    minSorted = sortNewsWithBreakingPriority(minApp.news.rawStream, exitMs + 13 * 60_000, { appData: minApp });
+    assert.equal(minSorted[0].inGameReturned, true, 'MIN Jefferson boxscore stat delta must auto-detect return across non-SF teams');
+    assert.equal(minSorted[0].breakingBadge, 'RETURNED TO GAME');
+    assert.equal(minSorted[0].isInGameInjury, false);
   }
 );
 

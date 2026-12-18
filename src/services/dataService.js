@@ -92,6 +92,7 @@ import {
   parseOfficialClubInactivesArticle,
   parseEspnCoreEventRosterInactives,
   extractSleeperGameDaySignals,
+  extractLiveGameParticipationFromSummary,
   extractLiveInGameInjurySignals,
   isRetrospectivePriorWeekOrPregameClearedBlurb,
   extractMedicalInjuryFromNotes,
@@ -4885,6 +4886,107 @@ let espnPlayerSweepCursor = 0;
  * - Priority Cohort: Injured/Questionable/IR-return players + core high-leverage starters (every cycle)
  * - Rotating Roster Sweep: Round-robin batch across all remaining 49ers players
  */
+/**
+ * Collects ESPN player IDs for any currently active in-game injured players on the active team
+ * (from live gameDayRoster signals, active roster health flags, or active `isInGameInjury` news items)
+ * so the live wire poller checks them at Priority 0 on every cycle for return-to-game updates.
+ */
+function getActiveInGameInjuredPlayerIds(appData) {
+  const ids = new Set();
+  const keys = new Set();
+  const rosterPlayers = Array.isArray(appData?.roster?.players) ? appData.roster.players : [];
+
+  for (const sig of appData?.health?.gameDayRoster?.inGameSignals?.list || []) {
+    if (sig && sig.state !== 'returned' && sig.key) {
+      keys.add(sig.key);
+    }
+  }
+  for (const p of rosterPlayers) {
+    if (p?.health?.isInGameInjury && !p.health?.isInGameReturned) {
+      if (p.id) ids.add(String(p.id));
+      const k = normalizeLookupName(p.name || '');
+      if (k) keys.add(k);
+    }
+  }
+  for (const it of appData?.news?.rawStream || []) {
+    if (!it || !it.isInGameInjury || it.inGameReturned) continue;
+    for (const mp of it.mentionedPlayers || []) {
+      if (mp?.id) ids.add(String(mp.id));
+      const k = normalizeLookupName(mp?.name || '');
+      if (k) keys.add(k);
+    }
+  }
+  if (keys.size > 0) {
+    for (const p of rosterPlayers) {
+      const pid = p?.id != null ? String(p.id) : '';
+      if (!pid || ids.has(pid)) continue;
+      if (keys.has(normalizeLookupName(p.name || ''))) {
+        ids.add(pid);
+      }
+    }
+  }
+  return [...ids];
+}
+
+/**
+ * Extracts and merges live ESPN Play-by-Play & Box Score participation events from a live
+ * `summary?event=<gameId>` payload into `appData._liveInGameParticipation` (and opponent
+ * `_liveInGameOppParticipation`) for all 32 NFL clubs.
+ */
+export function syncLiveGameParticipationIntoAppData(
+  appData,
+  summaryRaw,
+  { eventId = '', nowMs = Date.now() } = {}
+) {
+  if (!appData || !summaryRaw || typeof summaryRaw !== 'object') return false;
+  const activeTeam = resolveTeamConfig(appData?.meta?.teamAbbr || getActiveTeamConfig());
+  const hdrComp = summaryRaw?.header?.competitions?.[0] || {};
+  const stState = String(hdrComp?.status?.type?.state || '').toLowerCase();
+  if (stState && stState !== 'in' && stState !== 'post') return false;
+
+  const resolvedGameId = String(eventId || hdrComp.id || summaryRaw?.header?.id || '').trim();
+  const teamPlayers = Array.isArray(appData.roster?.players) ? appData.roster.players : [];
+  let anyChanged = false;
+
+  if (teamPlayers.length > 0) {
+    const nextTeamPart = extractLiveGameParticipationFromSummary(summaryRaw, teamPlayers, {
+      teamAbbr: activeTeam.abbr,
+      gameId: resolvedGameId,
+      prevState: appData._liveInGameParticipation || null,
+      nowMs
+    });
+    appData._liveInGameParticipation = nextTeamPart;
+    if (nextTeamPart.changed) anyChanged = true;
+  }
+
+  const oh = appData.scheduleMatchup?.upcomingMatchup?.opponentHealth;
+  const oppAbbr = normalizeTeamAbbrClient(
+    appData.scheduleMatchup?.upcomingMatchup?.oppAbbr || oh?.oppAbbr || ''
+  );
+  if (oh && oppAbbr && oppAbbr !== activeTeam.abbr) {
+    const oppPool = [
+      ...(oh.activeRoster || []),
+      ...(oh.keyStartersHealthy || []),
+      ...(oh.injuryReport || [])
+    ];
+    if (oppPool.length > 0) {
+      const nextOppPart = extractLiveGameParticipationFromSummary(summaryRaw, oppPool, {
+        teamAbbr: oppAbbr,
+        gameId: resolvedGameId,
+        prevState: appData._liveInGameOppParticipation || null,
+        nowMs
+      });
+      appData._liveInGameOppParticipation = nextOppPart;
+      if (nextOppPart.changed) anyChanged = true;
+    }
+  }
+
+  if (anyChanged) {
+    appData._liveInGameParticipationChanged = true;
+  }
+  return anyChanged;
+}
+
 export async function hydrateLiveEspnPlayerBeatWire(
   appData,
   { maxPriority = 18, sweepBatchSize = 6, maxAgeDays = 8, focusPlayerId = null, manual = false, skipSort = false } = {}
@@ -4907,6 +5009,18 @@ export async function hydrateLiveEspnPlayerBeatWire(
 
   const curWk = Number(appData.health?.week || appData.scheduleMatchup?.upcomingMatchup?.week || appData.meta?.currentWeek || 1);
   const byeWk = Number(appData.health?.byeWeek || 8);
+
+  // 0a. Active In-Game Injured players (polled EVERY live cycle to detect return-to-game updates immediately!)
+  const liveInjuredIds = getActiveInGameInjuredPlayerIds(appData);
+  for (const pid of liveInjuredIds) {
+    if (priorityCohort.length >= maxPriority) break;
+    if (priorityIds.has(pid)) continue;
+    const p = validPlayers.find(vp => String(vp.id) === pid);
+    if (p) {
+      priorityCohort.push(p);
+      priorityIds.add(pid);
+    }
+  }
 
   // 0. Post-Game Injury Report players (active 24h post-Final window — poll EVERY cycle for next-morning MRI/presser updates!)
   const postGameReport = appData.health?.postGameInjuryReport;
@@ -6257,6 +6371,7 @@ export async function hydrateLiveEspnGameHighlightsAndPlays(
     const summaryRaw = await res.json();
     if (!summaryRaw || typeof summaryRaw !== 'object') return 0;
     primeGamecastCacheFromSummary(summaryRaw, { gameMeta: targetGame || { id: eventId }, appData });
+    syncLiveGameParticipationIntoAppData(appData, summaryRaw, { eventId: String(eventId), nowMs });
 
     // Sync live score/clock immediately so the scoreboard stays sub-15s fresh during games
     const hdrComp = summaryRaw?.header?.competitions?.[0];
@@ -6911,15 +7026,18 @@ export async function hydrateLiveMultiSourceBeatWire(
     return false;
   };
 
-  const espnWireDue = Boolean(focusPlayerId) || isDue('espnPlayerWire', isGameLive ? 24_000 : 50_000);
-  const rotowireDue = isDue('rotowireRss', isGameLive ? 35_000 : 60_000);
+  // Tighten live polling cadences when an active in-game injury is pinned so return-to-game updates
+  // (via ESPN Play-by-Play, Box Score stat deltas, and player beat feeds) are detected within ~12-15s!
+  const hasActiveInGameInjury = isGameLive && getActiveInGameInjuredPlayerIds(appData).length > 0;
+  const espnWireDue = Boolean(focusPlayerId) || isDue('espnPlayerWire', hasActiveInGameInjury ? 15_000 : isGameLive ? 24_000 : 50_000);
+  const rotowireDue = isDue('rotowireRss', hasActiveInGameInjury ? 24_000 : isGameLive ? 35_000 : 60_000);
   const txDue = isDue('transactions', isGameLive ? 45_000 : 75_000);
-  const blueskyDue = isDue('bluesky', isGameLive ? 24_000 : 50_000);
+  const blueskyDue = isDue('bluesky', hasActiveInGameInjury ? 16_000 : isGameLive ? 24_000 : 50_000);
   const rapidDeskDue = isDue('espnRapidDesk', isGameLive ? 18_000 : 45_000);
   const officialRssDue = isDue('officialRss', isGameLive ? 45_000 : 90_000);
   const officialVidDue = isDue('officialVideosRss', isGameLive ? 45_000 : 90_000);
-  const workerEdgeDue = isDue('workerEdge', isGameLive ? 15_000 : 40_000);
-  const liveHighlightsDue = isDue('liveGameHighlights', isGameLive ? 18_000 : 60_000);
+  const workerEdgeDue = isDue('workerEdge', hasActiveInGameInjury ? 12_000 : isGameLive ? 15_000 : 40_000);
+  const liveHighlightsDue = isDue('liveGameHighlights', hasActiveInGameInjury ? 12_000 : isGameLive ? 18_000 : 60_000);
 
   const workerEdgePromise = workerEdgeDue
     ? hydrateLiveWorkerEdgeWire(appData, { workerBaseUrl, isGameLive }).catch(() => 0)
@@ -7016,6 +7134,10 @@ export async function hydrateLiveMultiSourceBeatWire(
   // and sync the 24-hour Post-Game Injury Report immediately after Final
   const gameDayChanged = await hydrateLiveGameDayRosters(appData).catch(() => false);
   const postGameInjuryChanged = syncPostGameInjuryReport(appData);
+  const liveParticipationChanged = Boolean(appData._liveInGameParticipationChanged);
+  if (appData._liveInGameParticipationChanged) {
+    appData._liveInGameParticipationChanged = false;
+  }
   const rosterLedgerChanged = Boolean(appData.roster?._liveTxLedgerChanged);
   if (appData.roster && appData.roster._liveTxLedgerChanged) {
     appData.roster._liveTxLedgerChanged = false;
@@ -7024,11 +7146,15 @@ export async function hydrateLiveMultiSourceBeatWire(
   return {
     totalAdded:
       totalAdded +
-      ((healthAligned || gameDayChanged || postGameInjuryChanged || rosterLedgerChanged) && totalAdded === 0 ? 1 : 0),
+      ((healthAligned || gameDayChanged || postGameInjuryChanged || liveParticipationChanged || rosterLedgerChanged) &&
+      totalAdded === 0
+        ? 1
+        : 0),
     bySource,
     healthAligned,
     rosterLedgerChanged,
-    gameDayChanged: Boolean(gameDayChanged || postGameInjuryChanged),
+    liveParticipationChanged,
+    gameDayChanged: Boolean(gameDayChanged || postGameInjuryChanged || liveParticipationChanged),
     postGameInjuryChanged: Boolean(postGameInjuryChanged)
   };
 }
@@ -8098,7 +8224,8 @@ export async function hydrateLiveGameDayRosters(appData, nowMs = Date.now(), opt
           sfNews,
           sfActivePlayers,
           { ...windowState, teamAbbr: activeTeamGd.abbr },
-          sfModel.inactiveKeySet
+          sfModel.inactiveKeySet,
+          { liveParticipation: appData._liveInGameParticipation || null }
         )
       : { byKey: new Map(), list: [] };
     sfModel.inGameSignals = sfInGameSignals;
@@ -8194,23 +8321,30 @@ export async function hydrateLiveGameDayRosters(appData, nowMs = Date.now(), opt
         // Ensure latest mid-game injury/return tweet is immediately visible inside the Player Sheet modal!
         if (reportMatch.inGameLatestItem && Array.isArray(p.recentNews)) {
           const item = reportMatch.inGameLatestItem;
-          if (!p.recentNews.some(rn => (item.id && rn.id === item.id) || rn.url === item.url)) {
-            p.recentNews.unshift({
-              id: item.id,
-              type: item.type || 'tweet',
-              headline: item.title || item.headline || reportMatch.beatComment,
-              fullText: item.fullText || item.title || reportMatch.beatComment,
-              isFullTweet: true,
-              summary: item.summary || '',
-              author: item.author || item.reporterName || teamBeatFallback,
-              authorHandle: item.authorHandle || '',
-              outletName: item.outletName || teamBeatFallback,
-              publishedAt: item.publishedAt || new Date(nowMs).toISOString(),
-              url: item.url || activeTeamGd.clubInjuryUrl || `https://www.${activeTeamGd.clubDomain || 'nfl.com'}/team/injury-report/`,
-              isBreaking: true,
-              isInGameInjury: true,
-              breakingBadge: 'LIVE INJURY UPDATE'
-            });
+          const isReturnedRow = Boolean(reportMatch.isInGameReturned);
+          const existingIdx = p.recentNews.findIndex(rn => (item.id && rn.id === item.id) || rn.url === item.url);
+          const entryObj = {
+            id: item.id,
+            type: item.type || 'tweet',
+            headline: item.title || item.headline || reportMatch.beatComment,
+            fullText: item.fullText || item.title || reportMatch.beatComment,
+            isFullTweet: true,
+            summary: item.summary || '',
+            author: item.author || item.reporterName || teamBeatFallback,
+            authorHandle: item.authorHandle || '',
+            outletName: item.outletName || teamBeatFallback,
+            publishedAt: item.publishedAt || new Date(nowMs).toISOString(),
+            url: item.url || activeTeamGd.clubInjuryUrl || `https://www.${activeTeamGd.clubDomain || 'nfl.com'}/team/injury-report/`,
+            isBreaking: !isReturnedRow,
+            isUrgentBreaking: !isReturnedRow,
+            isInGameInjury: !isReturnedRow,
+            inGameReturned: isReturnedRow,
+            breakingBadge: isReturnedRow ? 'RETURNED TO GAME' : 'LIVE INJURY UPDATE'
+          };
+          if (existingIdx >= 0) {
+            p.recentNews[existingIdx] = { ...p.recentNews[existingIdx], ...entryObj };
+          } else {
+            p.recentNews.unshift(entryObj);
           }
         }
       } else if (sfModel.officialPosted || sfModel.explicitActiveKeySet?.has(pKey) || windowState.hasKickoffStarted) {
@@ -8268,7 +8402,13 @@ export async function hydrateLiveGameDayRosters(appData, nowMs = Date.now(), opt
     });
 
     const oppInGameSignals = windowState.hasKickoffStarted
-      ? extractLiveInGameInjurySignals(oppNewsCombined, fullOppPool, windowState, oppModel.inactiveKeySet)
+      ? extractLiveInGameInjurySignals(
+          oppNewsCombined,
+          fullOppPool,
+          windowState,
+          oppModel.inactiveKeySet,
+          { liveParticipation: appData._liveInGameOppParticipation || null }
+        )
       : { byKey: new Map(), list: [] };
     oppModel.inGameSignals = oppInGameSignals;
     oh.gameDayRoster = oppModel;
@@ -10179,6 +10319,12 @@ export async function hydrateLiveEspnOverlay(
       const sfBoxAnyState = (compSummaryRaw?.boxscore?.players || []).find(
         b => normalizeTeamAbbrClient(b?.team?.abbreviation || '') === overlayTeam.abbr
       );
+      if (compSummaryRaw && (targetGame.statusState === 'in' || targetGame.completed)) {
+        syncLiveGameParticipationIntoAppData(appData, compSummaryRaw, {
+          eventId: String(targetGame.id || ''),
+          nowMs: nowOverlayMs
+        });
+      }
       const liveInGamePlayedIds = new Set();
       for (const statGrp of sfBoxAnyState?.statistics || []) {
         for (const athEntry of statGrp?.athletes || []) {
@@ -12991,6 +13137,9 @@ export function primeGamecastCacheFromSummary(summaryJson, { gameMeta = {}, appD
   const activeTeam = resolveTeamConfig(appData?.meta?.teamAbbr || getActiveTeamConfig());
   const parsed = parseEspnSummaryToGamecast(summaryJson, { gameMeta, activeTeam });
   if (!parsed || !parsed.gameId) return null;
+  if (appData && (parsed.isLive || parsed.isFinal)) {
+    syncLiveGameParticipationIntoAppData(appData, summaryJson, { eventId: parsed.gameId });
+  }
   const key = buildGamecastCacheKey(parsed.gameId, activeTeam.abbr);
   gamecastMemoryCache.set(key, { model: parsed, fetchedAtMs: Date.now() });
   if (parsed.isFinal) {
@@ -13127,6 +13276,9 @@ export async function fetchGamecastForGame(
         }
         if (appData) {
           syncGamecastScoresBackToAppData(appData, parsed);
+          if (parsed.isLive || parsed.isFinal) {
+            syncLiveGameParticipationIntoAppData(appData, summaryJson, { eventId: parsed.gameId });
+          }
         }
         return parsed;
       }

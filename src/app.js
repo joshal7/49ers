@@ -20,7 +20,7 @@ import {
   setCurrentNavigationContext
 } from './services/crossTeamLinkService.js';
 
-const RUNNING_APP_ASSET_VERSION = '255';
+const RUNNING_APP_ASSET_VERSION = '256';
 
 const ACTIVE_TEAM =
   typeof window !== 'undefined' && window.location
@@ -7935,6 +7935,13 @@ function hasActivelyPlayingInlineMedia() {
 
 function mergeRuntimeStateIntoUpstreamBundle(prevData, nextData) {
   if (!prevData || !nextData) return nextData;
+  // Preserve live in-game play-by-play / boxscore participation snapshots across upstream refreshes
+  if (prevData._liveInGameParticipation && !nextData._liveInGameParticipation) {
+    nextData._liveInGameParticipation = prevData._liveInGameParticipation;
+  }
+  if (prevData._liveInGameOppParticipation && !nextData._liveInGameOppParticipation) {
+    nextData._liveInGameOppParticipation = prevData._liveInGameOppParticipation;
+  }
   // Preserve live runtime tweets/highlights discovered in-browser that aren't yet in upstream JSON
   if (Array.isArray(prevData.news?.rawStream) && Array.isArray(nextData.news?.rawStream)) {
     const runtimeOnly = prevData.news.rawStream.filter(it => it && it.wireSource);

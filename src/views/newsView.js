@@ -588,6 +588,9 @@ export function renderWireSignalBadgeHtml(item, isVideo, isTweet) {
     const urgentCls = item.isInGameInjury ? 'badge-danger live-breaking-pill' : 'badge-scarlet live-breaking-pill';
     return `<span class="badge ${urgentCls}">${iconSvg('bolt', 11)}<span>${esc(badge)}</span></span>`;
   }
+  if (badge === 'RETURNED TO GAME') {
+    return `<span class="badge badge-positive" data-returned-to-game-badge>${iconSvg('check', 11)}<span>RETURNED TO GAME</span></span>`;
+  }
   if (badge === 'FILM & TRENCH' || item?.category === 'film') {
     const isGifClip = Boolean(
       item?.isAnimatedGif ||
@@ -1384,8 +1387,26 @@ export function renderWireItemCardHtml(
       })
     : '';
 
+  const returnUpdateObj = item.inGameReturned && item.inGameReturnUpdate?.detail ? item.inGameReturnUpdate : null;
+  const headlineAlreadySaysReturned =
+    /\b(?:returned\s+to\s+(?:the\s+)?(?:game|action|field)|back\s+(?:in|into)\s+the\s+(?:game|huddle|lineup)|back\s+on\s+the\s+field|came\s+back\s+in)\b/i.test(
+      displayTitle
+    );
+  const safeReturnUrl = returnUpdateObj?.sourceUrl ? sanitizeExternalUrl(returnUpdateObj.sourceUrl, null) : '';
+  const inGameReturnStripHtml =
+    returnUpdateObj && !headlineAlreadySaysReturned
+      ? `<div class="wire-return-update-strip" data-in-game-return-update>
+          ${iconSvg('check', 12)}
+          ${
+            safeReturnUrl
+              ? `<a href="${esc(safeReturnUrl)}" target="_blank" rel="noopener noreferrer" class="wire-return-update-link" data-mark-read-key="${esc(readKey)}"><span>Update: ${esc(returnUpdateObj.detail)}</span>${iconSvg('externalLink', 10)}</a>`
+              : `<span>Update: ${esc(returnUpdateObj.detail)}</span>`
+          }
+        </div>`
+      : '';
+
   return `
-    <div class="brief-card ${isUrgent ? 'breaking-elevated' : ''} ${!isCompactMode ? 'rich-x-card' : 'compact-wire-card'} ${isThreadCard ? 'is-tweet-thread-card' : ''} ${surface === 'home' ? 'is-home-feed-card' : ''} ${itemAlreadyRead ? 'is-read-item' : ''} ${isNewSinceVisit && !itemAlreadyRead ? 'is-new-item' : ''}" data-raw-type="${esc(item.type || 'article')}" data-raw-category="${esc(item.category || 'beat')}" data-read-key="${esc(readKey)}"${isThreadCard ? ` data-tweet-thread="true" data-thread-count="${threadParts.length}"` : ''}>
+    <div class="brief-card ${isUrgent ? 'breaking-elevated' : ''} ${!isCompactMode ? 'rich-x-card' : 'compact-wire-card'} ${isThreadCard ? 'is-tweet-thread-card' : ''} ${surface === 'home' ? 'is-home-feed-card' : ''} ${itemAlreadyRead ? 'is-read-item' : ''} ${isNewSinceVisit && !itemAlreadyRead ? 'is-new-item' : ''}" data-raw-type="${esc(item.type || 'article')}" data-raw-category="${esc(item.category || 'beat')}" data-read-key="${esc(readKey)}"${item.inGameReturned ? ' data-in-game-returned="true"' : ''}${isThreadCard ? ` data-tweet-thread="true" data-thread-count="${threadParts.length}"` : ''}>
       ${repostBannerHtml}
       <div class="wire-card-meta-row">
         <div class="wire-card-meta-left">
@@ -1424,6 +1445,7 @@ export function renderWireItemCardHtml(
             }
           </div>`
           }
+          ${inGameReturnStripHtml}
           ${cleanSummary ? renderExpandableSummaryHtml(cleanSummary, { className: 'wire-card-summary' }) : ''}
           ${
             showArticleDomainLinkRow
