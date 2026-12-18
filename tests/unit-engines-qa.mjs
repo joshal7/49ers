@@ -12018,12 +12018,19 @@ test('Salient Visual Media Engine: CDN resize transforms, 4-tier visual resoluti
     appData: appMock,
     newsCategoryFilter: 'all',
     filteredRawItems: newsLocal.rawStream || [],
-    userPrefs: {}
+    userPrefs: { savedNewsKeys: ['legacy-saved-key-1'] }
   });
   assert.ok(renderedNewsAll.includes('data-salient-hero="true"'), 'News & Film Daily Brief must render editorial hero photo');
   assert.ok(
     renderedNewsAll.includes('rich-x-card') && renderedNewsAll.includes('data-rich-feed-media='),
     'News & Film Rich mode must render Twitter/X-style rich cards with 16:9 editorial media below text'
+  );
+  assert.ok(
+    !renderedNewsAll.includes('wire-card-quiet-actions') &&
+      !renderedNewsAll.includes('toggle-save-news-item') &&
+      !renderedNewsAll.includes('share-news-item') &&
+      !renderedNewsAll.includes('toggle-news-saved-filter'),
+    'News & Film must not render the Save/Share action bar or orphaned Saved filter even with legacy savedNewsKeys'
   );
   const renderedNewsCompact = renderNewsViewHtml({
     appData: appMock,

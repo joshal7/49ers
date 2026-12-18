@@ -20,7 +20,7 @@ import {
   setCurrentNavigationContext
 } from './services/crossTeamLinkService.js';
 
-const RUNNING_APP_ASSET_VERSION = '251';
+const RUNNING_APP_ASSET_VERSION = '252';
 
 const ACTIVE_TEAM =
   typeof window !== 'undefined' && window.location
@@ -483,7 +483,6 @@ const state = {
   newsSortMode: 'top', // 'top' (default) | 'latest'
   newsTopicFilter: 'all',
   newsVideoSubFilter: 'all',
-  newsSavedOnly: false,
   newsSearchQuery: '',
   newsSourceFilter: null,
   activeVideosSet: new Set(),
@@ -2388,7 +2387,6 @@ function renderMain({ isBackground = false, forceNewsApply = false, preserveScro
       newsSortMode: state.newsSortMode,
       newsTopicFilter: state.newsTopicFilter,
       newsVideoSubFilter: state.newsVideoSubFilter,
-      newsSavedOnly: state.newsSavedOnly,
       newsSearchQuery: state.newsSearchQuery,
       newsSourceFilter: state.newsSourceFilter,
       filteredRawItems,
@@ -5859,47 +5857,6 @@ function bindEvents() {
         const nextSub = btn.getAttribute('data-video-sub') || 'all';
         state.newsVideoSubFilter = ['all', 'highlights', 'pressers', 'micdup'].includes(nextSub) ? nextSub : 'all';
         renderMain();
-        break;
-      }
-
-      case 'toggle-save-news-item': {
-        const saveKey = btn.getAttribute('data-save-key');
-        if (saveKey) {
-          const cur = new Set(Array.isArray(state.prefs.savedNewsKeys) ? state.prefs.savedNewsKeys : []);
-          if (cur.has(saveKey)) cur.delete(saveKey);
-          else cur.add(saveKey);
-          state.prefs.savedNewsKeys = [...cur].slice(-200);
-          if (state.prefs.savedNewsKeys.length === 0) state.newsSavedOnly = false;
-          saveUserPrefs(state.prefs);
-          renderMain({ preserveScrollAnchor: true });
-        }
-        break;
-      }
-
-      case 'toggle-news-saved-filter': {
-        state.newsSavedOnly = !state.newsSavedOnly;
-        renderMain();
-        break;
-      }
-
-      case 'share-news-item': {
-        const shareUrl = btn.getAttribute('data-share-url') || window.location.href;
-        const shareTitle = btn.getAttribute('data-share-title') || ACTIVE_TEAM.brandName;
-        const res = await shareItemNatively({
-          title: shareTitle,
-          text: `${shareTitle} — ${ACTIVE_TEAM.brandName}`,
-          url: shareUrl
-        });
-        if (res.method === 'clipboard') {
-          const labelSpan = btn.querySelector('span');
-          if (labelSpan) {
-            const orig = labelSpan.textContent;
-            labelSpan.textContent = 'Copied!';
-            setTimeout(() => {
-              if (labelSpan.isConnected) labelSpan.textContent = orig;
-            }, 1600);
-          }
-        }
         break;
       }
 

@@ -13283,60 +13283,7 @@ tr.is-pulsing,
   font-size: 11px;
 }
 
-/* News Quiet Bookmark & Share Footer + Video Sub-Chips + Reel Lightbox Meta */
-.wire-card-quiet-actions {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 10px;
-  margin-top: 4px;
-  padding-top: 4px;
-  border-top: 1px solid rgba(255, 255, 255, 0.04);
-}
-
-[data-theme="light"] .wire-card-quiet-actions {
-  border-top-color: rgba(20, 16, 8, 0.06);
-}
-
-.wire-quiet-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  padding: 2px 6px;
-  border: none;
-  border-radius: 6px;
-  background: transparent;
-  color: var(--text-muted);
-  font-size: 11px;
-  font-weight: 600;
-  cursor: pointer;
-  transition: color 0.12s ease, background 0.12s ease;
-}
-
-.wire-quiet-btn:hover {
-  color: var(--text-primary);
-  background: var(--bg-elevated);
-}
-
-.wire-quiet-btn.is-saved {
-  color: var(--gold-bright);
-}
-
-[data-theme="light"] .wire-quiet-btn.is-saved {
-  color: var(--scarlet);
-}
-
-.is-saved-filter-active {
-  background: var(--gold-soft) !important;
-  border-color: var(--gold-border) !important;
-  color: var(--gold-bright) !important;
-}
-
-[data-theme="light"] .is-saved-filter-active {
-  color: var(--scarlet) !important;
-  border-color: var(--scarlet) !important;
-}
-
+/* Video Sub-Chips + Reel Lightbox Meta */
 .video-sub-chips {
   display: flex;
   align-items: center;

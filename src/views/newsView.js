@@ -1125,7 +1125,6 @@ export function renderWireItemCardHtml(
     isLeadFeatured = false,
     eagerImage = false,
     readKeysSet = null,
-    savedKeysSet = null,
     isCompactMode = false,
     isNewSinceVisit = false,
     surface = 'news' // 'news' | 'home'
@@ -1351,33 +1350,6 @@ export function renderWireItemCardHtml(
       ? `<div class="wire-card-players-row">${renderPlayerChipsStripHtml(nonRedundantMentionedPlayers, surface === 'home' ? 2 : 3)}</div>`
       : '';
 
-  const isSavedItem = Boolean(savedKeysSet instanceof Set && savedKeysSet.has(readKey));
-  const shareTargetUrl = resolvedItemUrl || safeExtUrl || '';
-  const wireActionBarHtml =
-    surface === 'news' && !isCompactMode
-      ? `<div class="wire-card-quiet-actions">
-           <button type="button" class="wire-quiet-btn ${isSavedItem ? 'is-saved' : ''}"
-                   data-action="toggle-save-news-item" data-save-key="${esc(readKey)}"
-                   aria-pressed="${isSavedItem ? 'true' : 'false'}"
-                   title="${isSavedItem ? 'Remove from Saved' : 'Save for later'}">
-             ${iconSvg(isSavedItem ? 'bookmarkFilled' : 'bookmark', 12)}
-             <span>${isSavedItem ? 'Saved' : 'Save'}</span>
-           </button>
-           ${
-             shareTargetUrl
-               ? `<button type="button" class="wire-quiet-btn"
-                          data-action="share-news-item"
-                          data-share-url="${esc(shareTargetUrl)}"
-                          data-share-title="${esc(String(displayTitle || '').slice(0, 120))}"
-                          title="Share story link">
-                    ${iconSvg('share', 12)}
-                    <span>Share</span>
-                  </button>`
-               : ''
-           }
-         </div>`
-      : '';
-
   const repostBannerHtml =
     isTweet && item.repostedBy
       ? `<div class="wire-repost-eyebrow">${iconSvg('repost', 11)}<span>Reposted by ${esc(formatWireSourceDisplayName(item.repostedBy))}</span></div>`
@@ -1506,7 +1478,6 @@ export function renderWireItemCardHtml(
               : ''
           }
           ${playerChipsHtml}
-          ${wireActionBarHtml}
         </div>
         ${sideThumbHtml}
       </div>
@@ -1558,7 +1529,6 @@ export function renderNewsViewHtml({
   newsSortMode = 'top', // 'top' (default) | 'latest'
   newsTopicFilter = 'all',
   newsVideoSubFilter = 'all', // 'all' | 'highlights' | 'pressers' | 'micdup'
-  newsSavedOnly = false,
   newsSearchQuery = '',
   newsSourceFilter = null,
   filteredRawItems,
@@ -1579,9 +1549,6 @@ export function renderNewsViewHtml({
   const shouldGroupSimilar = activeSort === 'top' && userPrefs?.groupSimilarStories !== false;
   const isCompactMode = userPrefs?.feedDensity === 'compact';
   const readKeysSet = new Set(Array.isArray(userPrefs?.readItemKeys) ? userPrefs.readItemKeys : []);
-  const savedKeysSet = new Set(Array.isArray(userPrefs?.savedNewsKeys) ? userPrefs.savedNewsKeys : []);
-  const savedCount = savedKeysSet.size;
-  const effectiveSavedOnly = Boolean(newsSavedOnly && savedCount > 0);
   const mutedCount =
     (userPrefs?.disabledReporterIds?.length || 0) + (userPrefs?.disabledOutlets?.length || 0);
 
@@ -1706,14 +1673,6 @@ export function renderNewsViewHtml({
             ).join('')}
           </div>
           <div class="news-toolbar-actions">
-            ${
-              savedCount > 0
-                ? `<button type="button" class="btn-ghost btn-compact ${effectiveSavedOnly ? 'is-saved-filter-active' : ''}" data-action="toggle-news-saved-filter" aria-pressed="${effectiveSavedOnly ? 'true' : 'false'}" title="Show saved stories &amp; film clips">
-                     ${iconSvg(effectiveSavedOnly ? 'bookmarkFilled' : 'bookmark', 12)}
-                     <span>Saved (${savedCount})</span>
-                   </button>`
-                : ''
-            }
             <button type="button" class="btn-ghost btn-compact" data-action="sync-live-wire-now" ${isSyncingWire ? 'disabled' : ''} title="Check live beat tweets and injury wire immediately">
               ${iconSvg('bolt', 12)}
               <span>${isSyncingWire ? 'Sync…' : esc(syncAge)}</span>
@@ -1844,7 +1803,6 @@ export function renderNewsViewHtml({
           isLeadFeatured: isLeadFirst && idx === 0,
           eagerImage: idx < 2,
           readKeysSet,
-          savedKeysSet,
           isCompactMode,
           isNewSinceVisit
         })}`;
@@ -1853,15 +1811,6 @@ export function renderNewsViewHtml({
 
     return `${catchUpBarHtml}<div class="card wire-feed-stream ${isCompactMode ? 'wire-list-compact' : 'is-rich-stream'}">${cardsHtml}</div>`;
   };
-
-  if (effectiveSavedOnly) {
-    const savedMatches = applyTopicAndSearch(dedupedRaw).filter(it => savedKeysSet.has(getItemReadKey(it)));
-    const savedHtml =
-      savedMatches.length === 0
-        ? `<div class="card">No saved stories match this filter yet. Tap <strong>Save</strong> on any story or film clip to bookmark it here.</div>`
-        : renderWireListWithWatermark(savedMatches, { isLeadFirst: true });
-    return `${topToolbar}${activeSearchStrip}${savedHtml}`;
-  }
 
   if (activeFilter === 'all') {
     const dailyBrief =
@@ -1905,7 +1854,6 @@ export function renderNewsViewHtml({
                   isLeadFeatured: idx === 0,
                   eagerImage: idx < 2,
                   readKeysSet,
-                  savedKeysSet,
                   isCompactMode
                 })
               )

@@ -9208,24 +9208,15 @@ async function main() {
       assert(richAudit.maxAutoplayYtIframes <= 1, `Expected <=1 autoplay YouTube iframe during rapid scroll, got ${richAudit.maxAutoplayYtIframes}`);
     });
 
-    await runStep('UX Polish Overhaul E2E: News Bookmarks, EPA Quadrant, Schedule Momentum + Filters, Playoff Presets & 1v1 Player VS Mode', async () => {
+    await runStep('UX Polish Overhaul E2E: Clean News Cards (Zero Save/Share Bar), EPA Quadrant, Schedule Momentum + Filters, Playoff Presets & 1v1 Player VS Mode', async () => {
       await cdp.setViewport(390, 844, true, 3);
       const uxAudit = await cdp.eval(async () => {
         const sleep = ms => new Promise(r => setTimeout(r, ms));
-        // 1. News: Save bookmark -> Saved (1) filter appears -> toggle Saved filter -> unsave
+        // 1. News: Verify Save/Share footer bar and orphaned Saved filter are completely removed
         document.querySelector('[data-nav-tab="news"]')?.click();
         await sleep(60);
-        const firstSaveBtn = document.querySelector('[data-action="toggle-save-news-item"]');
-        firstSaveBtn?.click();
-        await sleep(40);
-        const savedFilterBtn = document.querySelector('[data-action="toggle-news-saved-filter"]');
-        const savedFilterAppeared = Boolean(savedFilterBtn);
-        savedFilterBtn?.click();
-        await sleep(40);
-        const savedCardsCount = document.querySelectorAll('.brief-card').length;
-        // Unsave cleanly so state resets
-        document.querySelector('[data-action="toggle-save-news-item"].is-saved')?.click();
-        await sleep(40);
+        const newsSaveShareBarCount = document.querySelectorAll('.wire-card-quiet-actions, [data-action="toggle-save-news-item"], [data-action="share-news-item"], [data-action="toggle-news-saved-filter"]').length;
+        const newsCardsVisibleCount = document.querySelectorAll('.brief-card').length;
 
         // 2. Stats: Interactive 32-Team EPA Quadrant toggle & click team logo
         document.querySelector('[data-nav-tab="season"]')?.click();
@@ -9391,8 +9382,8 @@ async function main() {
         document.querySelector('[data-nav-tab="home"]')?.click();
 
         return {
-          savedFilterAppeared,
-          savedCardsCount,
+          newsSaveShareBarCount,
+          newsCardsVisibleCount,
           hasEpaQuad,
           quadLogoCount,
           quadLegacyDotCount,
@@ -9418,7 +9409,7 @@ async function main() {
           vsMetricsRendered
         };
       });
-      assert(uxAudit.savedFilterAppeared && uxAudit.savedCardsCount === 1, `News bookmark filter failed: ${JSON.stringify(uxAudit)}`);
+      assert(uxAudit.newsSaveShareBarCount === 0 && uxAudit.newsCardsVisibleCount >= 5, `News Save/Share footer bar must be completely removed: ${JSON.stringify(uxAudit)}`);
       assert(
         uxAudit.hasEpaQuad &&
           uxAudit.quadLogoCount === 32 &&
