@@ -2960,6 +2960,12 @@ await testAsync('hydrateLiveEspnOverlay preserves Season-Ending IR statuses, off
     appData.scheduleMatchup.upcomingMatchup.oppAbbr = 'LV';
     appData.scheduleMatchup.upcomingMatchup.oppName = 'Las Vegas Raiders';
     const nextUnplayed = appData.scheduleMatchup.schedule.find(g => !g.completed);
+    // Keep other static unplayed schedule games shifted well into the future so live wall-clock games never hijack the fixture
+    appData.scheduleMatchup.schedule = (appData.scheduleMatchup.schedule || []).map((g, idx) =>
+      g && !g.completed && g !== nextUnplayed
+        ? { ...g, dateIso: new Date(Date.now() + (14 + idx * 7) * 86_400_000).toISOString() }
+        : g
+    );
     if (nextUnplayed) {
       nextUnplayed.dateIso = friKickoffIso;
       nextUnplayed.opponent = { ...nextUnplayed.opponent, abbr: 'LV', name: 'Las Vegas Raiders' };
@@ -6152,10 +6158,12 @@ await testAsync('Schedule Gamecast scoping, Rooting Guide week grouping, 4-color
         isGameInProgress: false,
         liveState: 'pre'
       },
-      schedule: (liveSm.schedule || []).map(g =>
+      schedule: (liveSm.schedule || []).map((g, idx) =>
         Number(g?.week) === Number(liveSm.upcomingMatchup?.week)
           ? { ...g, dateIso: futureMatchupKoIso, completed: false, isLive: false, statusState: 'pre' }
-          : g
+          : !g?.completed
+            ? { ...g, dateIso: new Date(Date.now() + (10 + idx * 7) * 86_400_000).toISOString(), isLive: false, statusState: 'pre' }
+            : g
       )
     }
   };
@@ -10743,8 +10751,9 @@ await testAsync(
     const rescued = filterFreshVideosForCurrentSlate(rescuePool, inSeasonAppData, inSeasonNow);
     assert.equal(rescued.length, 1, 'Film & Trench safety floor must rescue recent <=45d film clip when 0 film videos survived');
 
-    // 3. Short-week Wednesday (Christmas, lead=2) & Friday (Black Friday, lead=3) practice windows
-    assert.equal(getPracticeReportLeadDays('Wed'), 2);
+    // 3. Short-week Wednesday (Christmas/Thanksgiving Eve, lead=3 -> Sun/Mon/Tue) & Friday (Black Friday, lead=3 -> Tue/Wed/Thu) practice windows
+    assert.equal(getPracticeReportLeadDays('Tue'), 3);
+    assert.equal(getPracticeReportLeadDays('Wed'), 3);
     assert.equal(getPracticeReportLeadDays('Thu'), 3);
     assert.equal(getPracticeReportLeadDays('Fri'), 3);
     assert.equal(getPracticeReportLeadDays('Sat'), 4);
@@ -10776,14 +10785,30 @@ await testAsync(
       }),
       'fri'
     );
-    const christmasWedKo = '2026-12-23T21:30:00Z'; // Wednesday
+    const christmasWedKo = '2026-12-23T21:30:00Z'; // Wednesday (Sun/Mon/Tue practice reports)
+    assert.equal(
+      resolvePracticeSlotFromReportTiming({
+        text: 'Brock Purdy was a full participant Sunday.',
+        kickoffIso: christmasWedKo,
+        seasonYear: 2026
+      }),
+      'wed'
+    );
     assert.equal(
       resolvePracticeSlotFromReportTiming({
         text: 'Brock Purdy was a full participant Monday.',
         kickoffIso: christmasWedKo,
         seasonYear: 2026
       }),
-      'wed'
+      'thu'
+    );
+    assert.equal(
+      resolvePracticeSlotFromReportTiming({
+        text: 'Brock Purdy was a full participant Tuesday.',
+        kickoffIso: christmasWedKo,
+        seasonYear: 2026
+      }),
+      'fri'
     );
 
     // 4. Instant 0m post-whistle (`completed === true`) IR 21-day rollover & `seasonConcluded` 0% • IR hold
@@ -18435,7 +18460,8 @@ await testAsync(
     const homeHtml = renderHomeDashboardHtml({
       orderedBlocks: ALL_DASHBOARD_BLOCKS.filter(b => b.id === 'upcoming_matchup'),
       appData: mockAppData,
-      userPrefs: {}
+      userPrefs: {},
+      nowMs: Date.parse(liveMeta.updatedAt || '2026-12-08T17:14:39Z')
     });
     assert.ok(
       homeHtml.includes('data-action="open-opponent-player-sheet"'),
@@ -37690,6 +37716,781 @@ await testAsync(
       assert.ok(!html.includes('brief-listen-pill'), 'Top News Brief must NEVER render a podcast listen/playing pill');
       assert.ok(!html.includes('play-podcast-episode'), 'Top News Brief must NEVER bind play-podcast-episode');
       assert.ok(!html.includes('ep-week9-raiders-film'), 'Top News Brief must NEVER reference an unrelated static podcast episode');
+    }
+  }
+);
+
+await testAsync(
+  'Non-Sunday game-day parity (Mon, Wed, Thu, Fri, Sat): briefs, AI prompts, practice pips, probability factors, staleness & worker matchup slots',
+  async () => {
+    const {
+      resolvePracticeDayColumnLabels,
+      computePlayerPlayProbability,
+      extractPracticeDaysFromText,
+      parseOfficial49ersInjuryReportHtml
+    } = await import('../src/engine/injuryProbabilityModel.js');
+    const {
+      buildDeterministicDailyTopNewsBrief,
+      buildDailyTopNewsBriefPrompt,
+      selectTopNewsBriefSourceCandidates
+    } = await import('../src/services/aiWorkerClient.js');
+    const { isDailyBriefStaleForLiveState } = await import('../src/engine/breakingClassifier.js');
+    const { buildAuthoritativeLiveContextSnapshot } = await import('../src/engine/groundingValidator.js');
+    const { renderPracticePipsHtml } = await import('../src/components/uxVisuals.js');
+    const { resolveMatchupIntelSlot } = await import('../worker/nfl-teams-worker.js');
+    const { getTeamByAbbr } = await import('../src/config/teamRegistry.js');
+
+    // 1. Practice column labels across all 7 NFL game days + ESPN TBD midnight-ET Sunday placeholder
+    const thuKo = '2026-12-18T01:15:00Z'; // Thu Dec 17, 8:15 PM ET (49ers @ Chargers TNF)
+    const monKo = '2026-10-20T00:15:00Z'; // Mon Oct 19, 8:15 PM ET (MNF)
+    const satKo = '2026-12-19T22:00:00Z'; // Sat Dec 19, 5:00 PM ET
+    const friKo = '2026-11-27T20:00:00Z'; // Fri Nov 27, 3:00 PM ET (Black Friday)
+    const wedKo = '2026-11-26T01:00:00Z'; // Wed Nov 25, 8:00 PM ET (Thanksgiving Eve Wed)
+    const sunTbdKo = '2027-01-10T05:00:00Z'; // Sun Jan 10, 00:00 ET (Sat 9 PM PT ESPN TBD!)
+
+    assert.deepEqual(resolvePracticeDayColumnLabels(thuKo).long, ['Monday', 'Tuesday', 'Wednesday']);
+    assert.equal(resolvePracticeDayColumnLabels(thuKo).headerText, 'M / T / W');
+    assert.deepEqual(resolvePracticeDayColumnLabels(monKo).long, ['Thursday', 'Friday', 'Saturday']);
+    assert.equal(resolvePracticeDayColumnLabels(monKo).headerText, 'T / F / S');
+    assert.deepEqual(resolvePracticeDayColumnLabels(satKo).long, ['Tuesday', 'Wednesday', 'Thursday']);
+    assert.deepEqual(resolvePracticeDayColumnLabels(friKo).long, ['Tuesday', 'Wednesday', 'Thursday']);
+    assert.deepEqual(resolvePracticeDayColumnLabels(wedKo).long, ['Sunday', 'Monday', 'Tuesday']);
+    assert.equal(resolvePracticeDayColumnLabels(wedKo).headerText, 'S / M / T');
+    assert.equal(
+      resolvePracticeDayColumnLabels(sunTbdKo).headerText,
+      'W / T / F',
+      'ESPN TBD midnight-ET Sunday placeholder (05:00Z) must resolve as Sunday W/T/F, never Saturday T/W/T'
+    );
+
+    // 2. TNF Week 15 (49ers @ Chargers, Thu Dec 17) Top-News Brief & AI prompt — must cite Wednesday (NEVER Friday) & interconference matchup!
+    const tnfNowMs = Date.parse('2026-12-17T02:00:00Z'); // Wed Dec 16, 6:00 PM PT
+    const tnfAppData = {
+      meta: {
+        teamAbbr: 'SF',
+        teamSlug: '49ers',
+        seasonYear: 2026,
+        currentWeek: 15,
+        teamRecord: '12-1',
+        standingSummary: '1st NFC West • #1 Seed'
+      },
+      health: {
+        week: 15,
+        practiceReport: [
+          {
+            playerId: 'p1',
+            name: 'Deommodore Lenoir',
+            position: 'CB',
+            injuryType: 'Knee',
+            wed: 'LP',
+            thu: 'LP',
+            fri: 'DNP',
+            gameStatus: 'Questionable',
+            playProbabilityPct: 22,
+            playBadgeLabel: '22% • Doubtful'
+          },
+          {
+            playerId: 'p2',
+            name: 'Dominick Puni',
+            position: 'G',
+            injuryType: 'Knee',
+            wed: 'LP',
+            thu: 'LP',
+            fri: 'LP',
+            gameStatus: 'Questionable',
+            playProbabilityPct: 78,
+            playBadgeLabel: '78% • GTD'
+          },
+          {
+            playerId: 'p3',
+            name: 'Mac Jones',
+            position: 'QB',
+            injuryType: 'Ankle',
+            wed: 'FP',
+            thu: 'FP',
+            fri: 'FP',
+            gameStatus: 'Active',
+            playProbabilityPct: 95,
+            playBadgeLabel: '95% • Full Go'
+          }
+        ],
+        irAndReserveTracker: []
+      },
+      scheduleMatchup: {
+        schedule: [
+          {
+            id: 'wk14',
+            week: 14,
+            dateIso: '2026-12-13T21:25:00Z',
+            completed: true,
+            sfScore: 27,
+            oppScore: 17,
+            result: 'W',
+            opponent: { abbr: 'LAR', name: 'Los Angeles Rams', record: '8-5' }
+          },
+          {
+            id: 'wk15',
+            week: 15,
+            dateIso: thuKo,
+            completed: false,
+            homeAway: 'away',
+            opponent: { abbr: 'LAC', name: 'Los Angeles Chargers', record: '2-11' }
+          }
+        ],
+        upcomingMatchup: {
+          gameId: 'wk15',
+          week: 15,
+          dateIso: thuKo,
+          kickoffIso: thuKo,
+          oppAbbr: 'LAC',
+          oppName: 'Los Angeles Chargers',
+          oppRecord: '2-11',
+          homeAway: 'away',
+          betting: { spread: 'SF -10.5' }
+        }
+      },
+      seasonal: {
+        playoffPicture: {
+          baselineSimulation: {
+            teamOdds: { makePlayoffsPct: 100, winDivisionPct: 99.9, seed1ByePct: 86.6 }
+          }
+        }
+      },
+      roster: { players: [] },
+      cap: { years: { '2026': { teamCapSpace: 35000000 }, '2027': { teamCapSpace: -30000000 } } },
+      news: {
+        rawStream: [
+          {
+            id: 'tnf_inj_1',
+            type: 'article',
+            author: 'Nick Wagoner',
+            outletName: 'ESPN',
+            title: '49ers CB Deommodore Lenoir does not practice Wednesday ahead of Chargers',
+            summary: 'Deommodore Lenoir (knee) did not practice Wednesday on the final TNF injury report.',
+            url: 'https://www.espn.com/nfl/story/_/id/50999999/49ers-lenoir-wednesday-injury-report',
+            publishedAt: '2026-12-16T23:30:00Z'
+          }
+        ]
+      }
+    };
+
+    const tnfBrief = buildDeterministicDailyTopNewsBrief(tnfAppData, tnfNowMs);
+    const tnfBriefAll = `${tnfBrief.headline}\n${tnfBrief.bullets.join('\n')}`;
+    assert.ok(tnfBrief.headline.includes('Wednesday Injury Report'), `TNF headline must say Wednesday Injury Report, got: ${tnfBrief.headline}`);
+    assert.ok(!/\bFriday\b/i.test(tnfBriefAll), `TNF brief must NEVER say Friday, got: ${tnfBriefAll}`);
+    assert.ok(tnfBriefAll.includes('did not practice Wednesday'), 'TNF brief must report Day 3 DNP as Wednesday');
+    assert.ok(tnfBriefAll.includes('limited practice reps Wednesday'), 'TNF brief must report Day 3 LP as Wednesday');
+    assert.ok(
+      !tnfBriefAll.includes('pivotal NFC matchup'),
+      `SF vs LAC (AFC) must NOT be called an NFC matchup: ${tnfBriefAll}`
+    );
+    assert.ok(tnfBriefAll.includes('interconference matchup'), 'SF vs LAC must be described as interconference matchup');
+
+    // Synthetic official practice candidate & LLM prompt for TNF must use Mon/Tue/Wed, NEVER W/T/F or Friday
+    const tnfCandidates = selectTopNewsBriefSourceCandidates(
+      {
+        ...tnfAppData,
+        news: {
+          rawStream: [
+            {
+              id: 'tnf_preview_1',
+              type: 'article',
+              author: 'Matt Barrows',
+              outletName: 'Niners Nation',
+              title: '49ers vs. Chargers Week 15 tactical preview and defensive keys',
+              summary: 'Kyle Shanahan and Raheem Morris prepare for Jim Harbaugh and the Chargers on Thursday night.',
+              url: 'https://www.ninersnation.com/2026/12/16/49ers-chargers-week-15-tactical-preview',
+              publishedAt: '2026-12-16T20:00:00Z'
+            }
+          ]
+        }
+      },
+      12,
+      tnfNowMs
+    );
+    const offPracCand = tnfCandidates.find(c => String(c.storyKey || '').includes('official_49ers_prac'));
+    assert.ok(offPracCand, 'Synthetic official practice candidate should be generated when no same-day practice article exists');
+    assert.ok(offPracCand.title.includes('Wednesday') && !offPracCand.title.includes('Friday'), `Official TNF candidate title must use Wednesday: ${offPracCand.title}`);
+    assert.ok(offPracCand.fullBody.includes('Mon/Tue/Wed=') && !offPracCand.fullBody.includes('W/T/F='), `Official TNF candidate body must use Mon/Tue/Wed=: ${offPracCand.fullBody}`);
+
+    const tnfPrompt = buildDailyTopNewsBriefPrompt(tnfAppData, tnfCandidates, tnfNowMs);
+    assert.ok(tnfPrompt.includes('Mon=LP/Tue=LP/Wed=DNP'), 'TNF LLM prompt must map wed/thu/fri slots to Mon/Tue/Wed');
+    assert.ok(tnfPrompt.includes('Thursday game — Monday/Tuesday/Wednesday practice schedule'), 'TNF LLM prompt must state Thursday game Mon/Tue/Wed schedule');
+    assert.ok(!tnfPrompt.includes('W=LP/T=LP/F=DNP'), 'TNF LLM prompt must NOT print W=/T=/F=');
+
+    const tnfSnap = buildAuthoritativeLiveContextSnapshot(tnfAppData);
+    assert.ok(tnfSnap.includes('Practice (Mon/Tue/Wed) LP/LP/DNP'), 'Grounding snapshot must label TNF practice slots as Mon/Tue/Wed');
+
+    // 3. MNF Week (Monday game -> Thu/Fri/Sat) & Early-week TNF rollover ("Monday's initial participation report")
+    const mnfAppData = {
+      ...tnfAppData,
+      scheduleMatchup: {
+        ...tnfAppData.scheduleMatchup,
+        upcomingMatchup: { ...tnfAppData.scheduleMatchup.upcomingMatchup, dateIso: monKo, kickoffIso: monKo }
+      }
+    };
+    const mnfBrief = buildDeterministicDailyTopNewsBrief(mnfAppData, Date.parse('2026-10-18T00:30:00Z'));
+    assert.ok(mnfBrief.headline.includes('Saturday Injury Report'), `MNF Day-3 brief must say Saturday Injury Report, got: ${mnfBrief.headline}`);
+
+    const earlyTnfAppData = {
+      ...tnfAppData,
+      health: {
+        week: 15,
+        practiceReport: [{ ...tnfAppData.health.practiceReport[0], wed: '-', thu: '-', fri: '-' }],
+        irAndReserveTracker: []
+      }
+    };
+    const earlyTnfPostGameBrief = buildDeterministicDailyTopNewsBrief(earlyTnfAppData, Date.parse('2026-12-14T16:00:00Z'));
+    assert.ok(
+      earlyTnfPostGameBrief.bullets.join('\n').includes("ahead of Monday's initial Week 15 practice report"),
+      `Monday AM postgame TNF brief must anticipate Monday's initial Week 15 practice report, got: ${earlyTnfPostGameBrief.bullets.join('\n')}`
+    );
+    const earlyTnfMidweekBrief = buildDeterministicDailyTopNewsBrief(earlyTnfAppData, Date.parse('2026-12-15T01:30:00Z'));
+    assert.ok(
+      earlyTnfMidweekBrief.bullets.join('\n').includes("ahead of Monday's initial participation report"),
+      `Early-week pre-practice TNF brief must anticipate Monday's initial participation report, got: ${earlyTnfMidweekBrief.bullets.join('\n')}`
+    );
+
+    // 4. Auto-heal cached mislabeled "Friday Injury Report" brief on TNF week + dynamic Day-3 staleness on Wed
+    const badCachedTnfBrief = {
+      ...tnfBrief,
+      headline: '49ers (12-1) Week 15 Briefing: Friday Injury Report Ahead of Chargers',
+      bullets: ['Injury & Practice Status: CB Deommodore Lenoir (knee) did not practice Friday.'],
+      cycleKey: '2026-12-16@17PT',
+      practiceReportCoverage: { hasThu: true, hasFri: true }
+    };
+    assert.equal(
+      isDailyBriefStaleForLiveState(badCachedTnfBrief, tnfAppData, tnfNowMs),
+      true,
+      'Cached TNF brief citing "Friday Injury Report" / "did not practice Friday" must be auto-invalidated!'
+    );
+    assert.equal(
+      isDailyBriefStaleForLiveState(tnfBrief, tnfAppData, tnfNowMs),
+      false,
+      'Valid TNF brief citing Wednesday must stay fresh!'
+    );
+    const staleUnhydratedWedTnfBrief = {
+      ...tnfBrief,
+      headline: '49ers (12-1) Week 15 Briefing: Tuesday Injury Report Ahead of Chargers',
+      bullets: ['Injury & Practice Status: CB Deommodore Lenoir missed Tuesday practice.'],
+      cycleKey: '2026-12-16@17PT', // Wed (dow=3)
+      practiceReportCoverage: { hasThu: true, hasFri: false }
+    };
+    assert.equal(
+      isDailyBriefStaleForLiveState(staleUnhydratedWedTnfBrief, tnfAppData, tnfNowMs),
+      true,
+      'Wednesday TNF brief citing only Tuesday practice when Wednesday Day-3 report arrived must refresh!'
+    );
+
+    // 5. Play-probability factor strings & Wednesday pre-report practice return for TNF + Wed-game HTML parser (`Sun/Mon/Tue`)
+    const tnfProb = computePlayerPlayProbability({
+      name: 'Deommodore Lenoir',
+      position: 'CB',
+      gameStatus: 'Questionable',
+      injuryType: 'Knee',
+      wed: 'LP',
+      thu: 'LP',
+      fri: 'DNP',
+      kickoffIso: thuKo,
+      nowMs: tnfNowMs
+    });
+    const tnfFactorsStr = (tnfProb.factors || []).join(' | ');
+    assert.ok(tnfFactorsStr.includes('Wednesday DNP'), `TNF Day-3 DNP factor must mention Wednesday DNP, got: ${tnfFactorsStr}`);
+    assert.ok(!/\bFriday\b/i.test(tnfFactorsStr), `TNF factor text must NEVER mention Friday, got: ${tnfFactorsStr}`);
+
+    const tnfEarlyProb = computePlayerPlayProbability({
+      name: 'Deebo Samuel Sr.',
+      position: 'WR',
+      gameStatus: 'Questionable',
+      missedPriorGame: true,
+      priorWeekPracticed: false,
+      injuryType: 'Shoulder',
+      wed: '-',
+      thu: '-',
+      fri: '-',
+      kickoffIso: thuKo,
+      nowMs: Date.parse('2026-12-14T16:00:00Z')
+    });
+    assert.ok(
+      (tnfEarlyProb.factors || []).join(' | ').includes('awaiting Monday report'),
+      `Early-week TNF missed-game factor must say awaiting Monday report, got: ${(tnfEarlyProb.factors || []).join(' | ')}`
+    );
+
+    const wedGamePrac = extractPracticeDaysFromText({
+      statusRaw: 'Questionable',
+      injuryType: 'Ankle',
+      shortComment: 'Did not practice Sunday, limited Monday, practiced in full Tuesday.',
+      kickoffIso: wedKo,
+      nowMs: Date.parse('2026-11-25T00:00:00Z')
+    });
+    assert.deepEqual(wedGamePrac, { wed: 'DNP', thu: 'LP', fri: 'FP' }, 'Wednesday game must map Sun/Mon/Tue prose into wed/thu/fri slots');
+
+    const wedClubHtml = `
+      <div>San Francisco 49ers</div>
+      <table><thead><tr><th>Player</th><th>Position</th><th>Injury</th><th>Sun</th><th>Mon</th><th>Tue</th><th>Game Status</th></tr></thead>
+      <tbody><tr><td>Brock Purdy</td><td>QB</td><td>Ankle</td><td>DNP</td><td>LP</td><td>FP</td><td>Questionable</td></tr></tbody></table>
+      <div>Seattle Seahawks</div>
+      <table><thead><tr><th>Player</th><th>Position</th><th>Injury</th><th>Sun</th><th>Mon</th><th>Tue</th><th>Game Status</th></tr></thead>
+      <tbody><tr><td>DK Metcalf</td><td>WR</td><td>Knee</td><td>LP</td><td>LP</td><td>FP</td><td></td></tr></tbody></table>
+    `;
+    const parsedWedClub = parseOfficial49ersInjuryReportHtml(wedClubHtml, 'Seattle Seahawks', getTeamByAbbr('SF'));
+    assert.equal(parsedWedClub.sfByKey.get('brockpurdy')?.wed, 'DNP', 'Wed-game HTML Sun col must map to wed slot');
+    assert.equal(parsedWedClub.sfByKey.get('brockpurdy')?.thu, 'LP', 'Wed-game HTML Mon col must map to thu slot');
+    assert.equal(parsedWedClub.sfByKey.get('brockpurdy')?.fri, 'FP', 'Wed-game HTML Tue col must map to fri slot');
+
+    // 6. UI Practice Pips (`renderPracticePipsHtml`) render kickoff-aware day labels & tooltips
+    const tnfPips = renderPracticePipsHtml({ wed: 'LP', thu: 'LP', fri: 'DNP' }, { showDayLabels: true, kickoffIso: thuKo });
+    assert.ok(tnfPips.includes('Mon: Limited (LP) · Tue: Limited (LP) · Wed: DNP'), `TNF pips tooltip must use Mon/Tue/Wed: ${tnfPips}`);
+    assert.ok(tnfPips.includes('>M</span>') && tnfPips.includes('>W</span>'), 'TNF pips must render M/T/W day labels');
+    const wedPips = renderPracticePipsHtml({ wed: 'DNP', thu: 'LP', fri: 'FP' }, { showDayLabels: true, kickoffIso: wedKo });
+    assert.ok(wedPips.includes('Sun: DNP · Mon: Limited (LP) · Tue: Full (FP)'), `Wed-game pips tooltip must use Sun/Mon/Tue: ${wedPips}`);
+
+    // 7. Worker Matchup Intel KV slot across TNF, MNF, Saturday, and Wednesday games
+    const bufTeam = getTeamByAbbr('BUF');
+    assert.equal(
+      resolveMatchupIntelSlot(bufTeam, '2026-12-16', Date.parse('2026-12-16T20:00:00Z'), thuKo), // Wed 3:00 PM ET
+      'fri-final',
+      'TNF team on Wednesday 3 PM ET (after final designations) must switch to fri-final slot'
+    );
+    assert.equal(
+      resolveMatchupIntelSlot(bufTeam, '2026-12-15', Date.parse('2026-12-15T20:00:00Z'), thuKo), // Tue 3:00 PM ET
+      'tue-preview',
+      'TNF team on Tuesday 3 PM ET must remain tue-preview'
+    );
+    assert.equal(
+      resolveMatchupIntelSlot(bufTeam, '2026-10-16', Date.parse('2026-10-16T19:00:00Z'), monKo), // Fri 3:00 PM ET (MNF Day 2!)
+      'tue-preview',
+      'MNF team on Friday 3 PM ET must stay tue-preview so Saturday final designations are not locked out'
+    );
+    assert.equal(
+      resolveMatchupIntelSlot(bufTeam, '2026-10-17', Date.parse('2026-10-17T19:00:00Z'), monKo), // Sat 3:00 PM ET (MNF Day 3!)
+      'fri-final',
+      'MNF team on Saturday 3 PM ET must switch to fri-final slot'
+    );
+    assert.equal(
+      resolveMatchupIntelSlot(bufTeam, '2026-12-17', Date.parse('2026-12-17T20:00:00Z'), satKo), // Thu 3:00 PM ET (Sat Day 3!)
+      'fri-final',
+      'Saturday-game team on Thursday 3 PM ET must switch to fri-final slot'
+    );
+    assert.equal(
+      resolveMatchupIntelSlot(bufTeam, '2026-11-24', Date.parse('2026-11-24T20:00:00Z'), wedKo), // Tue 3:00 PM ET (Wed Day 3!)
+      'fri-final',
+      'Wednesday-game team on Tuesday 3 PM ET must switch to fri-final slot'
+    );
+  }
+);
+
+await testAsync(
+  'Game-Day Inactives Root-Cause Hardening (All 32 Teams): <br> void tags, journalistic active headlines, zero false warmup overrides, PS elevations, ESPN playerId matching, 12-club HTML parity & Worker/localStorage caching',
+  async () => {
+    const {
+      parseOfficialClubInactivesArticle,
+      parseEspnCoreEventRosterInactives,
+      extractWireGameDaySignals,
+      buildTeamGameDayRosterModel,
+      resolveTeamGameDayModel
+    } = await import('../src/engine/gameDayRosterEngine.js');
+    const { hydrateCachedWeeklyPracticeAndInactives, persistGameDayInactivesSnapshot } = await import(
+      '../src/services/dataService.js'
+    );
+    const workerMod = await import('../worker/nfl-teams-worker.js');
+
+    const koMs = Date.parse('2026-12-18T01:15:00Z');
+    const sfRoster = [
+      { id: '4242488', name: 'Deommodore Lenoir', position: 'CB', jersey: 2, rosterBucket: 'active', primarySnapPct: 95, headshotUrl: 'https://a.espncdn.com/lenoir.png' },
+      { id: '3126486', name: 'Deebo Samuel Sr.', position: 'WR', jersey: 19, rosterBucket: 'active', primarySnapPct: 84, headshotUrl: 'https://a.espncdn.com/deebo.png' },
+      { id: '16737', name: 'Mike Evans', position: 'WR', jersey: 5, rosterBucket: 'active', primarySnapPct: 82, headshotUrl: 'https://a.espncdn.com/evans.png' },
+      { id: '4038999', name: 'Dre Greenlaw', position: 'LB', jersey: 57, rosterBucket: 'active', primarySnapPct: 88 },
+      { id: '4431501', name: 'Dominick Puni', position: 'OG', jersey: 77, rosterBucket: 'active', primarySnapPct: 99 },
+      { id: '4039029', name: 'Khalid Kareem', position: 'DE', jersey: 47, rosterBucket: 'active', primarySnapPct: 12 },
+      { id: '4575665', name: 'Jacob Cowing', position: 'WR', jersey: 4, rosterBucket: 'active', primarySnapPct: 8 },
+      { id: '4430431', name: 'Kurtis Rourke', position: 'QB', jersey: 14, rosterBucket: 'active', primarySnapPct: 0 },
+      { id: '4691556', name: 'Enrique Cruz Jr.', position: 'OT', jersey: 69, rosterBucket: 'active', primarySnapPct: 0 },
+      { id: '4361741', name: 'Brock Purdy', position: 'QB', jersey: 13, rosterBucket: 'active', primarySnapPct: 100 },
+      // Practice squad player promoted on game week (still `practice_squad` in static roster.json on cold boot!)
+      { id: '16731', name: 'Brandin Cooks', position: 'WR', jersey: 84, rosterBucket: 'practice_squad', primarySnapPct: 24, headshotUrl: 'https://a.espncdn.com/cooks.png', espnUrl: 'https://www.espn.com/nfl/player/_/id/16731/brandin-cooks' }
+    ];
+    const sfActive53 = sfRoster.filter(p => p.rosterBucket === 'active');
+
+    // 1. Exact 49ers.com Week 15 `<br>` void-tag HTML in Worker mode (empty candidates)
+    const sfWk15Html = `
+      <article>
+        <h1>Evans, Greenlaw, Puni, and Samuel Sr. ACTIVE vs. Chargers; Week 15 Inactives #SFvsLAC</h1>
+        <div>Copied!</div>
+        <p>All four players listed as questionable on Wednesday's game status report are active for Thursday's contest. WR Mike Evans (Achilles), WR Deebo Samuel Sr. (shoulder), LB Dre Greenlaw (neck), and OL Dominick Puni (knee) are all available after being limited in practice.</p>
+        <p>DB Deommodore Lenoir (knee) is inactive after being ruled out on Wednesday.</p>
+        <p>Despite Lenoir's absence, DB Siran Neal (knee, foot) and CB Upton Stout (shoulder) are both available. LB Luke Gifford (neck), QB Mac Jones (ankle), and LB Garret Wallow (ankle) are also active.</p>
+        <p>Below is the complete list of 49ers inactives for Week 15:</p>
+        <p>- QB <a href="/p/rourke">Kurtis Rourke</a><br> - OL <a href="/p/cruz">Enrique Cruz Jr.</a><br> - DL <a href="/p/kareem">Khalid Kareem</a><br> - CB <a href="/p/lenoir">Deommodore Lenoir</a><br> - WR <a href="/p/cooks">Brandin Cooks</a><br> - WR <a href="/p/cowing">Jacob Cowing</a></p>
+        <div>Related Content</div>
+        <p>Deebo Samuel Sr., Puni ACTIVE vs. Rams; Week 14 Inactives</p>
+      </article>
+    `;
+    const sfParsedWorker = parseOfficialClubInactivesArticle(sfWk15Html, [], {
+      week: 15,
+      teamAbbr: 'SF',
+      teamName: 'San Francisco 49ers'
+    });
+    assert.equal(sfParsedWorker.officialPosted, true, '49ers.com <br>-separated inactives MUST parse in Worker mode (empty candidates)');
+    assert.equal(sfParsedWorker.inactives.length, 6, `Expected 6 SF inactives, got ${sfParsedWorker.inactives.length}`);
+    assert.ok(sfParsedWorker.inactives.some(p => p.name === 'Brandin Cooks'), 'Worker parser must extract PS elevation Brandin Cooks');
+    assert.equal(
+      sfParsedWorker.inactives.find(p => p.name === 'Deommodore Lenoir')?.reason,
+      'Knee',
+      'Prose parenthetical (knee) must enrich Lenoir injury reason on cold boot'
+    );
+    assert.ok(sfParsedWorker.activeKeys.has('mikeevans'), 'Prose "are all available" must confirm Mike Evans active');
+    assert.ok(sfParsedWorker.activeKeys.has('deebosamuel'), 'Prose "are all available" must confirm Deebo Samuel Sr. active');
+    assert.ok(sfParsedWorker.activeKeys.has('dregreenlaw'), 'Prose "are all available" must confirm Dre Greenlaw active');
+    assert.ok(sfParsedWorker.activeKeys.has('dominickpuni'), 'Prose "are all available" must confirm Dominick Puni active');
+    assert.ok(sfParsedWorker.activeKeys.has('siranneal') && sfParsedWorker.activeKeys.has('uptonstout'), 'Prose "are both available" must confirm Neal & Stout active');
+
+    // 2. Exact Week 15 wire sequence that caused Deebo & Mike Evans false inactives!
+    const wk15WireItems = [
+      {
+        title: "Mike Evans: Active for Thursday's game",
+        summary: 'Evans (Achilles) is listed as active Thursday at the Chargers, Nick Wagoner of ESPN.com reports.',
+        publishedAt: '2026-12-17T23:50:00Z'
+      },
+      {
+        title: 'Deebo Samuel: Active in Week 15',
+        summary: "Samuel (shoulder) is active for Thursday's game at the Chargers, Nick Wagoner of ESPN.com reports.",
+        publishedAt: '2026-12-17T23:51:00Z'
+      },
+      {
+        title: '49ers inactives: Mike Evans, Deebo Samuel officially in vs. Chargers',
+        summary: 'Niners Wire - All the stars are in for the San Francisco 49ers on Thursday vs. the Los Angeles Chargers.',
+        publishedAt: '2026-12-18T00:00:06Z'
+      },
+      {
+        title: '49ers inactives: Mike Evans, Deebo Samuel Sr. officially in vs. Chargers',
+        summary: '',
+        publishedAt: '2026-12-18T00:00:10Z'
+      },
+      {
+        title: '49ers Week 15 inactives: Deebo Samuel, Mike Evans, Dre Greenlaw, Dominick Puni all active vs. Chargers',
+        summary: '',
+        publishedAt: '2026-12-18T00:00:20Z'
+      },
+      {
+        title: 'Mike Evans, Deebo Samuel, and Dominick Puni will all play against the Chargers',
+        summary: "The San Francisco 49ers inactive list for tonight's game against the Los Angeles Chargers is out: QB Kurtis Rourke EDGE Khalid Kareem OL Enrique Cruz DB Deommodore Lenoir WR Brandin Cooks WR Jacob Cowing",
+        publishedAt: '2026-12-18T00:01:28Z'
+      }
+    ];
+    const sigs = extractWireGameDaySignals(wk15WireItems, sfActive53, koMs, {
+      teamAbbr: 'SF',
+      teamName: 'San Francisco 49ers'
+    });
+    assert.equal(sigs.lateOverrideInactiveKeys.size, 0, `Journalistic active headlines must NEVER trigger lateOverrideInactiveKeys, got: ${[...sigs.lateOverrideInactiveKeys]}`);
+    assert.ok(!sigs.inactiveKeys.has('mikeevans'), 'Mike Evans must NEVER be marked inactive by "49ers inactives: Mike Evans, Deebo Samuel officially in"');
+    assert.ok(!sigs.inactiveKeys.has('deebosamuel'), 'Deebo Samuel Sr. must NEVER be marked inactive by "49ers inactives: ... officially in"');
+    assert.ok(sigs.activeKeys.has('mikeevans') && sigs.activeKeys.has('deebosamuel') && sigs.activeKeys.has('dominickpuni'), 'All active headline players must be confirmed active');
+    assert.ok(!sigs.activeKeys.has('kurtisrourke') && !sigs.activeKeys.has('deommodorelenoir'), 'Title "will all play" must NEVER bleed across newline into summary inactive list!');
+
+    // 3. Cold-boot buildTeamGameDayRosterModel with static PS Brandin Cooks + all wire items -> exact 6 inactives + Cooks headshot!
+    const coldBootModel = buildTeamGameDayRosterModel({
+      teamAbbr: 'SF',
+      teamName: 'San Francisco 49ers',
+      activeRosterPlayers: sfActive53,
+      allRosterPlayers: sfRoster,
+      injuryReport: [
+        { name: 'Deebo Samuel Sr.', position: 'WR', gameStatus: 'Questionable', injuryType: 'Shoulder' },
+        { name: 'Mike Evans', position: 'WR', gameStatus: 'Questionable', injuryType: 'Achilles' },
+        { name: 'Deommodore Lenoir', position: 'CB', gameStatus: 'Out', injuryType: 'Knee' }
+      ],
+      newsItems: wk15WireItems,
+      liveFeedData: {
+        officialPosted: true,
+        sourceRank: 4,
+        inactives: sfParsedWorker.inactives,
+        activeNames: sfParsedWorker.activeNames,
+        sourceLabel: '49ers.com Official'
+      },
+      windowState: { isActive: true, week: 15, kickoffMs: koMs, hasKickoffStarted: false, oppAbbr: 'LAC', oppName: 'Los Angeles Chargers' }
+    });
+    assert.equal(coldBootModel.inactives.length, 6, `Cold boot must show exact 6 inactives, got ${coldBootModel.inactives.map(p => p.name).join(', ')}`);
+    assert.ok(!coldBootModel.inactiveKeySet.has('mikeevans'), 'Mike Evans must NOT be in Declared Inactives');
+    assert.ok(!coldBootModel.inactiveKeySet.has('deebosamuel'), 'Deebo Samuel Sr. must NOT be in Declared Inactives');
+    const cooksChip = coldBootModel.inactives.find(p => p.name === 'Brandin Cooks');
+    assert.ok(cooksChip && cooksChip.headshotUrl === 'https://a.espncdn.com/cooks.png' && cooksChip.playerId === '16731', 'PS elevation Brandin Cooks must retain headshot & playerId on cold boot');
+
+    // 4. Genuine T-20m warmup scratch STILL overrides T-90m official list!
+    const warmupWire = [
+      ...wk15WireItems,
+      {
+        title: 'Late scratch: Mike Evans tweaked his Achilles during pregame warmups and has been downgraded to out vs. Chargers.',
+        publishedAt: '2026-12-18T00:55:00Z'
+      }
+    ];
+    const warmupSig = extractWireGameDaySignals(warmupWire, sfActive53, koMs, { teamAbbr: 'SF', teamName: 'San Francisco 49ers' });
+    assert.ok(warmupSig.lateOverrideInactiveKeys.has('mikeevans'), 'Genuine T-20m warmup downgrade MUST set lateOverrideInactiveKeys');
+    const warmupModel = buildTeamGameDayRosterModel({
+      teamAbbr: 'SF',
+      teamName: 'San Francisco 49ers',
+      activeRosterPlayers: sfActive53,
+      allRosterPlayers: sfRoster,
+      newsItems: warmupWire,
+      liveFeedData: { officialPosted: true, sourceRank: 4, inactives: sfParsedWorker.inactives, activeNames: sfParsedWorker.activeNames },
+      windowState: { isActive: true, week: 15, kickoffMs: koMs, hasKickoffStarted: false, oppAbbr: 'LAC' }
+    });
+    assert.ok(warmupModel.inactiveKeySet.has('mikeevans'), 'Genuine T-20m warmup scratch must add player to Declared Inactives');
+
+    // 5. All-32-club HTML format matrix (Worker mode, zero candidates)
+    const clubFixtures = [
+      {
+        abbr: 'LAC',
+        name: 'Los Angeles Chargers',
+        minCount: 7,
+        mustInclude: ['Daiyan Henley', "Tre' Harris", 'Jake Browning'],
+        mustExclude: ['Kurtis Rourke', 'Brandin Cooks'],
+        emQb: 'jakebrowning',
+        html: `<div>Copied!</div><p>Here are the Chargers inactives:</p><p>LB Daiyan Henley<br> WR Tre' Harris<br> QB Jake Browning (emergency third QB)<br> RB Kimani Vidal<br> CB Isas Waxter<br> CB Kyu Blu Kelly<br> OL Alex Harkey</p><p>Here are the 49ers inactives:</p><p>QB Kurtis Rourke</p><p>WR Brandin Cooks</p>`
+      },
+      {
+        abbr: 'LV',
+        name: 'Las Vegas Raiders',
+        minCount: 7,
+        mustInclude: ["Dont'e Thornton Jr", 'Tonka Hemingway'],
+        mustExclude: ['Daiyan Henley', 'Jake Browning'],
+        html: `<div>Copied!</div><p>Before kickoff, here are the inactive players for today's game:</p><p>WR Dont'e Thornton Jr.<br>WR Malik Benson<br>CB Darrell Luter Jr.<br>S Dalton Johnson<br>TE Carter Runyon<br>DT JJ Pegues<br>DT Tonka Hemingway</p><h3>Chargers Inactives</h3><p>LB Daiyan Henley<br>QB Jake Browning</p>`
+      },
+      {
+        abbr: 'GB',
+        name: 'Green Bay Packers',
+        minCount: 7,
+        mustInclude: ['Benjamin St-Juste', 'Aaron Banks'],
+        mustExclude: ['Skyler Bell', 'Greg Rousseau'],
+        html: `<div>Copied!</div><p>Here's the full list of inactives:</p><p>Green Bay Packers</p><p>21 CB Benjamin St-Juste<br>23 WR Skyy Moore<br>32 RB MarShawn Lloyd<br>52 C/G Jager Burton<br>65 G Aaron Banks<br>67 G/T Donovan Jennings<br>93 DT Anthony Campbell</p><p>Buffalo Bills</p><p>13 WR Skyler Bell<br>15 OLB Greg Rousseau</p>`
+      },
+      {
+        abbr: 'KC',
+        name: 'Kansas City Chiefs',
+        minCount: 7,
+        mustInclude: ['Harrison Butker', 'Garrett Nussmeier'],
+        mustExclude: ['Jalen Davis', 'Mitch Tinsley'],
+        emQb: 'garrettnussmeier',
+        html: `<h1>Week 14 Inactive Players | Chiefs vs. Bengals</h1><div>Copied!</div><p>Kansas City Chiefs</p><p>7 K Harrison Butker<br>19 QB Garrett Nussmeier (3rd QB)<br>55 DT Omarr Norman-Lott<br>57 DE Tyreke Smith<br>61 T Diego Pounds<br>70 T Kahlil Benson<br>94 DT Bryson Eason</p><p>Cincinnati Bengals</p><p>35 CB Jalen Davis<br>82 WR Mitch Tinsley</p>`
+      },
+      {
+        abbr: 'CLE',
+        name: 'Cleveland Browns',
+        minCount: 7,
+        mustInclude: ['Isaiah Bond', 'Taylen Green'],
+        emQb: 'taylengreen',
+        html: `<div>Copied!</div><p>INACTIVES</p><p>WR Isaiah Bond<br>RB Quinshon Judkins<br>QB Taylen Green (3QB)<br>LB Justin Jefferson<br>CB Toriano Pride Jr.<br>C Parker Brailsford<br>WR Dillon Bell</p>`
+      },
+      {
+        abbr: 'HOU',
+        name: 'Houston Texans',
+        minCount: 7,
+        mustInclude: ['Brevin Jordan', 'Josh Kelly'],
+        html: `<div>Copied!</div><p>Texans Inactives</p><p>No. 9 TE Brevin Jordan<br>No. 14 WR Kayshon Boutte<br>No. 35 LB Jake Hansen<br>No. 75 G Wyatt Teller<br>No. 77 T Trent Brown<br>No. 79 T Aireontae Ersery<br>No. 85 WR Josh Kelly</p><p>View the Washington Commanders inactives here.</p>`
+      },
+      {
+        abbr: 'IND',
+        name: 'Indianapolis Colts',
+        minCount: 7,
+        mustInclude: ['Shane Buechele', 'Will Mallory'],
+        emQb: 'shanebuechele',
+        html: `<div>Copied!</div><p>PHILADELPHIA – The Colts on Sunday announced seven inactive players for their Week 14 game against the Philadelphia Eagles:</p><p>QB Shane Buechele (third quarterback)<br>CB Kapena Gushiken<br>DE Arden Key (ankle)<br>G Easton Kilty<br>TE Will Mallory (hamstring)<br>RB Seth McGowan (hamstring)<br>T Wayna Morris</p>`
+      },
+      {
+        abbr: 'JAX',
+        name: 'Jacksonville Jaguars',
+        minCount: 5,
+        mustInclude: ['Parker Washington', 'CJ Williams'],
+        html: `<div>Copied!</div><p>❌ The Jaguars' inactive players for Week 14:</p><p>11 WR Parker Washington<br>18 WR CJ Williams<br>22 S Jalen Huskey<br>28 RB Chris Rodriguez Jr.<br>94 DT Albert Regis</p>`
+      },
+      {
+        abbr: 'ATL',
+        name: 'Atlanta Falcons',
+        minCount: 7,
+        mustInclude: ['Jack Strand', 'LaCale London'],
+        html: `<div>Copied!</div><p>Here is the full list of inactive players for Atlanta against the Browns.</p><div>Related Links</div><p>Falcons sign K Jake Moody</p><p>View all Atlanta Falcons Week 14 inactives below:&nbsp;</p><p>QB Jack Strand<br>DB Billy Bowman Jr.<br>CB Robert Longerbeam<br>LB Jamal Hill<br>OL Cameron Williams<br>WR Beaux Collins<br>DT LaCale London</p><p>Throwback Thursday | Falcons vs Browns</p><p>Atlanta Falcons</p>`
+      },
+      {
+        abbr: 'DEN',
+        name: 'Denver Broncos',
+        minCount: 5,
+        mustInclude: ['Sam Ehlinger', 'Dallen Bentley', 'Tyler Onyedim'],
+        emQb: 'samehlinger',
+        html: `<h1>Broncos announce inactives for Week 14 game vs. Jets</h1><div>Copied!</div><p>Quarterback Sam Ehlinger, safety Taylor Rapp, offensive lineman Kage Casey, tight end Dallen Bentley and defensive lineman Tyler Onyedim are inactive for the game. Ehlinger will serve as the Broncos' emergency third quarterback.</p>`
+      }
+    ];
+    for (const fx of clubFixtures) {
+      const p = parseOfficialClubInactivesArticle(fx.html, [], { teamAbbr: fx.abbr, teamName: fx.name });
+      assert.equal(p.officialPosted, true, `${fx.abbr} fixture must parse as officialPosted=true`);
+      assert.equal(p.inactives.length, fx.minCount, `${fx.abbr} expected ${fx.minCount} inactives, got ${p.inactives.length}: ${p.inactives.map(x => x.name).join(', ')}`);
+      for (const reqName of fx.mustInclude || []) {
+        assert.ok(p.inactives.some(x => x.name.includes(reqName)), `${fx.abbr} must include ${reqName}`);
+      }
+      for (const banName of fx.mustExclude || []) {
+        assert.ok(!p.inactives.some(x => x.name.includes(banName)), `${fx.abbr} must NOT cross-contaminate opposing player ${banName}`);
+      }
+      if (fx.emQb) {
+        assert.ok(p.emergencyQbKeys.has(fx.emQb), `${fx.abbr} must detect emergency 3rd QB ${fx.emQb}`);
+      }
+    }
+
+    // 6. ESPN Core Event Roster surname-only entries match by playerId first + return activePlayerIds
+    const mockEspnCore = {
+      entries: [
+        { playerId: 16731, displayName: 'Cooks', jersey: '84', active: false, didNotPlay: true },
+        { playerId: 4039029, displayName: 'Kareem', jersey: '47', active: false, didNotPlay: true },
+        { playerId: 4242488, displayName: 'Lenoir', jersey: '2', active: false, didNotPlay: true },
+        { playerId: 4430431, displayName: 'Rourke', jersey: '14', active: false, didNotPlay: true },
+        { playerId: 4575665, displayName: 'Cowing', jersey: '4', active: false, didNotPlay: true },
+        { playerId: 4691556, displayName: 'Cruz Jr.', jersey: '69', active: false, didNotPlay: true },
+        { playerId: 16737, displayName: 'Evans', jersey: '5', active: false, didNotPlay: false },
+        { playerId: 3126486, displayName: 'Samuel Sr.', jersey: '19', active: false, didNotPlay: false },
+        ...Array.from({ length: 44 }, (_, i) => ({
+          playerId: 900000 + i,
+          displayName: `Player${i}`,
+          jersey: String(20 + (i % 70)),
+          active: false,
+          didNotPlay: false
+        }))
+      ]
+    };
+    const coreWorkerParsed = parseEspnCoreEventRosterInactives(mockEspnCore, []);
+    assert.equal(coreWorkerParsed.officialPosted, true, 'ESPN Core Roster with 6 dnp=true & 46 dnp=false must parse');
+    assert.equal(coreWorkerParsed.activePlayerIds.length, 46, 'ESPN Core Roster must return all 46 activePlayerIds');
+    const coreBuilt = buildTeamGameDayRosterModel({
+      teamAbbr: 'SF',
+      teamName: 'San Francisco 49ers',
+      activeRosterPlayers: sfActive53,
+      allRosterPlayers: sfRoster,
+      liveFeedData: {
+        officialPosted: true,
+        sourceRank: 3.5,
+        inactives: coreWorkerParsed.inactives,
+        activeNames: coreWorkerParsed.activeNames,
+        activePlayerIds: coreWorkerParsed.activePlayerIds
+      },
+      windowState: { isActive: true, week: 15, kickoffMs: koMs, hasKickoffStarted: true, oppAbbr: 'LAC' }
+    });
+    assert.equal(coreBuilt.inactives.length, 6, 'Surname-only ESPN Core inactives must resolve by playerId without duplicates');
+    assert.ok(coreBuilt.inactives.some(p => p.name === 'Brandin Cooks' && p.headshotUrl === 'https://a.espncdn.com/cooks.png'), 'Surname-only "Cooks" (16731) must resolve to full Brandin Cooks metadata by playerId');
+    assert.ok(!coreBuilt.inactiveKeySet.has('mikeevans') && !coreBuilt.inactiveKeySet.has('deebosamuel'), 'activePlayerIds must confirm Evans & Deebo active');
+
+    // 7. resolveTeamGameDayModel immediately drops an inactive if livePlayedPlayerIds observes them on-field
+    const stalePreHydratedApp = {
+      meta: { teamAbbr: 'SF' },
+      roster: { players: sfRoster },
+      health: {
+        practiceReport: [],
+        irAndReserveTracker: [],
+        gameDayRoster: {
+          isActive: true,
+          week: 15,
+          officialPosted: true,
+          inactives: [{ playerId: '16737', name: 'Mike Evans', position: 'WR' }],
+          activeByUnit: { Offense: [], Defense: [], 'Special Teams': [] }
+        }
+      },
+      scheduleMatchup: {
+        schedule: [{ id: '401873124', week: 15, dateIso: '2026-12-18T01:15:00Z', statusState: 'in', isLive: true, opponent: { abbr: 'LAC', name: 'Los Angeles Chargers' } }],
+        upcomingMatchup: { week: 15, gameId: '401873124', oppAbbr: 'LAC', oppName: 'Los Angeles Chargers', dateIso: '2026-12-18T01:15:00Z', isGameInProgress: true }
+      },
+      liveGameDay: { sf: { officialPosted: true, sourceRank: 4, inactives: sfParsedWorker.inactives, activeNames: sfParsedWorker.activeNames } },
+      _liveInGamePlayedPlayerIds: ['16737'],
+      news: { rawStream: [] }
+    };
+    const healedModel = resolveTeamGameDayModel(stalePreHydratedApp, { is49ers: true, nowMs: koMs + 10 * 60_000 });
+    assert.ok(!healedModel.inactiveKeySet.has('mikeevans'), 'resolveTeamGameDayModel must invalidate preHydrated when _liveInGamePlayedPlayerIds contains an inactive player');
+
+    // 8. Worker `/api/gameday-inactives` short pending TTL (no-store) & full official club + ESPN Core activePlayerIds response
+    const origFetch = globalThis.fetch;
+    try {
+      // 8a. Pending pre-T-90m state -> must return Cache-Control: no-store, X-Edge-TTL: 15
+      globalThis.fetch = async () => new Response('', { status: 200 });
+      const pendRes = await workerMod.default.fetch(
+        new Request('https://49ers.joshal.com/api/gameday-inactives?team=SF&teams=SF,LAC&week=15&gameId=401873124&kickoffMs=' + koMs),
+        {},
+        {}
+      );
+      assert.equal(pendRes.status, 200);
+      assert.equal(pendRes.headers.get('X-Edge-TTL'), '15', 'Pending inactives response must set X-Edge-TTL=15');
+      assert.ok(
+        /no-store/i.test(pendRes.headers.get('Cache-Control') || ''),
+        `Pending inactives response must set no-store Cache-Control, got: ${pendRes.headers.get('Cache-Control')}`
+      );
+
+      // 8b. Official 49ers.com RSS + <br> HTML + ESPN Core Event Roster -> sourceRank=4, 6 inactives, activePlayerIds=46
+      const sfRssXml = `<rss><channel><item><title>Evans, Greenlaw, Puni, and Samuel Sr. ACTIVE vs. Chargers; Week 15 Inactives</title><link>https://www.49ers.com/news/wk15-inactives</link><pubDate>Thu, 17 Dec 2026 23:45:46 GMT</pubDate></item></channel></rss>`;
+      globalThis.fetch = async url => {
+        const u = String(url);
+        if (u.includes('49ers.com/rss/news')) return new Response(sfRssXml, { status: 200 });
+        if (u.includes('49ers.com/news/wk15-inactives')) return new Response(sfWk15Html, { status: 200 });
+        if (u.includes('sports.core.api.espn.com') && u.includes('/competitors/25/roster')) {
+          return new Response(JSON.stringify(mockEspnCore), { status: 200, headers: { 'Content-Type': 'application/json' } });
+        }
+        return new Response('', { status: 200 });
+      };
+      const liveWRes = await workerMod.default.fetch(
+        new Request('https://49ers.joshal.com/api/gameday-inactives?team=SF&teams=SF&week=15&gameId=401873124&kickoffMs=' + koMs),
+        {},
+        {}
+      );
+      const liveWJson = await liveWRes.json();
+      assert.equal(liveWJson.sf?.sourceRank, 4, 'Worker must parse 49ers.com <br> HTML directly as sourceRank=4');
+      assert.equal(liveWJson.sf?.sourceLabel, '49ers.com Official');
+      assert.equal(liveWJson.sf?.inactives?.length, 6, 'Worker must return all 6 SF inactives');
+      assert.equal(liveWJson.sf?.activePlayerIds?.length, 46, 'Worker must attach 46 ESPN Core activePlayerIds');
+    } finally {
+      globalThis.fetch = origFetch;
+    }
+
+    // 9. localStorage Game-Day Inactives cache schema v2 evicts legacy v1 snapshots automatically
+    const origWindow = globalThis.window;
+    try {
+      const memStore = new Map();
+      const fakeStorage = {
+        getItem: k => (memStore.has(k) ? memStore.get(k) : null),
+        setItem: (k, v) => memStore.set(k, String(v)),
+        removeItem: k => memStore.delete(k)
+      };
+      globalThis.window = { localStorage: fakeStorage };
+      const nowLiveMs = Date.now();
+      const activeKoIso = new Date(nowLiveMs - 10 * 60_000).toISOString();
+      // Seed legacy pre-v2 snapshot (no schemaVersion)
+      fakeStorage.setItem(
+        'joshal_49ers_gameday_inactives_v1',
+        JSON.stringify({
+          seasonYear: 2026,
+          week: 15,
+          oppAbbr: 'LAC',
+          savedAtMs: nowLiveMs - 60_000,
+          sf: { officialPosted: true, sourceRank: 4, inactives: [{ name: 'Mike Evans' }, { name: 'Deebo Samuel Sr.' }, { name: 'Deommodore Lenoir' }] }
+        })
+      );
+      const testBootData = {
+        meta: { teamAbbr: 'SF', seasonYear: 2026, currentWeek: 15 },
+        health: { week: 15, practiceReport: [], irAndReserveTracker: [] },
+        roster: { players: sfRoster },
+        scheduleMatchup: {
+          schedule: [{ id: '401873124', week: 15, dateIso: activeKoIso, statusState: 'in', isLive: true, opponent: { abbr: 'LAC', name: 'Los Angeles Chargers' } }],
+          upcomingMatchup: { week: 15, oppAbbr: 'LAC', dateIso: activeKoIso, kickoffIso: activeKoIso, isGameInProgress: true }
+        }
+      };
+      hydrateCachedWeeklyPracticeAndInactives(testBootData);
+      assert.equal(testBootData.liveGameDay, undefined, 'Legacy v1 gameday inactives cache without schemaVersion=2 MUST be evicted on boot');
+      assert.equal(fakeStorage.getItem('joshal_49ers_gameday_inactives_v1'), null, 'Legacy v1 cache key must be removed from localStorage');
+
+      // Now persist v2 snapshot and confirm it hydrates cleanly
+      testBootData.liveGameDay = {
+        week: 15,
+        sf: { officialPosted: true, sourceRank: 4, inactives: sfParsedWorker.inactives, activeNames: sfParsedWorker.activeNames, activePlayerIds: coreWorkerParsed.activePlayerIds }
+      };
+      persistGameDayInactivesSnapshot(testBootData, { isActive: true, week: 15, oppAbbr: 'LAC' });
+      const savedObj = JSON.parse(fakeStorage.getItem('joshal_49ers_gameday_inactives_v1'));
+      assert.equal(savedObj.schemaVersion, 2, 'Persisted game-day snapshot must stamp schemaVersion=2');
+      delete testBootData.liveGameDay;
+      hydrateCachedWeeklyPracticeAndInactives(testBootData);
+      assert.equal(testBootData.liveGameDay?.sf?.inactives?.length, 6, 'Valid v2 game-day snapshot must hydrate cleanly on boot');
+    } finally {
+      if (origWindow === undefined) delete globalThis.window;
+      else globalThis.window = origWindow;
     }
   }
 );

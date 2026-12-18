@@ -17,6 +17,7 @@ import { optimizeImageUrlForSlot } from '../engine/salientMediaEngine.js';
 import { iconSvg } from '../views/icons.js';
 import { getActiveTeamConfig, getTeamByAbbr } from '../config/teamRegistry.js';
 import { formatCompactDollars, simulateCapScenario } from '../engine/capSimulator.js';
+import { resolvePracticeDayColumnLabels } from '../engine/injuryProbabilityModel.js';
 import { buildCrossTeamLinkAttrs } from '../services/crossTeamLinkService.js';
 import { jargonTerm } from '../engine/jargonGlossary.js';
 import { buildWeeklyImpactHealthModel } from '../engine/rosterHealthTrendEngine.js';
@@ -75,14 +76,18 @@ function classifyPracticePip(rawVal, isEst = false) {
   return { code: s.slice(0, 1).toUpperCase(), tone: 'lp', fullLabel: effEst ? `Est ${s}` : s, isEst: effEst };
 }
 
-export function renderPracticePipsHtml(row = {}, { showDayLabels = false } = {}) {
+export function renderPracticePipsHtml(row = {}, { showDayLabels = false, dayLabels = null, kickoffIso = '' } = {}) {
   const est = row?.estimatedSlots || row?._estimatedSlots || {};
+  const cols =
+    dayLabels && Array.isArray(dayLabels.short) && Array.isArray(dayLabels.full)
+      ? dayLabels
+      : resolvePracticeDayColumnLabels(kickoffIso || '');
   const days = [
-    { day: 'W', ...classifyPracticePip(row?.wed, Boolean(est.wed)) },
-    { day: 'T', ...classifyPracticePip(row?.thu, Boolean(est.thu)) },
-    { day: 'F', ...classifyPracticePip(row?.fri, Boolean(est.fri)) }
+    { day: cols.short[0] || 'W', ...classifyPracticePip(row?.wed, Boolean(est.wed)) },
+    { day: cols.short[1] || 'T', ...classifyPracticePip(row?.thu, Boolean(est.thu)) },
+    { day: cols.short[2] || 'F', ...classifyPracticePip(row?.fri, Boolean(est.fri)) }
   ];
-  const tip = `Wed: ${days[0].fullLabel} · Thu: ${days[1].fullLabel} · Fri: ${days[2].fullLabel}`;
+  const tip = `${cols.full[0] || 'Wed'}: ${days[0].fullLabel} · ${cols.full[1] || 'Thu'}: ${days[1].fullLabel} · ${cols.full[2] || 'Fri'}: ${days[2].fullLabel}`;
   return `
     <span class="prac-pips-group" data-practice-pips="true" title="${esc(tip)}" aria-label="${esc(tip)}">
       ${days

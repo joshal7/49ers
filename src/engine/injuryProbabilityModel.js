@@ -1603,35 +1603,139 @@ function etWallClockToEpochMs(year, month, day, hour = 16, minute = 0) {
 }
 
 /**
+ * Resolves the canonical NFL schedule day metadata for a kickoff timestamp.
+ * Uses Eastern Time for the game weekday (NFL's official scheduling timezone) so ESPN's
+ * midnight-ET TBD placeholders (`05:00Z` EST / `04:00Z` EDT -> `Sun 00:00 ET`, which falls on
+ * `Sat 21:00 PT`) never get misclassified as Saturday games, while keeping PT `minutesOfDay`
+ * for real scheduled kickoffs.
+ */
+export function resolveGameKickoffDayMeta(epochMs) {
+  const koPt = extractPtDayMeta(epochMs);
+  const koEt = extractEtDayMeta(epochMs);
+  const isTbdMidnightEt = koEt.hour === 0 && koEt.minute === 0;
+  return {
+    weekday: koEt.weekday,
+    dayIndex: isTbdMidnightEt ? koEt.dayIndex : koPt.dayIndex,
+    minutesOfDay: isTbdMidnightEt ? 13 * 60 : koPt.minutesOfDay,
+    isTbdMidnightEt
+  };
+}
+
+/**
  * Returns the number of calendar days before kickoff when Practice Day 1 opens in the NFL:
- *  - Wednesday special games (e.g. Christmas Day) -> 2 days prior (Monday)
- *  - Thursday Night / Thanksgiving & Black Friday / International Friday games -> 3 days prior (Monday / Tuesday)
- *  - Saturday, Sunday & Monday Night games -> 4 days prior (Tuesday / Wednesday / Thursday)
+ *  - Tuesday/Wednesday/Thursday/Friday games -> 3 days prior (Sat/Sun/Mon/Tue Day 1; G-3, G-2, G-1)
+ *  - Saturday, Sunday & Monday Night games -> 4 days prior (Tue/Wed/Thu Day 1; G-4, G-3, G-2)
  */
 export function getPracticeReportLeadDays(kickoffWeekday = 'Sun') {
-  if (kickoffWeekday === 'Wed') return 2;
-  if (kickoffWeekday === 'Thu' || kickoffWeekday === 'Fri') return 3;
+  if (kickoffWeekday === 'Tue' || kickoffWeekday === 'Wed' || kickoffWeekday === 'Thu' || kickoffWeekday === 'Fri') {
+    return 3;
+  }
   return 4;
 }
 
 /**
- * Returns the 3 practice-day column abbreviations corresponding to canonical `(wed, thu, fri)`
- * slots for a given kickoff timestamp (e.g. `M / T / W` for Thursday short weeks, `T / F / S` for
- * Monday Night games, `T / W / T` for Fri/Sat games, `W / T / F` for Sunday games).
+ * Returns the 3 practice-day column labels & weekday metadata corresponding to canonical
+ * `(wed, thu, fri)` slots (Day 1, Day 2, Day 3 / Final Report) for ANY NFL game day:
+ *  - Sunday game    -> `W / T / F` (`Wed / Thu / Fri`, `Wednesday / Thursday / Friday`)
+ *  - Monday game    -> `T / F / S` (`Thu / Fri / Sat`, `Thursday / Friday / Saturday`)
+ *  - Saturday game  -> `T / W / T` (`Tue / Wed / Thu`, `Tuesday / Wednesday / Thursday`)
+ *  - Friday game    -> `T / W / T` (`Tue / Wed / Thu`, `Tuesday / Wednesday / Thursday`)
+ *  - Thursday game  -> `M / T / W` (`Mon / Tue / Wed`, `Monday / Tuesday / Wednesday`)
+ *  - Wednesday game -> `S / M / T` (`Sun / Mon / Tue`, `Sunday / Monday / Tuesday`)
+ *  - Tuesday game   -> `S / S / M` (`Sat / Sun / Mon`, `Saturday / Sunday / Monday`)
  */
 export function resolvePracticeDayColumnLabels(kickoffIso = '') {
   const koMs = kickoffIso ? Date.parse(kickoffIso) : NaN;
-  const wd = Number.isFinite(koMs) ? extractPtDayMeta(koMs).weekday : 'Sun';
-  if (wd === 'Thu' || wd === 'Wed') {
-    return { short: ['M', 'T', 'W'], full: ['Mon', 'Tue', 'Wed'], headerText: 'M / T / W' };
+  const wd = Number.isFinite(koMs) ? resolveGameKickoffDayMeta(koMs).weekday : 'Sun';
+  if (wd === 'Wed') {
+    return {
+      short: ['S', 'M', 'T'],
+      full: ['Sun', 'Mon', 'Tue'],
+      long: ['Sunday', 'Monday', 'Tuesday'],
+      dow: [0, 1, 2],
+      headerText: 'S / M / T',
+      gameWeekdayShort: 'Wed',
+      gameWeekdayLong: 'Wednesday',
+      dayAfterFinalLong: 'Wednesday',
+      leadDays: 3
+    };
   }
-  if (wd === 'Fri' || wd === 'Sat') {
-    return { short: ['T', 'W', 'T'], full: ['Tue', 'Wed', 'Thu'], headerText: 'T / W / T' };
+  if (wd === 'Tue') {
+    return {
+      short: ['S', 'S', 'M'],
+      full: ['Sat', 'Sun', 'Mon'],
+      long: ['Saturday', 'Sunday', 'Monday'],
+      dow: [6, 0, 1],
+      headerText: 'S / S / M',
+      gameWeekdayShort: 'Tue',
+      gameWeekdayLong: 'Tuesday',
+      dayAfterFinalLong: 'Tuesday',
+      leadDays: 3
+    };
+  }
+  if (wd === 'Thu') {
+    return {
+      short: ['M', 'T', 'W'],
+      full: ['Mon', 'Tue', 'Wed'],
+      long: ['Monday', 'Tuesday', 'Wednesday'],
+      dow: [1, 2, 3],
+      headerText: 'M / T / W',
+      gameWeekdayShort: 'Thu',
+      gameWeekdayLong: 'Thursday',
+      dayAfterFinalLong: 'Thursday',
+      leadDays: 3
+    };
+  }
+  if (wd === 'Fri') {
+    return {
+      short: ['T', 'W', 'T'],
+      full: ['Tue', 'Wed', 'Thu'],
+      long: ['Tuesday', 'Wednesday', 'Thursday'],
+      dow: [2, 3, 4],
+      headerText: 'T / W / T',
+      gameWeekdayShort: 'Fri',
+      gameWeekdayLong: 'Friday',
+      dayAfterFinalLong: 'Friday',
+      leadDays: 3
+    };
+  }
+  if (wd === 'Sat') {
+    return {
+      short: ['T', 'W', 'T'],
+      full: ['Tue', 'Wed', 'Thu'],
+      long: ['Tuesday', 'Wednesday', 'Thursday'],
+      dow: [2, 3, 4],
+      headerText: 'T / W / T',
+      gameWeekdayShort: 'Sat',
+      gameWeekdayLong: 'Saturday',
+      dayAfterFinalLong: 'Friday',
+      leadDays: 4
+    };
   }
   if (wd === 'Mon') {
-    return { short: ['T', 'F', 'S'], full: ['Thu', 'Fri', 'Sat'], headerText: 'T / F / S' };
+    return {
+      short: ['T', 'F', 'S'],
+      full: ['Thu', 'Fri', 'Sat'],
+      long: ['Thursday', 'Friday', 'Saturday'],
+      dow: [4, 5, 6],
+      headerText: 'T / F / S',
+      gameWeekdayShort: 'Mon',
+      gameWeekdayLong: 'Monday',
+      dayAfterFinalLong: 'Sunday',
+      leadDays: 4
+    };
   }
-  return { short: ['W', 'T', 'F'], full: ['Wed', 'Thu', 'Fri'], headerText: 'W / T / F' };
+  return {
+    short: ['W', 'T', 'F'],
+    full: ['Wed', 'Thu', 'Fri'],
+    long: ['Wednesday', 'Thursday', 'Friday'],
+    dow: [3, 4, 5],
+    headerText: 'W / T / F',
+    gameWeekdayShort: 'Sun',
+    gameWeekdayLong: 'Sunday',
+    dayAfterFinalLong: 'Saturday',
+    leadDays: 4
+  };
 }
 
 /**
@@ -1872,7 +1976,7 @@ export function sanitizeIrBeatNoteForCurrentWeek(
       /\b(?:wasn['’]?t|was\s+not|weren['’]?t|were\s+not|didn['’]?t|did\s+not)\s+activat(?:e|ed)\b/i.test(sentLower);
     const citesPriorFridayOrSaturdayWhileUnpracticed =
       !hasCurrentWeekPractice &&
-      /\b(?:upgraded\s+to\s+a\s+full\s+practice\s+session\s+friday|full\s+practices\s+this\s+week|wasn['’]?t\s+activated\s+saturday)\b/i.test(
+      /\b(?:upgraded\s+to\s+a\s+full\s+practice\s+session\s+(?:monday|tuesday|wednesday|thursday|friday|saturday)|full\s+practices\s+this\s+week|wasn['’]?t\s+activated\s+(?:monday|tuesday|wednesday|thursday|friday|saturday))\b/i.test(
         sentLower
       );
 
@@ -3680,10 +3784,10 @@ export function isPracticeSlotCausallyOpen(slot = '', kickoffIso = '', refMs = D
   const ts = Number.isFinite(refMs) ? refMs : Date.now();
   if (!Number.isFinite(koMs) || ts >= koMs) return true;
 
-  const koPt = extractPtDayMeta(koMs);
+  const koPt = resolveGameKickoffDayMeta(koMs);
   const refPt = extractPtDayMeta(ts);
   const leadDays = getPracticeReportLeadDays(koPt.weekday);
-  const isDomesticKo = koPt.weekday !== 'Wed' && koPt.minutesOfDay >= 9 * 60;
+  const isDomesticKo = koPt.minutesOfDay >= 9 * 60;
   if (isDomesticKo) {
     const daysUntilGame = koPt.dayIndex - refPt.dayIndex;
     const slotMaxDays = slot === 'wed' ? leadDays : slot === 'thu' ? leadDays - 1 : leadDays - 2;
@@ -3698,7 +3802,7 @@ export function isPracticeSlotCausallyOpen(slot = '', kickoffIso = '', refMs = D
   return true;
 }
 
-const PRACTICE_DAY_WORD_SRC = 'mon(?:day)?|tue(?:s(?:day)?)?|wed(?:nesday)?|thu(?:rs?(?:day)?)?|fri(?:day)?|sat(?:urday)?';
+const PRACTICE_DAY_WORD_SRC = 'sun(?:day)?|mon(?:day)?|tue(?:s(?:day)?)?|wed(?:nesday)?|thu(?:rs?(?:day)?)?|fri(?:day)?|sat(?:urday)?';
 
 const GAME_DAY_REF_MASK_RE = new RegExp(
   `\\b(?:${PRACTICE_DAY_WORD_SRC})(?:['’]s)?\\s+(?:win|loss|tie|game|contest|matchup|showdown|bout|opener|finale|clash|meeting|victory|defeat|tilt)\\b`,
@@ -3832,12 +3936,19 @@ export function extractPracticeDaysFromText({
     (!injuryType && /\b(?:vet(?:eran)?\s+rest|resting\s+player|not\s+injury\s+related)\b/.test(lower));
 
   const koMs = kickoffIso ? Date.parse(kickoffIso) : NaN;
-  const koWeekday = Number.isFinite(koMs) ? extractPtDayMeta(koMs).weekday : 'Sun';
+  const koWeekday = Number.isFinite(koMs) ? resolveGameKickoffDayMeta(koMs).weekday : 'Sun';
   const mapDayWordToCanonicalSlot = dayWord => {
     const wd = String(dayWord || '').slice(0, 3).toLowerCase();
     if (koWeekday === 'Wed') {
-      if (wd === 'mon') return 'wed';
-      if (wd === 'tue') return 'thu';
+      if (wd === 'sun') return 'wed';
+      if (wd === 'mon') return 'thu';
+      if (wd === 'tue') return 'fri';
+      return null;
+    }
+    if (koWeekday === 'Tue') {
+      if (wd === 'sat') return 'wed';
+      if (wd === 'sun') return 'thu';
+      if (wd === 'mon') return 'fri';
       return null;
     }
     if (koWeekday === 'Thu') {
@@ -3944,7 +4055,7 @@ export function extractPracticeDaysFromText({
     }
 
     if (
-      /\bwed(?:nesday)?\s+(?:through|thru|-)\s+fri(?:day)?\b|\bmon(?:day)?\s+(?:through|thru|-)\s+wed(?:nesday)?\b|\btue(?:s(?:day)?)?\s+(?:through|thru|-)\s+thu(?:rs?(?:day)?)?\b|\bthu(?:rs?(?:day)?)?\s+(?:through|thru|-)\s+sat(?:urday)?\b/i.test(
+      /\bwed(?:nesday)?\s+(?:through|thru|-)\s+fri(?:day)?\b|\bmon(?:day)?\s+(?:through|thru|-)\s+wed(?:nesday)?\b|\btue(?:s(?:day)?)?\s+(?:through|thru|-)\s+thu(?:rs?(?:day)?)?\b|\bthu(?:rs?(?:day)?)?\s+(?:through|thru|-)\s+sat(?:urday)?\b|\bsun(?:day)?\s+(?:through|thru|-)\s+tue(?:s(?:day)?)?\b|\bsat(?:urday)?\s+(?:through|thru|-)\s+mon(?:day)?\b/i.test(
         segWithoutGameRefs
       )
     ) {
@@ -4005,11 +4116,11 @@ export function extractPracticeDaysFromText({
       : null;
   const effectiveRefMs = blurbMs !== null && Number.isFinite(blurbMs) ? Math.min(blurbMs, ts) : ts;
   if (Number.isFinite(koMs) && effectiveRefMs < koMs) {
-    const koPt = extractPtDayMeta(koMs);
+    const koPt = resolveGameKickoffDayMeta(koMs);
     const refPt = extractPtDayMeta(effectiveRefMs);
     const leadDays = getPracticeReportLeadDays(koPt.weekday); // Practice Day 1 = leadDays before game
     const daysUntilGame = koPt.dayIndex - refPt.dayIndex;
-    const isDomesticKo = koPt.weekday !== 'Wed' && koPt.minutesOfDay >= 9 * 60;
+    const isDomesticKo = koPt.minutesOfDay >= 9 * 60;
     const isBeforeDomesticPracticeStart = isDomesticKo && refPt.minutesOfDay < 7 * 60;
 
     // Prior-week or pre-practice-week blurb (e.g. Tue or earlier for Sun game, or Wed before 7am PT): no practices have occurred yet!
@@ -4111,13 +4222,18 @@ export function resolvePracticeSlotFromReportTiming({
 } = {}) {
   const lower = String(text || '').toLowerCase();
   const koMs = kickoffIso ? Date.parse(kickoffIso) : NaN;
-  const koWeekday = Number.isFinite(koMs) ? extractPtDayMeta(koMs).weekday : 'Sun';
+  const koWeekday = Number.isFinite(koMs) ? resolveGameKickoffDayMeta(koMs).weekday : 'Sun';
 
   // Map explicit weekday mention in text to canonical slot (wed / thu / fri)
   const mapWeekdayNameToSlot = wd => {
     if (koWeekday === 'Wed') {
-      if (wd === 'mon') return 'wed';
-      if (wd === 'tue') return 'thu';
+      if (wd === 'sun') return 'wed';
+      if (wd === 'mon') return 'thu';
+      if (wd === 'tue') return 'fri';
+    } else if (koWeekday === 'Tue') {
+      if (wd === 'sat') return 'wed';
+      if (wd === 'sun') return 'thu';
+      if (wd === 'mon') return 'fri';
     } else if (koWeekday === 'Thu') {
       if (wd === 'mon') return 'wed';
       if (wd === 'tue') return 'thu';
@@ -4148,7 +4264,7 @@ export function resolvePracticeSlotFromReportTiming({
     .filter(s => s && !isSpeculativeOrFuturePracticeClause(s));
   const factualLower = (factualSentences.length > 0 ? factualSentences.join(' ') : normLower)
     .replace(
-      /\b(?:putting\s+(?:his|their)\s+status\s+for|ahead\s+of|prior\s+to|heading\s+into|in\s+advance\s+of)\s+(?:monday|tuesday|wednesday|thursday|friday|saturday)(?:'s)?\s+(?:(?:estimated|official|initial|final|first|second|third|updated|projected)\s+){0,2}(?:practice|session|walk[- ]?through|report)\b[^.;]{0,28}/gi,
+      /\b(?:putting\s+(?:his|their)\s+status\s+for|ahead\s+of|prior\s+to|heading\s+into|in\s+advance\s+of)\s+(?:sunday|monday|tuesday|wednesday|thursday|friday|saturday)(?:'s)?\s+(?:(?:estimated|official|initial|final|first|second|third|updated|projected)\s+){0,2}(?:practice|session|walk[- ]?through|report)\b[^.;]{0,28}/gi,
       ' '
     );
 
@@ -4156,11 +4272,11 @@ export function resolvePracticeSlotFromReportTiming({
   // and ignore retrospective transition clauses like "After missing Wednesday's practice, Purdy returned Thursday"
   // or "Following Wednesday's report, here is Thursday's participation report" by taking the active (latest) practice weekday.
   const activeTimingLower = factualLower.replace(
-    /\b(?:after|following|since)\s+(?:missing|sitting\s+out|logging|being\s+(?:limited|held\s+out)|not\s+practicing(?:\s+on)?|an?\s+)?(?:monday|tuesday|wednesday|thursday|friday|saturday)(?:'s)?\s+(?:(?:estimated|official|initial|final|first|second|third|updated|projected)\s+){0,2}(?:practice|session|walk[- ]?through|injury\s+report|participation\s+report|report)\b[,;:]?\s*/gi,
+    /\b(?:after|following|since)\s+(?:missing|sitting\s+out|logging|being\s+(?:limited|held\s+out)|not\s+practicing(?:\s+on)?|an?\s+)?(?:sunday|monday|tuesday|wednesday|thursday|friday|saturday)(?:'s)?\s+(?:(?:estimated|official|initial|final|first|second|third|updated|projected)\s+){0,2}(?:practice|session|walk[- ]?through|injury\s+report|participation\s+report|report)\b[,;:]?\s*/gi,
     ' '
   );
   const practiceDayRe =
-    /\b(?:practice[d]?|particip(?:at(?:e|ed|ing|ion)|ants?)|limited|session|report|dnp|dnps|non-participants?|observer|sidelined|sat out|returned)\b[^.;]{0,42}?\b(wednesday|thursday|friday|monday|tuesday|saturday)\b|\b(wednesday|thursday|friday|monday|tuesday|saturday)(?:'s)?\s+(?:(?:estimated|official|initial|final|first|second|third|updated|projected)\s+){0,2}(?:practice|session|walk[- ]?through|injury report|participation report|pre[- ]practice)/gi;
+    /\b(?:practice[d]?|particip(?:at(?:e|ed|ing|ion)|ants?)|limited|session|report|dnp|dnps|non-participants?|observer|sidelined|sat out|returned)\b[^.;]{0,42}?\b(wednesday|thursday|friday|monday|tuesday|saturday|sunday)\b|\b(wednesday|thursday|friday|monday|tuesday|saturday|sunday)(?:'s)?\s+(?:(?:estimated|official|initial|final|first|second|third|updated|projected)\s+){0,2}(?:practice|session|walk[- ]?through|injury report|participation report|pre[- ]practice)/gi;
   const allPracticeDayMatches = [...activeTimingLower.matchAll(practiceDayRe)];
   const chosenDayMatch = allPracticeDayMatches.length > 0 ? allPracticeDayMatches[allPracticeDayMatches.length - 1] : null;
   const matchedDayWord = (chosenDayMatch?.[1] || chosenDayMatch?.[2] || '').slice(0, 3).toLowerCase();
@@ -4175,10 +4291,11 @@ export function resolvePracticeSlotFromReportTiming({
     const mNum = Number(mmddMatch[1]);
     const dNum = Number(mmddMatch[2]);
     const koPt = extractPtDayMeta(koMs);
+    const koSched = resolveGameKickoffDayMeta(koMs);
     const yr = mNum >= 8 ? Number(seasonYear) || koPt.year : (Number(seasonYear) || koPt.year) + (koPt.month <= 2 ? 0 : 1);
     const stampDayIdx = Math.floor(Date.UTC(yr, mNum - 1, dNum) / 86_400_000);
-    const leadDays = getPracticeReportLeadDays(koPt.weekday);
-    const diff = koPt.dayIndex - stampDayIdx;
+    const leadDays = getPracticeReportLeadDays(koSched.weekday);
+    const diff = koSched.dayIndex - stampDayIdx;
     if (diff === leadDays) return 'wed';
     if (diff === leadDays - 1) return 'thu';
     if (diff === leadDays - 2) return 'fri';
@@ -4188,9 +4305,9 @@ export function resolvePracticeSlotFromReportTiming({
   // Guard against morning past-tense recaps of YESTERDAY's injury report (e.g. Friday 8:30 AM PT blurb saying
   // "Evans missed a second straight practice" with no weekday word and no live present-tense cue) stamping today's slot!
   if (Number.isFinite(publishedAtMs) && Number.isFinite(koMs) && publishedAtMs < koMs) {
-    const koPt = extractPtDayMeta(koMs);
+    const koPt = resolveGameKickoffDayMeta(koMs);
     const pubPt = extractPtDayMeta(publishedAtMs);
-    const isDomesticKo = koPt.weekday !== 'Wed' && koPt.minutesOfDay >= 9 * 60;
+    const isDomesticKo = koPt.minutesOfDay >= 9 * 60;
     const isUndatedMorningPastRecap =
       isDomesticKo &&
       pubPt.minutesOfDay < 10 * 60 + 30 &&
@@ -4403,7 +4520,7 @@ export function parseOfficial49ersInjuryReportHtml(html = '', oppTeamName = '', 
   const candidateTables = [];
   let match;
 
-  const PRACTICE_DAY_HDR_RE = /^(?:mon|tue|wed|thu|fri|sat)$/;
+  const PRACTICE_DAY_HDR_RE = /^(?:sun|mon|tue|wed|thu|fri|sat)$/;
 
   while ((match = tableRegex.exec(html)) !== null) {
     const tableHtml = match[0];
@@ -5833,13 +5950,19 @@ export function computePlayerPlayProbability(input = {}) {
   const lastCompKoMsForShortWeek = Number.isFinite(Number(input.lastCompletedGameKickoffMs))
     ? Number(input.lastCompletedGameKickoffMs)
     : NaN;
+  const pracDayCols = resolvePracticeDayColumnLabels(input.kickoffIso || '');
+  const [d1Short, d2Short, d3Short] = pracDayCols.full;
+  const [d1Long, d2Long, d3Long] = pracDayCols.long;
+  const dayAfterD3Long = pracDayCols.dayAfterFinalLong || 'Saturday';
+  const d1LeadDays = pracDayCols.leadDays || 4;
+  const d2HoursToKo = (d1LeadDays - 1) * 24;
   const isShortWeek = (() => {
     if (!Number.isFinite(koMsForShortWeek)) return false;
     if (Number.isFinite(lastCompKoMsForShortWeek) && lastCompKoMsForShortWeek > 0 && koMsForShortWeek > lastCompKoMsForShortWeek) {
       return koMsForShortWeek - lastCompKoMsForShortWeek <= 5.5 * 86_400_000;
     }
-    const koWd = extractPtDayMeta(koMsForShortWeek).weekday;
-    return koWd === 'Thu' || koWd === 'Wed';
+    const koWd = resolveGameKickoffDayMeta(koMsForShortWeek).weekday;
+    return koWd === 'Thu' || koWd === 'Wed' || koWd === 'Fri';
   })();
 
   // 4. Base Probability from Game Designation, NFL 5-Step Concussion Protocol, Illness Recovery Curve, or Practice Progression
@@ -5884,7 +6007,7 @@ export function computePlayerPlayProbability(input = {}) {
       factors.push('Cleared without injury designation (rotational/depth snap share)');
     } else if (fri === 'DNP' && !isPureVetRest && !isRestOrPersonalInjuryLabel(injuryLower)) {
       prob = 0.90;
-      factors.push('Cleared without restrictive game-day designation despite Friday DNP');
+      factors.push(`Cleared without restrictive game-day designation despite ${d3Long} DNP`);
     } else {
       prob = 0.95;
       factors.push('Cleared without restrictive game-day designation');
@@ -5897,14 +6020,14 @@ export function computePlayerPlayProbability(input = {}) {
       factors.push('Cleared Step-5 full-contact practice / NFL Concussion Protocol gate');
     } else if (fri === 'DNP') {
       prob = 0.06;
-      factors.push('NFL Concussion Protocol: Friday DNP rarely clears Step-5 Independent Neurological exam (<7%)');
+      factors.push(`NFL Concussion Protocol: ${d3Long} DNP rarely clears Step-5 Independent Neurological exam (<7%)`);
     } else if (fri === 'LP') {
       if (wed === 'DNP' && thu === 'DNP') {
         prob = 0.24;
-        factors.push('NFL Concussion Protocol: first Limited non-contact session on Friday leaves narrow INC clearance window');
+        factors.push(`NFL Concussion Protocol: first Limited non-contact session on ${d3Long} leaves narrow INC clearance window`);
       } else {
         prob = 0.36;
-        factors.push('NFL Concussion Protocol: Friday Limited (Step-4 non-contact); requires Saturday/pre-game Independent Neurological Consultant clearance');
+        factors.push(`NFL Concussion Protocol: ${d3Long} Limited (Step-4 non-contact); requires ${dayAfterD3Long}/pre-game Independent Neurological Consultant clearance`);
       }
     } else if (thu === 'FP' || wed === 'FP') {
       prob = 0.86;
@@ -5918,63 +6041,63 @@ export function computePlayerPlayProbability(input = {}) {
     }
   } else if (isPureIllness) {
     // Empirical NFL Illness Recovery Model:
-    // Unlike orthopedic soft-tissue/structural setbacks, NFL teams routinely isolate sick players mid-week (Thu/Fri DNP)
-    // to prevent locker-room contagion; historical active rates remain ~70–85% for Thu illness DNP and ~60–70% for Fri illness DNP
-    // (dropping toward ~50% only for 3-day Wed–Fri DNPs or multi-week systemic absences).
+    // Unlike orthopedic soft-tissue/structural setbacks, NFL teams routinely isolate sick players mid-week (Day 2/3 DNP)
+    // to prevent locker-room contagion; historical active rates remain ~70–85% for Day-2 illness DNP and ~60–70% for Day-3 illness DNP
+    // (dropping toward ~50% only for 3-day DNPs or multi-week systemic absences).
     if (fri === 'FP') {
       prob = 0.95;
-      factors.push('Logged Full Participation (FP) on Friday following illness');
+      factors.push(`Logged Full Participation (FP) on ${d3Long} following illness`);
     } else if (fri === 'LP') {
       if (wed === 'DNP' && thu === 'DNP') {
         prob = 0.82;
-        factors.push('Returned to Friday Limited (LP) after Wed/Thu illness DNPs; strong weekend recovery trend');
+        factors.push(`Returned to ${d3Long} Limited (LP) after ${d1Short}/${d2Short} illness DNPs; strong game-day recovery trend`);
       } else if (wed === 'FP' || thu === 'FP') {
         prob = 0.82;
-        factors.push('Late-week mild illness (Friday Limited); high historical NFL play rate');
+        factors.push(`Late-week mild illness (${d3Long} Limited); high historical NFL play rate`);
       } else {
         prob = 0.88;
-        factors.push('Friday Limited (LP) with illness; NFL players overwhelmingly suit up');
+        factors.push(`${d3Long} Limited (LP) with illness; NFL players overwhelmingly suit up`);
       }
     } else if (fri === 'DNP') {
       if (wed === 'DNP' && thu === 'DNP') {
         prob = 0.50;
-        factors.push('Missed Wed–Fri practices with persistent illness; true game-time decision (~50% NFL active rate)');
+        factors.push(`Missed ${d1Short}–${d3Short} practices with persistent illness; true game-time decision (~50% NFL active rate)`);
       } else {
         prob = 0.62;
-        factors.push('Missed Friday practice with illness (team isolation/recovery protocol; ~60–70% NFL active rate pending pre-game hydration)');
+        factors.push(`Missed ${d3Long} practice with illness (team isolation/recovery protocol; ~60–70% NFL active rate pending pre-game hydration)`);
       }
     } else {
       if (thu === 'FP') {
         prob = 0.94;
-        factors.push('Logged Full Participation (FP) on Thursday following illness');
+        factors.push(`Logged Full Participation (FP) on ${d2Long} following illness`);
       } else if (thu === 'DNP' && (wed === 'LP' || wed === 'FP' || wed === 'NONE')) {
         prob = 0.74;
         factors.push(
           wed === 'NONE'
-            ? 'Added Thursday DNP with illness (team isolation/recovery protocol with 72h to kickoff; ~70–78% NFL play rate)'
-            : 'Missed Thursday practice with illness (team isolation/recovery protocol with 72h to kickoff; ~70–78% NFL play rate)'
+            ? `Added ${d2Long} DNP with illness (team isolation/recovery protocol with ${d2HoursToKo}h to kickoff; ~70–78% NFL play rate)`
+            : `Missed ${d2Long} practice with illness (team isolation/recovery protocol with ${d2HoursToKo}h to kickoff; ~70–78% NFL play rate)`
         );
       } else if (thu === 'LP' && wed === 'FP') {
         prob = 0.80;
-        factors.push('Mid-week illness downgrade (Wed FP -> Thu LP); high historical NFL play rate');
+        factors.push(`Mid-week illness downgrade (${d1Short} FP -> ${d2Short} LP); high historical NFL play rate`);
       } else if (thu === 'LP' && wed === 'DNP') {
         prob = 0.88;
-        factors.push('Positive illness recovery ramp (Wed DNP -> Thu LP)');
+        factors.push(`Positive illness recovery ramp (${d1Short} DNP -> ${d2Short} LP)`);
       } else if (thu === 'LP') {
         prob = 0.86;
-        factors.push('Thursday Limited Participation (LP) with illness');
+        factors.push(`${d2Long} Limited Participation (LP) with illness`);
       } else if (wed === 'DNP' && thu === 'DNP') {
         prob = 0.68;
-        factors.push('Consecutive Wed/Thu illness DNPs; awaiting Friday clearance with 72h recovery window');
+        factors.push(`Consecutive ${d1Short}/${d2Short} illness DNPs; awaiting ${d3Long} clearance with ${d2HoursToKo}h recovery window`);
       } else if (wed === 'FP' && thu === 'NONE') {
         prob = 0.94;
-        factors.push('Full Participation (FP) logged on Wednesday despite illness');
+        factors.push(`Full Participation (FP) logged on ${d1Long} despite illness`);
       } else if (wed === 'LP' && thu === 'NONE') {
         prob = 0.86;
-        factors.push('Wednesday Limited Participation (LP) with illness');
+        factors.push(`${d1Long} Limited Participation (LP) with illness`);
       } else if (wed === 'DNP' && thu === 'NONE') {
         prob = 0.80;
-        factors.push('Wednesday illness DNP (rest/isolation); high historical NFL play rate with 4 days until kickoff');
+        factors.push(`${d1Long} illness DNP (rest/isolation); high historical NFL play rate with ${d1LeadDays} days until kickoff`);
       } else {
         prob = 0.84;
         factors.push('Listed with illness ahead of practice week; strong historical NFL active rate');
@@ -5985,7 +6108,7 @@ export function computePlayerPlayProbability(input = {}) {
       factors.push('Multi-week illness absence (missed prior game); elevated systemic recovery caution');
     }
   } else {
-    // Derive base from Wed/Thu/Fri practice progression (including trajectory directionality & multi-game absence ramps)
+    // Derive base from Day-1/Day-2/Day-3 practice progression (including trajectory directionality & multi-game absence ramps)
     const missedCntLabel = consecutiveMissedGames > 1 ? `${consecutiveMissedGames}-game` : 'prior-game';
     const priorAdj = (effQPlayRate - 0.78) * 0.35;
     const hasCombinedRestTag =
@@ -6002,14 +6125,14 @@ export function computePlayerPlayProbability(input = {}) {
     if (statusRaw === 'questionable') {
       if (isLowSnapDepth) {
         prob = missedPriorGame ? 0.60 : 0.68;
-        factors.push('Friday Full Participation (FP) with Questionable tag (depth/rotational active risk)');
+        factors.push(`${d3Long} Full Participation (FP) with Questionable tag (depth/rotational active risk)`);
       } else {
         prob = Math.min(0.90, (missedPriorGame ? 0.82 : 0.87) + priorAdj * 0.4);
-        factors.push('Logged Full Participation (FP) on Friday while carrying official Questionable tag');
+        factors.push(`Logged Full Participation (FP) on ${d3Long} while carrying official Questionable tag`);
       }
     } else {
       prob = 0.93;
-      factors.push('Logged Full Participation (FP) on Friday');
+      factors.push(`Logged Full Participation (FP) on ${d3Long}`);
     }
   } else if (fri === 'LP') {
     if (wed === 'DNP' && thu === 'DNP') {
@@ -6023,7 +6146,7 @@ export function computePlayerPlayProbability(input = {}) {
       } else if (isPracticeSkipperOutlier || managedChronicPlayThroughStreak >= 2) {
         prob = Math.min(0.84, 0.66 + priorAdj + (managedChronicPlayThroughStreak >= 2 ? 0.05 : 0));
         factors.push(
-          `Veteran/outlier DNP/DNP/LP ramp (${name || 'Veteran'} routinely skips Wed–Thu and suits up after Friday LP)`
+          `Veteran/outlier DNP/DNP/LP ramp (${name || 'Veteran'} routinely skips ${d1Short}–${d2Short} and suits up after ${d3Long} LP)`
         );
       } else {
         prob = 0.56 + priorAdj * 0.5;
@@ -6031,15 +6154,15 @@ export function computePlayerPlayProbability(input = {}) {
       }
     } else if (wed === 'FP' || thu === 'FP') {
       prob = Math.max(0.35, effQPlayRate - 0.14);
-      factors.push('Late-week practice downgrade (FP earlier in week -> Friday LP); elevated flare-up caution');
+      factors.push(`Late-week practice downgrade (FP earlier in week -> ${d3Long} LP); elevated flare-up caution`);
     } else if (wed === 'NONE' && thu === 'NONE' && isActiveHealthyBaselineAddition) {
       prob = Math.max(0.50, effQPlayRate - 0.12);
       factors.push(
-        `Late-week injury addition (added Friday Limited after clean Wed–Thu; base prior ${Math.round(effQPlayRate * 100)}%)`
+        `Late-week injury addition (added ${d3Long} Limited after clean ${d1Short}–${d2Short}; base prior ${Math.round(effQPlayRate * 100)}%)`
       );
     } else if (wed === 'NONE' && thu === 'LP' && isActiveHealthyBaselineAddition) {
       prob = Math.max(0.56, effQPlayRate - 0.04);
-      factors.push('Consecutive Thu/Fri Limited (LP -> LP) following mid-week Thursday injury addition');
+      factors.push(`Consecutive ${d2Short}/${d3Short} Limited (LP -> LP) following mid-week ${d2Long} injury addition`);
     } else if (wed === 'DNP' && thu === 'LP') {
       if (missedPriorGame) {
         const baseTwoLp =
@@ -6052,14 +6175,14 @@ export function computePlayerPlayProbability(input = {}) {
               : 0.72;
         prob = baseTwoLp + priorAdj;
         factors.push(
-          `Consecutive Thu/Fri Limited (Wed DNP -> Thu LP -> Fri LP) following ${missedCntLabel} absence${
+          `Consecutive ${d2Short}/${d3Short} Limited (${d1Short} DNP -> ${d2Short} LP -> ${d3Short} LP) following ${missedCntLabel} absence${
             priorWeekPracticed === false ? ' without prior practice' : ''
           }`
         );
       } else {
         prob = Math.min(0.89, effQPlayRate + 0.03);
         factors.push(
-          `Positive upward rehab ramp (Wed DNP -> Thu LP -> Fri LP; base prior ${Math.round(effQPlayRate * 100)}%)`
+          `Positive upward rehab ramp (${d1Short} DNP -> ${d2Short} LP -> ${d3Short} LP; base prior ${Math.round(effQPlayRate * 100)}%)`
         );
       }
     } else {
@@ -6069,14 +6192,14 @@ export function computePlayerPlayProbability(input = {}) {
             ? Math.max(0.64, effQPlayRate - (consecutiveMissedGames >= 2 ? 0.07 : 0.04))
             : Math.max(0.58, (consecutiveMissedGames >= 2 ? 0.68 : 0.72) + priorAdj);
         factors.push(
-          `Friday Limited (LP) following ${missedCntLabel} absence${
+          `${d3Long} Limited (LP) following ${missedCntLabel} absence${
             priorWeekPracticed === false ? ' without prior practice' : ''
           } (base prior ${Math.round(effQPlayRate * 100)}%)`
         );
       } else {
         prob = effQPlayRate;
         factors.push(
-          `Friday Limited (LP) — anchored to player Questionable play prior (${Math.round(effQPlayRate * 100)}%)`
+          `${d3Long} Limited (LP) — anchored to player Questionable play prior (${Math.round(effQPlayRate * 100)}%)`
         );
       }
     }
@@ -6090,11 +6213,11 @@ export function computePlayerPlayProbability(input = {}) {
   } else if (fri === 'DNP') {
     if (wed === 'DNP_REST' && thu === 'LP') {
       prob = 0.32;
-      factors.push('Held out of Friday practice (DNP) with injury after Thursday Limited session');
+      factors.push(`Held out of ${d3Long} practice (DNP) with injury after ${d2Long} Limited session`);
     } else if (wed === 'LP' || thu === 'LP' || wed === 'FP' || thu === 'FP') {
       hasMidweekSetbackToFriDnp = true;
       prob = 0.16;
-      factors.push('Mid-week setback alert: downgraded to Friday DNP after practicing earlier in week');
+      factors.push(`Mid-week setback alert: downgraded to ${d3Long} DNP after practicing earlier in week`);
     } else if (
       wed === 'NONE' &&
       thu === 'NONE' &&
@@ -6102,66 +6225,66 @@ export function computePlayerPlayProbability(input = {}) {
       !Boolean(input.fridayOnlyReport)
     ) {
       prob = 0.22;
-      factors.push('Late-week injury addition (added Friday DNP after clean Wed–Thu; ~75–80% NFL inactive rate)');
+      factors.push(`Late-week injury addition (added ${d3Long} DNP after clean ${d1Short}–${d2Short}; ~75–80% NFL inactive rate)`);
     } else if (friIsEstimated && statusRaw === 'questionable') {
       prob = missedPriorGame
         ? 0.28 + priorAdj * 0.35
         : isPracticeSkipperOutlier || managedChronicPlayThroughStreak >= 2
           ? 0.50 + priorAdj * 0.35
           : 0.36 + priorAdj * 0.35;
-      factors.push('Provisional Friday estimate (Est DNP) with Questionable tag — official club report pending');
+      factors.push(`Provisional ${d3Long} estimate (Est DNP) with Questionable tag — official club report pending`);
     } else if (statusRaw === 'questionable') {
       const isSoftTissueInj = SOFT_TISSUE_KEYWORDS.some(k => injuryLower.includes(k));
       const isFullWeekZeroPractice = wed === 'DNP' && thu === 'DNP';
       if (missedPriorGame) {
         prob = (isSoftTissueInj ? 0.22 : 0.30) + priorAdj * 0.35;
-        factors.push('Official Questionable tag despite Friday DNP following prior-game absence (~22–36% NFL active rate)');
+        factors.push(`Official Questionable tag despite ${d3Long} DNP following prior-game absence (~22–36% NFL active rate)`);
       } else if (isPracticeSkipperOutlier || managedChronicPlayThroughStreak >= 2) {
         prob = Math.min(0.56, 0.46 + priorAdj * 0.4 + (managedChronicPlayThroughStreak >= 2 ? 0.04 : 0));
         factors.push(
-          'Official Questionable tag despite Friday DNP (veteran practice-skipper / 46.7% NFL Questionable+Fri-DNP active rate)'
+          `Official Questionable tag despite ${d3Long} DNP (veteran practice-skipper / 46.7% NFL Questionable+Day-3 DNP active rate)`
         );
       } else if (isSoftTissueInj && isFullWeekZeroPractice) {
         prob = 0.19 + priorAdj * 0.25;
         factors.push('Full-week DNP (DNP/DNP/DNP) with acute soft-tissue injury — elevated game-day caution (~14–22% NFL active rate)');
       } else if (isSoftTissueInj) {
         prob = 0.28 + priorAdj * 0.3;
-        factors.push('Official Questionable tag despite Friday DNP with soft-tissue injury (2026 NFL empirical active rate ~26.3%)');
+        factors.push(`Official Questionable tag despite ${d3Long} DNP with soft-tissue injury (2026 NFL empirical active rate ~26.3%)`);
       } else {
         prob = (isLowSnapDepth ? 0.38 : 0.46) + priorAdj * 0.4;
-        factors.push('Official Questionable tag despite Friday DNP (2026 NFL empirical active rate ~51–58% for non-soft-tissue)');
+        factors.push(`Official Questionable tag despite ${d3Long} DNP (2026 NFL empirical active rate ~51–58% for non-soft-tissue)`);
       }
     } else {
       prob = 0.10;
       factors.push('DNP across entire practice week without Questionable clearance');
     }
   } else {
-    // Mid-week or Early-week pre-practice (before Friday report is finalized)
+    // Mid-week or Early-week pre-practice (before Day 3 final report is finalized)
     if (thu === 'FP') {
       prob = 0.92;
-      factors.push('Logged Full Participation (FP) on Thursday');
+      factors.push(`Logged Full Participation (FP) on ${d2Long}`);
     } else if (thu === 'DNP' && (wed === 'LP' || wed === 'FP')) {
       if (wedIsEstimated && (sustainedInLastGame || exitedPriorGameWithoutReturn)) {
         prob = 0.30;
         factors.push(
-          'Did not practice on Day 2 following prior-game injury (earlier Day 1 participation was unconfirmed/estimated)'
+          `Did not practice on ${d2Long} following prior-game injury (earlier ${d1Long} participation was unconfirmed/estimated)`
         );
       } else {
         prob = 0.34;
-        factors.push('Mid-week setback alert: downgraded to Thursday DNP after practicing Wednesday');
+        factors.push(`Mid-week setback alert: downgraded to ${d2Long} DNP after practicing ${d1Long}`);
       }
     } else if (thu === 'DNP' && wed === 'NONE' && isActiveHealthyBaselineAddition) {
       prob = 0.34;
-      factors.push('Mid-week injury addition (added Thursday DNP after clean Wednesday); elevated game-day risk');
+      factors.push(`Mid-week injury addition (added ${d2Long} DNP after clean ${d1Long}); elevated game-day risk`);
     } else if (thu === 'LP' && wed === 'FP') {
       prob = Math.max(0.46, effQPlayRate - 0.14);
-      factors.push('Mid-week downgrade (Wed FP -> Thu LP); monitoring Friday clearance');
+      factors.push(`Mid-week downgrade (${d1Short} FP -> ${d2Short} LP); monitoring ${d3Long} clearance`);
     } else if (thu === 'LP' && wed === 'DNP') {
       if (prior.isVeteranRestHabitual && !missedPriorGame) {
         prob = 0.85;
-        factors.push('Expected veteran ramp-up (Wed maintenance -> Thu LP)');
+        factors.push(`Expected veteran ramp-up (${d1Short} maintenance -> ${d2Short} LP)`);
       } else if (missedPriorGame) {
-        // Returning from multi-game absence with a single Thu LP after Wed DNP still requires 24h Friday load response check!
+        // Returning from multi-game absence with a single Day-2 LP after Day-1 DNP still requires 24h Day-3 load response check!
         const firstLpBase =
           priorWeekPracticed === true
             ? consecutiveMissedGames >= 2
@@ -6174,20 +6297,20 @@ export function computePlayerPlayProbability(input = {}) {
                 : 0.62;
         prob = firstLpBase + priorAdj;
         factors.push(
-          `First Limited session (Wed DNP -> Thu LP) following ${missedCntLabel} absence${
+          `First Limited session (${d1Short} DNP -> ${d2Short} LP) following ${missedCntLabel} absence${
             priorWeekPracticed === false ? ' without prior practice' : ''
-          } — awaiting Friday load response`
+          } — awaiting ${d3Long} load response`
         );
       } else {
         prob = Math.min(0.84, effQPlayRate - 0.02);
         factors.push(
-          `Positive upward rehab ramp (Wed DNP -> Thu LP; player prior ${Math.round(effQPlayRate * 100)}%)`
+          `Positive upward rehab ramp (${d1Short} DNP -> ${d2Short} LP; player prior ${Math.round(effQPlayRate * 100)}%)`
         );
       }
     } else if (thu === 'LP' && wed === 'NONE' && isActiveHealthyBaselineAddition) {
       prob = Math.max(0.56, effQPlayRate - 0.08);
       factors.push(
-        `Mid-week injury addition (added Thursday Limited after clean Wednesday; awaiting Friday response)`
+        `Mid-week injury addition (added ${d2Long} Limited after clean ${d1Long}; awaiting ${d3Long} response)`
       );
     } else if (thu === 'LP') {
         if (missedPriorGame) {
@@ -6210,13 +6333,13 @@ export function computePlayerPlayProbability(input = {}) {
           prob = thuLpBase + priorAdj;
           factors.push(
             wed === 'LP'
-              ? `Consecutive Wed/Thu Limited (LP -> LP) following ${missedCntLabel} absence`
-              : `Thursday Limited Participation (LP) following ${missedCntLabel} absence — awaiting Friday response`
+              ? `Consecutive ${d1Short}/${d2Short} Limited (LP -> LP) following ${missedCntLabel} absence`
+              : `${d2Long} Limited Participation (LP) following ${missedCntLabel} absence — awaiting ${d3Long} response`
           );
         } else {
           prob = effQPlayRate;
           factors.push(
-            `Thursday Limited Participation (LP); player toughness prior = ${Math.round(effQPlayRate * 100)}%`
+            `${d2Long} Limited Participation (LP); player toughness prior = ${Math.round(effQPlayRate * 100)}%`
           );
         }
       } else if (wed === 'DNP' && thu === 'DNP') {
@@ -6228,12 +6351,12 @@ export function computePlayerPlayProbability(input = {}) {
             : 0.30;
         factors.push(
           isPracticeSkipperOutlier && !missedPriorGame
-            ? 'Consecutive Wed/Thu DNPs (habitual veteran Wed/Thu rest profile — awaiting Friday practice)'
-            : 'Consecutive Wed/Thu DNPs'
+            ? `Consecutive ${d1Short}/${d2Short} DNPs (habitual veteran ${d1Short}/${d2Short} rest profile — awaiting ${d3Long} practice)`
+            : `Consecutive ${d1Short}/${d2Short} DNPs`
         );
       } else if (wed === 'FP' && thu === 'NONE') {
         prob = 0.91;
-        factors.push('Full Participation (FP) logged on Wednesday');
+        factors.push(`Full Participation (FP) logged on ${d1Long}`);
       } else if (wed === 'LP' && thu === 'NONE') {
         if (missedPriorGame) {
           prob =
@@ -6241,7 +6364,7 @@ export function computePlayerPlayProbability(input = {}) {
               ? Math.max(0.68, effQPlayRate - (consecutiveMissedGames >= 2 ? 0.05 : 0.03))
               : (consecutiveMissedGames >= 2 ? 0.66 : 0.70) + priorAdj;
           factors.push(
-            `Returned to Limited Participation (LP) on Wednesday following ${missedCntLabel} absence`
+            `Returned to Limited Participation (LP) on ${d1Long} following ${missedCntLabel} absence`
           );
         } else if (exitedPriorGameWithoutReturn) {
           prob = wedIsEstimated
@@ -6264,29 +6387,29 @@ export function computePlayerPlayProbability(input = {}) {
         } else if (wedIsEstimated && statusRaw === 'questionable') {
           prob = Math.min(0.84, effQPlayRate);
           factors.push(
-            `Estimated Day-1 Limited Participation (LP); player toughness prior = ${Math.round(effQPlayRate * 100)}%`
+            `Estimated ${d1Long} Limited Participation (LP); player toughness prior = ${Math.round(effQPlayRate * 100)}%`
           );
         } else {
           prob = effQPlayRate;
           factors.push(
-            `Wednesday Limited Participation (LP); player toughness prior = ${Math.round(effQPlayRate * 100)}%`
+            `${d1Long} Limited Participation (LP); player toughness prior = ${Math.round(effQPlayRate * 100)}%`
           );
         }
       } else if (wed === 'DNP' && thu === 'NONE') {
         if (missedPriorGame) {
           prob = 0.28 + (effQPlayRate - 0.78) * 0.25;
-          factors.push('Did Not Participate (DNP) on Wednesday; remains sidelined from practice');
+          factors.push(`Did Not Participate (DNP) on ${d1Long}; remains sidelined from practice`);
         } else if (hasCombinedRestTag) {
           prob = prior.isVeteranRestHabitual && !sustainedInLastGame ? 0.64 : 0.56;
           factors.push(
-            `Did Not Participate (DNP) on Wednesday with combined medical + veteran rest tag (${injuryType}); awaiting Thursday participation`
+            `Did Not Participate (DNP) on ${d1Long} with combined medical + veteran rest tag (${injuryType}); awaiting ${d2Long} participation`
           );
         } else if (prior.isVeteranRestHabitual && !sustainedInLastGame) {
           prob = 0.56;
-          factors.push('Did Not Participate (DNP) on Wednesday (veteran maintenance profile, awaiting Thursday workload)');
+          factors.push(`Did Not Participate (DNP) on ${d1Long} (veteran maintenance profile, awaiting ${d2Long} workload)`);
         } else {
           prob = 0.36 + (effQPlayRate - 0.78) * 0.35;
-          factors.push('Did Not Participate (DNP) on Wednesday');
+          factors.push(`Did Not Participate (DNP) on ${d1Long}`);
         }
         if (Boolean(input.hasSideFieldRehab) || SIDE_FIELD_REHAB_OBSERVATION_RE.test(beatNote)) {
           prob += 0.03;
@@ -6295,10 +6418,10 @@ export function computePlayerPlayProbability(input = {}) {
       } else if (wed === 'DNP_REST' && thu === 'NONE') {
         prob = prior.isVeteranRestHabitual && !missedPriorGame ? 0.68 : 0.58;
         factors.push(
-          `Wednesday rest/non-participation alongside active medical tag (${injuryType || statusRaw || 'reported'}); awaiting Thursday participation`
+          `${d1Long} rest/non-participation alongside active medical tag (${injuryType || statusRaw || 'reported'}); awaiting ${d2Long} participation`
         );
       } else if ((statusRaw === 'questionable' || isIrReturnQuestionable) && !hasObservedPracticeThisWeek) {
-        // Early-week pre-practice rollover (Mon/Tue/Wed AM before first practice report):
+        // Early-week pre-practice rollover (before Day 1 practice report):
         // Calibrated to 2024–2026 NFL empirical next-game rates (Missed + Prior DNP = 33.7%; Missed + Prior LP/FP = 51.8%–67%; Active Day-to-Day = 74%–82%)
         if (!isIrReturnQuestionable && missedPriorGame) {
           if (priorWeekPracticed === true) {
@@ -6308,18 +6431,18 @@ export function computePlayerPlayProbability(input = {}) {
             const missedCnt = Math.max(1, consecutiveMissedGames || 1);
             prob = (missedCnt >= 2 ? 0.48 : 0.44) + (effQPlayRate - 0.78) * 0.35;
             factors.push(
-              `Missed ${missedCnt > 1 ? `${missedCnt} consecutive games` : 'prior game'} without practice participation — awaiting Wednesday report`
+              `Missed ${missedCnt > 1 ? `${missedCnt} consecutive games` : 'prior game'} without practice participation — awaiting ${d1Long} report`
             );
           }
         } else if (!isIrReturnQuestionable && exitedPriorGameWithoutReturn) {
           prob = Math.min(0.74, effQPlayRate - 0.08);
           factors.push(
-            'Exited prior game with injury and did not return — awaiting Wednesday practice evaluation'
+            `Exited prior game with injury and did not return — awaiting ${d1Long} practice evaluation`
           );
         } else if (!isIrReturnQuestionable && sustainedInLastGame) {
           prob = Math.min(0.82, effQPlayRate - 0.04);
           factors.push(
-            `Active in prior game; day-to-day evaluation ahead of Wednesday practice (base prior ${Math.round(effQPlayRate * 100)}%)`
+            `Active in prior game; day-to-day evaluation ahead of ${d1Long} practice (base prior ${Math.round(effQPlayRate * 100)}%)`
           );
         } else {
           prob = effQPlayRate;
@@ -6491,31 +6614,37 @@ export function computePlayerPlayProbability(input = {}) {
     }
     const textStr = String(obsText || '');
     const koMsCheck = input.kickoffIso ? Date.parse(input.kickoffIso) : NaN;
+    const d1WordRe = new RegExp(`\\b${d1Long}\\b`, 'i');
+    const d2WordRe = new RegExp(`\\b${d2Long}\\b`, 'i');
+    const d3WordRe = new RegExp(`\\b${d3Long}\\b`, 'i');
+    const d2OrD3OrTodayRe = new RegExp(`\\b(?:${d2Long}|${d3Long}|today)\\b`, 'i');
+    const d1OrD2Re = new RegExp(`\\b(?:${d1Long}|${d2Long})\\b`, 'i');
+    const d3OrTodayRe = new RegExp(`\\b(?:${d3Long}|today)\\b`, 'i');
     if (wed === 'DNP' && thu === 'NONE') {
-      if (/\bwednesday\b/i.test(textStr) && !/\b(?:thursday|friday|today)\b/i.test(textStr)) {
+      if (d1WordRe.test(textStr) && !d2OrD3OrTodayRe.test(textStr)) {
         return false;
       }
       if (Number.isFinite(koMsCheck) && Number.isFinite(obsMs) && obsMs > 0) {
-        const koPt = extractPtDayMeta(koMsCheck);
+        const koSched = resolveGameKickoffDayMeta(koMsCheck);
         const obsPt = extractPtDayMeta(obsMs);
-        const leadDays = getPracticeReportLeadDays(koPt.weekday);
-        const wedDayIndex = koPt.dayIndex - leadDays;
-        return obsPt.dayIndex > wedDayIndex || /\bthursday\b/i.test(textStr);
+        const leadDays = getPracticeReportLeadDays(koSched.weekday);
+        const day1Index = koSched.dayIndex - leadDays;
+        return obsPt.dayIndex > day1Index || d2WordRe.test(textStr);
       }
       return true;
     }
     if (thu === 'DNP' && (fri === 'NONE' || (fri === 'DNP' && friIsEstimated))) {
-      if (/\b(?:wednesday|thursday)\b/i.test(textStr) && !/\b(?:friday|today)\b/i.test(textStr)) {
+      if (d1OrD2Re.test(textStr) && !d3OrTodayRe.test(textStr)) {
         return false;
       }
       if (Number.isFinite(koMsCheck) && Number.isFinite(obsMs) && obsMs > 0) {
-        const koPt = extractPtDayMeta(koMsCheck);
+        const koSched = resolveGameKickoffDayMeta(koMsCheck);
         const obsPt = extractPtDayMeta(obsMs);
-        const leadDays = getPracticeReportLeadDays(koPt.weekday);
-        const thuDayIndex = koPt.dayIndex - (leadDays - 1);
-        return obsPt.dayIndex > thuDayIndex || /\bfriday\b/i.test(textStr);
+        const leadDays = getPracticeReportLeadDays(koSched.weekday);
+        const day2Index = koSched.dayIndex - (leadDays - 1);
+        return obsPt.dayIndex > day2Index || d3WordRe.test(textStr);
       }
-      return /\bfriday\b/i.test(textStr);
+      return d3WordRe.test(textStr);
     }
     return false;
   };
@@ -6598,7 +6727,7 @@ export function computePlayerPlayProbability(input = {}) {
     } else if (newsSig.signalType === 'UNLIKELY_WEDNESDAY_PRACTICE' && !hasObservedPracticeThisWeek) {
       const blend = Math.min(0.78, conf * 0.85);
       prob = Math.min(prob, prob * (1 - blend) + 0.24 * blend);
-      factors.push(`Early-week update (${srcLabel}): unlikely to practice Wednesday / questionable at best`);
+      factors.push(`Early-week update (${srcLabel}): unlikely to practice ${d1Long} / questionable at best`);
     } else if (newsSig.signalType === 'OBSERVED_PRACTICE_RETURN' && !hasObservedPracticeThisWeek) {
       const lpTarget = Math.max(0.64, prior.questionablePlayRate - (missedPriorGame ? 0.08 : 0.02));
       const blend = Math.min(0.88, conf * 0.92);
@@ -6626,7 +6755,7 @@ export function computePlayerPlayProbability(input = {}) {
       if (returnTarget > prob) {
         prob = prob * (1 - blend) + returnTarget * blend;
       }
-      factors.push(`Coaching/beat update (${srcLabel}): expected back at practice Wednesday (pending Wed–Fri workload)`);
+      factors.push(`Coaching/beat update (${srcLabel}): expected back at practice ${d1Long} (pending ${d1Short}–${d3Short} workload)`);
     } else if (newsSig.signalType === 'EXPECTED_TO_PLAY') {
       const corroboratedHighConf = conf >= 0.65 && fri !== 'DNP' && statusRaw !== 'doubtful';
       const targetCap = statusRaw === 'questionable' ? (corroboratedHighConf ? 0.88 : 0.84) : 0.88;
@@ -6673,7 +6802,7 @@ export function computePlayerPlayProbability(input = {}) {
       }
     } else if (newsSig.signalType === 'DAY_TO_DAY' && !hasObservedPracticeThisWeek) {
       prob = Math.min(0.82, Math.max(prob, 0.70 + (prior.questionablePlayRate - 0.78) * 0.55));
-      factors.push(`Coaching update (${srcLabel}): considered day-to-day ahead of Wednesday practice`);
+      factors.push(`Coaching update (${srcLabel}): considered day-to-day ahead of ${d1Long} practice`);
     }
   } else if (hasNegativePlayConsensusSignal(beatNote)) {
     prob = Math.min(prob, 0.20);
@@ -6683,7 +6812,7 @@ export function computePlayerPlayProbability(input = {}) {
     factors.push('Beat trend: trending downward / setback caution ahead of game');
   } else if (!hasObservedPracticeThisWeek && hasNegativePracticeExpectationSignal(beatNote)) {
     prob = Math.min(prob, 0.30);
-    factors.push('Early-week beat note: unlikely to practice Wednesday / questionable at best');
+    factors.push(`Early-week beat note: unlikely to practice ${d1Long} / questionable at best`);
   } else if (
     beatNote.includes('questionable at best') ||
     (!hasObservedPracticeThisWeek &&
@@ -6693,7 +6822,7 @@ export function computePlayerPlayProbability(input = {}) {
     factors.push('Has not yet returned to practice following multi-week injury absence');
   } else if (!hasObservedPracticeThisWeek && hasExpectedPracticeReturnSignal(beatNote, input.currentWeek)) {
     prob = Math.max(prob, Math.min(0.62, prob + 0.16));
-    factors.push('Coaching/beat note: expected back at practice Wednesday (pending Wed–Fri workload)');
+    factors.push(`Coaching/beat note: expected back at practice ${d1Long} (pending ${d1Short}–${d3Short} workload)`);
   } else if (beatNote.includes('game-time decision') || beatNote.includes('50-50')) {
     prob = Math.max(0.42, Math.min(0.64, prob));
     factors.push('Coaching/beat note: true pre-game warmup decision');
@@ -8544,7 +8673,7 @@ export function reconcileRosterAndHealthWithNews(appData = {}, { nowMs = Date.no
       const bestLeadNote = wirePrac?.latestNote || newsSig.leadClause || '';
       const hasStalePregameClearanceComment =
         Boolean(p.health.sustainedInLastGame) &&
-        /\b(?:is active for (?:sunday|monday|thursday|saturday)|given the green light to play|cleared by medical staff to play)\b/i.test(
+        /\b(?:is active for (?:sunday|monday|tuesday|wednesday|thursday|friday|saturday)|given the green light to play|cleared by medical staff to play)\b/i.test(
           `${p.health.shortComment || ''} ${p.health.longComment || ''}`
         );
       if ((isBareStatusPlaceholderComment(p.health.longComment) || hasStalePregameClearanceComment) && bestLeadNote) {
@@ -8606,7 +8735,7 @@ export function reconcileRosterAndHealthWithNews(appData = {}, { nowMs = Date.no
         const noteForModel =
           isEarlyPrePractice && rawStatusLower !== 'out'
             ? combinedComment.replace(
-                /\b(is inactive|was inactive|officially inactive|ruled out|will not play|won't play|is out for|will miss (?:his |a )?[a-z0-9 -]*(?:game|contest|matchup|tilt|clash)|missing (?:a |his )?[a-z0-9 -]*(?:game|contest|matchup|tilt|clash)|miss(?:ing)? (?:sunday|monday|thursday|saturday)'?s?|inactive (?:sunday|monday|thursday|saturday)|inactive for (?:sunday|monday|thursday|saturday))\b/gi,
+                /\b(is inactive|was inactive|officially inactive|ruled out|will not play|won't play|is out for|will miss (?:his |a )?[a-z0-9 -]*(?:game|contest|matchup|tilt|clash)|missing (?:a |his )?[a-z0-9 -]*(?:game|contest|matchup|tilt|clash)|miss(?:ing)? (?:sunday|monday|tuesday|wednesday|thursday|friday|saturday)'?s?|inactive (?:sunday|monday|tuesday|wednesday|thursday|friday|saturday)|inactive for (?:sunday|monday|tuesday|wednesday|thursday|friday|saturday))\b/gi,
                 'sidelined previously'
               )
             : combinedComment;
@@ -8706,10 +8835,10 @@ export function reconcileRosterAndHealthWithNews(appData = {}, { nowMs = Date.no
     const koMs = upcomingKickoffIso ? Date.parse(upcomingKickoffIso) : NaN;
     const isCalendarBeforePractice = (() => {
       if (!Number.isFinite(koMs) || nowMs >= koMs) return false;
-      const koPt = extractPtDayMeta(koMs);
+      const koSched = resolveGameKickoffDayMeta(koMs);
       const nowPt = extractPtDayMeta(nowMs);
-      const leadDays = getPracticeReportLeadDays(koPt.weekday);
-      const diff = koPt.dayIndex - nowPt.dayIndex;
+      const leadDays = getPracticeReportLeadDays(koSched.weekday);
+      const diff = koSched.dayIndex - nowPt.dayIndex;
       if (diff > leadDays) return true;
       if (diff === leadDays) return nowPt.minutesOfDay < 12 * 60 + 15;
       return false;
@@ -9201,7 +9330,7 @@ export function reconcileRosterAndHealthWithNews(appData = {}, { nowMs = Date.no
           const oppNoteForModel =
             isOppEarlyPre && stClean.toLowerCase() !== 'out'
               ? oppCombinedNote.replace(
-                  /\b(is inactive|was inactive|officially inactive|ruled out|will not play|won't play|is out for|will miss (?:his |a )?[a-z0-9 -]*(?:game|contest|matchup|tilt|clash)|missing (?:a |his )?[a-z0-9 -]*(?:game|contest|matchup|tilt|clash)|miss(?:ing)? (?:sunday|monday|thursday|saturday)'?s?|inactive (?:sunday|monday|thursday|saturday)|inactive for (?:sunday|monday|thursday|saturday))\b/gi,
+                  /\b(is inactive|was inactive|officially inactive|ruled out|will not play|won't play|is out for|will miss (?:his |a )?[a-z0-9 -]*(?:game|contest|matchup|tilt|clash)|missing (?:a |his )?[a-z0-9 -]*(?:game|contest|matchup|tilt|clash)|miss(?:ing)? (?:sunday|monday|tuesday|wednesday|thursday|friday|saturday)'?s?|inactive (?:sunday|monday|tuesday|wednesday|thursday|friday|saturday)|inactive for (?:sunday|monday|tuesday|wednesday|thursday|friday|saturday))\b/gi,
                   'sidelined previously'
                 )
               : oppCombinedNote;
@@ -9307,6 +9436,8 @@ export function reconcileRosterAndHealthWithNews(appData = {}, { nowMs = Date.no
           thu: newThu,
           fri: newFri,
           beatNote: candSig.leadClause || '',
+          kickoffIso: upcomingKickoffIso,
+          nowMs,
           currentWeek,
           rosterPlayerNames: oppPlayerNames,
           corroboratedNewsSignal: candSig
@@ -10079,13 +10210,13 @@ const NON_MEDICAL_FOOTBALL_IDIOM_STRIP_RE =
   /\b(?:injury[- ](?:plagued|riddled|depleted|decimated|ravaged|hit|marred)|massive\s+injury\s+wave|injury\s+(?:wave|bug|front|luck|crisis|woes)|despite\s+(?:a\s+(?:carousel|rash|string|wave)\s+of\s+[^.!?]{0,45})?\binjur(?:y|ies)\b|(?:carousel|group|corps|room)\s+of\s+(?:receivers|wideouts|linemen|corners|backs)[^.!?]{0,45}\binjur\w*|without\s+(?:any\s+|another\s+)?(?:massive\s+)?injur\w*|keep\s+(?:them|him|her|players|veterans|starters|everyone)\s+healthy|(?:get|stay|remain|getting|staying|keeping)\s+healthy|emerged\s+relatively\s+healthy|seemed\s+like\s+he\s+was\s+hurt[\s\S]{0,75}assuming\s+not|discuss\s+[^.!?]{0,45}\binjuries\b|had\s+the\s+same\s+injury\s+last\s+(?:season|year)|leaned\s+his\s+(?:left\s+|right\s+)?shoulder\s+into|over\s+his\s+(?:left\s+|right\s+)?shoulder|chip\s+on\s+his\s+shoulder|took\s+a\s+knee|taking\s+a\s+knee|on\s+one\s+knee|fumble\s+recover\w*|recover\s+an\s+onside\s+kick|clear(?:ed|s|ing)?\s+the\s+(?:path|pocket|lane|way)|elevat(?:e|ed|ing)\s+his\s+(?:game|play)|(?:era|regime|front\s+office|dynasty|partnership|window)\s+looks?\s+good\s+to\s+go|good\s+to\s+go\s+into\s+(?:the\s+)?20\d\ds|(?:heartfelt\s+)?messages?\s+for\s+injured\b|(?:thoughts|prayers|support|wishes)\s+(?:for|with)\s+injured\b)\b/gi;
 
 const INJURY_NEWS_TOPIC_RELEVANCE_RE =
-  /(?:\(\s*(?:back|lower\s+back|upper\s+back|lower[- ]leg|upper[- ]leg|right\s+leg|left\s+leg|leg|fibula|tibia|shin|foot|hip|neck|hand|knee|ankle|shoulder|rib|ribs|calf|quad|quadriceps|groin|adductor|wrist|thumb|elbow|toe|pectoral|pec|oblique|collarbone|clavicle|concussion|illness)\s*\)|\b(?:injur(?:y|ed|ies)|(?:limited|full|non-?|did\s+not|didn['’]?t|no|missed|missing|return(?:ed|ing)?\s+to|back\s+(?:at|in|to|on\s+the)|at\s+today['’]?s|in\s+(?:wednesday|thursday|friday|today)['’]?s)\s*(?:practice[d]?|practicing|participant|participation|session|walk-?through)|participat(?:e|ed|ing|ion)\s+in\s+(?:[\w' -]{0,18}\s+)?practice|walk-?through\s+but\s+not\s+practice|practice\s+(?:report|window|status|participation)|not\s+participating|full\s+go|(?:good|ready)\s+to\s+(?:go|play)|expected\s+to\s+(?:play|suit\s+up|miss|be\s+activated)|on\s+track\s+to\s+(?:play|suit\s+up|be\s+activated)|plan(?:s|ning)?\s+to\s+play|set\s+to\s+play|game-time\s+decision|no\s+(?:official\s+)?injury\s+designation|without\s+an?\s+(?:official\s+)?(?:injury\s+)?designation|side\s*lines?\s+with\s+trainers|spotted\s+(?:running|sprinting|working|jogging|cutting|throwing)|side\s+field|rehab\s+field|rehab(?:bing)?|working\s+with\s+trainers|walked\s+off\s+with\s+trainers|examined\s+by\s+trainers|(?:trainers|medical\s+staff)\s+(?:are\s+)?(?:out|rushing|attending|tending|checking|looking\s+at|examining|surrounding|working\s+on)|being\s+tended\s+to|tended\s+to\s+by\s+trainers|medical\s+attention|non-contact|walking\s+boot|air\s*cast|in\s+a\s+cast|cast\s+on\s+his|crutches|splint\b|immobiliz\w*|towel\s+over\s+his\s+head|brace|observer|(?:headed|going|went|walked|limped|helped|carted|taken|escorted)\s+(?:off\s+)?(?:to\s+the\s+locker\s+room|(?:into|to|down)\s+the\s+tunnel)|carted(?:\s+(?:off|away|to|from|into|down|back))?|(?:onto|on|into)\s+(?:a|the)\s+(?:medical\s+)?cart|loaded\s+onto\s+(?:a|the)\s+(?:medical\s+)?cart|cart\s+(?:is\s+)?(?:coming|comes|came|rolling|rolled|heading|headed)?\s*out|(?:bringing|brought|bring|calling|called|motion(?:ed|ing)?|wav(?:ed|ing)?)\s+(?:out\s+the\s+|for\s+the\s+)cart|medical\s+cart|medical\s+tent|blue\s+tent|being\s+evaluated|evaluated\s+for|being\s+checked|(?:down|staying\s+down|remained\s+down|still\s+down)\s+on\s+(?:the\s+)?(?:field|turf|grass)|went\s+down\s+(?:hard|clutching|grabbing|holding|with|on\s+the\s+play|after\s+getting\s+rolled)|rolled\s+up\s+on|(?:grabbing|clutching)\s+(?:at\s+)?his\s+(?:right\s+|left\s+|lower\s+|upper\s+)?(?:leg|ankle|knee|foot|shoulder|arm|wrist|hand|hip|back|rib|ribs)|in\s+(?:a\s+lot\s+of\s+|visible\s+|significant\s+)?pain|gruesome\s+(?:[a-z-]+\s+)?injur\w*|season-ending|\bmri\b|x-rays?|ct\s+scan|surgery|surgical|(?:passed|failed)\s+(?:his|a|the)\s+physical|concussion|protocol|hamstring|achilles|tendinitis|ankle|high-ankle|meniscus|\bmcl\b|\bpcl\b|\bacl\b|turf\s+toe|lower[- ]leg\b|upper[- ]leg\b|(?:right\s+|left\s+)?leg\s+(?:injur\w*|fracture|break|cast|splint|brace|wrap|issue|pain|soreness|strain|rolled|trapped|deformed)|fibula|tibia|shin\b|collarbone|clavicle|broken\s+(?:leg|ankle|foot|arm|collarbone|rib|ribs|wrist|hand|thumb|finger|bone|fibula|tibia)|(?:lower\s+|upper\s+)?back\s+(?:injur\w*|spasms?|tightness|issue|pain|strain)|left\s+with\s+(?:his|a|an|the(?:\s+same)?)\s+(?:lower\s+|upper\s+)?back|foot\s+(?:injur\w*|sprain|fracture|issue|pain)|battled\s+a\s+bad\s+(?:foot|ankle|knee|leg|back|shoulder|hamstring|hip|hand|wrist)|fresh\s+off\s+a\s+(?:hamstring|ankle|knee|leg|groin|calf|shoulder|back|foot|concussion)|(?:were|was|is|been|still|playing|already|got)\s+hurt\b|hurt\s+(?:his|your)\s+(?:shoulder|back|ankle|knee|leg|foot|hamstring|groin|calf|hand|wrist|neck|hip|elbow|rib|ribs)|shoulder\s+(?:injur\w*|sprain|strain|harness|brace|surgery|issue|soreness)|knee\s+(?:injur\w*|sprain|brace|surgery|swelling|soreness|issue)|groin|adductor|calf|quadriceps|quad\s+(?:injur\w*|strain|contusion|issue)|hip\s+(?:injur\w*|pointer|flexor|issue|strain)|oblique|pectoral|ribs?\s+(?:injur\w*|fracture|cartilage|issue)|wrist\s+(?:injur\w*|sprain|fracture|cast|brace|issue)|hand\s+(?:injur\w*|fracture|surgery|cast)|thumb\s+(?:injur\w*|sprain|fracture|surgery)|neck\s+(?:injur\w*|stinger|spasms?|issue)|elbow\s+(?:injur\w*|sprain|brace|issue)|illness|sprain\w*|strain\w*|tear|torn|fracture[d]?|dislocated|day[-\s]+to[-\s]+day|week[-\s]+to[-\s]+week|questionable|doubtful|ruled\s+out|downgraded\s+to\s+out|out\s+for\s+(?:the\s+(?:rest|remainder|game|night|day|season|year)|tonight|today)|done\s+for\s+(?:the\s+)?(?:game|night|day|season|year)|(?:left|exited)\s+(?:the|tonight['’]?s|sunday['’]?s|monday['’]?s|thursday['’]?s|saturday['’]?s|today['’]?s)\s+(?:game|contest|matchup)|inactives?|injured\s+reserve|\bir\b|\bpup\b|21-day|designated\s+(?:for|to)\s+return|activated\s+from|setback|aggravat\w*|fully\s+heals?\b|heal(?:ing|ed)\b|act(?:ing)?\s+up\s+again|recovery\s+(?:is\s+progressing|from|timeline|process)|['’]s\s+recovery\b|recuperat\w*|return(?:ed|ing)?\s+(?:from\s+(?:an?\s+|his\s+)?(?:injur\w*|ir\b|achilles|hamstring|ankle|knee|leg)|to\s+(?:action|the\s+field|(?:the\s+|sunday['’]?s\s+|monday['’]?s\s+|thursday['’]?s\s+|saturday['’]?s\s+)?game))|unable\s+to\s+finish\s+(?:[\w' -]{0,16}\s+)?game|did(?:n['’]?t|\s+not)\s+return|will\s+not\s+return|won['’]?t\s+return|shaken\s+up|limped\s+off|limping\s+off|helped\s+off|sidelined|capped\s+session)\b)/i;
+  /(?:\(\s*(?:back|lower\s+back|upper\s+back|lower[- ]leg|upper[- ]leg|right\s+leg|left\s+leg|leg|fibula|tibia|shin|foot|hip|neck|hand|knee|ankle|shoulder|rib|ribs|calf|quad|quadriceps|groin|adductor|wrist|thumb|elbow|toe|pectoral|pec|oblique|collarbone|clavicle|concussion|illness)\s*\)|\b(?:injur(?:y|ed|ies)|(?:limited|full|non-?|did\s+not|didn['’]?t|no|missed|missing|return(?:ed|ing)?\s+to|back\s+(?:at|in|to|on\s+the)|at\s+today['’]?s|in\s+(?:sunday|monday|tuesday|wednesday|thursday|friday|saturday|today)['’]?s)\s*(?:practice[d]?|practicing|participant|participation|session|walk-?through)|participat(?:e|ed|ing|ion)\s+in\s+(?:[\w' -]{0,18}\s+)?practice|walk-?through\s+but\s+not\s+practice|practice\s+(?:report|window|status|participation)|not\s+participating|full\s+go|(?:good|ready)\s+to\s+(?:go|play)|expected\s+to\s+(?:play|suit\s+up|miss|be\s+activated)|on\s+track\s+to\s+(?:play|suit\s+up|be\s+activated)|plan(?:s|ning)?\s+to\s+play|set\s+to\s+play|game-time\s+decision|no\s+(?:official\s+)?injury\s+designation|without\s+an?\s+(?:official\s+)?(?:injury\s+)?designation|side\s*lines?\s+with\s+trainers|spotted\s+(?:running|sprinting|working|jogging|cutting|throwing)|side\s+field|rehab\s+field|rehab(?:bing)?|working\s+with\s+trainers|walked\s+off\s+with\s+trainers|examined\s+by\s+trainers|(?:trainers|medical\s+staff)\s+(?:are\s+)?(?:out|rushing|attending|tending|checking|looking\s+at|examining|surrounding|working\s+on)|being\s+tended\s+to|tended\s+to\s+by\s+trainers|medical\s+attention|non-contact|walking\s+boot|air\s*cast|in\s+a\s+cast|cast\s+on\s+his|crutches|splint\b|immobiliz\w*|towel\s+over\s+his\s+head|brace|observer|(?:headed|going|went|walked|limped|helped|carted|taken|escorted)\s+(?:off\s+)?(?:to\s+the\s+locker\s+room|(?:into|to|down)\s+the\s+tunnel)|carted(?:\s+(?:off|away|to|from|into|down|back))?|(?:onto|on|into)\s+(?:a|the)\s+(?:medical\s+)?cart|loaded\s+onto\s+(?:a|the)\s+(?:medical\s+)?cart|cart\s+(?:is\s+)?(?:coming|comes|came|rolling|rolled|heading|headed)?\s*out|(?:bringing|brought|bring|calling|called|motion(?:ed|ing)?|wav(?:ed|ing)?)\s+(?:out\s+the\s+|for\s+the\s+)cart|medical\s+cart|medical\s+tent|blue\s+tent|being\s+evaluated|evaluated\s+for|being\s+checked|(?:down|staying\s+down|remained\s+down|still\s+down)\s+on\s+(?:the\s+)?(?:field|turf|grass)|went\s+down\s+(?:hard|clutching|grabbing|holding|with|on\s+the\s+play|after\s+getting\s+rolled)|rolled\s+up\s+on|(?:grabbing|clutching)\s+(?:at\s+)?his\s+(?:right\s+|left\s+|lower\s+|upper\s+)?(?:leg|ankle|knee|foot|shoulder|arm|wrist|hand|hip|back|rib|ribs)|in\s+(?:a\s+lot\s+of\s+|visible\s+|significant\s+)?pain|gruesome\s+(?:[a-z-]+\s+)?injur\w*|season-ending|\bmri\b|x-rays?|ct\s+scan|surgery|surgical|(?:passed|failed)\s+(?:his|a|the)\s+physical|concussion|protocol|hamstring|achilles|tendinitis|ankle|high-ankle|meniscus|\bmcl\b|\bpcl\b|\bacl\b|turf\s+toe|lower[- ]leg\b|upper[- ]leg\b|(?:right\s+|left\s+)?leg\s+(?:injur\w*|fracture|break|cast|splint|brace|wrap|issue|pain|soreness|strain|rolled|trapped|deformed)|fibula|tibia|shin\b|collarbone|clavicle|broken\s+(?:leg|ankle|foot|arm|collarbone|rib|ribs|wrist|hand|thumb|finger|bone|fibula|tibia)|(?:lower\s+|upper\s+)?back\s+(?:injur\w*|spasms?|tightness|issue|pain|strain)|left\s+with\s+(?:his|a|an|the(?:\s+same)?)\s+(?:lower\s+|upper\s+)?back|foot\s+(?:injur\w*|sprain|fracture|issue|pain)|battled\s+a\s+bad\s+(?:foot|ankle|knee|leg|back|shoulder|hamstring|hip|hand|wrist)|fresh\s+off\s+a\s+(?:hamstring|ankle|knee|leg|groin|calf|shoulder|back|foot|concussion)|(?:were|was|is|been|still|playing|already|got)\s+hurt\b|hurt\s+(?:his|your)\s+(?:shoulder|back|ankle|knee|leg|foot|hamstring|groin|calf|hand|wrist|neck|hip|elbow|rib|ribs)|shoulder\s+(?:injur\w*|sprain|strain|harness|brace|surgery|issue|soreness)|knee\s+(?:injur\w*|sprain|brace|surgery|swelling|soreness|issue)|groin|adductor|calf|quadriceps|quad\s+(?:injur\w*|strain|contusion|issue)|hip\s+(?:injur\w*|pointer|flexor|issue|strain)|oblique|pectoral|ribs?\s+(?:injur\w*|fracture|cartilage|issue)|wrist\s+(?:injur\w*|sprain|fracture|cast|brace|issue)|hand\s+(?:injur\w*|fracture|surgery|cast)|thumb\s+(?:injur\w*|sprain|fracture|surgery)|neck\s+(?:injur\w*|stinger|spasms?|issue)|elbow\s+(?:injur\w*|sprain|brace|issue)|illness|sprain\w*|strain\w*|tear|torn|fracture[d]?|dislocated|day[-\s]+to[-\s]+day|week[-\s]+to[-\s]+week|questionable|doubtful|ruled\s+out|downgraded\s+to\s+out|out\s+for\s+(?:the\s+(?:rest|remainder|game|night|day|season|year)|tonight|today)|done\s+for\s+(?:the\s+)?(?:game|night|day|season|year)|(?:left|exited)\s+(?:the|tonight['’]?s|sunday['’]?s|monday['’]?s|tuesday['’]?s|wednesday['’]?s|thursday['’]?s|friday['’]?s|saturday['’]?s|today['’]?s)\s+(?:game|contest|matchup)|inactives?|injured\s+reserve|\bir\b|\bpup\b|21-day|designated\s+(?:for|to)\s+return|activated\s+from|setback|aggravat\w*|fully\s+heals?\b|heal(?:ing|ed)\b|act(?:ing)?\s+up\s+again|recovery\s+(?:is\s+progressing|from|timeline|process)|['’]s\s+recovery\b|recuperat\w*|return(?:ed|ing)?\s+(?:from\s+(?:an?\s+|his\s+)?(?:injur\w*|ir\b|achilles|hamstring|ankle|knee|leg)|to\s+(?:action|the\s+field|(?:the\s+|sunday['’]?s\s+|monday['’]?s\s+|tuesday['’]?s\s+|wednesday['’]?s\s+|thursday['’]?s\s+|friday['’]?s\s+|saturday['’]?s\s+)?game))|unable\s+to\s+finish\s+(?:[\w' -]{0,16}\s+)?game|did(?:n['’]?t|\s+not)\s+return|will\s+not\s+return|won['’]?t\s+return|shaken\s+up|limped\s+off|limping\s+off|helped\s+off|sidelined|capped\s+session)\b)/i;
 
 function sanitizeTextForPlayerHealthCheck(text = '') {
   return String(text || '')
     .replace(/\|\s*(?:practice|injury)\s+report\b[^.!?\n]*/gi, ' ')
     .replace(
-      /\b(?:released|announced|issued|shared|published|posted)\s+(?:their|the)\s+(?:latest\s+|official\s+|final\s+|weekly\s+|wednesday['’]?s?\s+|thursday['’]?s?\s+|friday['’]?s?\s+)?(?:injury|practice)\s+(?:updates?|reports?)\b/gi,
+      /\b(?:released|announced|issued|shared|published|posted)\s+(?:their|the)\s+(?:latest\s+|official\s+|final\s+|weekly\s+|sunday['’]?s?\s+|monday['’]?s?\s+|tuesday['’]?s?\s+|wednesday['’]?s?\s+|thursday['’]?s?\s+|friday['’]?s?\s+|saturday['’]?s?\s+)?(?:injury|practice)\s+(?:updates?|reports?)\b/gi,
       ' '
     )
     .replace(NON_MEDICAL_FOOTBALL_IDIOM_STRIP_RE, ' ');
@@ -10107,7 +10238,7 @@ const PLAYER_LONG_TERM_OR_IR_TIMELINE_RE =
   /\b(injured\s+reserve|\bir\b|21-day|practice\s+window|designate[sd]?\s+[\s\S]{0,28}return|season-ending|out\s+for\s+(?:the\s+)?(?:rest\s+of\s+(?:the\s+)?)?(?:\d{4}\s+)?season|done\s+for\s+the\s+(?:season|year)|air\s*cast|fibula|tibia|surgery|surgical|torn\s+(?:acl|achilles|pectoral|meniscus|patellar)|fracture|broken|out\s+(?:multiple|several|[2-9]|two|three|four)\s+weeks|miss\s+(?:multiple|several|[2-9]|two|three|four)\s+weeks|high-ankle\s+sprain)\b/i;
 
 const COMPLETED_GAME_AVAILABILITY_BLURB_RE =
-  /\b(won['’]?t\s+play|will\s+not\s+play|ruled\s+out|expected\s+to\s+play|game-time\s+decision|inactives?\b|officially\s+(?:active|inactive)|declared\s+inactive|among\s+.*inactives|before\s+[a-z]+\s+game|game\s+status\s+vs\.?\s+[a-z]{2,12}|still\s+missing\s+starters|did\s+not\s+practice|didn['’]?t\s+practice|doesn['’]?t\s+practice|not\s+practicing|not\s+seen\s+at\s+(?:#?[a-z0-9]+\s+)?practice|seen\s+but\s+not\s+part(?:i)?cipating|pre\s+practice\s+report|participation\s+report|no\s+practice|did\s+not\s+participate\s+in\s+(?:wednesday|thursday|friday|today)['’]?s?\s+practice|limited\s+(?:in|at)\s+(?:wednesday|thursday|friday|today)['’]?s?\s+practice|observer\s+for\s+(?:wednesday|thursday|friday)['’]?s?\s+session|ahead\s+of\s+(?:sunday|monday|thursday|saturday|week\s+\d+)['’]?s?\s*(?:game|tilt|matchup|contest|clash)?|ahead\s+of\s+(?:sunday|monday|thursday|saturday)['’]?s?\s+game\s+(?:at|against|vs\.?)|ahead\s+of\s+(?:sunday['’]?s\s+)?[a-z]+\s+game|available\s+for\s+(?:sunday|monday|thursday|saturday)['’]?s?\s+(?:game|tilt|matchup|contest)|questionable\s+for\s+(?:sunday|monday|thursday|saturday)|doubtful\s+for\s+(?:sunday|monday|thursday|saturday)|ruled\s+out\s+for\s+(?:sunday|monday|thursday|saturday)|suit\s+up\s+(?:sunday|monday|thursday|saturday|versus|vs\.?|against)|(?:good|ready|confident[\s\S]{0,45}good)\s+to\s+(?:go|play)|in\s+order\s+to\s+play|hinting\s+at\s+some\s+good\s+news|continue\s+to\s+miss\s+practice|miss\s+second\s+consecutive\s+practice)\b/i;
+  /\b(won['’]?t\s+play|will\s+not\s+play|ruled\s+out|expected\s+to\s+play|game-time\s+decision|inactives?\b|officially\s+(?:active|inactive)|declared\s+inactive|among\s+.*inactives|before\s+[a-z]+\s+game|game\s+status\s+vs\.?\s+[a-z]{2,12}|still\s+missing\s+starters|did\s+not\s+practice|didn['’]?t\s+practice|doesn['’]?t\s+practice|not\s+practicing|not\s+seen\s+at\s+(?:#?[a-z0-9]+\s+)?practice|seen\s+but\s+not\s+part(?:i)?cipating|pre\s+practice\s+report|participation\s+report|no\s+practice|did\s+not\s+participate\s+in\s+(?:sunday|monday|tuesday|wednesday|thursday|friday|saturday|today)['’]?s?\s+practice|limited\s+(?:in|at)\s+(?:sunday|monday|tuesday|wednesday|thursday|friday|saturday|today)['’]?s?\s+practice|observer\s+for\s+(?:sunday|monday|tuesday|wednesday|thursday|friday|saturday)['’]?s?\s+session|ahead\s+of\s+(?:sunday|monday|tuesday|wednesday|thursday|friday|saturday|week\s+\d+)['’]?s?\s*(?:game|tilt|matchup|contest|clash)?|ahead\s+of\s+(?:sunday|monday|tuesday|wednesday|thursday|friday|saturday)['’]?s?\s+game\s+(?:at|against|vs\.?)|ahead\s+of\s+(?:sunday['’]?s\s+)?[a-z]+\s+game|available\s+for\s+(?:sunday|monday|tuesday|wednesday|thursday|friday|saturday)['’]?s?\s+(?:game|tilt|matchup|contest)|questionable\s+for\s+(?:sunday|monday|tuesday|wednesday|thursday|friday|saturday)|doubtful\s+for\s+(?:sunday|monday|tuesday|wednesday|thursday|friday|saturday)|ruled\s+out\s+for\s+(?:sunday|monday|tuesday|wednesday|thursday|friday|saturday)|suit\s+up\s+(?:sunday|monday|tuesday|wednesday|thursday|friday|saturday|versus|vs\.?|against)|(?:good|ready|confident[\s\S]{0,45}good)\s+to\s+(?:go|play)|in\s+order\s+to\s+play|hinting\s+at\s+some\s+good\s+news|continue\s+to\s+miss\s+practice|miss\s+second\s+consecutive\s+practice)\b/i;
 
 const PRIOR_WEEK_SIDELINE_TENT_RE =
   /\b(questionable\s+to\s+return|doubtful\s+to\s+return|will\s+not\s+return|no\s+announced\s+injury\s+yet|into\s+the\s+blue\s+tent|blue\s+medical\s+tent|medical\s+tent|limping\s+towards\s+the\s+bench|sitting\s+on\s+the\s+bench)\b/i;
@@ -10653,22 +10784,30 @@ export function computeInjuryNewsRankScore(
         ? -4
         : 2;
 
-  // 7. Superseded Earlier-Practice-Day & Pre-Practice Expectation Penalties
+  // 7. Superseded Earlier-Practice-Day & Pre-Practice Expectation Penalties (kickoff-day-aware: Sun W/T/F, Thu M/T/W, Mon T/F/S, Fri/Sat T/W/T, Wed S/M/T)
   const friLogged = Boolean(player.health?.fri && player.health.fri !== '-');
   const thuLogged = Boolean(player.health?.thu && player.health.thu !== '-');
-  const citesOnlyWedOrThuPractice =
-    /\b(?:wednesday|thursday)(?:['’]s)?\s+(?:practice|session|injury\s+report)|(?:in|at|for|missed|during)\s+(?:wednesday|thursday)(?:['’]s)?\s+(?:practice|session)|two\s+more\s+opportunities\s+to\s+practice\b/i.test(
-      fullBody
-    ) && !/\bfriday\b/i.test(fullBody);
-  const citesOnlyWedPractice =
-    /\bwednesday(?:['’]s)?\s+(?:practice|session|injury\s+report)|(?:in|at|for|missed|during)\s+wednesday(?:['’]s)?\s+(?:practice|session)|two\s+more\s+opportunities\s+to\s+practice\b/i.test(
-      fullBody
-    ) && !/\b(?:thursday|friday)\b/i.test(fullBody);
+  const upcomingKoForRank =
+    ctx?.appData?.scheduleMatchup?.upcomingMatchup?.kickoffIso ||
+    ctx?.appData?.scheduleMatchup?.upcomingMatchup?.dateIso ||
+    '';
+  const rankDayCols = resolvePracticeDayColumnLabels(upcomingKoForRank);
+  const [rDay1, rDay2, rDay3] = rankDayCols.long.map(w => w.toLowerCase());
+  const citesOnlyDay1OrDay2Practice =
+    new RegExp(
+      `\\b(?:${rDay1}|${rDay2})(?:['’]s)?\\s+(?:practice|session|injury\\s+report)|(?:in|at|for|missed|during)\\s+(?:${rDay1}|${rDay2})(?:['’]s)?\\s+(?:practice|session)|two\\s+more\\s+opportunities\\s+to\\s+practice\\b`,
+      'i'
+    ).test(fullBody) && !new RegExp(`\\b${rDay3}\\b`, 'i').test(fullBody);
+  const citesOnlyDay1Practice =
+    new RegExp(
+      `\\b${rDay1}(?:['’]s)?\\s+(?:practice|session|injury\\s+report)|(?:in|at|for|missed|during)\\s+${rDay1}(?:['’]s)?\\s+(?:practice|session)|two\\s+more\\s+opportunities\\s+to\\s+practice\\b`,
+      'i'
+    ).test(fullBody) && !new RegExp(`\\b(?:${rDay2}|${rDay3})\\b`, 'i').test(fullBody);
 
   let supersededPenalty = 0;
-  if (friLogged && ageHours > 18 && citesOnlyWedOrThuPractice) {
+  if (friLogged && ageHours > 18 && citesOnlyDay1OrDay2Practice) {
     supersededPenalty = -30;
-  } else if (thuLogged && ageHours > 16 && citesOnlyWedPractice) {
+  } else if (thuLogged && ageHours > 16 && citesOnlyDay1Practice) {
     supersededPenalty = -26;
   } else if (
     hasObservedPracticeThisWeek &&

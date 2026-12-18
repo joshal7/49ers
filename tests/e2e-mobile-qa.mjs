@@ -663,7 +663,43 @@ With **Brandon Aiyuk** on season-ending IR and **Mike Evans** rehabbing on IR, K
       }
 
       const contentType = mime[path.extname(fullPath).toLowerCase()] || 'application/octet-stream';
-      const buf = fs.readFileSync(fullPath);
+      let buf = fs.readFileSync(fullPath);
+
+      // Keep baseline static `schedule-matchup.json` out of accidental live-game/elevation wall-clock collisions
+      // when E2E runs during a real NFL kickoff window (e.g. TNF/SNF/MNF); game-day E2E tests inject their own clock/fixture.
+      if (/data\/teams\/[^/]+\/schedule-matchup\.json$/i.test(rel)) {
+        try {
+          const parsedSm = JSON.parse(buf.toString('utf8'));
+          const nowMs = Date.now();
+          let shifted = false;
+          const shiftIfColliding = iso => {
+            const ms = iso ? Date.parse(iso) : NaN;
+            if (!Number.isFinite(ms)) return iso;
+            if (ms >= nowMs - 10 * 3_600_000 && ms <= nowMs + 26 * 3_600_000) {
+              shifted = true;
+              return new Date(nowMs + 72 * 3_600_000).toISOString();
+            }
+            return iso;
+          };
+          if (Array.isArray(parsedSm.schedule)) {
+            for (const g of parsedSm.schedule) {
+              if (g && !g.completed && g.dateIso) {
+                g.dateIso = shiftIfColliding(g.dateIso);
+              }
+            }
+          }
+          if (parsedSm.upcomingMatchup && !parsedSm.upcomingMatchup.completed) {
+            if (parsedSm.upcomingMatchup.dateIso) {
+              parsedSm.upcomingMatchup.dateIso = shiftIfColliding(parsedSm.upcomingMatchup.dateIso);
+            }
+            if (parsedSm.upcomingMatchup.kickoffIso) {
+              parsedSm.upcomingMatchup.kickoffIso = shiftIfColliding(parsedSm.upcomingMatchup.kickoffIso);
+            }
+          }
+          if (shifted) buf = Buffer.from(JSON.stringify(parsedSm), 'utf8');
+        } catch {}
+      }
+
       const range = req.headers.range;
 
       if (range && /^bytes=\d*-\d*$/.test(range)) {

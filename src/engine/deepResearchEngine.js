@@ -885,7 +885,7 @@ export function buildNotebookLmPodcastScript({
     speaker: 'Marcus',
     text: solo
       ? `Bottom line for ${teamBrand}: watch snap distribution, early-down efficiency, and how ${coaches.hc} and ${coaches.gm} balance win-now execution with that 2027 cap horizon. Thanks for listening to ${teamBrand}.`
-      : `That's the whole puzzle—balancing Sunday execution at ${rec} with smart long-term cap and health discipline. Great breakdown as always, Elena, and thanks for tuning in to ${teamBrand}.`
+      : `That's the whole puzzle—balancing game-day execution at ${rec} with smart long-term cap and health discipline. Great breakdown as always, Elena, and thanks for tuning in to ${teamBrand}.`
   };
 
   const closingWords = countWords(closingTurn.text);

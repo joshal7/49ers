@@ -1840,7 +1840,7 @@ export default {
       const allowAiFallback = url.searchParams.get('aiFallback') === '1';
       const oppAbbr = teams.find(t => t !== 'SF') || '';
 
-      const kvKey = `gameday_inact_v3:${seasonYear}:wk${week || 'cur'}:${teams.join('-')}`;
+      const kvKey = `gameday_inact_v4:${seasonYear}:wk${week || 'cur'}:${teams.join('-')}`;
       const cachedInact = await env.SHARED_CACHE?.get(kvKey, 'json');
       if (
         cachedInact &&
@@ -1910,43 +1910,57 @@ export default {
         })
       );
 
+      const normKeyForEmQb = nm =>
+        String(nm || '')
+          .normalize('NFD')
+          .replace(/[\u0300-\u036f]/g, '')
+          .toLowerCase()
+          .replace(/\b(jr|sr|ii|iii|iv|v)\b\.?/g, '')
+          .replace(/[^a-z0-9]/g, '');
+
       let sfList = [];
       let sfActiveNames = [];
+      let sfActivePlayerIds = [];
       let sfEmergencyQbNames = [];
       let sfSourceRank = 0;
       let sfSourceLabel = 'RotoWire NFL Inactives';
+      let sfSourceUrl = 'https://www.rotowire.com/football/inactives.php';
       if (clubParsedByTeam.SF?.inactives?.length >= 3) {
         sfList = clubParsedByTeam.SF.inactives;
+        sfActiveNames = Array.isArray(clubParsedByTeam.SF.activeNames) ? [...clubParsedByTeam.SF.activeNames] : [];
         sfEmergencyQbNames = clubParsedByTeam.SF.inactives
-          .filter(p => clubParsedByTeam.SF.emergencyQbKeys?.has(String(p.name || '').toLowerCase().replace(/[^a-z0-9]/g, '')))
+          .filter(p => clubParsedByTeam.SF.emergencyQbKeys?.has(normKeyForEmQb(p.name)))
           .map(p => p.name);
         sfSourceRank = 4;
         sfSourceLabel = '49ers.com Official';
+        sfSourceUrl = sourceUrlByTeam.SF || sfSourceUrl;
       } else if ((rwByTeam.SF || []).length >= 3) {
         sfList = rwByTeam.SF;
         sfSourceRank = 3;
-        sfSourceLabel = sourceUrlByTeam.SF ? '49ers.com Official' : 'RotoWire NFL Inactives';
+        sfSourceLabel = 'RotoWire NFL Inactives';
       }
 
       let oppList = [];
       let oppActiveNames = [];
+      let oppActivePlayerIds = [];
       let oppEmergencyQbNames = [];
       let oppSourceRank = 0;
       let oppSourceLabel = 'RotoWire NFL Inactives';
+      let oppSourceUrl = 'https://www.rotowire.com/football/inactives.php';
       if (oppAbbr) {
         if (clubParsedByTeam[oppAbbr]?.inactives?.length >= 3) {
           oppList = clubParsedByTeam[oppAbbr].inactives;
+          oppActiveNames = Array.isArray(clubParsedByTeam[oppAbbr].activeNames) ? [...clubParsedByTeam[oppAbbr].activeNames] : [];
           oppEmergencyQbNames = clubParsedByTeam[oppAbbr].inactives
-            .filter(p =>
-              clubParsedByTeam[oppAbbr].emergencyQbKeys?.has(String(p.name || '').toLowerCase().replace(/[^a-z0-9]/g, ''))
-            )
+            .filter(p => clubParsedByTeam[oppAbbr].emergencyQbKeys?.has(normKeyForEmQb(p.name)))
             .map(p => p.name);
           oppSourceRank = 4;
           oppSourceLabel = `${oppAbbr} Official`;
+          oppSourceUrl = sourceUrlByTeam[oppAbbr] || oppSourceUrl;
         } else if ((rwByTeam[oppAbbr] || []).length >= 3) {
           oppList = rwByTeam[oppAbbr];
           oppSourceRank = 3;
-          oppSourceLabel = sourceUrlByTeam[oppAbbr] ? `${oppAbbr} Official` : 'RotoWire NFL Inactives';
+          oppSourceLabel = 'RotoWire NFL Inactives';
         }
       }
 
@@ -1961,25 +1975,43 @@ export default {
               const eUrl = `https://sports.core.api.espn.com/v2/sports/football/leagues/nfl/events/${encodeURIComponent(gameId)}/competitions/${encodeURIComponent(gameId)}/competitors/${tid}/roster`;
               const eRes = await fetch(eUrl, {
                 headers: { 'User-Agent': '49ersFaithfulEdge/1.0' },
-                signal: AbortSignal.timeout(2200)
+                signal: AbortSignal.timeout(2500)
               });
               if (!eRes.ok) return;
               const eJson = await eRes.json();
               const parsed = parseEspnCoreEventRosterInactives(eJson, []);
               if (parsed.officialPosted) {
                 if (abbr === 'SF') {
-                  if (parsed.activeNames?.length >= 44) sfActiveNames = parsed.activeNames;
-                  if (sfList.length < 3) {
+                  if (parsed.activePlayerIds?.length >= 44) {
+                    sfActivePlayerIds = Array.from(new Set([...sfActivePlayerIds, ...parsed.activePlayerIds]));
+                  }
+                  if (parsed.activeNames?.length >= 44) {
+                    sfActiveNames = Array.from(new Set([...sfActiveNames, ...parsed.activeNames]));
+                  }
+                  const canUpgrade =
+                    (!parsed.usedDidNotPlayMode && (sfList.length < 3 || sfSourceRank < 4)) ||
+                    (parsed.usedDidNotPlayMode && sfList.length < 3 && parsed.activePlayerIds?.length >= 44);
+                  if (canUpgrade) {
                     sfList = parsed.inactives;
-                    sfSourceRank = 3;
+                    sfSourceRank = 3.5;
                     sfSourceLabel = 'ESPN Official Game Roster';
+                    sfSourceUrl = 'https://www.espn.com/nfl/team/injuries/_/name/sf';
                   }
                 } else if (abbr === oppAbbr) {
-                  if (parsed.activeNames?.length >= 44) oppActiveNames = parsed.activeNames;
-                  if (oppList.length < 3) {
+                  if (parsed.activePlayerIds?.length >= 44) {
+                    oppActivePlayerIds = Array.from(new Set([...oppActivePlayerIds, ...parsed.activePlayerIds]));
+                  }
+                  if (parsed.activeNames?.length >= 44) {
+                    oppActiveNames = Array.from(new Set([...oppActiveNames, ...parsed.activeNames]));
+                  }
+                  const canUpgrade =
+                    (!parsed.usedDidNotPlayMode && (oppList.length < 3 || oppSourceRank < 4)) ||
+                    (parsed.usedDidNotPlayMode && oppList.length < 3 && parsed.activePlayerIds?.length >= 44);
+                  if (canUpgrade) {
                     oppList = parsed.inactives;
-                    oppSourceRank = 3;
+                    oppSourceRank = 3.5;
                     oppSourceLabel = 'ESPN Official Game Roster';
+                    oppSourceUrl = `https://www.espn.com/nfl/team/injuries/_/name/${oppAbbr.toLowerCase()}`;
                   }
                 }
               }
@@ -2071,8 +2103,9 @@ export default {
           sourceRank: sfSourceRank,
           inactives: sfList,
           activeNames: sfActiveNames,
+          activePlayerIds: sfActivePlayerIds,
           emergencyQbNames: sfEmergencyQbNames,
-          sourceUrl: sourceUrlByTeam.SF || 'https://www.rotowire.com/football/inactives.php',
+          sourceUrl: sfSourceUrl,
           sourceLabel: sfSourceLabel
         },
         opp: oppAbbr
@@ -2082,8 +2115,9 @@ export default {
               sourceRank: oppSourceRank,
               inactives: oppList,
               activeNames: oppActiveNames,
+              activePlayerIds: oppActivePlayerIds,
               emergencyQbNames: oppEmergencyQbNames,
-              sourceUrl: sourceUrlByTeam[oppAbbr] || 'https://www.rotowire.com/football/inactives.php',
+              sourceUrl: oppSourceUrl,
               sourceLabel: oppSourceLabel
             }
           : null

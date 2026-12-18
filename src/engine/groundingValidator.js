@@ -10,6 +10,7 @@ import {
   buildAuthoritativePlayoffAndScheduleContext,
   classifyAnalysisQuestionIntent
 } from './playoffTiebreakerContext.js';
+import { resolvePracticeDayColumnLabels } from './injuryProbabilityModel.js';
 
 function normPlayerKey(name = '') {
   return String(name || '')
@@ -881,11 +882,17 @@ export function buildAuthoritativeLiveContextSnapshot(appData = {}, { compactFor
     )
     .join('; ');
 
+  const snapDayCols = resolvePracticeDayColumnLabels(
+    appData?.scheduleMatchup?.upcomingMatchup?.kickoffIso ||
+      appData?.scheduleMatchup?.upcomingMatchup?.dateIso ||
+      ''
+  );
+  const snapPracTag = snapDayCols.full.join('/');
   const injuryLines = practiceReport
     .slice(0, 16)
     .map(
       p =>
-        `  - ${p.name} (${p.position}): ${p.gameStatus} [${p.injuryType}] • Practice ${p.wed}/${p.thu}/${p.fri} • Play Odds ${p.playBadgeLabel}`
+        `  - ${p.name} (${p.position}): ${p.gameStatus} [${p.injuryType}] • Practice (${snapPracTag}) ${p.wed}/${p.thu}/${p.fri} • Play Odds ${p.playBadgeLabel}`
     )
     .join('\n');
 
@@ -941,7 +948,7 @@ export function buildAuthoritativeLiveContextSnapshot(appData = {}, { compactFor
       : `COACHING STAFF: HC ${coaches.hc} | OC ${coaches.oc} | DC ${coaches.dc}${coaches.gm ? ` | GM ${coaches.gm}` : ''}`;
 
   const schedCtx = buildPromptScheduleAndRecordsLines(appData, team);
-  const preGameNoiseWireRe = /\b(injury\s+report|inactive|active\s+for\s+(?:sunday|monday|thursday)|ruled\s+out(?!\s+for\s+(?:the\s+)?(?:\d{4}\s+)?season)|questionable|doubtful|how\s+to\s+watch|tv\s+channel|keys\s+to\s+(?:victory|beat)|score\s+prediction|bold\s+prediction|game\s+preview|matchup\s+preview|betting\s+odds|point\s+spread)\b/i;
+  const preGameNoiseWireRe = /\b(injury\s+report|inactive|active\s+for\s+(?:sunday|monday|tuesday|wednesday|thursday|friday|saturday)|ruled\s+out(?!\s+for\s+(?:the\s+)?(?:\d{4}\s+)?season)|questionable|doubtful|how\s+to\s+watch|tv\s+channel|keys\s+to\s+(?:victory|beat)|score\s+prediction|bold\s+prediction|game\s+preview|matchup\s+preview|betting\s+odds|point\s+spread)\b/i;
   const filteredWire = rawStream
     .filter(item => {
       if (!item) return false;
@@ -1284,8 +1291,11 @@ function buildExternalTeamsPreconditionedBlock(
     const pr = Array.isArray(b.health?.practiceReport) ? b.health.practiceReport : [];
     const ir = Array.isArray(b.health?.irAndReserveTracker) ? b.health.irAndReserveTracker : [];
     if (pr.length > 0 && (qIntent.isHealth || qIntent.isMatchup || qIntent.isRosterOrFilm || isDeep)) {
+      const extDayCols = resolvePracticeDayColumnLabels(
+        b.scheduleMatchup?.upcomingMatchup?.kickoffIso || b.scheduleMatchup?.upcomingMatchup?.dateIso || ''
+      );
       teamLines.push(
-        `  ${t.abbr} Injury Report: ${pr
+        `  ${t.abbr} Injury Report (${extDayCols.full.join('/')}): ${pr
           .slice(0, isDeep ? 10 : 7)
           .map(p => `${p.name}(${p.position}: ${p.gameStatus || 'Active'}, ${p.injuryType || '—'}, ${p.wed || '-'}/${p.thu || '-'}/${p.fri || '-'})`)
           .join('; ')}`
@@ -1585,8 +1595,13 @@ export function buildDeduplicatedAnalysisContext({
       );
     }
     if (practiceReport.length > 0) {
+      const dedupDayCols = resolvePracticeDayColumnLabels(
+        appData?.scheduleMatchup?.upcomingMatchup?.kickoffIso ||
+          appData?.scheduleMatchup?.upcomingMatchup?.dateIso ||
+          ''
+      );
       lines.push(
-        `WK ${meta.currentWeek || ''} INJURY REPORT: ${practiceReport
+        `WK ${meta.currentWeek || ''} INJURY REPORT (${dedupDayCols.full.join('/')}): ${practiceReport
           .slice(0, isDeep ? 12 : 9)
           .map(p => `${p.name} (${p.position}: ${p.gameStatus}, ${p.injuryType}, ${p.wed}/${p.thu}/${p.fri}, ${p.playBadgeLabel})`)
           .join('; ')}`

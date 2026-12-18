@@ -175,6 +175,7 @@ const WEEKLY_PRACTICE_CACHE_KEY = 'joshal_49ers_weekly_practice_v7';
 const WEEKLY_PRACTICE_CACHE_SCHEMA_VERSION = 7;
 const ESTIMATED_PRACTICE_SLOT_TTL_MS = 18 * 3_600_000;
 const GAMEDAY_INACTIVES_CACHE_KEY = 'joshal_49ers_gameday_inactives_v1';
+const GAMEDAY_INACTIVES_CACHE_SCHEMA_VERSION = 2;
 const LEGACY_POST_GAME_INJURIES_CACHE_KEY = 'joshal_49ers_postgame_injuries_v1';
 const POST_GAME_INJURIES_CACHE_KEY = 'joshal_49ers_postgame_injuries_v2';
 const GITHUB_RAW_DATA_BASE = 'https://raw.githubusercontent.com/joshal7/49ers/main/data';
@@ -2191,6 +2192,7 @@ export function persistGameDayInactivesSnapshot(appData, windowState = null) {
     window.localStorage.setItem(
       gdInactivesKey,
       JSON.stringify({
+        schemaVersion: GAMEDAY_INACTIVES_CACHE_SCHEMA_VERSION,
         seasonYear,
         week: Number(windowState.week || 0),
         oppAbbr,
@@ -2526,6 +2528,7 @@ export function hydrateCachedWeeklyPracticeAndInactives(appData) {
               wed: row.wed || '-',
               thu: row.thu || '-',
               fri: row.fri || '-',
+              kickoffIso: um.kickoffIso || um.dateIso || '',
               beatNote: `${row.shortComment || ''} ${row.longComment || ''}`.trim()
             });
             row.playProbabilityPct = prob.probabilityPct;
@@ -2549,9 +2552,11 @@ export function hydrateCachedWeeklyPracticeAndInactives(appData) {
     if (rawGd) {
       const parsedGd = JSON.parse(rawGd);
       const winState = evaluateGameDayWindow(appData.scheduleMatchup?.schedule || [], um, Date.now());
+      const gdSchemaMatches = Number(parsedGd?.schemaVersion || 0) === GAMEDAY_INACTIVES_CACHE_SCHEMA_VERSION;
       if (
         winState.isActive &&
         parsedGd &&
+        gdSchemaMatches &&
         Number(parsedGd.seasonYear) === seasonYear &&
         Number(parsedGd.week) === Number(winState.week) &&
         Date.now() - Number(parsedGd.savedAtMs || 0) <= 12 * 3_600_000
@@ -2562,7 +2567,7 @@ export function hydrateCachedWeeklyPracticeAndInactives(appData) {
           opp: parsedGd.oppAbbr === oppAbbr ? parsedGd.opp || null : null,
           oppWireItems: []
         };
-      } else if (!winState.isActive) {
+      } else if (!winState.isActive || !gdSchemaMatches) {
         try {
           window.localStorage.removeItem(gdInactivesKey);
         } catch {}
@@ -2631,6 +2636,7 @@ function applyCachedGameDayRostersOnBoot(appData) {
       teamAbbr: activeTeamBoot.abbr,
       teamName: activeTeamBoot.fullName,
       activeRosterPlayers: sfActivePlayers,
+      allRosterPlayers: appData.roster?.players || [],
       injuryReport: baseSf,
       irReserve: appData.health.irAndReserveTracker || [],
       newsItems: appData.news?.rawStream || [],
@@ -6306,6 +6312,13 @@ export async function hydrateLiveEspnGameHighlightsAndPlays(
           }
           if (stState === 'in' && liveIds.size > 0) {
             appData._liveInGamePlayedPlayerIds = [...liveIds];
+            // Immediately drop any player who just recorded an on-field snap/stat from stale inactives
+            if (
+              appData.health?.gameDayRoster?.isActive &&
+              (appData.health.gameDayRoster.inactives || []).some(p => p?.playerId && liveIds.has(String(p.playerId)))
+            ) {
+              appData.health.gameDayRoster = null;
+            }
           }
           if (boxJerseyById.size > 0) {
             for (const p of appData.roster?.players || []) {
@@ -6332,6 +6345,13 @@ export async function hydrateLiveEspnGameHighlightsAndPlays(
           }
           if (liveOppIds.size > 0) {
             appData._liveInGameOppPlayedPlayerIds = [...liveOppIds];
+            const oppGdLive = appData.scheduleMatchup?.upcomingMatchup?.opponentHealth?.gameDayRoster;
+            if (
+              oppGdLive?.isActive &&
+              (oppGdLive.inactives || []).some(p => p?.playerId && liveOppIds.has(String(p.playerId)))
+            ) {
+              appData.scheduleMatchup.upcomingMatchup.opponentHealth.gameDayRoster = null;
+            }
           }
         }
         if (stState === 'post' && targetGame && appData.scheduleMatchup) {
@@ -7113,7 +7133,12 @@ async function fetchClubOfficialRssInactivesIfDue(
   existingSideState,
   nowMs = Date.now()
 ) {
-  if (hasAuthoritativeInactives(existingSideState, GAME_DAY_SOURCE_RANK.club_rss)) {
+  const inUrgentInactivesWindow =
+    !windowState.hasKickoffStarted ||
+    Boolean(windowState.isDelayed) ||
+    (Number.isFinite(windowState.kickoffMs) && nowMs <= windowState.kickoffMs + 35 * 60_000);
+  const alreadyHasClubRss = hasAuthoritativeInactives(existingSideState, GAME_DAY_SOURCE_RANK.club_rss);
+  if (alreadyHasClubRss && !inUrgentInactivesWindow) {
     return existingSideState;
   }
   const canonAbbr = normalizeTeamAbbrClient(teamAbbr);
@@ -7124,11 +7149,9 @@ async function fetchClubOfficialRssInactivesIfDue(
 
   const pollKey = `${windowState.week || 0}:${canonAbbr}`;
   const prevPoll = clubOfficialRssPollState.get(pollKey);
-  const inUrgentInactivesWindow =
-    !windowState.hasKickoffStarted ||
-    Boolean(windowState.isDelayed) ||
-    (Number.isFinite(windowState.kickoffMs) && nowMs <= windowState.kickoffMs + 35 * 60_000);
-  const minIntervalMs = inUrgentInactivesWindow ? 15_000 : 28_000;
+  // Once official club RSS is loaded, still re-verify every 3 minutes through Kickoff + 35m so
+  // late club edits (e.g. T-20m warmup scratches) automatically refresh without hammering club RSS!
+  const minIntervalMs = alreadyHasClubRss ? 180_000 : inUrgentInactivesWindow ? 15_000 : 28_000;
   if (prevPoll && nowMs - prevPoll.lastPollMs < minIntervalMs) {
     return existingSideState || null;
   }
@@ -7164,11 +7187,19 @@ async function fetchClubOfficialRssInactivesIfDue(
     if (!parsed.officialPosted) return existingSideState || null;
 
     const nameByKey = new Map(candidatePlayers.map(p => [normalizeLookupName(p.name), p.name]));
+    const parsedActiveNames = Array.from(
+      new Set([
+        ...(Array.isArray(parsed.activeNames) ? parsed.activeNames : []),
+        ...[...parsed.activeKeys].map(k => nameByKey.get(k)).filter(Boolean),
+        ...(Array.isArray(existingSideState?.activeNames) ? existingSideState.activeNames : [])
+      ])
+    );
     return {
       officialPosted: true,
       sourceRank: GAME_DAY_SOURCE_RANK.club_rss,
       inactives: parsed.inactives,
-      activeNames: [...parsed.activeKeys].map(k => nameByKey.get(k)).filter(Boolean),
+      activeNames: parsedActiveNames,
+      activePlayerIds: Array.isArray(existingSideState?.activePlayerIds) ? existingSideState.activePlayerIds : [],
       emergencyQbNames: [...parsed.emergencyQbKeys].map(k => nameByKey.get(k)).filter(Boolean),
       sourceUrl: discoveredItem.url,
       sourceLabel: `${resolveTeamConfig(canonAbbr)?.clubDomain || canonAbbr} Official`
@@ -7220,6 +7251,7 @@ async function fetchEspnCoreEventRosterInactivesIfDue(
       sourceRank: GAME_DAY_SOURCE_RANK.espn_event_roster,
       inactives: parsed.inactives,
       activeNames: resolvedActiveNames,
+      activePlayerIds: Array.isArray(parsed.activePlayerIds) ? parsed.activePlayerIds : [],
       sourceUrl: buildEspnTeamInjuriesUrl(canonAbbr),
       sourceLabel: 'ESPN Official Game Roster'
     };
@@ -7812,6 +7844,7 @@ export async function hydrateLiveGameDayRosters(appData, nowMs = Date.now(), opt
   const beforeFingerprint = computeGameDayStateFingerprint(appData);
 
   const sfActivePlayers = (appData.roster?.players || []).filter(p => p.rosterBucket === 'active');
+  const sfPracticeSquadPlayers = (appData.roster?.players || []).filter(p => p.rosterBucket === 'practice_squad');
   const baseSfReport = appData.health?._preGamePracticeReport || appData.health?.practiceReport || [];
   const baseOppReport = oh?._preGameInjuryReport || oh?.injuryReport || [];
   const oppCandidatePool = oh
@@ -7830,7 +7863,7 @@ export async function hydrateLiveGameDayRosters(appData, nowMs = Date.now(), opt
     fetchClubOfficialRssInactivesIfDue(
       activeTeamGd.abbr,
       activeTeamGd.fullName,
-      [...sfActivePlayers, ...baseSfReport],
+      [...sfActivePlayers, ...sfPracticeSquadPlayers, ...baseSfReport],
       windowState,
       appData.liveGameDay.sf,
       nowMs
@@ -7845,15 +7878,23 @@ export async function hydrateLiveGameDayRosters(appData, nowMs = Date.now(), opt
   if (rssOppState) appData.liveGameDay.opp = rssOppState;
 
   // 2. Cloudflare Edge Worker `/api/gameday-inactives` (auto-discovered on `*.joshal.com` via resolveReadOnlyPlatformApiBase!)
+  // Also invoke once when `gameId` is present and we don't yet have Worker's 44+ ESPN Core Event Roster `activePlayerIds`
+  // (since `sports.core.api.espn.com` lacks browser CORS headers and only the Edge Worker can fetch it reliably!).
   const workerBase = resolveReadOnlyPlatformApiBase(effectivePrefs || {});
   const sfNeedsAuthoritative = !hasAuthoritativeInactives(appData.liveGameDay.sf, GAME_DAY_SOURCE_RANK.rotowire);
   const oppNeedsAuthoritative = Boolean(
     oppAbbr && !hasAuthoritativeInactives(appData.liveGameDay.opp, GAME_DAY_SOURCE_RANK.rotowire)
   );
+  const needsWorkerActiveIdsEnrichment = Boolean(
+    windowState.gameId &&
+      (!(appData.liveGameDay.sf?.activePlayerIds?.length >= 44) ||
+        (oppAbbr && !(appData.liveGameDay.opp?.activePlayerIds?.length >= 44)))
+  );
+  const workerPollMinMs = sfNeedsAuthoritative || oppNeedsAuthoritative ? 28_000 : 120_000;
   if (
     workerBase &&
-    (sfNeedsAuthoritative || oppNeedsAuthoritative) &&
-    (!appData.liveGameDay._lastWorkerInactMs || nowMs - appData.liveGameDay._lastWorkerInactMs >= 28_000)
+    (sfNeedsAuthoritative || oppNeedsAuthoritative || needsWorkerActiveIdsEnrichment) &&
+    (!appData.liveGameDay._lastWorkerInactMs || nowMs - appData.liveGameDay._lastWorkerInactMs >= workerPollMinMs)
   ) {
     appData.liveGameDay._lastWorkerInactMs = nowMs;
     try {
@@ -7869,36 +7910,48 @@ export async function hydrateLiveGameDayRosters(appData, nowMs = Date.now(), opt
       const wRes = await fetchSingleWithTimeout(`${workerBase}/api/gameday-inactives?${q.toString()}`, { cache: 'no-store' }, 6500);
       if (wRes.ok) {
         const wJson = await wRes.json();
-        const wSfRank = Number(wJson?.sf?.sourceRank) || GAME_DAY_SOURCE_RANK.rotowire;
-        if (
-          wJson?.sf?.inactives?.length >= 3 &&
-          (!appData.liveGameDay.sf?.officialPosted || wSfRank > (Number(appData.liveGameDay.sf?.sourceRank) || 0))
-        ) {
-          appData.liveGameDay.sf = {
-            officialPosted: true,
-            sourceRank: wSfRank,
-            inactives: wJson.sf.inactives,
-            activeNames: wJson.sf.activeNames || [],
-            emergencyQbNames: wJson.sf.emergencyQbNames || [],
-            sourceUrl: wJson.sf.sourceUrl || 'https://www.rotowire.com/football/inactives.php',
-            sourceLabel: wJson.sf.sourceLabel || 'NFL Official Wire'
-          };
+        const mergeWorkerSide = (existingSide, wSide) => {
+          if (!wSide) return existingSide;
+          const wRank = Number(wSide.sourceRank) || GAME_DAY_SOURCE_RANK.rotowire;
+          const exRank = Number(existingSide?.sourceRank) || 0;
+          const mergedActiveIds = Array.from(
+            new Set([
+              ...(Array.isArray(existingSide?.activePlayerIds) ? existingSide.activePlayerIds : []),
+              ...(Array.isArray(wSide.activePlayerIds) ? wSide.activePlayerIds : [])
+            ])
+          );
+          const mergedActiveNames = Array.from(
+            new Set([
+              ...(Array.isArray(existingSide?.activeNames) ? existingSide.activeNames : []),
+              ...(Array.isArray(wSide.activeNames) ? wSide.activeNames : [])
+            ])
+          );
+          if (wSide.inactives?.length >= 3 && (!existingSide?.officialPosted || wRank > exRank)) {
+            return {
+              officialPosted: true,
+              sourceRank: wRank,
+              inactives: wSide.inactives,
+              activeNames: mergedActiveNames,
+              activePlayerIds: mergedActiveIds,
+              emergencyQbNames: wSide.emergencyQbNames || [],
+              sourceUrl: wSide.sourceUrl || 'https://www.rotowire.com/football/inactives.php',
+              sourceLabel: wSide.sourceLabel || 'NFL Official Wire'
+            };
+          }
+          if (existingSide?.officialPosted && (mergedActiveIds.length > (existingSide.activePlayerIds?.length || 0) || mergedActiveNames.length > (existingSide.activeNames?.length || 0))) {
+            return {
+              ...existingSide,
+              activeNames: mergedActiveNames,
+              activePlayerIds: mergedActiveIds
+            };
+          }
+          return existingSide;
+        };
+        if (wJson?.sf) {
+          appData.liveGameDay.sf = mergeWorkerSide(appData.liveGameDay.sf, wJson.sf);
         }
-        const wOppRank = Number(wJson?.opp?.sourceRank) || GAME_DAY_SOURCE_RANK.rotowire;
-        if (
-          oppAbbr &&
-          wJson?.opp?.inactives?.length >= 3 &&
-          (!appData.liveGameDay.opp?.officialPosted || wOppRank > (Number(appData.liveGameDay.opp?.sourceRank) || 0))
-        ) {
-          appData.liveGameDay.opp = {
-            officialPosted: true,
-            sourceRank: wOppRank,
-            inactives: wJson.opp.inactives,
-            activeNames: wJson.opp.activeNames || [],
-            emergencyQbNames: wJson.opp.emergencyQbNames || [],
-            sourceUrl: wJson.opp.sourceUrl || 'https://www.rotowire.com/football/inactives.php',
-            sourceLabel: wJson.opp.sourceLabel || 'NFL Official Wire'
-          };
+        if (oppAbbr && wJson?.opp) {
+          appData.liveGameDay.opp = mergeWorkerSide(appData.liveGameDay.opp, wJson.opp);
         }
       }
     } catch {}
@@ -7911,7 +7964,13 @@ export async function hydrateLiveGameDayRosters(appData, nowMs = Date.now(), opt
       (oppAbbr && !hasAuthoritativeInactives(appData.liveGameDay.opp, GAME_DAY_SOURCE_RANK.espn_event_roster)))
   ) {
     const [espnSfState, espnOppState] = await Promise.all([
-      fetchEspnCoreEventRosterInactivesIfDue(activeTeamGd.abbr, sfActivePlayers, windowState, appData.liveGameDay.sf, nowMs),
+      fetchEspnCoreEventRosterInactivesIfDue(
+        activeTeamGd.abbr,
+        [...sfActivePlayers, ...sfPracticeSquadPlayers],
+        windowState,
+        appData.liveGameDay.sf,
+        nowMs
+      ),
       oppAbbr
         ? fetchEspnCoreEventRosterInactivesIfDue(oppAbbr, oppCandidatePool, windowState, appData.liveGameDay.opp, nowMs)
         : Promise.resolve(appData.liveGameDay.opp)
@@ -8025,6 +8084,7 @@ export async function hydrateLiveGameDayRosters(appData, nowMs = Date.now(), opt
       teamAbbr: activeTeamGd.abbr,
       teamName: activeTeamGd.fullName,
       activeRosterPlayers: sfActivePlayers,
+      allRosterPlayers: appData.roster?.players || [],
       injuryReport: cleanBaseSfReport,
       irReserve: appData.health.irAndReserveTracker || [],
       newsItems: sfNews,
@@ -10135,6 +10195,24 @@ export async function hydrateLiveEspnOverlay(
         appData._liveInGamePlayedPlayerIds = [...mergedInGame];
       } else if (targetGame.completed) {
         appData._liveInGamePlayedPlayerIds = [];
+      }
+
+      const oppBoxAnyState = (compSummaryRaw?.boxscore?.players || []).find(
+        b => b?.team?.abbreviation && normalizeTeamAbbrClient(b.team.abbreviation) !== overlayTeam.abbr
+      );
+      if (targetGame.statusState === 'in' && oppBoxAnyState) {
+        const mergedOppInGame = new Set((appData._liveInGameOppPlayedPlayerIds || []).map(String));
+        for (const statGrp of oppBoxAnyState.statistics || []) {
+          for (const athEntry of statGrp?.athletes || []) {
+            const pid = athEntry?.athlete?.id != null ? String(athEntry.athlete.id) : '';
+            if (pid) mergedOppInGame.add(pid);
+          }
+        }
+        if (mergedOppInGame.size > 0) {
+          appData._liveInGameOppPlayedPlayerIds = [...mergedOppInGame];
+        }
+      } else if (targetGame.completed) {
+        appData._liveInGameOppPlayedPlayerIds = [];
       }
 
       if (targetGame.completed) {

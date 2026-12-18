@@ -50,6 +50,7 @@ import {
   evaluateGameDayAboveBriefWindow
 } from '../engine/breakingClassifier.js';
 import { formatCompletedGameRecapForPrompt } from '../engine/gameDayRosterEngine.js';
+import { resolvePracticeDayColumnLabels } from '../engine/injuryProbabilityModel.js';
 import {
   ALL_NFL_TEAMS,
   buildAuthoritativeOpponentStaffTitle,
@@ -3865,6 +3866,7 @@ export function resolveNextUpcomingGameForBrief(appData, completedTargetGame = n
       oppName: nextSched.opponent?.name || nextSched.opponent?.abbr || 'Opponent',
       oppRecord: nextSched.opponent?.record || '',
       homeAway: nextSched.homeAway || 'home',
+      kickoffIso: nextSched.dateIso || nextSched.kickoffIso || '',
       kickoffDisplay,
       venue: venueStr,
       isMexicoCity
@@ -3885,6 +3887,7 @@ export function resolveNextUpcomingGameForBrief(appData, completedTargetGame = n
     oppName: um.oppName || um.oppAbbr || 'Opponent',
     oppRecord: um.oppRecord || '',
     homeAway: um.homeAway || 'home',
+    kickoffIso: um.kickoffIso || um.dateIso || matchedSched?.dateIso || matchedSched?.kickoffIso || '',
     kickoffDisplay: um.kickoffDisplay || '',
     venue: venueStr,
     isMexicoCity
@@ -4306,6 +4309,7 @@ export async function refreshDailyMatchupIntelIfDue({
               seasonYear,
               week: um.week,
               oppAbbr,
+              kickoffIso: um.kickoffIso || um.dateIso || '',
               datePt: todayPt,
               forceRefresh: Boolean(force),
               prompt: promptText,
@@ -4737,14 +4741,23 @@ export function selectTopNewsBriefSourceCandidates(
   }
 
   // When not in a post-game cycle and `appData.health.practiceReport` has live current-week practice slots
-  // (e.g. Friday LP for Lenoir/Green or Friday DNP Questionable for Trent Williams), ensure an authoritative
-  // grounded Official 49ers Practice & Status Report source is available so the brief never cites older Thursday articles!
+  // (using the exact game-day practice schedule: Sun -> Wed/Thu/Fri, Thu -> Mon/Tue/Wed, Mon -> Thu/Fri/Sat,
+  // Fri/Sat -> Tue/Wed/Thu, Wed -> Sun/Mon/Tue), ensure an authoritative grounded Official Practice & Status
+  // Report source is available so the brief never cites older earlier-week articles or wrong weekday names!
   if (!inPostGameBriefWindow && Array.isArray(appData?.health?.practiceReport) && appData.health.practiceReport.length > 0) {
     const prRows = appData.health.practiceReport;
     const hasFri = prRows.some(r => r?.fri && r.fri !== '-');
     const hasThu = prRows.some(r => r?.thu && r.thu !== '-');
     const hasWed = prRows.some(r => r?.wed && r.wed !== '-');
-    const latestDayLabel = hasFri ? 'Friday' : hasThu ? 'Thursday' : hasWed ? 'Wednesday' : '';
+    const prNextGameInfo = resolveNextUpcomingGameForBrief(appData, null);
+    const prDayCols = resolvePracticeDayColumnLabels(
+      prNextGameInfo?.kickoffIso ||
+        appData?.scheduleMatchup?.upcomingMatchup?.kickoffIso ||
+        appData?.scheduleMatchup?.upcomingMatchup?.dateIso ||
+        ''
+    );
+    const latestDayLabel = hasFri ? prDayCols.long[2] : hasThu ? prDayCols.long[1] : hasWed ? prDayCols.long[0] : '';
+    const pracColsTag = prDayCols.full.join('/');
     const activeTeamPr = resolveTeamConfig(appData?.meta?.teamAbbr || getActiveTeamConfig());
     const officialInjUrl = activeTeamPr.clubInjuryUrl || 'https://www.49ers.com/team/injury-report/';
     const clubHostLabel = activeTeamPr.clubDomain || '49ers.com';
@@ -4764,7 +4777,7 @@ export function selectTopNewsBriefSourceCandidates(
           .map(r => {
             const latestVal = hasFri ? r.fri : hasThu ? r.thu : r.wed;
             const desig = r.gameStatus ? ` [${r.gameStatus}]` : '';
-            return `${r.name} (${r.position}, ${r.injuryType}: ${latestDayLabel}=${latestVal}, W/T/F=${r.wed}/${r.thu}/${r.fri}${desig})`;
+            return `${r.name} (${r.position}, ${r.injuryType}: ${latestDayLabel}=${latestVal}, ${pracColsTag}=${r.wed}/${r.thu}/${r.fri}${desig})`;
           })
           .join('; ');
         const officialEntry = {
@@ -4773,9 +4786,9 @@ export function selectTopNewsBriefSourceCandidates(
           author: `${activeTeamPr.nickname} Communications`,
           outlet: clubHostLabel,
           citeLabel: clubHostLabel,
-          title: `Official ${latestDayLabel} Week ${wkNum} ${activeTeamPr.nickname} Injury & Practice Participation Report`,
+          title: `Official ${latestDayLabel} Week ${wkNum} ${activeTeamPr.nickname} Injury & Practice Participation Report (${prDayCols.gameWeekdayLong} Game)`,
           summary: rowSummaries,
-          fullBody: `Official ${latestDayLabel} Week ${wkNum} ${activeTeamPr.nickname} Practice & Status Report: ${rowSummaries}.`,
+          fullBody: `Official ${latestDayLabel} Week ${wkNum} ${activeTeamPr.nickname} Practice & Status Report (${prDayCols.gameWeekdayLong} game; ${prDayCols.long.join('/')} practice schedule): ${rowSummaries}.`,
           url: officialInjUrl,
           publishedAt: new Date(nowMs).toISOString(),
           ageLabel: 'Latest',
@@ -5168,11 +5181,15 @@ export function buildDailyTopNewsBriefPrompt(
         return /^out$/i.test(String(p.gameStatus || '').trim()) || Number(appData?.health?.week || 0) > Number(tg?.week || 0);
       })
     : rawPrForPrompt;
+  const promptNextGame = resolveNextUpcomingGameForBrief(appData, tg);
+  const promptDayCols = resolvePracticeDayColumnLabels(
+    promptNextGame?.kickoffIso || um?.kickoffIso || um?.dateIso || ''
+  );
   const sfPr = filteredPrForPrompt
     .slice(0, 10)
     .map(
       p =>
-        `${p.name} (${p.position}, ${p.injuryType}: W=${p.wed}/T=${p.thu}/F=${p.fri} -> ${
+        `${p.name} (${p.position}, ${p.injuryType}: ${promptDayCols.full[0]}=${p.wed}/${promptDayCols.full[1]}=${p.thu}/${promptDayCols.full[2]}=${p.fri} -> ${
           p.playBadgeLabel || `${p.playProbabilityPct}%`
         })`
     )
@@ -5295,7 +5312,7 @@ export function buildDailyTopNewsBriefPrompt(
     nfcContenders ? `${activeTeam.conference} Standings & Seed Context: ${nfcContenders}` : '',
     balancedLeagueBlock ? `LEAGUE-WIDE & MATCHUP BALANCE CONTEXT (USE FOR OBJECTIVE PROPORTION — DO NOT FORCE IRRELEVANT STATS):\n${balancedLeagueBlock}` : '',
     !cycleState.isPostGameCycle
-      ? `Active Week ${meta.currentWeek || ''} Practice Report (LATEST OFFICIAL W/T/F STATUS SUPERSEDES OLDER MIDWEEK ARTICLES): ${sfPr || 'See verified wire sources below.'}`
+      ? `Active Week ${meta.currentWeek || ''} Practice Report (${promptDayCols.gameWeekdayLong} game — ${promptDayCols.long.join('/')} practice schedule; LATEST OFFICIAL ${promptDayCols.full.join('/')} STATUS SUPERSEDES OLDER ARTICLES; NEVER mislabel ${promptDayCols.long[2]}'s final report as Friday): ${sfPr || 'See verified wire sources below.'}`
       : sfPr
         ? `Current Injury Watchlist: ${sfPr}`
         : '',
@@ -5307,7 +5324,7 @@ export function buildDailyTopNewsBriefPrompt(
     'FLUID EDITORIAL JUDGMENT & QUALITY PRINCIPLES (READ CAREFULLY — DO NOT BE FORMULAIC):',
     `1. DYNAMIC FOCUS BASED ON REAL-WORLD IMPORTANCE & FRESHNESS: There is NO fixed template of topics. Determine what a sharp, well-informed ${activeTeam.nickname} fan needs to know most right now based on the calendar moment and what actually broke since the last update:`,
     `   - Post-Game: Lead with the game result, record/${activeTeam.division}/seed impact, and defining macro team performance (e.g., historic yardage, explosive plays). Spotlight the primary ${activeTeam.nickname} stars who drove the outcome plus notable debuts and key role-player scores in proper proportion. Pair offensive/defensive bright spots (run stops, takeaways) with candid tape/box-score concerns (pass-rush drought, passing yards/TDs/4th-downs/4Q points yielded, sacks absorbed, penalty yards, in-game injuries) and immediate next-week travel/matchup or division-rival stakes.`,
-    `   - Mid-Week In-Season: Center on fresh ${activeTeam.nickname} & opponent injury/practice shifts (always reporting the latest Friday/Thursday status over older mid-week notes, and distinguishing veteran rest from real injuries), balanced two-sided tactical matchup angles (crediting opponent top units and spread realism), and high-impact ${activeTeam.conference} contender news affecting ${activeTeam.city}'s standings or playoff seed.`,
+    `   - Mid-Week In-Season: Center on fresh ${activeTeam.nickname} & opponent injury/practice shifts (always reporting the latest ${promptDayCols.long[2]}/${promptDayCols.long[1]} status over older earlier-week notes using the exact ${promptDayCols.long.join('/')} practice weekdays for this ${promptDayCols.gameWeekdayLong} game, and distinguishing veteran rest from real injuries), balanced two-sided tactical matchup angles (crediting opponent top units and spread realism), and high-impact ${activeTeam.conference} contender news affecting ${activeTeam.city}'s standings or playoff seed.`,
     '   - Offseason (Feb–Aug): Let salary cap maneuvers, free agency, trades, coaching changes, Combine testing, and Draft buzz lead naturally.',
     '   - Breaking / Non-Standard News Anytime: Whenever a major trade, injury, league ruling, or off-field/ownership story (e.g., a front-office or ownership controversy) breaks, give it immediate prominence proportional to its magnitude—never bury big news behind routine filler.',
     `2. FAIR, BALANCED & LEAGUE-CALIBRATED JOURNALISM (ZERO HOMERISM): Maintain the sober, even-handed tone of independent national NFL journalism—never a cheerleading fan blog or team PR release. Pair ${activeTeam.nickname} strengths with candid league-relative vulnerabilities (e.g., defensive pass-rush drought, secondary injuries, penalty discipline, or kicking issues), credit peer contenders and upcoming opponents' top-ranked units honestly, and calibrate matchup framing strictly to the betting spread (e.g., a 2.5-to-3.5-point line signals a tight, competitive test rather than a comfortable edge).`,
@@ -5899,15 +5916,18 @@ export function buildDeterministicDailyTopNewsBrief(appData, nowMs = Date.now(),
     }
   }
 
-  // 2. Practice Participation & IR Return Window facts
+  // 2. Practice Participation & IR Return Window facts (kickoff-day-aware: Sun -> Wed/Thu/Fri, Thu -> Mon/Tue/Wed, Mon -> Thu/Fri/Sat, Fri/Sat -> Tue/Wed/Thu, Wed -> Sun/Mon/Tue)
   const prList = Array.isArray(appData?.health?.practiceReport) ? appData.health.practiceReport : [];
   const irOpenList = (appData?.health?.irAndReserveTracker || []).filter(p => p.isPracticeWindowOpen);
+  const detDayCols = resolvePracticeDayColumnLabels(
+    nextMatchupInfo.kickoffIso || um.kickoffIso || um.dateIso || ''
+  );
   const latestDayInfo = prList.some(p => p.fri && p.fri !== '-')
-    ? { key: 'fri', label: 'Friday' }
+    ? { key: 'fri', label: detDayCols.long[2] }
     : prList.some(p => p.thu && p.thu !== '-')
-      ? { key: 'thu', label: 'Thursday' }
+      ? { key: 'thu', label: detDayCols.long[1] }
       : prList.some(p => p.wed && p.wed !== '-')
-        ? { key: 'wed', label: 'Wednesday' }
+        ? { key: 'wed', label: detDayCols.long[0] }
         : { key: null, label: 'this week' };
 
   const TEAM_CITY_BY_ABBR = {
@@ -6155,7 +6175,7 @@ export function buildDeterministicDailyTopNewsBrief(appData, nowMs = Date.now(),
         4
       );
       const nextVenueStr = nextMatchupInfo.isMexicoCity
-        ? `high-altitude preparations ahead of Sunday's Week ${wk} matchup with the ${oppName} in Mexico City`
+        ? `high-altitude preparations ahead of ${detDayCols.gameWeekdayLong}'s Week ${wk} matchup with the ${oppName} in Mexico City`
         : `Week ${wk} preparations against the ${oppName}`;
       const watchAreas = [];
       if ((qb?.sacksTaken || 0) >= 4) watchAreas.push('interior pass protection');
@@ -6273,8 +6293,8 @@ export function buildDeterministicDailyTopNewsBrief(appData, nowMs = Date.now(),
       const recoveryNames = joinNamesNatural(verifiedPostGameHealth.slice(0, 3).map(fmtPlayerInj));
       dynamicBullets.push(
         recoveryNames
-          ? `Postgame Health & Week ${wk} Horizon: Medical staff evaluate ${recoveryNames} coming out of Week ${tgWk} ahead of Wednesday's initial Week ${wk} practice report for the ${oppName}${healthPostCite}.`
-          : `Postgame Health & Week ${wk} Horizon: ${briefTeamCity} monitors postgame recovery across the active 53-man roster ahead of Wednesday's initial Week ${wk} practice report for the ${oppName}${healthPostCite}.`
+          ? `Postgame Health & Week ${wk} Horizon: Medical staff evaluate ${recoveryNames} coming out of Week ${tgWk} ahead of ${detDayCols.long[0]}'s initial Week ${wk} practice report for the ${oppName}${healthPostCite}.`
+          : `Postgame Health & Week ${wk} Horizon: ${briefTeamCity} monitors postgame recovery across the active 53-man roster ahead of ${detDayCols.long[0]}'s initial Week ${wk} practice report for the ${oppName}${healthPostCite}.`
       );
     }
   } else {
@@ -6447,7 +6467,7 @@ export function buildDeterministicDailyTopNewsBrief(appData, nowMs = Date.now(),
           2
         );
         healthSentences.push(
-          `Entering Week ${wk} preparation, head coach ${briefCoaches.hc} and the medical staff evaluate ${joinNamesNatural(activeEvalPlayers.slice(0, 4).map(fmtPlayerInj))} ahead of Wednesday's initial participation report${evalCites}.`
+          `Entering Week ${wk} preparation, head coach ${briefCoaches.hc} and the medical staff evaluate ${joinNamesNatural(activeEvalPlayers.slice(0, 4).map(fmtPlayerInj))} ahead of ${detDayCols.long[0]}'s initial participation report${evalCites}.`
         );
       }
       if (irOpenList.length > 0) {
@@ -6579,8 +6599,15 @@ export function buildDeterministicDailyTopNewsBrief(appData, nowMs = Date.now(),
           `Week ${wk} Matchup & Secondary Watch: With cornerbacks ${joinNamesNatural(dnpCbPlayers.map(p => p.name))} sidelined ${latestDayInfo.label}${cbStoryCite}, ${briefStaffLead} turn focus to the ${oppContext}${venueClause}${oppStrengthClause}${matchupCites}.`
         );
       } else {
+        const oppTeamEntry = ALL_NFL_TEAMS.find(
+          t => String(t.abbr || '').toUpperCase() === nextOppAbbrUpper
+        );
+        const matchupScopeLabel =
+          oppTeamEntry?.conference && oppTeamEntry.conference !== teamConf
+            ? 'interconference matchup'
+            : `${teamConf} matchup`;
         dynamicBullets.push(
-          `Week ${wk} ${oppShortToken || 'Opponent'} Outlook: ${briefStaffLead} open installation for the ${oppContext}${venueClause}${oppStrengthClause} as ${teamCity} prepares for a pivotal ${teamConf} matchup${matchupCites}.`
+          `Week ${wk} ${oppShortToken || 'Opponent'} Outlook: ${briefStaffLead} open installation for the ${oppContext}${venueClause}${oppStrengthClause} as ${teamCity} prepares for a pivotal ${matchupScopeLabel}${matchupCites}.`
         );
       }
       dynamicBullets.push(

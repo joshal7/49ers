@@ -1531,7 +1531,7 @@ function renderUpcomingMatchup(appData, matchupStatsUnit = 'offense', userPrefs 
                         </div>
                       </td>
                       <td>${esc(op.injuryType || op.gameStatus || 'Undisclosed')}</td>
-                      <td class="mono">${renderPracticePipsHtml(op)}</td>
+                      <td class="mono">${renderPracticePipsHtml(op, { kickoffIso: um.kickoffIso || um.dateIso || '' })}</td>
                       <td><span class="badge ${playProbBadgeClass(op.playProbabilityPct, op)} mono">${esc(formatCompactPlayBadge(op.playBadgeLabel))}</span>${oppDeltaHtml}</td>
                     </tr>
                   `;
@@ -2114,7 +2114,7 @@ function renderTeamHealthAndIr(appData, userPrefs = null, reportersById = null, 
                   </div>
                 </td>
                 <td>${esc(p.injuryType)}</td>
-                <td class="mono">${renderPracticePipsHtml(p)}</td>
+                <td class="mono">${renderPracticePipsHtml(p, { kickoffIso: appData?.scheduleMatchup?.upcomingMatchup?.kickoffIso || appData?.scheduleMatchup?.upcomingMatchup?.dateIso || '' })}</td>
                 <td>
                   <div class="health-play-cell">
                     <span><span class="badge ${playProbBadgeClass(p.playProbabilityPct, p)} mono">${esc(formatCompactPlayBadge(p.playBadgeLabel))}</span>${trajArrowHtml}</span>
@@ -2179,7 +2179,7 @@ function renderTeamHealthAndIr(appData, userPrefs = null, reportersById = null, 
             <div style="font-size:11.5px;color:var(--text-muted);margin-top:3px">
               ${meta.subtitleHtml}${
                 hasIrPrac
-                  ? ` <span class="mono" style="color:var(--text-primary)">• ${renderPracticePipsHtml(ir)}</span>`
+                  ? ` <span class="mono" style="color:var(--text-primary)">• ${renderPracticePipsHtml(ir, { kickoffIso: appData?.scheduleMatchup?.upcomingMatchup?.kickoffIso || appData?.scheduleMatchup?.upcomingMatchup?.dateIso || '' })}</span>`
                   : ''
               }
             </div>

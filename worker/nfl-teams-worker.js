@@ -803,7 +803,14 @@ async function handleCachedEdgeGet(request, teamAbbr, cacheTtlSec, fetcherFn, co
   const applyClientFreshHeaders = (baseResp, edgeTtlSec = cacheTtlSec) => {
     if (!baseResp) return baseResp;
     const out = new Response(baseResp.body, baseResp);
-    out.headers.set('Cache-Control', `public, max-age=0, s-maxage=${edgeTtlSec}, must-revalidate`);
+    // For short pending TTLs (e.g. <=15s while awaiting T-90m inactives), force no-store on client/CDN
+    // so an empty pre-posting response can never be held for 90s by an upstream proxy.
+    out.headers.set(
+      'Cache-Control',
+      edgeTtlSec <= 15
+        ? 'no-store, must-revalidate'
+        : `public, max-age=0, s-maxage=${edgeTtlSec}, must-revalidate`
+    );
     if (corsHeaders) {
       for (const [k, v] of Object.entries(corsHeaders)) {
         out.headers.set(k, v);
@@ -813,7 +820,11 @@ async function handleCachedEdgeGet(request, teamAbbr, cacheTtlSec, fetcherFn, co
   };
   if (cache) {
     const hit = await cache.match(cacheKey);
-    if (hit) return applyClientFreshHeaders(hit, cacheTtlSec);
+    if (hit) {
+      const storedTtl = Number(hit.headers.get('X-Edge-TTL'));
+      const hitTtl = Number.isFinite(storedTtl) && storedTtl > 0 ? Math.round(storedTtl) : cacheTtlSec;
+      return applyClientFreshHeaders(hit, hitTtl);
+    }
   }
   const resp = await fetcherFn();
   if (cache && resp && resp.ok) {
@@ -821,6 +832,7 @@ async function handleCachedEdgeGet(request, teamAbbr, cacheTtlSec, fetcherFn, co
     const effectiveTtl = Number.isFinite(customTtl) && customTtl > 0 ? Math.round(customTtl) : cacheTtlSec;
     const cloned = new Response(resp.body, resp);
     cloned.headers.set('Cache-Control', `public, max-age=${effectiveTtl}`);
+    cloned.headers.set('X-Edge-TTL', String(effectiveTtl));
     await cache.put(cacheKey, cloned.clone());
     return applyClientFreshHeaders(cloned, effectiveTtl);
   }
@@ -854,24 +866,64 @@ export function shouldAdvanceLatestBriefPointer(existingLatest = null, incoming 
 
 /**
  * Resolves the Matchup Intel KV slot using the team's local timezone (default Pacific)
- * instead of UTC so Thursday 4:00 PM PT never prematurely locks out Friday injury designations!
+ * AND the upcoming game's kickoff day (handling Sun, Mon, Tue, Wed, Thu, Fri, Sat games!).
+ * - SF keeps 1/day `YYYY-MM-DD` parity.
+ * - Non-SF clubs switch from `tue-preview` to `fri-final` once Day-3 final injury designations
+ *   drop (~13:00 local on the final practice day: Fri for Sun games, Wed for Thu games,
+ *   Sat for Mon games, Thu for Fri/Sat games, Tue for Wed games, Mon for Tue games).
  */
-export function resolveMatchupIntelSlot(team = null, datePt = '', nowMs = Date.now()) {
+export function resolveMatchupIntelSlot(team = null, datePt = '', nowMs = Date.now(), kickoffIso = '') {
   if (String(team?.abbr || '').toUpperCase() === 'SF') {
     return String(datePt || new Date(nowMs).toISOString().slice(0, 10)).replace(/[^0-9-]/g, '');
   }
-  try {
-    const tz = team?.timezone || 'America/Los_Angeles';
+  const tz = team?.timezone || 'America/Los_Angeles';
+  const getTzDayParts = (ms, timeZone) => {
     const parts = new Intl.DateTimeFormat('en-US', {
-      timeZone: tz,
+      timeZone,
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
       weekday: 'short',
       hour: 'numeric',
-      hour12: false
-    }).formatToParts(new Date(nowMs));
+      minute: '2-digit',
+      hourCycle: 'h23'
+    }).formatToParts(new Date(ms));
+    const yr = Number(parts.find(p => p.type === 'year')?.value || 1970);
+    const mo = Number(parts.find(p => p.type === 'month')?.value || 1);
+    const dy = Number(parts.find(p => p.type === 'day')?.value || 1);
     const wd = parts.find(p => p.type === 'weekday')?.value || '';
-    const hr = Number(parts.find(p => p.type === 'hour')?.value || 0);
-    // Switch to `fri-final` on Friday >= 13:00 local (after official final injury designations), Sat, or Sun
-    if (wd === 'Sat' || wd === 'Sun' || (wd === 'Fri' && hr >= 13)) {
+    const hr = Number(parts.find(p => p.type === 'hour')?.value || 0) % 24;
+    const min = Number(parts.find(p => p.type === 'minute')?.value || 0);
+    return {
+      wd,
+      hr,
+      min,
+      dayIndex: Math.floor(Date.UTC(yr, mo - 1, dy) / 86_400_000)
+    };
+  };
+  try {
+    const nowLocal = getTzDayParts(nowMs, tz);
+    const koMs = kickoffIso ? Date.parse(kickoffIso) : NaN;
+    if (Number.isFinite(koMs)) {
+      const koEt = getTzDayParts(koMs, 'America/New_York');
+      const koLocal = getTzDayParts(koMs, tz);
+      const isTbdMidnightEt = koEt.hr === 0 && koEt.min === 0;
+      const koWd = koEt.wd || 'Sun';
+      const koDayIdx = isTbdMidnightEt ? koEt.dayIndex : koLocal.dayIndex;
+      // Day-3 final practice report drops 1 day before Tue/Wed/Thu/Fri games and 2 days before Sat/Sun/Mon games
+      const finalReportOffsetDays =
+        koWd === 'Tue' || koWd === 'Wed' || koWd === 'Thu' || koWd === 'Fri' ? 1 : 2;
+      const finalReportDayIdx = koDayIdx - finalReportOffsetDays;
+      if (
+        nowLocal.dayIndex > finalReportDayIdx ||
+        (nowLocal.dayIndex === finalReportDayIdx && nowLocal.hr >= 13)
+      ) {
+        return 'fri-final';
+      }
+      return 'tue-preview';
+    }
+    // Fallback when kickoffIso is omitted (standard Sunday week: Fri >= 13:00 local, Sat, or Sun)
+    if (nowLocal.wd === 'Sat' || nowLocal.wd === 'Sun' || (nowLocal.wd === 'Fri' && nowLocal.hr >= 13)) {
       return 'fri-final';
     }
     return 'tue-preview';
@@ -2918,32 +2970,40 @@ export default {
           })
         );
 
+        const normKeyForEmQb = nm =>
+          String(nm || '')
+            .normalize('NFD')
+            .replace(/[\u0300-\u036f]/g, '')
+            .toLowerCase()
+            .replace(/\b(jr|sr|ii|iii|iv|v)\b\.?/g, '')
+            .replace(/[^a-z0-9]/g, '');
+
         const buildTeamInactivesPayload = abbr => {
           const tCfg = abbr === primaryAbbr ? primaryTeam : oppTeam;
           const clubLabel = `${tCfg?.clubDomain || abbr} Official`;
           let list = [];
           let activeNames = [];
+          let activePlayerIds = [];
           let emergencyQbNames = [];
           let sourceRank = 0;
           let sourceLabel = 'RotoWire NFL Inactives';
+          let sourceUrl = 'https://www.rotowire.com/football/inactives.php';
           if (clubParsedByTeam[abbr]?.inactives?.length >= 3) {
             list = clubParsedByTeam[abbr].inactives;
             activeNames = Array.isArray(clubParsedByTeam[abbr].activeNames)
               ? [...clubParsedByTeam[abbr].activeNames]
               : [];
             emergencyQbNames = list
-              .filter(p =>
-                clubParsedByTeam[abbr].emergencyQbKeys?.has(
-                  String(p.name || '').toLowerCase().replace(/[^a-z0-9]/g, '')
-                )
-              )
+              .filter(p => clubParsedByTeam[abbr].emergencyQbKeys?.has(normKeyForEmQb(p.name)))
               .map(p => p.name);
             sourceRank = 4;
             sourceLabel = clubLabel;
+            sourceUrl = sourceUrlByTeam[abbr] || sourceUrl;
           } else if ((rwByTeam[abbr] || []).length >= 3) {
             list = rwByTeam[abbr];
             sourceRank = 3;
             sourceLabel = 'RotoWire NFL Inactives';
+            sourceUrl = 'https://www.rotowire.com/football/inactives.php';
           }
           return {
             teamAbbr: abbr,
@@ -2952,8 +3012,10 @@ export default {
             sourceRank,
             inactives: list,
             activeNames,
+            activePlayerIds,
             emergencyQbNames,
-            sourceUrl: sourceUrlByTeam[abbr] || 'https://www.rotowire.com/football/inactives.php',
+            sourceUrl,
+            ...(sourceUrlByTeam[abbr] ? { officialArticleUrl: sourceUrlByTeam[abbr] } : {}),
             sourceLabel
           };
         };
@@ -2961,7 +3023,27 @@ export default {
         const primaryOut = buildTeamInactivesPayload(primaryAbbr);
         const oppOut = oppAbbr ? buildTeamInactivesPayload(oppAbbr) : null;
 
-        // Authoritative ESPN Core Event Competitor Roster enrichment (47/48 active list + inactives fallback)
+        // Extract explicit same-game `Active` confirmations from ESPN `/injuries?team=` (within [kickoff - 2.5h, kickoff + 4h])
+        if (primaryOut && Array.isArray(injJson?.injuries) && injJson.injuries.length > 0) {
+          const minActMs = kickoffMsParam > 0 ? kickoffMsParam - 2.5 * 3_600_000 : Date.now() - 4 * 3_600_000;
+          const maxActMs = kickoffMsParam > 0 ? kickoffMsParam + 4 * 3_600_000 : Date.now() + 2 * 3_600_000;
+          const inactiveKeySetPrim = new Set((primaryOut.inactives || []).map(p => normKeyForEmQb(p.name)));
+          for (const inj of injJson.injuries) {
+            if (String(inj?.status || '').toLowerCase() !== 'active') continue;
+            const dMs = inj?.date ? Date.parse(inj.date) : NaN;
+            if (!Number.isFinite(dMs) || dMs < minActMs || dMs > maxActMs) continue;
+            const shortC = String(inj?.shortComment || '');
+            if (!/\b(?:is\s+(?:listed\s+as\s+|officially\s+)?active|will\s+play|officially\s+active)\b/i.test(shortC)) continue;
+            const athName = String(inj?.athlete?.displayName || '').trim();
+            const athId = inj?.athlete?.id != null ? String(inj.athlete.id) : '';
+            if (athName && !inactiveKeySetPrim.has(normKeyForEmQb(athName))) {
+              if (!primaryOut.activeNames.includes(athName)) primaryOut.activeNames.push(athName);
+              if (athId && !primaryOut.activePlayerIds.includes(athId)) primaryOut.activePlayerIds.push(athId);
+            }
+          }
+        }
+
+        // Authoritative ESPN Core Event Competitor Roster enrichment (47/48 active list + playerIds + inactives fallback)
         if (/^\d{6,12}$/.test(gameId)) {
           await Promise.all(
             targetTeams.map(async abbr => {
@@ -2971,7 +3053,7 @@ export default {
                 const eUrl = `https://sports.core.api.espn.com/v2/sports/football/leagues/nfl/events/${encodeURIComponent(gameId)}/competitions/${encodeURIComponent(gameId)}/competitors/${tid}/roster`;
                 const eRes = await fetch(eUrl, {
                   headers: { 'User-Agent': 'NFLFaithfulEdge/1.0' },
-                  signal: AbortSignal.timeout(2200)
+                  signal: AbortSignal.timeout(2500)
                 });
                 if (!eRes.ok) return;
                 const eJson = await eRes.json();
@@ -2979,16 +3061,24 @@ export default {
                 if (!parsed.officialPosted) return;
                 const slot = abbr === primaryAbbr ? primaryOut : oppOut;
                 if (!slot) return;
+                if (parsed.activePlayerIds?.length >= 44) {
+                  slot.activePlayerIds = Array.from(new Set([...(slot.activePlayerIds || []), ...parsed.activePlayerIds]));
+                }
                 if (parsed.activeNames?.length >= 44) {
                   slot.activeNames = Array.from(new Set([...(slot.activeNames || []), ...parsed.activeNames]));
                 }
                 // GameId-scoped ESPN Official Game Roster strictly supersedes undated RotoWire scrapes (`sourceRank <= 3`),
                 // while respecting Official Club Inactives Articles (`sourceRank === 4`).
-                if ((slot.inactives.length < 3 || Number(slot.sourceRank || 0) < 4) && !parsed.usedDidNotPlayMode && parsed.inactives.length >= 3) {
+                // Also accept `usedDidNotPlayMode` when no other official list has been found yet and 44+ active IDs confirm live participation!
+                const canUpgradeInactives =
+                  (!parsed.usedDidNotPlayMode && (slot.inactives.length < 3 || Number(slot.sourceRank || 0) < 4)) ||
+                  (parsed.usedDidNotPlayMode && slot.inactives.length < 3 && parsed.activePlayerIds?.length >= 44);
+                if (canUpgradeInactives && parsed.inactives.length >= 3) {
                   slot.inactives = parsed.inactives;
                   slot.officialPosted = true;
                   slot.sourceRank = 3.5;
                   slot.sourceLabel = 'ESPN Official Game Roster';
+                  slot.sourceUrl = `https://www.espn.com/nfl/team/injuries/_/name/${abbr.toLowerCase()}`;
                 }
               } catch {}
             })
@@ -3231,7 +3321,8 @@ export default {
       const week = Number(body.week || 1);
       const oppAbbr = String(body.oppAbbr || 'OPP').replace(/[^A-Za-z0-9]/g, '').toUpperCase();
       const datePt = String(body.datePt || new Date().toISOString().slice(0, 10)).replace(/[^0-9-]/g, '');
-      const slot = resolveMatchupIntelSlot(team, datePt, Date.now());
+      const kickoffIso = String(body.kickoffIso || '').trim();
+      const slot = resolveMatchupIntelSlot(team, datePt, Date.now(), kickoffIso);
       const cacheTtlSec = team.abbr === 'SF' ? 60 * 60 * 26 : 60 * 60 * 84;
       const kvKey = `matchup_intel_v6:${team.abbr}:${seasonYear}:wk${week}:${oppAbbr}:${slot}`;
       const existing = await env.SHARED_CACHE?.get(kvKey, 'json');

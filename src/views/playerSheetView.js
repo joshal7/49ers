@@ -1601,11 +1601,15 @@ function renderHealthTab(
   const showInjuryNewsCard = isEligibleByStatus || injuryItems.length > 0;
 
   const estSlots = h._estimatedSlots || h.estimatedSlots || {};
+  const sheetKickoffIso =
+    appData?.scheduleMatchup?.upcomingMatchup?.kickoffIso ||
+    appData?.scheduleMatchup?.upcomingMatchup?.dateIso ||
+    '';
   const practiceBoxesHtml = `
     <div class="subcard-panel dossier-practice-pips-panel" data-practice-days-grid>
       <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
         <span class="sub-label" style="margin:0">Weekly Practice Progression</span>
-        ${renderPracticePipsHtml({ wed: h.wed, thu: h.thu, fri: h.fri, estimatedSlots: estSlots }, { showDayLabels: true })}
+        ${renderPracticePipsHtml({ wed: h.wed, thu: h.thu, fri: h.fri, estimatedSlots: estSlots }, { showDayLabels: true, kickoffIso: sheetKickoffIso })}
       </div>
     </div>
   `;

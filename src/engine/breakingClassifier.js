@@ -1797,7 +1797,7 @@ export function classifyBreakingItem(item = {}, nowMs = Date.now(), gameContext 
     const injPri = computeInGameInjuryPriority(item, ctx?.rosterPlayers, activeTeam);
     if (injPri.severityTier !== 'minor') {
       const hasExplicitSidelineGameCue =
-        /\b(?:questionable\s+to\s+return|doubtful\s+to\s+return|probable\s+to\s+return|out\s+for\s+the\s+(?:rest|remainder|game|night|day)|will\s+not\s+return|won['’]?t\s+return|did\s+not\s+return(?!\s+to\s+practice)|done\s+for\s+the\s+(?:day|night|game)|blue\s+medical\s+tent|medical\s+tent|locker\s+room|(?:into|to|down)\s+the\s+tunnel|carted|(?:medical|air)\s*cart|air\s*cast|walked\s+off\s+with\s+trainers|helped\s+off|pregame\s+warmups?|exited\s+(?:the|tonight['’]?s|sunday['’]?s|monday['’]?s|thursday['’]?s|saturday['’]?s|today['’]?s)\s+(?:game|contest|matchup)|left\s+(?:the|tonight['’]?s|sunday['’]?s|monday['’]?s|thursday['’]?s|saturday['’]?s|today['’]?s)\s+(?:game|contest|matchup)|returned\s+to\s+(?:the|tonight['’]?s|sunday['’]?s|monday['’]?s|thursday['’]?s|saturday['’]?s|today['’]?s)?\s*(?:game|action))\b/i.test(
+        /\b(?:questionable\s+to\s+return|doubtful\s+to\s+return|probable\s+to\s+return|out\s+for\s+the\s+(?:rest|remainder|game|night|day)|will\s+not\s+return|won['’]?t\s+return|did\s+not\s+return(?!\s+to\s+practice)|done\s+for\s+the\s+(?:day|night|game)|blue\s+medical\s+tent|medical\s+tent|locker\s+room|(?:into|to|down)\s+the\s+tunnel|carted|(?:medical|air)\s*cart|air\s*cast|walked\s+off\s+with\s+trainers|helped\s+off|pregame\s+warmups?|exited\s+(?:the|tonight['’]?s|sunday['’]?s|monday['’]?s|tuesday['’]?s|wednesday['’]?s|thursday['’]?s|friday['’]?s|saturday['’]?s|today['’]?s)\s+(?:game|contest|matchup)|left\s+(?:the|tonight['’]?s|sunday['’]?s|monday['’]?s|tuesday['’]?s|wednesday['’]?s|thursday['’]?s|friday['’]?s|saturday['’]?s|today['’]?s)\s+(?:game|contest|matchup)|returned\s+to\s+(?:the|tonight['’]?s|sunday['’]?s|monday['’]?s|tuesday['’]?s|wednesday['’]?s|thursday['’]?s|friday['’]?s|saturday['’]?s|today['’]?s)?\s*(?:game|action))\b/i.test(
           activeInjuryLead
         );
       const isInOrNearGameWindow = Boolean(
@@ -2359,7 +2359,7 @@ export function isStaleCompletedGameAvailabilityItem(item = {}, appData = null, 
       mentionsUpcomingWeek &&
       !mentionsCompletedWeek &&
       !mentionsCompletedOppPreGame &&
-      !/\b(sunday|monday|thursday|saturday|today|tonight|this week|inactives?|practice)\b/i.test(leadText);
+      !/\b(sunday|monday|tuesday|wednesday|thursday|friday|saturday|today|tonight|this week|inactives?|practice)\b/i.test(leadText);
     if (!exclusivelyFutureWeek) {
       return true;
     }
@@ -3461,7 +3461,7 @@ function resolveInjuryMilestoneBucket(text = '') {
     return 'recovery_timeline';
   }
   if (
-    /\b(questionable to return|doubtful to return|probable to return|ruled out(?:\s+for\s+(?:the\s+(?:rest|remainder)|tonight|today|the\s+game))?|downgraded to out|out for the (?:rest|remainder|game|night|day)|will not return|won['’]?t return|did not return|done for the (?:day|night|game)|returned to (?:the|tonight['’]?s|sunday['’]?s|monday['’]?s|thursday['’]?s|saturday['’]?s|today['’]?s)?\s*(?:game|action)|cleared to return|cleared concussion protocol|exited|left .*game|(?:headed|going|went|walked|taken) to the locker room|medical tent|carted (?:off|to the locker room)|air cast|suffered a|sustained a)\b/.test(
+    /\b(questionable to return|doubtful to return|probable to return|ruled out(?:\s+for\s+(?:the\s+(?:rest|remainder)|tonight|today|the\s+game))?|downgraded to out|out for the (?:rest|remainder|game|night|day)|will not return|won['’]?t return|did not return|done for the (?:day|night|game)|returned to (?:the|tonight['’]?s|sunday['’]?s|monday['’]?s|tuesday['’]?s|wednesday['’]?s|thursday['’]?s|friday['’]?s|saturday['’]?s|today['’]?s)?\s*(?:game|action)|cleared to return|cleared concussion protocol|exited|left .*game|(?:headed|going|went|walked|taken) to the locker room|medical tent|carted (?:off|to the locker room)|air cast|suffered a|sustained a)\b/.test(
       t
     )
   ) {
@@ -3827,7 +3827,7 @@ function extractPrimaryPlayerSlug(item = {}) {
 }
 
 function hasAcuteInjuryEscalation(text = '') {
-  return /\b(ruled out|placed on (?:injured reserve|ir)|season-ending|undergo(?:es|ing)? surgery|underwent surgery|\bmri\b|x-ray|setback|carted off|downgraded|will not play|out for (?:sunday|monday|thursday|week \d+))\b/i.test(
+  return /\b(ruled out|placed on (?:injured reserve|ir)|season-ending|undergo(?:es|ing)? surgery|underwent surgery|\bmri\b|x-ray|setback|carted off|downgraded|will not play|out for (?:sunday|monday|tuesday|wednesday|thursday|friday|saturday|week \d+))\b/i.test(
     String(text || '')
   );
 }
@@ -8569,48 +8569,91 @@ export function isDailyBriefStaleForLiveState(brief = null, appData = null, nowM
     }
   }
 
-  // Check midweek / Friday practice-report supersession strictly on same-day unhydrated briefs
+  // Resolve the active upcoming game's 3-day NFL practice schedule (ET game weekday so TBD 05:00Z Sunday
+  // placeholders resolve cleanly as Sunday) — handles Sun (Wed/Thu/Fri), Thu (Mon/Tue/Wed), Mon (Thu/Fri/Sat),
+  // Fri/Sat (Tue/Wed/Thu), Wed (Sun/Mon/Tue), and Tue (Sat/Sun/Mon) without circular imports!
+  const games = collectScheduleGamesForBrief(appData);
+  const upcomingGameForBrief =
+    (() => {
+      const um = appData?.scheduleMatchup?.upcomingMatchup;
+      if (um && !um.completed && !/\bfinal\b/i.test(String(um.statusDetail || '')) && (um.kickoffIso || um.dateIso)) {
+        return { kickoffIso: um.kickoffIso || um.dateIso };
+      }
+      const nextUncomp = games.find(e => e && !e.game?.completed && e.koMs > ts - 4 * 3600_000);
+      return nextUncomp ? { kickoffIso: nextUncomp.game.dateIso || nextUncomp.game.kickoffIso || '' } : null;
+    })();
+  const briefPracSched = (() => {
+    const koMs = upcomingGameForBrief?.kickoffIso ? Date.parse(upcomingGameForBrief.kickoffIso) : NaN;
+    let wd = 'Sun';
+    if (Number.isFinite(koMs)) {
+      try {
+        wd = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', weekday: 'short' }).format(new Date(koMs));
+      } catch {}
+    }
+    if (wd === 'Wed') return { long: ['Sunday', 'Monday', 'Tuesday'], dow: [0, 1, 2] };
+    if (wd === 'Tue') return { long: ['Saturday', 'Sunday', 'Monday'], dow: [6, 0, 1] };
+    if (wd === 'Thu') return { long: ['Monday', 'Tuesday', 'Wednesday'], dow: [1, 2, 3] };
+    if (wd === 'Fri' || wd === 'Sat') return { long: ['Tuesday', 'Wednesday', 'Thursday'], dow: [2, 3, 4] };
+    if (wd === 'Mon') return { long: ['Thursday', 'Friday', 'Saturday'], dow: [4, 5, 6] };
+    return { long: ['Wednesday', 'Thursday', 'Friday'], dow: [3, 4, 5] };
+  })();
+
+  // Auto-heal any cached non-postgame brief that mislabeled a non-Sunday game's practice report as "Friday"
+  // (e.g., Thursday Night Football week Mon/Tue/Wed where Day 3 Wednesday was wrongly printed as "Friday Injury Report"
+  // or "did not practice Friday"!).
+  if (
+    !brief.isPostGame &&
+    !briefPracSched.long.includes('Friday') &&
+    /\b(?:friday\s+injury\s+report|did\s+not\s+practice\s+friday|limited\s+practice\s+reps\s+friday|practiced\s+in\s+full\s+friday|sidelined\s+friday|friday['’]s\s+(?:practice|injury\s+report|final\s+injury\s+report))\b/i.test(
+      fullBriefProse
+    )
+  ) {
+    return true;
+  }
+
+  // Check Day-2 / Day-3 practice-report supersession strictly on same-day unhydrated briefs (all 7 game days!)
   const prRows = Array.isArray(appData?.health?.practiceReport) ? appData.health.practiceReport : [];
-  const hasRealFridayPractice = prRows.some(
+  const hasRealDay3Practice = prRows.some(
     r => r && r.fri && r.fri !== '-' && !/^vet\s*rest$/i.test(String(r.fri).trim())
   );
-  const hasRealThursdayPractice = prRows.some(
+  const hasRealDay2Practice = prRows.some(
     r => r && r.thu && r.thu !== '-' && !/^vet\s*rest$/i.test(String(r.thu).trim())
   );
-  const hadFridayAtGen = brief?.practiceReportCoverage?.hasFri === true;
-  const hadThursdayAtGen = brief?.practiceReportCoverage?.hasThu === true;
+  const hadDay3AtGen = brief?.practiceReportCoverage?.hasFri === true;
+  const hadDay2AtGen = brief?.practiceReportCoverage?.hasThu === true;
+  const [d1Name, d2Name, d3Name] = briefPracSched.long.map(w => w.toLowerCase());
+  const [, d2Dow, d3Dow] = briefPracSched.dow;
 
-  if (hasRealFridayPractice && !brief.isPostGame && briefCycleDow === 5 && !hadFridayAtGen) {
-    const citesWedOrThuPractice =
-      /\b(?:wednesday|thursday)(?:['’]s)?\s+practice(?:\s+(?:report|participation|session))?|\b(?:missed|limited\s+(?:in|at|on|by)|sat\s+out)\s+(?:wednesday|thursday)\b/i.test(
-        fullBriefProse
-      );
-    const mentionsFriday = /\bfriday\b/i.test(fullBriefProse);
+  if (hasRealDay3Practice && !brief.isPostGame && briefCycleDow === d3Dow && !hadDay3AtGen) {
+    const citesDay1OrDay2Practice = new RegExp(
+      `\\b(?:${d1Name}|${d2Name})(?:['’]s)?\\s+practice(?:\\s+(?:report|participation|session))?|\\b(?:missed|limited\\s+(?:in|at|on|by)|sat\\s+out)\\s+(?:${d1Name}|${d2Name})\\b`,
+      'i'
+    ).test(fullBriefProse);
+    const mentionsDay3 = new RegExp(`\\b${d3Name}\\b`, 'i').test(fullBriefProse);
     const mentionsFinalGameStatus =
-      /\b(?:final\s+injury\s+report|game[- ]time\s+decision|questionable|doubtful|ruled\s+out\s+for\s+(?:sunday|monday|thursday|saturday|week\s+\d+)|out\s+for\s+(?:sunday|monday|thursday|saturday)|cleared\s+to\s+play|activated\s+from\s+(?:ir|injured\s+reserve))\b/i.test(
+      /\b(?:final\s+injury\s+report|game[- ]time\s+decision|questionable|doubtful|ruled\s+out\s+for\s+(?:sunday|monday|tuesday|wednesday|thursday|friday|saturday|week\s+\d+)|out\s+for\s+(?:sunday|monday|tuesday|wednesday|thursday|friday|saturday)|cleared\s+to\s+play|activated\s+from\s+(?:ir|injured\s+reserve))\b/i.test(
         fullBriefProse
       );
-    if (citesWedOrThuPractice && !mentionsFriday && !mentionsFinalGameStatus) {
+    if (citesDay1OrDay2Practice && !mentionsDay3 && !mentionsFinalGameStatus) {
       return true;
     }
   } else if (
-    hasRealThursdayPractice &&
-    !hasRealFridayPractice &&
+    hasRealDay2Practice &&
+    !hasRealDay3Practice &&
     !brief.isPostGame &&
-    briefCycleDow === 4 &&
-    !hadThursdayAtGen
+    briefCycleDow === d2Dow &&
+    !hadDay2AtGen
   ) {
-    const citesWedPracticeOnly =
-      /\bwednesday(?:['’]s)?\s+practice(?:\s+(?:report|participation|session))?|\b(?:missed|limited\s+(?:in|at|on|by)|sat\s+out)\s+wednesday\b/i.test(
-        fullBriefProse
-      );
-    const mentionsThursday = /\bthursday\b/i.test(fullBriefProse);
-    if (citesWedPracticeOnly && !mentionsThursday) {
+    const citesDay1PracticeOnly = new RegExp(
+      `\\b${d1Name}(?:['’]s)?\\s+practice(?:\\s+(?:report|participation|session))?|\\b(?:missed|limited\\s+(?:in|at|on|by)|sat\\s+out)\\s+${d1Name}\\b`,
+      'i'
+    ).test(fullBriefProse);
+    const mentionsDay2 = new RegExp(`\\b${d2Name}\\b`, 'i').test(fullBriefProse);
+    if (citesDay1PracticeOnly && !mentionsDay2) {
       return true;
     }
   }
 
-  const games = collectScheduleGamesForBrief(appData);
   if (games.length === 0) return false;
 
   // Find the most recent game that has already completed (or passed kickoff + 5.5h when NOT live/delayed) within 7 days.

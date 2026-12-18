@@ -460,7 +460,7 @@ function renderSingleDashboardCard({
       const sfIsAway = um.homeAway === 'away';
       const sfRecShort = um.sfRecord?.split(' ')[0] || appData?.meta?.teamRecord || '—';
       const oppHealth = um.opponentHealth || {};
-      const oppGameDay = resolveTeamGameDayModel(appData, { is49ers: false });
+      const oppGameDay = resolveTeamGameDayModel(appData, { is49ers: false, nowMs });
       const rawOppInj = oppGameDay?.isActive
         ? oppHealth._preGameInjuryReport || oppHealth.injuryReport || []
         : oppHealth.injuryReport || [];
@@ -693,7 +693,7 @@ function renderSingleDashboardCard({
     }
 
     case 'team_health': {
-      const sfGameDay = resolveTeamGameDayModel(appData, { is49ers: true });
+      const sfGameDay = resolveTeamGameDayModel(appData, { is49ers: true, nowMs });
       const rawPr = sfGameDay?.isActive
         ? appData?.health?._preGamePracticeReport || appData?.health?.practiceReport || []
         : appData?.health?.practiceReport || [];

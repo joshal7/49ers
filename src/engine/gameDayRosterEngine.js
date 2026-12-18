@@ -12,6 +12,7 @@ import {
   hasAffirmativeSeasonEndingPhrase,
   hasClearedConcussionProtocolSignal,
   isRestOrPersonalInjuryLabel,
+  resolveGameKickoffDayMeta,
   scopeBeatTextToPlayer
 } from './injuryProbabilityModel.js';
 import { decodeHtmlEntities, sanitizePlayerDisplayName, stripHtmlAndDecodeEntities } from './linkIntegrity.js';
@@ -325,13 +326,13 @@ export function isBeforeWeeklyPracticeWindow(upcomingGameDateIso = '', nowMs = D
   if (!Number.isFinite(kickoffMs)) return false;
   if (ts >= kickoffMs) return false;
 
-  // DST-accurate Pacific calendar day & time-of-day check:
+  // DST-accurate calendar day & time-of-day check (handling ESPN TBD midnight-ET timestamps safely):
   // First weekly practice report drops ~12:15 PM PT on Practice Day 1 (`getPracticeReportLeadDays`).
-  const koPt = extractPacificParts(kickoffMs);
+  const koSched = resolveGameKickoffDayMeta(kickoffMs);
   const nowPt = extractPacificParts(ts);
-  const leadDays = getPracticeReportLeadDays(koPt.weekday);
+  const leadDays = getPracticeReportLeadDays(koSched.weekday);
   const firstReportOpenMinutesPt = 12 * 60 + 15; // 12:15 PM PT
-  const daysUntilGamePt = koPt.dayIndex - nowPt.dayIndex;
+  const daysUntilGamePt = koSched.dayIndex - nowPt.dayIndex;
 
   if (daysUntilGamePt > leadDays) return true;
   if (daysUntilGamePt === leadDays) return nowPt.minutesOfDay < firstReportOpenMinutesPt;
@@ -502,10 +503,41 @@ function maskAbbreviationsForClauseSplit(text = '') {
 
 function splitTextIntoGameDayClauses(text = '') {
   const masked = maskAbbreviationsForClauseSplit(text);
-  return masked
-    .split(/(?:(?<![0-9])[.!]+(?=\s|$)|[;\n]+|\b(?:while|whereas|but|however|meanwhile)\b|,\s*(?=(?:(?:[A-Z]\.){1,2}\s*|[A-Z][A-Za-z'.-]+\s+){1,3}(?:is|are|was|were|will|won't|officially|ruled|active|inactive|out|cleared|suiting)))/i)
-    .map(c => c.replace(/\u0001/g, '.').trim())
+  const rawChunks = masked
+    .split(/(?:(?<![0-9])[.!]+(?=\s|$)|[;\n]+|\b(?:while|whereas|but|however|meanwhile)\b)/i)
+    .map(c => c.trim())
     .filter(Boolean);
+
+  // Split comma-joined dual-player sentences ("Mike Evans is active, Deommodore Lenoir is inactive")
+  // WITHOUT breaking comma-separated multi-player compound subjects ("Mike Evans, Deebo Samuel officially in vs. Chargers"
+  // or "Deebo Samuel, Mike Evans, Dre Greenlaw, Dominick Puni all active vs. Chargers")!
+  const PREDICATE_BEFORE_COMMA_RE =
+    /\b(?:is|are|was|were|will|won'?t|officially\s+(?:in|out|active|inactive)|ruled\s+(?:out|active|inactive)|active|inactive|available|unavailable|cleared|suiting\s+up|good\s+to\s+go|playing|scratched|downgraded|upgraded|playing\s+today|playing\s+tonight)\b/i;
+  const SUB_CLAUSE_START_RE =
+    /^(?:(?:[A-Z]\.){1,2}\s*|[A-Z][A-Za-z'.\u0001-]+\s+){1,4}(?:is|are|was|were|will|won'?t|officially|ruled|active|inactive|out|cleared|suiting)\b/i;
+
+  const out = [];
+  for (const chunk of rawChunks) {
+    const parts = chunk.split(/,\s+/);
+    if (parts.length <= 1) {
+      out.push(chunk.replace(/\u0001/g, '.').trim());
+      continue;
+    }
+    let acc = parts[0];
+    for (let i = 1; i < parts.length; i += 1) {
+      const nextPart = parts[i];
+      if (PREDICATE_BEFORE_COMMA_RE.test(acc) && SUB_CLAUSE_START_RE.test(nextPart)) {
+        out.push(acc.replace(/\u0001/g, '.').trim());
+        acc = nextPart;
+      } else {
+        acc = `${acc}, ${nextPart}`;
+      }
+    }
+    if (acc.trim()) {
+      out.push(acc.replace(/\u0001/g, '.').trim());
+    }
+  }
+  return out.filter(Boolean);
 }
 
 function buildCandidateMatchers(candidatePlayers = []) {
@@ -722,29 +754,44 @@ export function parseOfficialClubInactivesArticle(
     .replace(/<!--[\s\S]*?-->/g, ' ')
     .replace(/<!--?\[(?:if\b[^\]]*|endif)\](?:--)?>/gi, ' ')
     .replace(/<(?:nav|header|footer|aside)\b[\s\S]*?<\/(?:nav|header|footer|aside)>/gi, ' ')
-    .replace(/<\/(?:p|li|div|h1|h2|h3|h4|br|tr)>/gi, '\n')
+    .replace(/<br\s*\/?>|<\/(?:p|li|div|h1|h2|h3|h4|tr)>/gi, '\n')
     .replace(/<[^>]+>/g, ' ');
-  cleaned = decodeHtmlEntitiesBasic(cleaned);
+  cleaned = decodeHtmlEntitiesBasic(cleaned).replace(/\u00a0/g, ' ');
 
   // Strip navigation chrome before the article headline/date if full HTML page
+  let bodyStartIdx = 0;
   const copiedMarker = cleaned.indexOf('Copied!');
   if (copiedMarker > 0 && copiedMarker < cleaned.length - 80) {
     const preWindow = cleaned.slice(Math.max(0, copiedMarker - 260), copiedMarker);
+    bodyStartIdx = preWindow.length + 1;
     cleaned = `${preWindow}\n${cleaned.slice(copiedMarker + 7)}`;
   }
 
   // CRITICAL: Cut off before footer "Related Content" / "More News" cards referencing prior weeks!
-  const footerCutRe = /\b(?:Related Content|Related Stories|Related Links|More News|Recommended For You|Up Next|Latest Videos)\b/i;
-  const footerMatch = footerCutRe.exec(cleaned);
-  if (footerMatch && footerMatch.index > 120) {
-    cleaned = cleaned.slice(0, footerMatch.index);
+  // Note: Some clubs (e.g. atlantafalcons.com) embed an inline "Related Links" card *above* their inactives list,
+  // so only cut at "Related Links" if no inactives list header appears after it.
+  const hardFooterRe = /\b(?:Related Content|Related Stories|More News|Recommended For You|Up Next|Latest Videos)\b/i;
+  const hardFooterMatch = hardFooterRe.exec(cleaned);
+  if (hardFooterMatch && hardFooterMatch.index > 120) {
+    cleaned = cleaned.slice(0, hardFooterMatch.index);
+  }
+  const relLinksMatch = /\bRelated Links\b/i.exec(cleaned);
+  if (relLinksMatch && relLinksMatch.index > 120) {
+    const tailAfterRelLinks = cleaned.slice(relLinksMatch.index);
+    const hasInactivesListAfterRelLinks =
+      /\b(?:view\s+all|here\s+(?:are|is|'s|’s)|below\s+(?:are|is)|inactives?\s*(?:below|list)?\s*:)/i.test(
+        tailAfterRelLinks
+      );
+    if (!hasInactivesListAfterRelLinks) {
+      cleaned = cleaned.slice(0, relLinksMatch.index);
+    }
   }
 
   if (Number.isFinite(Number(week)) && Number(week) > 0) {
     const leadHeader = cleaned.slice(0, 320);
     const headerWks = [...leadHeader.matchAll(/\bweek[\s-]*(\d{1,2})\b/gi)].map(m => Number(m[1]));
     if (headerWks.length > 0 && !headerWks.includes(Number(week))) {
-      return { inactives: [], activeKeys: new Set(), emergencyQbKeys: new Set(), officialPosted: false };
+      return { inactives: [], activeKeys: new Set(), activeNames: [], emergencyQbKeys: new Set(), officialPosted: false };
     }
   }
 
@@ -756,67 +803,108 @@ export function parseOfficialClubInactivesArticle(
   const targetCanon = teamAbbr ? normalizeCanonicalTeamAbbr(teamAbbr) : null;
   const targetHints = getTeamHeaderHints(targetCanon, teamName);
 
-  // Locate explicit "Here are / Below is / Below are ... inactive players" / "... Inactives:" OR colon-less "Vikings Inactives\n" headings
+  // Locate explicit "Here are / Here's / Below is / Below are / View all / announced ... inactive(s)" OR colon-less "Vikings Inactives\n" headings
   const listHeaderGlobalRe =
-    /(?:^|\n)[ \t]*(?:(?:here\s+(?:are|is)|below\s+(?:are|is)|check\s+out|full\s+list\s+of)[^.\n]{0,95}?\binactives?(?:\s+players?|\s+list)?[^:\n]{0,65}:?|(?:today'?s|game[\s-]?day|week\s*\d+|official|[a-z0-9 .'-]{2,34})\s+inactives?(?:\s+players?|\s+list|\s+for\s+[^\n:]{2,45})?\s*:?|inactives?\s*:?|\bdeclared\s+the\s+following\s+players?\s+inactive\b[^:\n]*:?|\b(?:the\s+)?following\s+(?:[a-z0-9 .'-]{0,28}\s+)?players?\s+(?:are|will\s+be|won['’]?t\s+suit\s+up|are\s+inactive)\b[^:\n]*:?)[ \t]*(?=\n|:|$)/gim;
+    /(?:^|\n)[ \t]*(?:[^\w\n]{0,6}[ \t]*)?(?:(?:(?:before\s+kickoff,?\s+)?(?:here\s+(?:are|is)|here['’]s|below\s+(?:are|is)|view\s+all|check\s+out|full\s+list\s+of)[^.\n]{0,105}?\binactive(?:s|\s+players?)?(?:\s+players?|\s+list|\s+below)?[^:\n]{0,65}:?)|(?:(?:today'?s|game[\s-]?day|week\s*\d+|official|[a-z0-9 .'-]{2,38})\s+inactive(?:s|\s+players?)(?:\s+players?|\s+list|\s+for\s+[^\n:]{2,45}|\s+below)?\s*:?)|(?:inactives?\s*:?)|(?:[^\n]{0,95}\b(?:announced|declared|released)\s+(?:their\s+|the\s+)?(?:(?:one|two|three|four|five|six|seven|eight|nine|ten|\d+)\s+)?(?:following\s+)?inactive\s+players?\b[^:\n]{0,85}:)|(?:[^\n]{0,75}\bdeclared\s+the\s+following\s+players?\s+inactive\b[^:\n]*:?)|(?:[^\n]{0,40}\b(?:the\s+)?following\s+(?:[a-z0-9 .'-]{0,28}\s+)?players?\s+(?:are|will\s+be|won['’]?t\s+suit\s+up|are\s+inactive)\b[^:\n]*:?))[ \t]*(?=\n|:|$)/gim;
 
   const headerMatches = [];
   let hm;
   while ((hm = listHeaderGlobalRe.exec(cleaned)) !== null) {
-    const rawHeader = hm[0].trim();
-    // Skip headline-like long sentences (>95 chars) that don't end with ":" and aren't "Here are / Below is ... inactives"
-    if (rawHeader.length > 95 && !rawHeader.endsWith(':') && !/\b(?:here\s+(?:are|is)|below\s+(?:are|is)|declared\s+the\s+following|following\s+(?:[a-z0-9 .'-]{0,28}\s+)?players?)\b/i.test(rawHeader)) {
+    const rawHeader = hm[0].replace(/^[^\w]+/, '').trim();
+    // Skip headline-like long sentences (>110 chars) that don't end with ":" and aren't explicit list introducers
+    if (
+      rawHeader.length > 110 &&
+      !rawHeader.endsWith(':') &&
+      !/\b(?:here\s+(?:are|is)|here['’]s|below\s+(?:are|is)|view\s+all|declared\s+the\s+following|following\s+(?:[a-z0-9 .'-]{0,28}\s+)?players?|announced\s+(?:their\s+|the\s+)?(?:\w+\s+)?inactive\s+players?)\b/i.test(
+        rawHeader
+      )
+    ) {
       continue;
     }
-    // Skip top page title if followed immediately by date/prose rather than list, ONLY when another dedicated header exists later
+    const preVsHeader = rawHeader.split(/\b(?:vs\.?|versus|against|at)\b/i)[0] || rawHeader;
     headerMatches.push({
       text: rawHeader,
       index: hm.index,
       endIndex: hm.index + hm[0].length,
-      detectedTeam: detectTeamAbbrInHeading(rawHeader)
+      inBody: hm.index >= bodyStartIdx,
+      detectedTeam: detectTeamAbbrInHeading(preVsHeader),
+      mentionsBothTeams: /\b(?:vs\.?|versus|against|at)\b/i.test(rawHeader) && Boolean(detectTeamAbbrInHeading(rawHeader.split(/\b(?:vs\.?|versus|against|at)\b/i)[1] || ''))
     });
   }
 
-  // Pick the best matching list header (preferring target team's heading on dual-team articles!)
+  // Prefer in-body list headers over the page title above "Copied!" when body headers exist
+  const bodyHeaders = headerMatches.filter(h => h.inBody);
+  const candidateHeaders = bodyHeaders.length > 0 ? bodyHeaders : headerMatches;
+
+  // Pick the best matching list header (preferring target team's heading on dual-team articles and
+  // NEVER falling back to an explicit opposing team's header like "Chargers Inactives" when parsing Raiders!)
   let chosenHeader = null;
-  if (headerMatches.length > 0) {
+  if (candidateHeaders.length > 0) {
     if (targetCanon && targetHints.length > 0) {
-      // Look for explicit team-matching heading where the heading itself isn't a generic title mentioning both teams ("49ers vs. Vikings Inactives")
-      const strictTeamMatch = headerMatches.find(
+      const strictTeamMatch = candidateHeaders.find(
         h =>
           h.detectedTeam === targetCanon &&
-          !/\b(?:vs\.?|at|against)\b/i.test(h.text)
+          !h.mentionsBothTeams
       );
       if (strictTeamMatch) {
         chosenHeader = strictTeamMatch;
       } else {
-        // Fallback to any non-opposing header
         chosenHeader =
-          headerMatches.find(h => !h.detectedTeam || h.detectedTeam === targetCanon) ||
-          headerMatches[0];
+          candidateHeaders.find(h => !h.detectedTeam || h.detectedTeam === targetCanon) ||
+          null;
       }
     } else {
-      chosenHeader = headerMatches[0];
+      chosenHeader = candidateHeaders[0];
     }
   }
 
-  // Fallback to inline mid-paragraph "Here are / Below is ... inactives:" matcher if line-anchored didn't hit
+  // Fallback to inline mid-paragraph "Here are / Here's / Below is / View all ... inactives:" matcher if line-anchored didn't hit
   if (!chosenHeader) {
     const inlineListHeaderRe =
-      /(?:here\s+(?:are|is)|below\s+(?:are|is)|check\s+out|full\s+list\s+of)[^.\n]{0,95}?\binactives?(?:\s+players?|\s+list)?[^:\n]{0,65}?:|\b(?:today'?s|game[\s-]?day|week\s*\d+|official|[a-z0-9 .'-]{2,28})\s+inactives?(?:\s+list|\s+for\s+[^\n:]{2,45})?\s*:|\bdeclared\s+the\s+following\s+players?\s+inactive\b[^:\n]*:?|\b(?:the\s+)?following\s+(?:[a-z0-9 .'-]{0,28}\s+)?players?\s+(?:are|will\s+be)\s+inactive\b[^:\n]*:?/i;
-    const inlineMatch = inlineListHeaderRe.exec(cleaned);
-    if (inlineMatch) {
+      /(?:(?:before\s+kickoff,?\s+)?(?:here\s+(?:are|is)|here['’]s|below\s+(?:are|is)|view\s+all|check\s+out|full\s+list\s+of)[^.\n]{0,105}?\binactive(?:s|\s+players?)?(?:\s+players?|\s+list|\s+below)?[^:\n]{0,65}?:|\b(?:today'?s|game[\s-]?day|week\s*\d+|official|[a-z0-9 .'-]{2,32})\s+inactive(?:s|\s+players?)(?:\s+list|\s+for\s+[^\n:]{2,45}|\s+below)?\s*:|\b(?:announced|declared)\s+(?:their\s+|the\s+)?(?:(?:one|two|three|four|five|six|seven|eight|nine|ten|\d+)\s+)?inactive\s+players?\b[^:\n]{0,85}:|\bdeclared\s+the\s+following\s+players?\s+inactive\b[^:\n]*:?|\b(?:the\s+)?following\s+(?:[a-z0-9 .'-]{0,28}\s+)?players?\s+(?:are|will\s+be)\s+inactive\b[^:\n]*:?)/gi;
+    let im;
+    while ((im = inlineListHeaderRe.exec(cleaned)) !== null) {
+      const preVs = im[0].split(/\b(?:vs\.?|versus|against|at)\b/i)[0] || im[0];
+      const detTeam = detectTeamAbbrInHeading(preVs);
+      if (targetCanon && detTeam && detTeam !== targetCanon) continue;
       chosenHeader = {
-        text: inlineMatch[0],
-        index: inlineMatch.index,
-        endIndex: inlineMatch.index + inlineMatch[0].length,
-        detectedTeam: detectTeamAbbrInHeading(inlineMatch[0])
+        text: im[0],
+        index: im.index,
+        endIndex: im.index + im[0].length,
+        inBody: im.index >= bodyStartIdx,
+        detectedTeam: detTeam
       };
+      if (chosenHeader.inBody) break;
     }
   }
 
-  // Determine end boundary of chosen list block (stop at any subsequent team's inactives heading!)
-  let listBlockEnd = chosenHeader ? chosenHeader.endIndex + 1600 : 0;
+  // Fallback for headline-only dual-team articles (e.g. chiefs.com: "Week 14 Inactive Players | Chiefs vs. Bengals\n...\nCopied!\nKansas City Chiefs\n7 K Harrison Butker...")
+  if (!chosenHeader && /\binactives?\b|\binactive\s+players?\b/i.test(cleaned.slice(0, Math.max(320, bodyStartIdx + 40)))) {
+    const bodyText = cleaned.slice(bodyStartIdx);
+    const bodyLines = bodyText.split('\n');
+    let offset = bodyStartIdx;
+    for (const rawLine of bodyLines) {
+      const trimmed = rawLine.replace(/:$/, '').trim();
+      const subTeam =
+        trimmed && trimmed.length <= 42 && trimmed.split(/\s+/).length <= 4 && !/\b(?:vs\.?|at|against|\d{1,2})\b/i.test(trimmed)
+          ? detectTeamAbbrInHeading(trimmed)
+          : null;
+      if (subTeam && (!targetCanon || subTeam === targetCanon)) {
+        chosenHeader = {
+          text: trimmed,
+          index: offset,
+          endIndex: offset + rawLine.length,
+          inBody: true,
+          detectedTeam: subTeam
+        };
+        break;
+      }
+      offset += rawLine.length + 1;
+    }
+  }
+
+  // Determine end boundary of chosen list block (stop at any subsequent opposing team's inactives heading!)
+  let listBlockEnd = chosenHeader ? chosenHeader.endIndex + 2200 : 0;
   if (chosenHeader) {
     for (const h of headerMatches) {
       if (h.index > chosenHeader.endIndex) {
@@ -837,25 +925,49 @@ export function parseOfficialClubInactivesArticle(
 
   const POS_TOKEN =
     '(?:QB|RB|FB|WR|TE|OL|OT|OG|C|T|G|DL|DE|DT|NT|EDGE|LB|ILB|OLB|CB|DB|S|FS|SS|K|PK|P|LS|Quarterback|Running Back|Fullback|Wide Receiver|Tight End|Offensive Lineman|Offensive Tackle|Tackle|Offensive Guard|Guard|Center|Defensive Lineman|Defensive End|Defensive Tackle|Nose Tackle|Edge Rusher|Edge|Linebacker|Inside Linebacker|Outside Linebacker|Cornerback|Defensive Back|Safety|Free Safety|Strong Safety|Kicker|Punter|Long Snapper)';
+  const JERSEY_PREFIX = '(?:(?:No\\.?|#)\\s*)?(\\d{1,2})\\s+';
+  const PLAYER_NAME_PATTERN =
+    "([A-Z][A-Za-z'’.-]+(?:\\s+[A-Z][A-Za-z'’.-]+){1,2}(?:,?\\s+(?:Jr\\.?|Sr\\.?|II|III|IV|V))?)";
   const POS_LINE_RE = new RegExp(
-    `^(?:[-•*]\\s*)?(?:#?\\d{1,2}\\s+)?(${POS_TOKEN})(?:\\s*\\/\\s*${POS_TOKEN})?\\s+(?:#?\\d{1,2}\\s+)?([A-Z][A-Za-z'’.-]+(?:\\s+[A-Z][A-Za-z'’.-]+){1,2}(?:\\s+(?:Jr\\.?|Sr\\.?|II|III|IV|V))?)\\b(.*)$`
+    `^(?:[-•*]\\s*)?(?:${JERSEY_PREFIX})?(${POS_TOKEN})(?:\\s*\\/\\s*${POS_TOKEN})?\\s+(?:${JERSEY_PREFIX})?${PLAYER_NAME_PATTERN}\\b(.*)$`
   );
   const NAME_POS_LINE_RE = new RegExp(
-    `^(?:[-•*]\\s*)?(?:#?\\d{1,2}\\s+)?([A-Z][A-Za-z'’.-]+(?:\\s+[A-Z][A-Za-z'’.-]+){1,2}(?:\\s+(?:Jr\\.?|Sr\\.?|II|III|IV|V))?)\\s*(?:,\\s*|\\(\\s*|\\s+[-–—]\\s+)(${POS_TOKEN})(?:\\s*\\/\\s*${POS_TOKEN})?\\)?(.*)$`
+    `^(?:[-•*]\\s*)?(?:${JERSEY_PREFIX})?${PLAYER_NAME_PATTERN}\\s*(?:,\\s*|\\(\\s*|\\s+[-–—]\\s+)(${POS_TOKEN})(?:\\s*\\/\\s*${POS_TOKEN})?\\)?(.*)$`
   );
+  const INLINE_POS_SPLIT_RE = new RegExp(
+    `\\s+[-•*]\\s+(?=(?:(?:No\\.?|#)\\s*)?(?:\\d{1,2}\\s+)?(?:${POS_TOKEN})(?:\\s*\\/\\s*${POS_TOKEN})?\\s+[A-Z])`,
+    'g'
+  );
+  const EMERGENCY_QB_TAG_RE =
+    /\bemergency\s+(?:third|3rd)?\s*(?:quarterback|qb)\b|\(\s*(?:emergency\s+)?(?:3rd|third)\s*(?:quarterback|qb)\s*\)|\(\s*3qb\s*\)/i;
 
-  const NON_PLAYER_PROSE_WORDS_RE = /\b(?:will|was|were|have|has|had|are|been|being|against|versus|sunday|monday|thursday|saturday|quarterback|inactives?|active|game|week|season|roster|injury|report)\b/i;
+  const NON_PLAYER_PROSE_WORDS_RE = /\b(?:will\s+(?:not|be|play|miss|start|serve)|was|were|have|has|had|are|been|being|against|versus|sunday|monday|tuesday|wednesday|thursday|friday|saturday|quarterback|inactives?|active|game|week|season|roster|injury|report|photos?|gallery|download|view)\b/i;
 
-  if (listPart) {
+  const extractListBlockForHeader = hdr => {
+    if (!hdr) return { listPart: '', listBlockText: '', collectedListLines: [] };
+    let blockEnd = hdr.endIndex + 2200;
+    for (const h of headerMatches) {
+      if (h.index > hdr.endIndex) {
+        if (targetCanon && h.detectedTeam && h.detectedTeam !== targetCanon) {
+          blockEnd = Math.min(blockEnd, h.index);
+          break;
+        }
+        if (!targetCanon && h.detectedTeam && hdr.detectedTeam && h.detectedTeam !== hdr.detectedTeam) {
+          blockEnd = Math.min(blockEnd, h.index);
+          break;
+        }
+      }
+    }
+    const rawListPart = cleaned.slice(hdr.endIndex, blockEnd);
     const detectStandaloneTeamSubheading = ln => {
       const trimmed = String(ln || '').replace(/:$/, '').trim();
-      if (!trimmed || trimmed.length > 42) return null;
+      if (!trimmed || trimmed.length > 48) return null;
       if (/\b(?:vs\.?|at|against|\d{1,2})\b/i.test(trimmed)) return null;
-      if (trimmed.split(/\s+/).length > 4) return null;
+      if (trimmed.split(/\s+/).length > 5) return null;
       const abbr = detectTeamAbbrInHeading(trimmed);
       if (!abbr) return null;
       const stripped = trimmed
-        .replace(/\binactives?\b|\blist\b|\bplayers?\b/gi, '')
+        .replace(/\binactives?\b|\binactive\s+players?\b|\blist\b|\bplayers?\b/gi, '')
         .trim()
         .toLowerCase();
       const aliases = [...(NFL_TEAM_NICKNAME_MAP[abbr] || []), ...getTeamHeaderHints(abbr)];
@@ -864,27 +976,52 @@ export function parseOfficialClubInactivesArticle(
         : null;
     };
 
-    // Stop list block if prose paragraphs resume after the bullet/position list or opposing team section starts
-    let listLines = listPart.split(/\n+/).map(l => l.trim()).filter(Boolean);
+    let listLines = rawListPart
+      .split(/\n+/)
+      .flatMap(rawLn => rawLn.replace(INLINE_POS_SPLIT_RE, '\n').split('\n'))
+      .map(l => l.trim())
+      .filter(Boolean);
+
     if (targetCanon) {
+      const firstPlayerLineIdx = listLines.findIndex(ln => POS_LINE_RE.test(ln) || NAME_POS_LINE_RE.test(ln));
       const targetSubIdx = listLines.findIndex(ln => detectStandaloneTeamSubheading(ln) === targetCanon);
-      if (targetSubIdx >= 0) {
+      const firstOppSubIdx = listLines.findIndex(ln => {
+        const st = detectStandaloneTeamSubheading(ln);
+        return Boolean(st && st !== targetCanon);
+      });
+      // Only jump to a standalone team subheading if it actually precedes the player list (dual-team list like
+      // "Here are the Week 14 Inactives for both teams:\nTENNESSEE TITANS\n...") — never jump past an already-started
+      // target-team list to a photo-gallery caption below!
+      const headerAlreadyScopedToTarget = hdr.detectedTeam === targetCanon && !hdr.mentionsBothTeams;
+      if (
+        targetSubIdx >= 0 &&
+        (!headerAlreadyScopedToTarget || firstPlayerLineIdx < 0 || targetSubIdx < firstPlayerLineIdx)
+      ) {
         listLines = listLines.slice(targetSubIdx + 1);
+      } else if (firstOppSubIdx === 0) {
+        listLines = [];
       }
     }
-    const collectedListLines = [];
+
+    const collected = [];
     for (const ln of listLines) {
-      // Stop if another team's standalone section header (e.g. "Washington Commanders" or "Vikings Inactives") appears
+      if (
+        /^(?:Photos?:|View\s+the\s+.+\binactives?\b|Download\s+the\s+|Throwback\s+Thursday|Related\s+Links|\d+\s*\/\s*\d+$)/i.test(
+          ln
+        )
+      ) {
+        break;
+      }
       const subHeadingTeam = detectStandaloneTeamSubheading(ln);
       if (
-        collectedListLines.length >= 2 &&
+        collected.length >= 2 &&
         subHeadingTeam &&
         (!targetCanon || subHeadingTeam !== targetCanon)
       ) {
         break;
       }
       if (
-        collectedListLines.length >= 2 &&
+        collected.length >= 2 &&
         /\binactives?\b/i.test(ln) &&
         ln.length <= 65 &&
         detectTeamAbbrInHeading(ln) &&
@@ -893,16 +1030,19 @@ export function parseOfficialClubInactivesArticle(
         break;
       }
       if (
-        collectedListLines.length >= 3 &&
+        collected.length >= 3 &&
         ln.length > 140 &&
         !/\b(QB|RB|FB|WR|TE|OL|OT|OG|C|T|G|DL|DE|DT|NT|EDGE|LB|ILB|OLB|CB|DB|S|FS|SS|K|PK|P|LS)\b/.test(ln)
       ) {
         break;
       }
-      collectedListLines.push(ln);
+      collected.push(ln);
     }
-    const listBlockText = collectedListLines.join('\n') || listPart.slice(0, 750);
+    return { listPart: rawListPart, listBlockText: collected.join('\n'), collectedListLines: collected };
+  };
 
+  const populateInactivesFromList = ({ listBlockText, collectedListLines }) => {
+    if (!listBlockText) return;
     for (const pm of matchers) {
       if (pm.regex.test(listBlockText)) {
         inactiveMap.set(pm.key, {
@@ -912,7 +1052,7 @@ export function parseOfficialClubInactivesArticle(
           reason: ''
         });
         const emRe = new RegExp(
-          `${pm.regex.source}[^\\n.;]{0,65}(?:\\bemergency\\s+(?:third|3rd)?\\s*(?:quarterback|qb)\\b|\\(\\s*(?:emergency\\s+)?(?:3rd|third)\\s+qb\\s*\\))`,
+          `${pm.regex.source}[^\\n.;]{0,65}(?:\\bemergency\\s+(?:third|3rd)?\\s*(?:quarterback|qb)\\b|\\(\\s*(?:emergency\\s+)?(?:3rd|third)\\s*(?:quarterback|qb)\\s*\\)|\\(\\s*3qb\\s*\\))`,
           'i'
         );
         if (emRe.test(listBlockText)) {
@@ -921,73 +1061,108 @@ export function parseOfficialClubInactivesArticle(
       }
     }
 
-    // Also parse structured `POS [#NN] First Last` and `[#NN] First Last, POS` lines directly
+    // Also parse structured `[No. NN] POS First Last` and `[#NN] First Last, POS` lines directly
     // (captures Saturday PS elevations & supports Worker calls without candidate list)
     for (const ln of collectedListLines) {
-      if (ln.length > 120) continue;
+      if (ln.length > 130) continue;
       let rawPos = '';
       let rawName = '';
+      let rawJersey = null;
       let tail = '';
       const mPosFirst = ln.match(POS_LINE_RE);
       if (mPosFirst) {
-        rawPos = mPosFirst[1].trim();
-        rawName = mPosFirst[2].trim();
-        tail = mPosFirst[3] || '';
+        rawJersey = mPosFirst[1] ?? mPosFirst[3] ?? null;
+        rawPos = mPosFirst[2].trim();
+        rawName = mPosFirst[4].replace(/,\s*(Jr\.?|Sr\.?|II|III|IV|V)$/i, ' $1').trim();
+        tail = mPosFirst[5] || '';
       } else {
         const mNameFirst = ln.match(NAME_POS_LINE_RE);
         if (!mNameFirst) continue;
-        rawName = mNameFirst[1].trim();
-        rawPos = mNameFirst[2].trim();
-        tail = mNameFirst[3] || '';
+        rawJersey = mNameFirst[1] ?? null;
+        rawName = mNameFirst[2].replace(/,\s*(Jr\.?|Sr\.?|II|III|IV|V)$/i, ' $1').trim();
+        rawPos = mNameFirst[3].trim();
+        tail = mNameFirst[4] || '';
       }
       if (NON_PLAYER_PROSE_WORDS_RE.test(rawName)) continue;
       const key = normalizeLookupName(rawName);
       if (!key) continue;
       const normPos = FULL_POS_TO_ABBR[rawPos.toLowerCase()] || rawPos.toUpperCase();
+      const parsedJersey = rawJersey != null && /^\d{1,2}$/.test(String(rawJersey)) ? Number(rawJersey) : null;
       const parenReasonMatch = tail.match(/\(([^)]{2,40})\)/);
       const extractedTailReason = parenReasonMatch ? parenReasonMatch[1].trim() : '';
       if (!inactiveMap.has(key)) {
         inactiveMap.set(key, {
           name: rawName,
           position: normPos,
-          jersey: null,
+          jersey: parsedJersey,
           reason: extractedTailReason
         });
-      } else if (extractedTailReason && !inactiveMap.get(key).reason) {
-        inactiveMap.get(key).reason = extractedTailReason;
+      } else {
+        const existingInact = inactiveMap.get(key);
+        if (extractedTailReason && !existingInact.reason) existingInact.reason = extractedTailReason;
+        if (existingInact.jersey == null && parsedJersey != null) existingInact.jersey = parsedJersey;
       }
-      if (/\bemergency\s+(?:third|3rd)?\s*(?:quarterback|qb)\b|\(\s*(?:emergency\s+)?(?:3rd|third)\s+qb\s*\)/i.test(tail)) {
+      if (EMERGENCY_QB_TAG_RE.test(tail)) {
         emergencyQbKeys.add(key);
+      }
+    }
+  };
+
+  // Try chosenHeader first; if it was an intro sentence above an inline Related Links box (e.g. atlantafalcons.com)
+  // that yielded < 3 players, try any subsequent valid target-compatible header!
+  let effectiveHeader = chosenHeader;
+  if (chosenHeader) {
+    populateInactivesFromList(extractListBlockForHeader(chosenHeader));
+  }
+  if (inactiveMap.size < 3 && candidateHeaders.length > 1) {
+    for (const altHdr of candidateHeaders) {
+      if (altHdr === chosenHeader) continue;
+      if (targetCanon && altHdr.detectedTeam && altHdr.detectedTeam !== targetCanon) continue;
+      inactiveMap.clear();
+      emergencyQbKeys.clear();
+      populateInactivesFromList(extractListBlockForHeader(altHdr));
+      if (inactiveMap.size >= 3) {
+        effectiveHeader = altHdr;
+        break;
       }
     }
   }
 
+  const effectiveProsePart = effectiveHeader && inactiveMap.size >= 3 ? cleaned.slice(0, effectiveHeader.index) : cleaned;
+
   // Also scan prose clauses for explicit active confirmations & individual ruled-out notes (excluding IR remainders)
-  const clauses = splitTextIntoGameDayClauses(prosePart);
+  const clauses = splitTextIntoGameDayClauses(effectiveProsePart);
+  const PROSE_POS_TOKEN =
+    '(?:QB|RB|FB|WR|TE|OL|OT|OG|C|T|G|DL|DE|DT|NT|EDGE|LB|ILB|OLB|CB|DB|S|FS|SS|K|PK|P|LS|[Qq]uarterback|[Rr]unning\\s+[Bb]ack|[Ff]ullback|[Ww]ide\\s+[Rr]eceiver|[Tt]ight\\s+[Ee]nd|[Oo]ffensive\\s+[Ll]ineman|[Oo]ffensive\\s+[Tt]ackle|[Tt]ackle|[Oo]ffensive\\s+[Gg]uard|[Gg]uard|[Cc]enter|[Dd]efensive\\s+[Ll]ineman|[Dd]efensive\\s+[Ee]nd|[Dd]efensive\\s+[Tt]ackle|[Nn]ose\\s+[Tt]ackle|[Ee]dge\\s+[Rr]usher|[Ee]dge|[Ll]inebacker|[Ii]nside\\s+[Ll]inebacker|[Oo]utside\\s+[Ll]inebacker|[Cc]ornerback|[Dd]efensive\\s+[Bb]ack|[Ss]afety|[Ff]ree\\s+[Ss]afety|[Ss]trong\\s+[Ss]afety|[Kk]icker|[Pp]unter|[Ll]ong\\s+[Ss]napper)';
+  const posNameGlobalRe = new RegExp(
+    `\\b(${PROSE_POS_TOKEN})\\s+${PLAYER_NAME_PATTERN}\\b`,
+    'g'
+  );
 
   for (const idxStr of Object.keys(clauses)) {
     const idxNum = Number(idxStr);
     const clause = clauses[idxNum];
     const nextClause = clauses[idxNum + 1] || '';
     const nextNextClause = clauses[idxNum + 2] || '';
-    if (/\bremain(?:s)?\s+on\s+injured\s+reserve\b/i.test(`${clause}. ${nextClause}`)) {
+    if (/\bremain(?:s)?\s+on\s+injured\s+reserve\b|\bplaced\s+(?:on|in)\s+(?:injured\s+reserve|ir)\b/i.test(`${clause}. ${nextClause}`)) {
       continue;
     }
 
     const isActiveConfirm =
-      /\b(are active|is active|also active|active vs\.?|active against|will be active|officially active|is available|are available|also have\s+[a-z0-9 .'-]{2,36}\s+available|welcome back|set to make his [a-z0-9 ]*debut|returns?\s*,?\s+[a-z .'-]+active|will return(?:\s+to\s+(?:the\s+)?(?:lineup|action|field))?(?!\s+(?:to\s+practice|next\s+week|in\s+week\s*\d+|from\s+(?:ir|injured\s+reserve)\s+(?:in|next))))\b/i.test(
+      /\b(are\s+(?:all\s+|both\s+)?(?:also\s+)?(?:active|available|playing|good\s+to\s+go)|is\s+(?:also\s+)?(?:officially\s+)?(?:active|available)|also\s+active|active\s+vs\.?|active\s+against|will\s+be\s+active|officially\s+active|also\s+have\s+[a-z0-9 .'-]{2,36}\s+available|welcome\s+back|set\s+to\s+make\s+his\s+[a-z0-9 ]*debut|returns?\s*,?\s+[a-z .'-]+active|will\s+(?:all\s+|both\s+)?play(?:\s+(?:today|tonight|sunday|monday|thursday|saturday))?|will\s+return(?:\s+to\s+(?:the\s+)?(?:lineup|action|field))?(?!\s+(?:to\s+practice|next\s+week|in\s+week\s*\d+|from\s+(?:ir|injured\s+reserve)\s+(?:in|next))))\b/i.test(
         clause
-      ) && !/\b(?:inactive|not available|unavailable|ruled out|not active|not suiting up)\b/i.test(clause.replace(/\binactives\s+week\b/gi, ''));
+      ) && !/\b(?:inactive|not available|unavailable|ruled out|not active|not suiting up|won['’]?t\s+play|will\s+not\s+play)\b/i.test(clause.replace(/\binactives?\s+week\b/gi, '').replace(/\bweek\s*\d+\s+inactives?\b/gi, ''));
 
-    const isExplicitOut =
-      /\b(ruled out|is inactive|are inactive|officially inactive|downgraded[^.;]*to out|will not play|won['’]?t play)\b/i.test(clause) &&
+    const isExplicitOutSafe =
+      !isActiveConfirm &&
+      /\b(ruled out|is inactive|are inactive|officially inactive|among\s+(?:the\s+|today['’]?s\s+)?(?:team['’]?s\s+)?inactives|join(?:s|ing)?\s+[^.;]{0,40}\b(?:as\s+inactives|on\s+(?:today['’]?s\s+)?(?:the\s+)?inactive\s+list)|downgraded[^.;]*to out|will not play|won['’]?t play)\b/i.test(clause) &&
       !/\bentered week\s*\d+\s+with\b/i.test(clause) &&
-      !new RegExp(`\\b(?:not|${GD_NEG_CONTRACTION_SRC}|never)\\s+(?:yet\\s+)?(?:been\\s+)?(?:ruled\\s+out|inactive)\\b`, 'i').test(clause);
+      !new RegExp(`\\b(?:not|${GD_NEG_CONTRACTION_SRC}|never)\\s+(?:yet\\s+)?(?:been\\s+)?(?:among\\s+[^.;]{0,25})?(?:ruled\\s+out|inactive)\\b`, 'i').test(clause);
 
     // Handle multi-sentence pattern: "The 49ers will have several key players available on Sunday, including T Trent Williams, LB Dre Greenlaw ... All five entered the matchup listed as questionable, [but] are active"
     const nextConfirmsAllActive =
-      /\bavailable on (?:sunday|monday|thursday|saturday|gameday)\b/i.test(clause) &&
-      /\b(?:are|is)\s+active\b/i.test(`${nextClause} ${nextNextClause}`);
+      /\bavailable on (?:sunday|monday|tuesday|wednesday|thursday|friday|saturday|gameday)\b/i.test(clause) &&
+      /\b(?:are|is)\s+(?:all\s+|both\s+)?active\b/i.test(`${nextClause} ${nextNextClause}`);
 
     for (const pm of matchers) {
       if (!pm.regex.test(clause)) continue;
@@ -995,7 +1170,7 @@ export function parseOfficialClubInactivesArticle(
       if (isActiveConfirm || nextConfirmsAllActive) {
         activeKeys.add(pm.key);
         activeNameByKey.set(pm.key, pm.name);
-      } else if (isExplicitOut && !activeKeys.has(pm.key)) {
+      } else if (isExplicitOutSafe && !activeKeys.has(pm.key)) {
         inactiveMap.set(pm.key, {
           name: pm.name,
           position: pm.position,
@@ -1005,21 +1180,67 @@ export function parseOfficialClubInactivesArticle(
       }
     }
 
-    // Also extract `POS First Last` active names directly (works in Worker mode when `candidatePlayers` is empty!)
+    // Also extract `POS First Last` active & prose-only inactive names directly (works in Worker mode when `candidatePlayers` is empty!)
     if (isActiveConfirm || nextConfirmsAllActive) {
-      const posNameGlobalRe = new RegExp(
-        `\\b(${POS_TOKEN})\\s+([A-Z][A-Za-z'.-]+(?:\\s+[A-Z][A-Za-z'.-]+){1,2}(?:\\s+(?:Jr\\.?|Sr\\.?|II|III|IV|V))?)\\b`,
-        'g'
-      );
+      posNameGlobalRe.lastIndex = 0;
       let am;
       while ((am = posNameGlobalRe.exec(clause)) !== null) {
-        const rawActName = String(am[2] || '').trim();
+        const rawPosTok = String(am[1] || '').trim();
+        const rawActName = String(am[2] || '').replace(/,\s*(Jr\.?|Sr\.?|II|III|IV|V)$/i, ' $1').trim();
         if (!rawActName || NON_PLAYER_PROSE_WORDS_RE.test(rawActName)) continue;
+        // Require uppercase position abbr (QB/WR/OL) or full lowercase position word (quarterback/wide receiver)
+        if (rawPosTok.length <= 4 && rawPosTok !== rawPosTok.toUpperCase()) continue;
         const ak = normalizeLookupName(rawActName);
         if (!ak || inactiveMap.has(ak)) continue;
         activeKeys.add(ak);
         if (!activeNameByKey.has(ak)) activeNameByKey.set(ak, rawActName);
       }
+    } else if (isExplicitOutSafe && inactiveMap.size < 3) {
+      // Prose-only official club articles (e.g. denverbroncos.com: "Quarterback Sam Ehlinger, safety Taylor Rapp, ... are inactive for the game.")
+      posNameGlobalRe.lastIndex = 0;
+      let om;
+      while ((om = posNameGlobalRe.exec(clause)) !== null) {
+        const rawPosTok = String(om[1] || '').trim();
+        const rawOutName = String(om[2] || '').replace(/,\s*(Jr\.?|Sr\.?|II|III|IV|V)$/i, ' $1').trim();
+        if (!rawOutName || NON_PLAYER_PROSE_WORDS_RE.test(rawOutName)) continue;
+        if (rawPosTok.length <= 4 && rawPosTok !== rawPosTok.toUpperCase()) continue;
+        if (!/^[A-Z]/.test(rawOutName)) continue;
+        const okKey = normalizeLookupName(rawOutName);
+        if (!okKey || activeKeys.has(okKey) || inactiveMap.has(okKey)) continue;
+        const normPos = FULL_POS_TO_ABBR[rawPosTok.toLowerCase()] || rawPosTok.toUpperCase();
+        inactiveMap.set(okKey, {
+          name: rawOutName,
+          position: normPos,
+          jersey: null,
+          reason: ''
+        });
+      }
+    }
+
+    // Check prose emergency 3rd QB declarations ("Ehlinger will serve as the Broncos' emergency third quarterback")
+    if (EMERGENCY_QB_TAG_RE.test(clause)) {
+      for (const [ik, entry] of inactiveMap.entries()) {
+        const sur = String(entry.name || '').replace(/\b(Jr\.?|Sr\.?|II|III|IV|V)\b\.?/gi, '').trim().split(/\s+/).pop();
+        if (sur && sur.length >= 4 && new RegExp(`\\b${sur.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'i').test(clause)) {
+          emergencyQbKeys.add(ik);
+        }
+      }
+    }
+  }
+
+  // Enrich injury reason from prose parentheticals (e.g. "DB Deommodore Lenoir (knee) is inactive") when list line omitted it
+  for (const [ik, entry] of inactiveMap.entries()) {
+    if (entry.reason && !isNonMedicalScratchReason(entry.reason)) continue;
+    const escapedNm = String(entry.name || '')
+      .replace(/\b(Jr\.?|Sr\.?|II|III|IV|V)\b\.?/gi, '')
+      .trim()
+      .replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+      .replace(/\s+/g, '\\s+');
+    if (!escapedNm || escapedNm.length < 4) continue;
+    const parenInj = effectiveProsePart.match(new RegExp(`\\b${escapedNm}(?:\\s+(?:Jr\\.?|Sr\\.?|II|III|IV|V))?\\s*\\(([^)]{2,32})\\)`, 'i'));
+    if (parenInj && parenInj[1]) {
+      const bodyPart = extractMedicalBodyPartFromClause(`(${parenInj[1]})`);
+      if (bodyPart) entry.reason = bodyPart;
     }
   }
 
@@ -1106,7 +1327,7 @@ export function parseRotoWireInactivesHtml(html = '', targetTeams = null, { expe
  * Strictly guards against pre-T-90m empty/all-active/all-inactive states (requires >=40 total entries & 3..12 inactives).
  */
 export function parseEspnCoreEventRosterInactives(rosterJson = null, candidatePlayers = []) {
-  const empty = { inactives: [], activeKeys: new Set(), activeNames: [], officialPosted: false };
+  const empty = { inactives: [], activeKeys: new Set(), activeNames: [], activePlayerIds: [], officialPosted: false };
   const entries = Array.isArray(rosterJson?.entries)
     ? rosterJson.entries
     : Array.isArray(rosterJson?.roster)
@@ -1138,6 +1359,7 @@ export function parseEspnCoreEventRosterInactives(rosterJson = null, candidatePl
   const inactives = [];
   const activeKeys = new Set();
   const activeNames = [];
+  const activePlayerIdSet = new Set();
 
   for (const entry of entries) {
     const athlete = entry?.athlete && typeof entry.athlete === 'object' ? entry.athlete : entry;
@@ -1146,7 +1368,7 @@ export function parseEspnCoreEventRosterInactives(rosterJson = null, candidatePl
     const matchCand = (pid && candById.get(pid)) || candByKey.get(normalizeLookupName(rawName)) || null;
     const resolvedName = matchCand?.name || rawName;
     const k = normalizeLookupName(resolvedName);
-    if (!k) continue;
+    if (!k && !pid) continue;
     const statusText = String(
       entry?.status?.name || entry?.status?.type || athlete?.status?.name || athlete?.status?.type || ''
     ).toLowerCase();
@@ -1157,14 +1379,15 @@ export function parseEspnCoreEventRosterInactives(rosterJson = null, candidatePl
 
     if (isEntryInactive) {
       inactives.push({
-        playerId: pid || matchCand?.id || null,
+        playerId: pid || (matchCand?.id != null ? String(matchCand.id) : null),
         name: resolvedName,
         position: matchCand?.position || entry?.position?.abbreviation || athlete?.position?.abbreviation || 'ATH',
         jersey: entry?.jersey != null && entry.jersey !== '' ? Number(entry.jersey) : (matchCand?.jersey ?? null),
         reason: ''
       });
     } else if (isEntryActive) {
-      if (!activeKeys.has(k)) {
+      if (pid) activePlayerIdSet.add(pid);
+      if (k && !activeKeys.has(k)) {
         activeKeys.add(k);
         activeNames.push(resolvedName);
       }
@@ -1177,6 +1400,7 @@ export function parseEspnCoreEventRosterInactives(rosterJson = null, candidatePl
     inactives: officialPosted ? inactives : [],
     activeKeys: officialPosted ? activeKeys : new Set(),
     activeNames: officialPosted ? activeNames : [],
+    activePlayerIds: officialPosted ? [...activePlayerIdSet] : [],
     officialPosted,
     usedDidNotPlayMode: useDidNotPlayMode
   };
@@ -1442,10 +1666,10 @@ function clauseStartsWithDifferentPlayerSurname(clause = '', activeSubjects = []
 }
 
 const PREGAME_ACTIVE_OR_CLEARED_BLURB_RE =
-  /\b(?:(?:is\s+)?set\s+to\s+play(?:\s+through)?|will\s+play\s+through|expected\s+to\s+play\s+through|cleared\s+to\s+(?:participate\s+in\s+full|play|suit\s+up)|was\s+cleared\s+to\s+participate|limited\s+(?:his|her)\s+practice\s+reps|logging\s+limited\s+practices?\s+(?:wednesday|thursday|friday)|participat(?:ed|ing)\s+in\s+(?:full\s+)?practice|practiced\s+in\s+full|avoided\s+an?\s+injury\s+designation|off\s+the\s+injury\s+report|carries\s+no\s+injury\s+designation|(?:is\s+)?(?:listed\s+as\s+|officially\s+)?active\s+(?:for\s+)?(?:sunday|monday|thursday|saturday|today|tonight)(?:['’]s|\s+against|\s+vs\.?)?|looked\s+well\s+enough\s+to\s+be\s+active|subject\s+to\s+a\s+pregame\s+workout|tagged\s+with\s+a\s+questionable\s+designation\s+entering\s+the\s+weekend|will\s+suit\s+up|good\s+to\s+go\s+for\s+(?:sunday|monday|thursday|saturday))\b/i;
+  /\b(?:(?:is\s+)?set\s+to\s+play(?:\s+through)?|will\s+play\s+through|expected\s+to\s+play\s+through|cleared\s+to\s+(?:participate\s+in\s+full|play|suit\s+up)|was\s+cleared\s+to\s+participate|limited\s+(?:his|her)\s+practice\s+reps|logging\s+limited\s+practices?\s+(?:sunday|monday|tuesday|wednesday|thursday|friday|saturday)|participat(?:ed|ing)\s+in\s+(?:full\s+)?practice|practiced\s+in\s+full|avoided\s+an?\s+injury\s+designation|off\s+the\s+injury\s+report|carries\s+no\s+injury\s+designation|(?:is\s+)?(?:listed\s+as\s+|officially\s+)?active\s+(?:for\s+)?(?:sunday|monday|tuesday|wednesday|thursday|friday|saturday|today|tonight)(?:['’]s|\s+against|\s+vs\.?)?|looked\s+well\s+enough\s+to\s+be\s+active|subject\s+to\s+a\s+pregame\s+workout|tagged\s+with\s+a\s+questionable\s+designation\s+entering\s+the\s+weekend|will\s+suit\s+up|good\s+to\s+go\s+for\s+(?:sunday|monday|tuesday|wednesday|thursday|friday|saturday))\b/i;
 
 const RETROSPECTIVE_PRIOR_ABSENCE_RE =
-  /\b(?:after\s+(?:a\s+week|weeks|\d+\s+(?:straight\s+|consecutive\s+)?(?:weeks?|games?)|a\s+game|last\s+week)\s+off\s+(?:due\s+to|with|from|because\s+of)|after\s+(?:missing|sitting\s+out|being\s+sidelined(?:\s+for)?)\s+(?:last\s+week(?:['’]?s\s+game)?|a\s+week|a\s+game|the\s+(?:last|past|previous)\s+(?:\d+\s+)?(?:games?|weeks?)|\d+\s+(?:straight\s+|consecutive\s+)?(?:games?|weeks?))\s+(?:due\s+to|with|because\s+of|from)|(?:returning|returned|coming\s+back|back\s+in\s+the\s+lineup|first\s+game\s+back|in\s+(?:his|her)\s+return)\s+(?:from|after)\s+(?:a\s+|an\s+|his\s+|her\s+)?(?:[a-z0-9 -]{0,24}\s+)?(?:injur\w*|sprain|strain|absence|week\s+off|ir\b|injured\s+reserve|concussion|surgery)|(?:missed|sat\s+out)\s+(?:last\s+week(?:['’]?s\s+game)?|the\s+(?:last|previous)\s+game)\s+(?:with|due\s+to|because\s+of)|(?:suffered|sustained)\s+(?:one|two|three|\d+)\s+weeks?\s+(?:prior|ago|earlier)|returned\s+to\s+(?:the\s+)?(?:lineup|action|field|starting\s+lineup)\s+(?:sunday|monday|thursday|saturday|today|tonight)\s+after\s+(?:missing|sitting\s+out|a\s+week\s+off|dealing\s+with|nursing))\b/i;
+  /\b(?:after\s+(?:a\s+week|weeks|\d+\s+(?:straight\s+|consecutive\s+)?(?:weeks?|games?)|a\s+game|last\s+week)\s+off\s+(?:due\s+to|with|from|because\s+of)|after\s+(?:missing|sitting\s+out|being\s+sidelined(?:\s+for)?)\s+(?:last\s+week(?:['’]?s\s+game)?|a\s+week|a\s+game|the\s+(?:last|past|previous)\s+(?:\d+\s+)?(?:games?|weeks?)|\d+\s+(?:straight\s+|consecutive\s+)?(?:games?|weeks?))\s+(?:due\s+to|with|because\s+of|from)|(?:returning|returned|coming\s+back|back\s+in\s+the\s+lineup|first\s+game\s+back|in\s+(?:his|her)\s+return)\s+(?:from|after)\s+(?:a\s+|an\s+|his\s+|her\s+)?(?:[a-z0-9 -]{0,24}\s+)?(?:injur\w*|sprain|strain|absence|week\s+off|ir\b|injured\s+reserve|concussion|surgery)|(?:missed|sat\s+out)\s+(?:last\s+week(?:['’]?s\s+game)?|the\s+(?:last|previous)\s+game)\s+(?:with|due\s+to|because\s+of)|(?:suffered|sustained)\s+(?:one|two|three|\d+)\s+weeks?\s+(?:prior|ago|earlier)|returned\s+to\s+(?:the\s+)?(?:lineup|action|field|starting\s+lineup)\s+(?:sunday|monday|tuesday|wednesday|thursday|friday|saturday|today|tonight)\s+after\s+(?:missing|sitting\s+out|a\s+week\s+off|dealing\s+with|nursing))\b/i;
 
 const FRESH_CURRENT_GAME_EXIT_CUE_RE =
   /\b(?:re-?aggravat|aggravated\s+(?:his|her|the)\b|re-?injur|ruled\s+out\s+for\s+the\s+(?:rest|remainder)|did(?:n['’]?t|\s+not)\s+return|will\s+not\s+return|won['’]?t\s+return|blue\s+medical\s+tent|medical\s+tent|went\s+to\s+the\s+locker\s+room|headed\s+to\s+the\s+locker\s+room|carted\s+off|exited\s+(?:today|tonight)['’]?s?\s+(?:game|contest|win|loss)|exited\s+early)\b/i;
@@ -1482,7 +1706,7 @@ export function isRetrospectivePriorWeekOrPregameClearedBlurb(
   if (curWk >= 2) {
     const wkMatches = [...s.matchAll(/\bweek\s*(\d{1,2})\b/gi)].map(m => Number(m[1])).filter(Number.isFinite);
     if (wkMatches.length > 0 && wkMatches.every(w => w > 0 && w < curWk)) {
-      if (!/\b(?:re-?aggravat|aggravated|re-?injur|exited\s+(?:today|tonight|sunday|monday|thursday|saturday)['’]?s?\s+game\s+early|did\s+not\s+return\s+(?:sunday|today|tonight)|ruled\s+out\s+for\s+the\s+(?:rest|remainder))\b/i.test(s)) {
+      if (!/\b(?:re-?aggravat|aggravated|re-?injur|exited\s+(?:today|tonight|sunday|monday|tuesday|wednesday|thursday|friday|saturday)['’]?s?\s+game\s+early|did\s+not\s+return\s+(?:sunday|monday|tuesday|wednesday|thursday|friday|saturday|today|tonight)|ruled\s+out\s+for\s+the\s+(?:rest|remainder))\b/i.test(s)) {
         return true;
       }
     }
@@ -1660,7 +1884,7 @@ export function extractLiveInGameInjurySignals(
       const normClause = String(clause).replace(/[’‘]/g, "'");
       const normClauseDiagScrubbed = normClause.replace(DIAGNOSTIC_RULED_OUT_OBJECT_RE, 'cleared medical test');
       const isReturned =
-        /\b(returned to (?:the|tonight'?s|sunday'?s|monday'?s|thursday'?s|saturday'?s|today'?s)?\s*(?:game|action|contest|matchup|field)|has returned|is back in the (?:game|huddle|lineup)|back on the field|cleared to return|cleared(?:\s+from)?\s+(?:the\s+)?concussion protocol|helmet back on and in|exited (?:the )?(?:blue )?medical tent and (?:is )?back)\b/i.test(
+        /\b(returned to (?:the|tonight'?s|sunday'?s|monday'?s|tuesday'?s|wednesday'?s|thursday'?s|friday'?s|saturday'?s|today'?s)?\s*(?:game|action|contest|matchup|field)|has returned|is back in the (?:game|huddle|lineup)|back on the field|cleared to return|cleared(?:\s+from)?\s+(?:the\s+)?concussion protocol|helmet back on and in|exited (?:the )?(?:blue )?medical tent and (?:is )?back)\b/i.test(
           normClause
         ) &&
         !new RegExp(
@@ -1692,7 +1916,7 @@ export function extractLiveInGameInjurySignals(
         !/\b(?:bypassed|skipped|declined|did\s+not\s+enter|didn'?t\s+enter|avoided)\s+(?:the\s+)?(?:blue\s+)?(?:medical\s+)?tent\b/i.test(normClause) &&
         !/\bnon-contact\s+(?:jersey|penalt|foul|drill|warm[- ]?up)/i.test(normClause) &&
         !/\bleft\s+the\s+game\s+(?:with\s+a\s+\d+[- ]point\s+lead|in\s+garbage\s+time|early\s+in\s+(?:a|the)\s+(?:blowout|rout))\b/i.test(normClause) &&
-        /\b(questionable to return|evaluated for (?:a|an)\b|being evaluated(?:\s+(?:for|in|by)\s+(?:a|an|the|trainers|medical))?|being checked (?:in|out in) the (?:blue )?(?:medical )?tent|blue medical tent|medical tent|(?:headed|going|went|walked|taken|limped|helped|escorted)\s+(?:off\s+)?(?:to\s+the\s+locker\s+room|(?:into|to|down)\s+the\s+tunnel)|limped off|limping off|helped off|walked off with trainers|examined by trainers|(?:trainers|medical\s+staff)\s+(?:are\s+)?(?:out|rushing|attending|tending|checking|looking\s+at|examining|surrounding|working\s+on)|being\s+tended\s+to|tended\s+to\s+by\s+trainers|receiving\s+medical\s+attention|shaken up on the play|non-contact\s+(?:injur\w*|knee|ankle|achilles|leg|fall|collapse)|(?:down|staying\s+down|remained\s+down|still\s+down)\s+on\s+(?:the\s+)?(?:field|turf|grass)|(?:went|is|was)\s+down\s+(?:hard|clutching|grabbing|holding|after\s+getting\s+rolled|in\s+(?:a\s+lot\s+of\s+|visible\s+)?pain)|rolled\s+up\s+on|concussion (?:protocol|evaluation)|(?:exited|left) (?:tonight'?s|sunday'?s|monday'?s|thursday'?s|saturday'?s|today'?s|the)\s+(?:game|contest|matchup)(?!\s+with\s+a\s+\d+[- ]point\s+lead)|(?:exited|left)\s+(?:with|w\/)\s*(?:a|an|his)\s+[a-z -]{2,24}\s+(?:injur\w*|issue|pain|spasm|sprain|strain))\b/i.test(
+        /\b(questionable to return|evaluated for (?:a|an)\b|being evaluated(?:\s+(?:for|in|by)\s+(?:a|an|the|trainers|medical))?|being checked (?:in|out in) the (?:blue )?(?:medical )?tent|blue medical tent|medical tent|(?:headed|going|went|walked|taken|limped|helped|escorted)\s+(?:off\s+)?(?:to\s+the\s+locker\s+room|(?:into|to|down)\s+the\s+tunnel)|limped off|limping off|helped off|walked off with trainers|examined by trainers|(?:trainers|medical\s+staff)\s+(?:are\s+)?(?:out|rushing|attending|tending|checking|looking\s+at|examining|surrounding|working\s+on)|being\s+tended\s+to|tended\s+to\s+by\s+trainers|receiving\s+medical\s+attention|shaken up on the play|non-contact\s+(?:injur\w*|knee|ankle|achilles|leg|fall|collapse)|(?:down|staying\s+down|remained\s+down|still\s+down)\s+on\s+(?:the\s+)?(?:field|turf|grass)|(?:went|is|was)\s+down\s+(?:hard|clutching|grabbing|holding|after\s+getting\s+rolled|in\s+(?:a\s+lot\s+of\s+|visible\s+)?pain)|rolled\s+up\s+on|concussion (?:protocol|evaluation)|(?:exited|left) (?:tonight'?s|sunday'?s|monday'?s|tuesday'?s|wednesday'?s|thursday'?s|friday'?s|saturday'?s|today'?s|the)\s+(?:game|contest|matchup)(?!\s+with\s+a\s+\d+[- ]point\s+lead)|(?:exited|left)\s+(?:with|w\/)\s*(?:a|an|his)\s+[a-z -]{2,24}\s+(?:injur\w*|issue|pain|spasm|sprain|strain))\b/i.test(
           normClause
         );
 
@@ -1856,7 +2080,13 @@ export function extractWireGameDaySignals(newsItems = [], candidatePlayers = [],
   for (const item of newsItems || []) {
     const pubMs = Date.parse(item?.publishedAt || '');
     if (Number.isFinite(pubMs) && (pubMs < minPubMs || pubMs > maxPubMs)) continue;
-    const text = `${item?.title || ''} ${item?.fullText || ''} ${item?.headline || ''} ${item?.summary || ''}`.trim();
+    // Separate title/fullText/headline/summary with newlines so a headline like
+    // "Mike Evans, Deebo Samuel, and Dominick Puni will all play" NEVER merges into
+    // a summary listing "The 49ers inactive list is out: QB Kurtis Rourke..."!
+    const text = [item?.title, item?.fullText, item?.headline, item?.summary]
+      .map(s => String(s || '').trim())
+      .filter((s, idx, arr) => s && (idx === 0 || s !== arr[idx - 1]))
+      .join('\n');
     if (!text) continue;
     chronological.push({ item, pubMs: Number.isFinite(pubMs) ? pubMs : 0, text });
   }
@@ -1973,16 +2203,63 @@ export function extractWireGameDaySignals(newsItems = [], candidatePlayers = [],
 
     const clauses = splitTextIntoGameDayClauses(clauseScanText);
 
-    for (const clause of clauses) {
-      if (/\b(?:to return|remainder of|rest of the game)\b/i.test(clause)) continue;
+    for (const rawClause of clauses) {
+      if (/\b(?:to return|remainder of|rest of the game)\b/i.test(rawClause)) continue;
+
+      let clause = rawClause;
+      const normRawClause = String(rawClause).replace(/[’‘]/g, "'");
+
+      // CRITICAL: Journalistic headlines like
+      //   "49ers inactives: Mike Evans, Deebo Samuel officially in vs. Chargers"
+      //   "49ers Week 15 inactives: Deebo Samuel, Mike Evans active vs. Chargers"
+      //   "Inactives: Running backs Cam Skattebo, Tyrone Tracy Jr. return"
+      // use "<Team> inactives:" as a TOPIC LABEL before announcing ACTIVE / RETURNING players!
+      // Strip the topic prefix whenever the post-colon text announces active/playing/returning players
+      // (and is NOT an actual position-prefixed inactive roll call).
+      const topicInactivesPrefixMatch = normRawClause.match(
+        /^((?:today'?s |game[\s-]?day |official |week\s*\d+\s+|(?:thursday|sunday|monday|saturday)(?:\s+night)?\s+|[a-z0-9 .'-]{2,34}\s+)?inactives?(?:\s+(?:players?|list|report|news|updates?))?(?:\s+(?:vs\.?|against|at|for)\s+[^:\n]{2,35})?\s*:\s*)(.+)$/i
+      );
+      let strippedActiveTopicHeadline = false;
+      if (topicInactivesPrefixMatch) {
+        const afterColon = topicInactivesPrefixMatch[2] || '';
+        const hasActiveHeadlinePredicate =
+          /\b(?:officially\s+(?:in|active|available|playing|good\s+to\s+go)|(?:is|are|both|all)\s+(?:officially\s+)?(?:in\b(?:\s+(?:vs\.?|against|at|for|tonight|today|sunday|monday|thursday|saturday))?|active|available|up\b|playing|good\s+to\s+go|suiting\s+up|cleared)|active\s+(?:vs\.?|against|at|for|tonight|today|sunday|monday|thursday|saturday)|will\s+(?:all\s+|both\s+)?play|expected\s+to\s+play|set\s+to\s+play|good\s+to\s+go|suiting\s+up|in\s+the\s+lineup|return(?:s|ing)?(?:\s+(?:vs\.?|against|at|for|tonight|today))?)\b/i.test(
+            afterColon
+          );
+        const looksLikePosRollCall =
+          /(?:\b(?:QB|RB|FB|WR|TE|OL|OT|OG|C|T|G|DL|DE|DT|NT|EDGE|LB|ILB|OLB|CB|DB|S|FS|SS|K|PK|P|LS)\s+[A-Z][A-Za-z'.-]+\s+[A-Z][A-Za-z'.-]+[\s,;/-]+){2,}/.test(
+            afterColon
+          );
+        if (hasActiveHeadlinePredicate && !looksLikePosRollCall) {
+          clause = afterColon.trim();
+          strippedActiveTopicHeadline = true;
+        }
+      }
 
       const isNegatedInactive =
         /\b(?:not|isn['’]?t|aren['’]?t|wasn['’]?t|won['’]?t\s+be|no\s+longer)\s+(?:be\s+)?(?:among\s+(?:today['’]?s\s+|the\s+)?|on\s+(?:the\s+)?|declared\s+|officially\s+)?inactives?\b|\boff\s+the\s+inactive\s+list\b/i.test(
           clause
         );
 
+      const normWireClause = String(clause).replace(/[’‘]/g, "'");
+      const normWireClauseDiagScrubbed = normWireClause.replace(DIAGNOSTIC_RULED_OUT_OBJECT_RE, 'cleared medical test');
+
+      const isNegatedActiveProse = new RegExp(
+        `\\b(?:not|${GD_NEG_CONTRACTION_SRC}|never|no\\s+longer|if|whether|unless|could|might|may|unlikely\\s+to)\\b[^.;]{0,28}\\b(?:officially\\s+)?(?:active|in\\s+(?:vs\\.?|against|for|tonight|today)|suiting\\s+up|cleared\\s+to\\s+play|good\\s+to\\s+go|in\\s+the\\s+lineup|will\\s+play|available)\\b`,
+        'i'
+      ).test(normWireClause);
+
+      const hasExplicitActiveSignal =
+        !isNegatedActiveProse &&
+        (/\b(officially\s+(?:active|in(?:\s+(?:vs\.?|against|at|for|tonight|today|sunday|monday|thursday|saturday)|$))|is\s+(?:officially\s+)?active(?:\s+(?:today|tonight|for|against|vs\.?|at))?|are\s+(?:all\s+|both\s+)?(?:also\s+|officially\s+)?(?:active|available|up(?:\s+(?:today|tonight|for|vs\.?|against)|$))(?:\s+(?:today|tonight|for|against|vs\.?|at))?|both\s+(?:are\s+)?(?:officially\s+)?(?:active|in(?:\s+(?:vs\.?|against|at|for|tonight|today))?|available|playing)|all\s+(?:(?:two|three|four|five|\d+)\s+)?(?:are\s+)?(?:officially\s+)?(?:active|available|playing)|active\s+(?:today|tonight|for|vs\.?|against|at)\s+(?:today|tonight|sunday|monday|thursday|saturday|[a-z0-9]{2,})|will\s+(?:all\s+|both\s+)?play(?:\s+(?:today|tonight|sunday|monday|thursday|saturday|vs\.?|against|at))?|suiting\s+up|cleared\s+to\s+play|good\s+to\s+go(?:\s+(?:today|tonight|for\s+(?:today|tonight|sunday|monday|thursday|saturday)))?|will\s+officially\s+have\b)\b/i.test(
+          normWireClause
+        ) ||
+          /:\s*(?:active|will\s+play|playing|good\s+to\s+go|cleared\s+to\s+play|in\s+the\s+lineup)\b/i.test(normWireClause));
+
       const isInactiveListClause =
+        !strippedActiveTopicHeadline &&
         !isNegatedInactive &&
+        !hasExplicitActiveSignal &&
         /\b(?:today'?s |game[\s-]?day |49ers |official |week \d+ |[a-z]+ )?inactives?(?:\s+players?|\s+list)?(?:\s+(?:vs\.?|against|at|for)\s+[^:\n]{2,35})?\s*:/i.test(
           clause
         );
@@ -1993,25 +2270,23 @@ export function extractWireGameDaySignals(newsItems = [], candidatePlayers = [],
       }
 
       const isEmergencyQbClause =
-        /\bemergency\s+(?:third|3rd)?\s*(?:quarterback|qb)\b|\(\s*(?:emergency\s+)?(?:3rd|third)\s+qb\s*\)/i.test(clause);
+        /\bemergency\s+(?:third|3rd)?\s*(?:quarterback|qb)\b|\(\s*(?:emergency\s+)?(?:3rd|third)\s*(?:quarterback|qb)\s*\)|\(\s*3qb\s*\)/i.test(clause);
       const isWarmupScratchClause =
-        /\b(?:warmups?|pre-?game\s+warmups?|pregame\s+injury|downgraded[^.;]{0,45}to\s+out|late\s+scratch)\b/i.test(clause);
+        /\b(?:(?:scratched|injured|tweaked|aggravat\w*|pulled|ruled\s+out|inactive)[^.;]{0,45}\b(?:in|during|after|following)\s+(?:pre-?game\s+)?warmups?|(?:in|during|after|following)\s+(?:pre-?game\s+)?warmups?[^.;]{0,45}\b(?:scratched|ruled\s+out|inactive|downgraded|will\s+not\s+play|won'?t\s+play)|pre-?game\s+warmups?\s+injur\w*|pregame\s+injur\w*|downgraded[^.;]{0,45}to\s+(?:out|inactive)|late\s+(?:scratch|inactive|addition\s+to\s+(?:the\s+)?inactive\s+list)|added\s+to\s+(?:the\s+)?inactive\s+list|surprise\s+inactive|unexpectedly\s+inactive)\b/i.test(
+          normWireClause
+        );
 
-      const normWireClause = String(clause).replace(/[’‘]/g, "'");
-      const normWireClauseDiagScrubbed = normWireClause.replace(DIAGNOSTIC_RULED_OUT_OBJECT_RE, 'cleared medical test');
       const isNegatedRuledOut = new RegExp(
         `\\b(?:not|${GD_NEG_CONTRACTION_SRC}|never|yet\\s+to\\s+be|could|might|may|if|whether|unless)\\b[^.;]{0,28}\\b(?:been\\s+|be\\s+)?(?:ruled\\s+out|a\\s+healthy\\s+scratch|inactive|will\\s+not\\s+play|won't\\s+play)\\b`,
         'i'
       ).test(normWireClauseDiagScrubbed);
-      const isNegatedActiveProse = new RegExp(
-        `\\b(?:not|${GD_NEG_CONTRACTION_SRC}|never|no\\s+longer|if|whether|unless|could|might|may|unlikely\\s+to)\\b[^.;]{0,28}\\b(?:officially\\s+)?(?:active|suiting\\s+up|cleared\\s+to\\s+play|good\\s+to\\s+go|in\\s+the\\s+lineup|will\\s+play)\\b`,
-        'i'
-      ).test(normWireClause);
+
       const isInactiveProse =
         !isNegatedInactive &&
         !isNegatedRuledOut &&
+        !hasExplicitActiveSignal &&
         (isInactiveListClause ||
-          /\b(is inactive|are inactive|officially inactive|among .*inactives|ruled out(?:\s+for\s+(?:today|tonight|sunday|monday|thursday|saturday|week\s*\d+|the\s+game))?|downgraded[^.;]{0,45}to\s+out|will not play(?:\s+(?:today|tonight|sunday|monday|thursday|saturday|in\s+sunday|in\s+monday|in\s+thursday|in\s+saturday))?|won'?t play(?:\s+(?:today|tonight|sunday|monday|thursday|saturday|in\s+(?:sunday|monday|thursday|saturday)'?s\s+game))?|healthy scratch|scratched\s+(?:for|from|in\s+warmups)|inactive\s+(?:today|tonight|for|vs\.?|against))\b/i.test(
+          /\b(is inactive|are inactive|officially inactive|among .*inactives|ruled out(?:\s+for\s+(?:today|tonight|sunday|monday|thursday|saturday|week\s*\d+|the\s+game))?|downgraded[^.;]{0,45}to\s+(?:out|inactive)|will not play(?:\s+(?:today|tonight|sunday|monday|thursday|saturday|in\s+sunday|in\s+monday|in\s+thursday|in\s+saturday))?|won'?t play(?:\s+(?:today|tonight|sunday|monday|thursday|saturday|in\s+(?:sunday|monday|thursday|saturday)'?s\s+game))?|healthy scratch|scratched\s+(?:for|from|in\s+warmups)|inactive\s+(?:today|tonight|for|vs\.?|against)|added\s+to\s+(?:the\s+)?inactive\s+list)\b/i.test(
             normWireClauseDiagScrubbed
           ) ||
           /:\s*(?:inactive|ruled out|out\s+(?:for|vs\.?|against|today|tonight|sunday|monday|thursday|saturday)|won'?t play|will not play|not active)\b/i.test(
@@ -2022,13 +2297,7 @@ export function extractWireGameDaySignals(newsItems = [], candidatePlayers = [],
         /\b(available only in an emergency|active as (?:an? )?emergency|active.*game-time decision on snaps|snap[\s-]count limit)\b/i.test(
           normWireClause
         );
-      const isActiveProse =
-        !isInactiveProse &&
-        !isNegatedActiveProse &&
-        (/\b(officially active|is active(?:\s+(?:today|tonight|for|against|vs\.?))?|are active(?:\s+(?:today|tonight|for|against|vs\.?))?|active (?:today|tonight|for|vs\.?|against)\s+(?:today|tonight|sunday|monday|thursday|saturday|[a-z]{3,})|will play (?:today|tonight|sunday|monday|thursday|saturday)|suiting up|cleared to play|good to go (?:today|tonight|for (?:today|tonight|sunday|monday|thursday|saturday)))\b/i.test(
-          normWireClause
-        ) ||
-          /:\s*(?:active|will play|playing|good to go|cleared to play|in the lineup)\b/i.test(normWireClause));
+      const isActiveProse = !isInactiveProse && hasExplicitActiveSignal;
 
       if (!isInactiveProse && !isEmergencyGtdProse && !isActiveProse) continue;
 
@@ -2036,7 +2305,10 @@ export function extractWireGameDaySignals(newsItems = [], candidatePlayers = [],
         if (!doesClauseMentionPlayer(pm, clause, { allowUniqueSurname: isWarmupScratchClause })) continue;
         const prev = latestStatusByKey.get(pm.key);
         if (isInactiveProse && !isActiveProse) {
-          if (prev?.status === 'active' || isWarmupScratchClause) {
+          // CRITICAL: Only mark `lateOverrideInactiveKeys` on an EXPLICIT warmup-scratch / late-downgrade clause
+          // — NEVER merely because `prev?.status === 'active'` (which allowed ambiguous wire headlines like
+          // "49ers inactives: Mike Evans, Deebo Samuel officially in" to override official club inactive lists!).
+          if (isWarmupScratchClause) {
             lateOverrideInactiveKeys.add(pm.key);
           }
           latestStatusByKey.set(pm.key, { status: 'inactive', pubMs });
@@ -2045,7 +2317,7 @@ export function extractWireGameDaySignals(newsItems = [], candidatePlayers = [],
           latestStatusByKey.set(pm.key, { status: 'gtd', pubMs });
           gtdActiveKeys.add(pm.key);
         } else if (isActiveProse && !isInactiveProse) {
-          // Do not let an older/same-timestamp active mention overwrite a late warmup scratch
+          // Do not let an older/same-timestamp active mention overwrite a genuine late warmup scratch
           if (!lateOverrideInactiveKeys.has(pm.key) || pubMs > (prev?.pubMs || 0) + 5 * 60_000) {
             latestStatusByKey.set(pm.key, { status: 'active', pubMs });
             lateOverrideInactiveKeys.delete(pm.key);
@@ -2156,15 +2428,25 @@ function scoreGameDayActiveCertainty(p = {}) {
  *  3. Enforces the hard NFL active cap (`48` with >=8 active OL, `47` otherwise) so stale 55-man ESPN team rosters
  *     or un-reverted PS elevations can NEVER display 49–52 active players on game day.
  */
-function reconcileActiveRosterToNflLimit(actives = [], { authoritativeActiveKeySet = null, irKeySet = null } = {}) {
+function reconcileActiveRosterToNflLimit(
+  actives = [],
+  { authoritativeActiveKeySet = null, authoritativeActiveIdSet = null, irKeySet = null } = {}
+) {
   let working = (actives || []).filter(p => {
     const k = normalizeLookupName(p?.name || '');
     if (irKeySet && k && irKeySet.has(k) && !p.isConfirmedActiveWire) return false;
     return true;
   });
 
-  if (authoritativeActiveKeySet instanceof Set && authoritativeActiveKeySet.size >= 44) {
-    const matchedAuth = working.filter(p => authoritativeActiveKeySet.has(normalizeLookupName(p?.name || '')));
+  const hasAuthIds = authoritativeActiveIdSet instanceof Set && authoritativeActiveIdSet.size >= 44;
+  const hasAuthKeys = authoritativeActiveKeySet instanceof Set && authoritativeActiveKeySet.size >= 44;
+  if (hasAuthIds || hasAuthKeys) {
+    const matchedAuth = working.filter(p => {
+      const pid = p?.id ?? p?.playerId;
+      if (hasAuthIds && pid != null && pid !== '' && authoritativeActiveIdSet.has(String(pid))) return true;
+      if (hasAuthKeys && authoritativeActiveKeySet.has(normalizeLookupName(p?.name || ''))) return true;
+      return false;
+    });
     if (matchedAuth.length >= 44) {
       working = matchedAuth;
     }
@@ -2217,6 +2499,7 @@ export function buildTeamGameDayRosterModel({
   teamAbbr = 'SF',
   teamName = 'San Francisco 49ers',
   activeRosterPlayers = null,
+  allRosterPlayers = null,
   rosterPlayers = null,
   injuryReport = null,
   injuryReportRows = null,
@@ -2238,6 +2521,19 @@ export function buildTeamGameDayRosterModel({
   const effectiveRoster = activeRosterPlayers || rosterPlayers || [];
   const effectiveInjuryReport = injuryReport || injuryReportRows || [];
   const effectiveNews = newsItems || rawNewsItems || [];
+  // Build full-roster metadata index (including practice_squad elevations like Brandin Cooks!)
+  // strictly for enriching declared inactive/active entries with headshots, playerIds, jerseys & Player Sheet links.
+  const fullRosterMetaByKey = new Map();
+  const fullRosterMetaById = new Map();
+  for (const rp of [...(allRosterPlayers || []), ...effectiveRoster]) {
+    if (!rp || typeof rp !== 'object') continue;
+    const rn = sanitizePlayerDisplayName(rp.name || '');
+    const rk = normalizeLookupName(rn);
+    const rpid = rp.id || rp.playerId ? String(rp.id || rp.playerId) : '';
+    if (rk && !fullRosterMetaByKey.has(rk)) fullRosterMetaByKey.set(rk, rp);
+    if (rpid && !fullRosterMetaById.has(rpid)) fullRosterMetaById.set(rpid, rp);
+  }
+
   const irKeySet = new Set(
     (Array.isArray(irReserve) ? irReserve : [])
       .map(p => normalizeLookupName(p?.name || ''))
@@ -2258,6 +2554,9 @@ export function buildTeamGameDayRosterModel({
 
   const feedActiveKeySet = new Set(
     (liveFeedData?.activeNames || []).map(nm => normalizeLookupName(nm)).filter(Boolean)
+  );
+  const feedActiveIdSet = new Set(
+    (liveFeedData?.activePlayerIds || []).map(id => String(id)).filter(Boolean)
   );
   const feedEmergencyQbSet = new Set(
     (liveFeedData?.emergencyQbNames || []).map(nm => normalizeLookupName(nm)).filter(Boolean)
@@ -2343,39 +2642,64 @@ export function buildTeamGameDayRosterModel({
     });
   }
 
-  // Reconcile structured inactive entries (Official RSS article, RotoWire, Sleeper, or liveFeedData)
+  // Reconcile structured inactive entries (Official RSS article, RotoWire, ESPN Core Roster, Sleeper, or liveFeedData)
+  // Resolve by `playerId` first (handles ESPN Core Roster surname-only entries like `{ playerId: "16731", name: "Cooks" }`)
+  // and enrich PS elevations (e.g. Brandin Cooks promoted on game week) from `fullRosterMetaById`/`fullRosterMetaByKey`!
+  const rosterKeyById = new Map();
+  for (const [rk, rp] of mergedRosterMap.entries()) {
+    if (rp?.id != null && rp.id !== '') rosterKeyById.set(String(rp.id), rk);
+  }
   const compByKey = new Map();
   let compExplicitInactiveCount = 0;
   for (const entry of effectiveCompEntries) {
-    const nm = sanitizePlayerDisplayName(entry?.displayName || entry?.fullName || entry?.name || '');
-    const k = normalizeLookupName(nm);
+    const rawPid = entry?.playerId != null && entry.playerId !== '' ? String(entry.playerId) : '';
+    const metaById = rawPid ? fullRosterMetaById.get(rawPid) : null;
+    const rawNm = sanitizePlayerDisplayName(entry?.displayName || entry?.fullName || entry?.name || '');
+    const metaByName = rawNm ? fullRosterMetaByKey.get(normalizeLookupName(rawNm)) : null;
+    const resolvedMeta = metaById || metaByName || null;
+    const nm = sanitizePlayerDisplayName(resolvedMeta?.name || rawNm);
+    const k = (rawPid && rosterKeyById.get(rawPid)) || normalizeLookupName(nm);
     if (!k || !nm) continue;
     const isExplicitlyInactive = entry.active === false || entry.isInactive === true;
     if (isExplicitlyInactive) compExplicitInactiveCount += 1;
     compByKey.set(k, {
       ...entry,
+      name: nm,
+      playerId: rawPid || (resolvedMeta?.id != null ? String(resolvedMeta.id) : null),
       isExplicitlyInactive
     });
 
     if (!mergedRosterMap.has(k) && nm) {
-      const pid = entry.playerId ? String(entry.playerId) : null;
+      const pid = rawPid || (resolvedMeta?.id != null ? String(resolvedMeta.id) : null);
+      const pos =
+        (entry.position && entry.position !== 'ATH' ? entry.position : null) ||
+        resolvedMeta?.position ||
+        entry.position ||
+        'ATH';
+      const jersey =
+        entry.jersey != null && entry.jersey !== ''
+          ? Number(entry.jersey)
+          : resolvedMeta?.jersey != null
+            ? Number(resolvedMeta.jersey)
+            : null;
       mergedRosterMap.set(k, {
         id: pid,
         playerId: pid,
         name: nm,
-        position: entry.position || 'ATH',
-        unit: classifyRosterUnit(entry.position, ''),
-        jersey: entry.jersey != null && entry.jersey !== '' ? Number(entry.jersey) : null,
-        depthSlot: null,
-        headshotUrl: entry.headshotUrl || '',
-        espnUrl: entry.espnUrl || '',
-        snapPct: null,
-        isStarter: Boolean(entry.starter),
-        injuryType: entry.reason || '',
-        gameStatus: '',
-        beatNote: '',
+        position: pos,
+        unit: classifyRosterUnit(pos, resolvedMeta?.unit || ''),
+        jersey,
+        depthSlot: resolvedMeta?.depthSlot || null,
+        headshotUrl: entry.headshotUrl || resolvedMeta?.headshotUrl || '',
+        espnUrl: entry.espnUrl || resolvedMeta?.espnUrl || '',
+        snapPct: resolvedMeta?.primarySnapPct ?? resolvedMeta?.snapPct ?? null,
+        isStarter: Boolean(entry.starter || resolvedMeta?.isStarter),
+        injuryType: entry.reason || resolvedMeta?.health?.injuryType || '',
+        gameStatus: resolvedMeta?.health?.gameStatus || '',
+        beatNote: resolvedMeta?.health?.shortComment || '',
         _fromActiveRoster: false
       });
+      if (pid) rosterKeyById.set(pid, k);
     }
   }
 
@@ -2441,12 +2765,14 @@ export function buildTeamGameDayRosterModel({
         Number(liveFeedData?.sourceRank || 0) <= 3 &&
         /rotowire/i.test(String(liveFeedData?.sourceLabel || ''))
     );
+    const isFeedActive =
+      feedActiveKeySet.has(k) || Boolean(player.id && feedActiveIdSet.has(String(player.id)));
     const hasOfficialActiveOverride =
-      feedActiveKeySet.has(k) || (isUndatedRotoWireFeed && wireSignals.activeKeys.has(k));
+      isFeedActive || (isUndatedRotoWireFeed && wireSignals.activeKeys.has(k));
     const isWireActive =
       isLivePlayedOnField ||
       (!isLateWarmupScratch &&
-        ((wireSignals.activeKeys.has(k) || feedActiveKeySet.has(k)) &&
+        ((wireSignals.activeKeys.has(k) || isFeedActive) &&
           (!isCompInactive || hasOfficialActiveOverride)));
 
     const isEmergencyQb =
@@ -2532,6 +2858,7 @@ export function buildTeamGameDayRosterModel({
   if (isOfficialListPosted) {
     const reconciled = reconcileActiveRosterToNflLimit(actives, {
       authoritativeActiveKeySet: feedActiveKeySet.size >= 44 ? feedActiveKeySet : null,
+      authoritativeActiveIdSet: feedActiveIdSet.size >= 44 ? feedActiveIdSet : null,
       irKeySet
     });
     actives = reconciled.actives;
@@ -3010,11 +3337,22 @@ export function resolveTeamGameDayModel(appData, { is49ers = false, windowState 
       })
   );
 
+  const livePlayedIds = is49ers
+    ? appData?._liveInGamePlayedPlayerIds || []
+    : appData?._liveInGameOppPlayedPlayerIds || [];
+  const livePlayedIdSet = new Set(livePlayedIds.map(String));
+  const preHydratedHasOnFieldInactive = Boolean(
+    preHydrated?.isActive &&
+      livePlayedIdSet.size > 0 &&
+      (preHydrated.inactives || []).some(p => p?.playerId && livePlayedIdSet.has(String(p.playerId)))
+  );
+
   let model = null;
   if (
     preHydrated?.isActive &&
     !preHydratedExceedsNflLimit &&
     !preHydratedHasCorruptedNames &&
+    !preHydratedHasOnFieldInactive &&
     (!liveFeedOverride?.officialPosted || preHydrated.officialPosted) &&
     Number(preHydrated.week || win.week) === Number(win.week)
   ) {
@@ -3044,10 +3382,12 @@ export function resolveTeamGameDayModel(appData, { is49ers = false, windowState 
       teamAbbr: activeTeam.abbr,
       teamName: activeTeam.fullName,
       activeRosterPlayers: sfActive53,
+      allRosterPlayers: appData?.roster?.players || [],
       injuryReport: appData?.health?._preGamePracticeReport || appData?.health?.practiceReport || [],
       irReserve: appData?.health?.irAndReserveTracker || [],
       newsItems: combinedNews,
       liveFeedData: liveFeedOverride,
+      livePlayedPlayerIds: livePlayedIds,
       windowState: win
     });
   } else {
@@ -3059,6 +3399,7 @@ export function resolveTeamGameDayModel(appData, { is49ers = false, windowState 
       irReserve: oppHealth.irReserve || [],
       newsItems: combinedNews,
       liveFeedData: liveFeedOverride,
+      livePlayedPlayerIds: livePlayedIds,
       windowState: win
     });
   }
@@ -3163,7 +3504,7 @@ export function resolveEarlyWeekRolloverInput({
   );
 
   const hasMissedPriorGameProse =
-    /\b(is inactive|was inactive|remained inactive|officially inactive|ruled out for (?:sunday|monday|thursday|saturday|today)|will not play|won't play|missing (?:a |his )?(?:second|third|fourth|fifth) (?:straight|consecutive)|will miss (?:his )?(?:second|third|fourth|fifth) (?:straight|consecutive)|missed (?:the (?:[a-z0-9'.-]+ )?)?(?:last|past) (?:two|three|four|five|six|\d+) (?:games|contests|matchups)|has missed (?:the )?(?:last|past )?(?:two|three|four|five|six|\d+) (?:consecutive |straight )?(?:games|contests|matchups)|missed (?:sunday|monday|thursday|saturday|last week|week \d+)|sat out (?:sunday|monday|thursday|saturday|last week|week \d+)|staying behind|stayed behind|didn'?t travel|did not travel|hasn'?t played since|has not played since|for the first time since week \d+)\b/i.test(
+    /\b(is inactive|was inactive|remained inactive|officially inactive|ruled out for (?:sunday|monday|tuesday|wednesday|thursday|friday|saturday|today)|will not play|won't play|missing (?:a |his )?(?:second|third|fourth|fifth) (?:straight|consecutive)|will miss (?:his )?(?:second|third|fourth|fifth) (?:straight|consecutive)|missed (?:the (?:[a-z0-9'.-]+ )?)?(?:last|past) (?:two|three|four|five|six|\d+) (?:games|contests|matchups)|has missed (?:the )?(?:last|past )?(?:two|three|four|five|six|\d+) (?:consecutive |straight )?(?:games|contests|matchups)|missed (?:sunday|monday|tuesday|wednesday|thursday|friday|saturday|last week|week \d+)|sat out (?:sunday|monday|tuesday|wednesday|thursday|friday|saturday|last week|week \d+)|staying behind|stayed behind|didn'?t travel|did not travel|hasn'?t played since|has not played since|for the first time since week \d+)\b/i.test(
       combinedForMissedGameCheck
     );
 
@@ -3231,7 +3572,7 @@ export function resolveEarlyWeekRolloverInput({
 
   const hasAcuteCompletedGameInjuryInProse =
     !isPreKickoffBlurb &&
-    /\b(sustain(?:ed|ing)|suffer(?:ed|ing)|hurt(?:ing)?\s+(?:his|her)\s+[a-z -]{3,24}|picked\s+up\s+(?:a|an)\s+[a-z -]{3,24}\s+injur\w*|injured (?:in|during|his|her)|aggravat(?:ed|ion)|re-aggravat(?:ed|ion)|concussion protocol|evaluated for a concussion|left (?:sunday|monday|thursday|saturday|the)[a-z ']* (?:game|win|loss|contest)|(?:left|exited)\s+(?:[\w' -]{0,32}\s+)?with\s+(?:a|an|the(?:\s+same)?)\s+[a-z -]{3,28}|exited (?:sunday|monday|thursday|saturday|the)|questionable to return|doubtful to return|ruled out for the (?:rest|remainder)|did(?:n['’]?t|\s+not)\s+return|will not return|won['’]?t return|didn'?t leave unscathed|after the game|following the (?:game|win|loss)|underwent an mri|scheduled for an mri|x-rays?|ct scan|surgery|high-ankle|sprained|strained|week-to-week|out (?:multiple|several) weeks|broken|fracture|torn|placed on injured reserve|ruled out for week)\b/i.test(
+    /\b(sustain(?:ed|ing)|suffer(?:ed|ing)|hurt(?:ing)?\s+(?:his|her)\s+[a-z -]{3,24}|picked\s+up\s+(?:a|an)\s+[a-z -]{3,24}\s+injur\w*|injured (?:in|during|his|her)|aggravat(?:ed|ion)|re-aggravat(?:ed|ion)|concussion protocol|evaluated for a concussion|left (?:sunday|monday|tuesday|wednesday|thursday|friday|saturday|the)[a-z ']* (?:game|win|loss|contest)|(?:left|exited)\s+(?:[\w' -]{0,32}\s+)?with\s+(?:a|an|the(?:\s+same)?)\s+[a-z -]{3,28}|exited (?:sunday|monday|tuesday|wednesday|thursday|friday|saturday|the)|questionable to return|doubtful to return|ruled out for the (?:rest|remainder)|did(?:n['’]?t|\s+not)\s+return|will not return|won['’]?t return|didn'?t leave unscathed|after the game|following the (?:game|win|loss)|underwent an mri|scheduled for an mri|x-rays?|ct scan|surgery|high-ankle|sprained|strained|week-to-week|out (?:multiple|several) weeks|broken|fracture|torn|placed on injured reserve|ruled out for week)\b/i.test(
       sanitizedCombinedForAcuteCheck
     );
 
@@ -3250,7 +3591,7 @@ export function resolveEarlyWeekRolloverInput({
     statusLower !== 'ir'
   ) {
     const strictPriorMidweekPracticeMarker =
-      /\b(did not practice (?:wednesday|thursday|friday)|did not participate in (?:wednesday|thursday|friday)|observer for (?:wednesday|thursday|friday)'?s? (?:session|practice)|limited in (?:wednesday|thursday|friday)'?s? practice|logging limited practices? (?:wednesday|thursday|friday)|(?:during|in) (?:wednesday|thursday|friday)'?s? practice|(?:is|was|officially|listed as) active (?:for )?(?:sunday|monday|thursday|saturday|today|week\s*\d+)|looked well enough to be active|subject to a pregame workout|cleared (?:by medical staff )?to play in (?:sunday|monday|thursday|saturday)'?s? (?:game|contest|matchup|tilt))\b/i.test(
+      /\b(did not practice (?:sunday|monday|tuesday|wednesday|thursday|friday|saturday)|did not participate in (?:sunday|monday|tuesday|wednesday|thursday|friday|saturday)|observer for (?:sunday|monday|tuesday|wednesday|thursday|friday|saturday)'?s? (?:session|practice)|limited in (?:sunday|monday|tuesday|wednesday|thursday|friday|saturday)'?s? practice|logging limited practices? (?:sunday|monday|tuesday|wednesday|thursday|friday|saturday)|(?:during|in) (?:sunday|monday|tuesday|wednesday|thursday|friday|saturday)'?s? practice|(?:is|was|officially|listed as) active (?:for )?(?:sunday|monday|tuesday|wednesday|thursday|friday|saturday|today|week\s*\d+)|looked well enough to be active|subject to a pregame workout|cleared (?:by medical staff )?to play in (?:sunday|monday|tuesday|wednesday|thursday|friday|saturday)'?s? (?:game|contest|matchup|tilt))\b/i.test(
         combined
       );
     const isFreshPostGameQuestionableEval =
@@ -3288,7 +3629,7 @@ export function resolveEarlyWeekRolloverInput({
     !/^inactive\b/i.test(shortTrim)
   ) {
     const wasExplicitlyClearedInHeadline =
-      /\b(does not (?:have|carry) (?:an?y? )?(?:official )?(?:injury )?designation|doesn'?t (?:have|carry) (?:an?y? )?(?:official )?(?:injury )?designation|has no (?:official )?(?:injury )?designation|no official injury designation|off the injury report|(?:is\s+)?(?:listed\s+as\s+|officially\s+)?active\s+(?:for\s+)?(?:sunday|monday|thursday|saturday|today|tonight))\b/i.test(
+      /\b(does not (?:have|carry) (?:an?y? )?(?:official )?(?:injury )?designation|doesn'?t (?:have|carry) (?:an?y? )?(?:official )?(?:injury )?designation|has no (?:official )?(?:injury )?designation|no official injury designation|off the injury report|(?:is\s+)?(?:listed\s+as\s+|officially\s+)?active\s+(?:for\s+)?(?:sunday|monday|tuesday|wednesday|thursday|friday|saturday|today|tonight))\b/i.test(
         shortTrim
       );
     if (wasExplicitlyClearedInHeadline && !hasPostKickoffInjurySignal) {
@@ -3399,7 +3740,7 @@ export function resolveEarlyWeekRolloverInput({
 
   const playedAndHurtInGameProse =
     !isPreKickoffBlurb &&
-    /\b(questionable to return|doubtful to return|ruled out for the (?:rest|remainder)|out for the (?:rest|remainder) of (?:the |sunday'?s |monday'?s |thursday'?s |saturday'?s )?(?:game|contest|matchup)|sustained his injury during|injured his [a-z -]+ in the (?:first|second|third|fourth|1st|2nd|3rd|4th) (?:quarter|half))\b/i.test(
+    /\b(questionable to return|doubtful to return|ruled out for the (?:rest|remainder)|out for the (?:rest|remainder) of (?:the |sunday'?s |monday'?s |tuesday'?s |wednesday'?s |thursday'?s |friday'?s |saturday'?s )?(?:game|contest|matchup)|sustained his injury during|injured his [a-z -]+ in the (?:first|second|third|fourth|1st|2nd|3rd|4th) (?:quarter|half))\b/i.test(
       sanitizedCombinedForAcuteCheck
     );
 
@@ -3444,7 +3785,7 @@ export function resolveEarlyWeekRolloverInput({
   }
 
   const hasStalePregameClearance =
-    /\b(is active for (?:sunday|monday|thursday|saturday)|given the green light to play|cleared by medical staff to play)\b/i.test(
+    /\b(is active for (?:sunday|monday|tuesday|wednesday|thursday|friday|saturday)|given the green light to play|cleared by medical staff to play)\b/i.test(
       combined
     );
   let beatNoteForModel =
@@ -3455,7 +3796,7 @@ export function resolveEarlyWeekRolloverInput({
     // Strip prior-game availability & in-game remainder rulings so computePlayerPlayProbability models Week N+1 severity rather than clamping to 0%
     beatNoteForModel = beatNoteForModel
       .replace(
-        /\b(ruled out for the (?:rest|remainder) of [^.;,]*|out for the (?:rest|remainder) of (?:the |sunday'?s |monday'?s |thursday'?s |saturday'?s )?(?:game|contest|matchup)|will not return[^.;,]*|won'?t return[^.;,]*|done for the (?:day|night|game)|is inactive|was inactive|officially inactive|ruled out|will not play|won't play|is out for|will miss (?:his |a )?[a-z0-9 -]*(?:game|contest|matchup|tilt|clash)|missing (?:a |his )?[a-z0-9 -]*(?:game|contest|matchup|tilt|clash)|miss(?:ing)? (?:sunday|monday|thursday|saturday)'?s?|inactive (?:sunday|monday|thursday|saturday)|inactive for (?:sunday|monday|thursday|saturday))\b/gi,
+        /\b(ruled out for the (?:rest|remainder) of [^.;,]*|out for the (?:rest|remainder) of (?:the |sunday'?s |monday'?s |tuesday'?s |wednesday'?s |thursday'?s |friday'?s |saturday'?s )?(?:game|contest|matchup)|will not return[^.;,]*|won'?t return[^.;,]*|done for the (?:day|night|game)|is inactive|was inactive|officially inactive|ruled out|will not play|won't play|is out for|will miss (?:his |a )?[a-z0-9 -]*(?:game|contest|matchup|tilt|clash)|missing (?:a |his )?[a-z0-9 -]*(?:game|contest|matchup|tilt|clash)|miss(?:ing)? (?:sunday|monday|tuesday|wednesday|thursday|friday|saturday)'?s?|inactive (?:sunday|monday|tuesday|wednesday|thursday|friday|saturday)|inactive for (?:sunday|monday|tuesday|wednesday|thursday|friday|saturday))\b/gi,
         missedPriorGame ? 'sidelined previously' : 'exited previous game'
       )
       .replace(/^inactive\.?$/i, '');
@@ -3649,10 +3990,21 @@ export function resolveChronicMultiWeekCarryover({
  */
 export function rolloverPracticeReportForUpcomingWeek(
   rows = [],
-  { clearPracticeDays = true, upcomingWeek = null, schedule = [], nowMs = Date.now(), seasonConcluded = false } = {}
+  { clearPracticeDays = true, upcomingWeek = null, kickoffIso = '', schedule = [], nowMs = Date.now(), seasonConcluded = false } = {}
 ) {
   if (!Array.isArray(rows)) return [];
   const nextRows = [];
+  const resolvedRolloverKoIso =
+    kickoffIso ||
+    (Array.isArray(schedule)
+      ? schedule.find(
+          g =>
+            g &&
+            !g.completed &&
+            !g.isByeWeek &&
+            (!upcomingWeek || Number(g.week) === Number(upcomingWeek))
+        )?.dateIso || ''
+      : '');
 
   for (const r of rows) {
     const statusLower = String(r?.gameStatus || '').toLowerCase();
@@ -3759,6 +4111,9 @@ export function rolloverPracticeReportForUpcomingWeek(
       wed,
       thu,
       fri,
+      kickoffIso: resolvedRolloverKoIso,
+      nowMs,
+      currentWeek: upcomingWeek,
       beatNote: clearPracticeDays ? earlyRoll.beatNoteForModel : r.beatNote || r.beatComment || ''
     });
 
