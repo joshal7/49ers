@@ -50,6 +50,8 @@ import {
   computeLeaguePowerRatings,
   estimateTeamInjurySpreadAdjustments,
   reconcileLiveScoreboardIntoPlayoffGames,
+  pruneStalePlayoffRemainingGames,
+  isRootingLeverageStale,
   computeRootingGuideLeverage,
   reconcileAndDedupePlayoffGames,
   PLAYOFF_MODEL_VERSION,
@@ -1091,6 +1093,43 @@ export function hydrateLiveBootSnapshotOnBoot(appData, nowMs = Date.now()) {
           }
           mutated = true;
         }
+      }
+    }
+    // Reconcile simulatorInputs.remainingGames and rootingLeverage immediately on boot so T=0ms
+    // never flashes completed prior-week games (e.g. Week 14 after Week 14 is Final) and ensures
+    // hydrateLiveEspnOverlay runs a full two-week Monte Carlo resync even when live ESPN standings
+    // match the boot snapshot's already-patched W-L-T records.
+    const bootPp = appData.seasonal?.playoffPicture;
+    const bootSimIn = bootPp?.simulatorInputs;
+    if (bootSimIn) {
+      const remWeeksBeforeBootPrune = new Set(
+        (bootSimIn.remainingGames || []).map(rg => Number(rg?.week || 0)).filter(wk => wk >= 1 && wk <= 18)
+      );
+      const bootPrune = pruneStalePlayoffRemainingGames(bootSimIn, {
+        activeTeamAbbr: activeTeam.abbr,
+        scheduleGames: appData.scheduleMatchup?.schedule || []
+      });
+      if (bootPrune.prunedCount > 0) {
+        const remWeeksAfterBootPrune = new Set(
+          (bootSimIn.remainingGames || []).map(rg => Number(rg?.week || 0)).filter(wk => wk >= 1 && wk <= 18)
+        );
+        const droppedPriorWeeks = [...remWeeksBeforeBootPrune].filter(wk => !remWeeksAfterBootPrune.has(wk));
+        if (droppedPriorWeeks.length > 0) {
+          bootSimIn._prunedPriorWeeks = [
+            ...new Set([...(Array.isArray(bootSimIn._prunedPriorWeeks) ? bootSimIn._prunedPriorWeeks : []), ...droppedPriorWeeks])
+          ];
+        }
+        const remKeySet = new Set(
+          (bootSimIn.remainingGames || []).map(rg => canonicalPlayoffGameKey(rg)).filter(Boolean)
+        );
+        if (Array.isArray(bootPp.rootingLeverage) && remKeySet.size > 0) {
+          bootPp.rootingLeverage = bootPp.rootingLeverage.filter(g => {
+            const ck = canonicalPlayoffGameKey(g);
+            return !ck || remKeySet.has(ck);
+          });
+        }
+        bootSimIn._needsPlayoffResync = true;
+        mutated = true;
       }
     }
     if (
@@ -9241,7 +9280,10 @@ export function syncPlayoffDerivedViewsAfterResim(
 
   if (simIn && Array.isArray(playoffPicture.rootingLeverage)) {
     const existingRows = playoffPicture.rootingLeverage;
-    const shouldFullSelect = reselectGames || existingRows.length === 0;
+    const shouldFullSelect =
+      reselectGames ||
+      existingRows.length === 0 ||
+      isRootingLeverageStale(playoffPicture, { activeTeamAbbr: activeTeam?.abbr || '' });
     const updatedRows = computeRootingGuideLeverage(
       {
         ...simIn,
@@ -9378,13 +9420,67 @@ export async function hydrateLiveEspnOverlay(
       mutated = true;
     }
     if (appData.seasonal.playoffPicture.simulatorInputs) {
-      const sbRec = reconcileLiveScoreboardIntoPlayoffGames(
-        appData.seasonal.playoffPicture.simulatorInputs,
-        liveScoreboardRaw
-      );
+      const simInSb = appData.seasonal.playoffPicture.simulatorInputs;
+      const sbRec = reconcileLiveScoreboardIntoPlayoffGames(simInSb, liveScoreboardRaw);
       if (sbRec.movedCount > 0) {
         standingsOrScoresChanged = true;
         mutated = true;
+      }
+      // If static seasonal data lags behind the live ESPN week (e.g. Week 14 still missing from
+      // `completedGames` while live scoreboard is already on Week 15), backfill up to 3 missing
+      // prior weeks directly from ESPN's week scoreboard so exact H2H/SOV/SOS scores populate
+      // `completedGames` and prior-week games are cleanly removed (0 extra fetches when fresh).
+      const liveSbSeasonType = Number(liveScoreboardRaw?.season?.type ?? 2);
+      const liveSbWeek = Number(liveScoreboardRaw?.week?.number ?? 0);
+      if (liveSbSeasonType === 2 && liveSbWeek >= 2 && liveSbWeek <= 18) {
+        const backfilledSet = new Set(
+          Array.isArray(simInSb._backfilledScoreboardWeeks) ? simInSb._backfilledScoreboardWeeks : []
+        );
+        const compCountByWeek = new Map();
+        for (const cg of simInSb.completedGames || []) {
+          const wk = Number(cg?.week || 0);
+          if (wk >= 1 && wk <= 18) compCountByWeek.set(wk, (compCountByWeek.get(wk) || 0) + 1);
+        }
+        const remPriorWeeks = (simInSb.remainingGames || [])
+          .map(rg => Number(rg?.week || 0))
+          .filter(wk => wk >= 1 && wk < liveSbWeek);
+        const prunedPriorWeeks = (Array.isArray(simInSb._prunedPriorWeeks) ? simInSb._prunedPriorWeeks : []).filter(
+          wk => wk >= 1 && wk < liveSbWeek
+        );
+        const candidatePriorWeeks = new Set([...remPriorWeeks, ...prunedPriorWeeks]);
+        // For real full-season datasets, also backfill the immediately preceding week if incomplete (<12 games)
+        if ((simInSb.completedGames || []).length >= 12) {
+          const prevWk = liveSbWeek - 1;
+          if ((compCountByWeek.get(prevWk) || 0) < 12) {
+            candidatePriorWeeks.add(prevWk);
+          }
+        }
+        const missingPriorWeeks = [...candidatePriorWeeks]
+          .filter(wk => !backfilledSet.has(wk))
+          .sort((a, b) => b - a)
+          .slice(0, 3);
+        if (missingPriorWeeks.length > 0) {
+          const priorSbResults = await Promise.all(
+            missingPriorWeeks.map(wk =>
+              fetchCorsJson(
+                `https://site.web.api.espn.com/apis/site/v2/sports/football/nfl/scoreboard?seasontype=2&week=${wk}`,
+                6500
+              )
+                .then(raw => ({ wk, raw }))
+                .catch(() => ({ wk, raw: null }))
+            )
+          );
+          for (const { wk, raw: priorSb } of priorSbResults) {
+            if (!priorSb?.events?.length) continue;
+            backfilledSet.add(wk);
+            const priorRec = reconcileLiveScoreboardIntoPlayoffGames(simInSb, priorSb);
+            if (priorRec.movedCount > 0) {
+              standingsOrScoresChanged = true;
+              mutated = true;
+            }
+          }
+          simInSb._backfilledScoreboardWeeks = [...backfilledSet];
+        }
       }
     }
   }
@@ -10555,225 +10651,158 @@ export async function hydrateLiveEspnOverlay(
     }
   }
 
-  // 3. Re-run 10,000-trial Playoff Monte Carlo if standings or completed games changed
-  if (standingsOrScoresChanged && appData.seasonal?.playoffPicture?.simulatorInputs) {
+  // 3. Re-run 10,000-trial Playoff Monte Carlo if standings/scores changed OR if boot-snapshot
+  //    patching / stale remainingGames / stale rootingLeverage still need reconciliation.
+  if (appData.seasonal?.playoffPicture?.simulatorInputs) {
     try {
       const simIn = appData.seasonal.playoffPicture.simulatorInputs;
       const activeTeamAbbr = normalizeTeamAbbrClient(activeTeam.abbr || 'SF');
-      let prunedRemainingCount = 0;
-
-      // First reconcile & deduplicate any mixed-ID completed/remaining schedule games
-      const initialRemLen = Array.isArray(simIn.remainingGames) ? simIn.remainingGames.length : 0;
-      const recLive = reconcileAndDedupePlayoffGames(simIn.completedGames, simIn.remainingGames);
-      simIn.completedGames = recLive.completedGames;
-      simIn.remainingGames = recLive.remainingGames;
-      if (simIn.remainingGames.length < initialRemLen) {
-        prunedRemainingCount += initialRemLen - simIn.remainingGames.length;
-      }
-
-      // Ensure newly completed active-team regular-season schedule games are moved out of remainingGames so the club never exceeds 17 games
       const completedTeamWeeks = new Set(
         (appData.scheduleMatchup?.schedule || [])
           .filter(g => g.completed && (g.seasonType || 'REG') === 'REG' && Number(g.week) >= 1 && Number(g.week) <= 18)
           .map(g => Number(g.week))
       );
-      if (Array.isArray(simIn.remainingGames) && completedTeamWeeks.size > 0) {
-        const isTargetGame = rg =>
-          normalizeTeamAbbrClient(rg.home) === activeTeamAbbr || normalizeTeamAbbrClient(rg.away) === activeTeamAbbr;
-        const newlyDone = simIn.remainingGames.filter(
-          rg => isTargetGame(rg) && completedTeamWeeks.has(Number(rg.week))
-        );
-        if (newlyDone.length > 0) {
-          prunedRemainingCount += newlyDone.length;
-          simIn.remainingGames = simIn.remainingGames.filter(
-            rg => !(isTargetGame(rg) && completedTeamWeeks.has(Number(rg.week)))
-          );
-          for (const nd of newlyDone) {
-            const schedItem = (appData.scheduleMatchup?.schedule || []).find(
-              s => (s.seasonType || 'REG') === 'REG' && Number(s.week) === Number(nd.week)
-            );
-            if (schedItem && schedItem.sfScore != null && schedItem.oppScore != null) {
-              const teamIsHome = normalizeTeamAbbrClient(nd.home) === activeTeamAbbr;
-              const homeScore = teamIsHome ? Number(schedItem.sfScore) : Number(schedItem.oppScore);
-              const awayScore = teamIsHome ? Number(schedItem.oppScore) : Number(schedItem.sfScore);
-              simIn.completedGames = [
-                ...(simIn.completedGames || []),
-                { id: nd.id, week: nd.week, home: nd.home, away: nd.away, homeScore, awayScore }
-              ];
-            }
-          }
-        }
-      }
+      const liveSbMinWeek =
+        Number(liveScoreboardRaw?.season?.type ?? 0) === 2 &&
+        Number(liveScoreboardRaw?.week?.number ?? 0) >= 2 &&
+        Number(liveScoreboardRaw?.week?.number ?? 0) <= 18
+          ? Number(liveScoreboardRaw.week.number)
+          : null;
+      const pruneResult = pruneStalePlayoffRemainingGames(simIn, {
+        activeTeamAbbr,
+        completedTeamWeeks,
+        scheduleGames: appData.scheduleMatchup?.schedule || [],
+        minLiveWeek: liveSbMinWeek
+      });
+      const prunedRemainingCount = pruneResult.prunedCount;
+      const rootingIsStale = isRootingLeverageStale(appData.seasonal.playoffPicture, {
+        activeTeamAbbr,
+        completedTeamWeeks
+      });
+      const needsPlayoffStep3 = Boolean(
+        standingsOrScoresChanged ||
+          prunedRemainingCount > 0 ||
+          rootingIsStale ||
+          simIn._needsPlayoffResync
+      );
 
-      // Also prune newly completed non-active-team NFL games when live standings advance so no rival team simulates 18 games
-      if (Array.isArray(simIn.remainingGames) && simIn.remainingGames.length > 0) {
-        const playedCountByAbbr = new Map();
-        const activeConfTeamsList =
+      if (needsPlayoffStep3) {
+        // Recompute 32-team Hierarchical Bayesian Iterative SRS + MOV-Elo + Preseason Prior + QB/Injury ratings
+        // so BOTH conferences preserve EPA, venue-adjusted SOS, remaining SOS, and live injury adjustments!
+        const standingsForRatings = {};
+        const aggEpaByTeam = {};
+        const activeConfListForSync =
           Array.isArray(simIn.conferenceTeams) && simIn.conferenceTeams.length > 0
             ? simIn.conferenceTeams
             : simIn.nfcTeams || [];
-        for (const nt of activeConfTeamsList) {
+        for (const nt of activeConfListForSync) {
           const ab = normalizeTeamAbbrClient(nt.abbr);
-          playedCountByAbbr.set(ab, (Number(nt.wins) || 0) + (Number(nt.losses) || 0) + (Number(nt.ties) || 0));
+          standingsForRatings[ab] = {
+            wins: Number(nt.wins || 0),
+            losses: Number(nt.losses || 0),
+            ties: Number(nt.ties || 0),
+            pointDiff: Number(nt.pointDiff || 0),
+            pointsFor: nt.pointsFor ?? null,
+            pointsAgainst: nt.pointsAgainst ?? null,
+            netEpaPerGame: nt.netEpaPerGame ?? null
+          };
+          if (nt.netEpaPerGame != null && Number.isFinite(Number(nt.netEpaPerGame))) {
+            aggEpaByTeam[ab] = { netEpaPerGame: Number(nt.netEpaPerGame) };
+          }
         }
-        const otherConfStandingsMap =
+        const otherStForRatings =
           simIn.otherConferenceStandings && Object.keys(simIn.otherConferenceStandings).length > 0
             ? simIn.otherConferenceStandings
             : simIn.afcStandings || {};
-        for (const [ab, st] of Object.entries(otherConfStandingsMap)) {
-          playedCountByAbbr.set(
-            normalizeTeamAbbrClient(ab),
-            (Number(st.wins) || 0) + (Number(st.losses) || 0) + (Number(st.ties) || 0)
-          );
-        }
-        const remCountByAbbr = new Map();
-        for (const rg of simIn.remainingGames) {
-          const h = normalizeTeamAbbrClient(rg.home);
-          const a = normalizeTeamAbbrClient(rg.away);
-          remCountByAbbr.set(h, (remCountByAbbr.get(h) || 0) + 1);
-          remCountByAbbr.set(a, (remCountByAbbr.get(a) || 0) + 1);
-        }
-        const excessByAbbr = new Map();
-        for (const [ab, played] of playedCountByAbbr.entries()) {
-          const excess = played + (remCountByAbbr.get(ab) || 0) - 17;
-          if (excess > 0) excessByAbbr.set(ab, excess);
-        }
-        if (excessByAbbr.size > 0) {
-          const sortedRem = [...simIn.remainingGames].sort((a, b) => Number(a.week || 0) - Number(b.week || 0));
-          const kept = [];
-          for (const rg of sortedRem) {
-            const h = normalizeTeamAbbrClient(rg.home);
-            const a = normalizeTeamAbbrClient(rg.away);
-            const exH = excessByAbbr.get(h) || 0;
-            const exA = excessByAbbr.get(a) || 0;
-            const bothExceeded = exH > 0 && exA > 0;
-            const singleMockExceeded =
-              (exH > 0 && !playedCountByAbbr.has(a)) || (exA > 0 && !playedCountByAbbr.has(h));
-            if (bothExceeded || singleMockExceeded) {
-              if (exH > 0) excessByAbbr.set(h, exH - 1);
-              if (exA > 0) excessByAbbr.set(a, exA - 1);
-              prunedRemainingCount++;
-            } else {
-              kept.push(rg);
-            }
+        for (const [rawAb, st] of Object.entries(otherStForRatings)) {
+          const ab = normalizeTeamAbbrClient(rawAb);
+          standingsForRatings[ab] = {
+            wins: Number(st.wins || 0),
+            losses: Number(st.losses || 0),
+            ties: Number(st.ties || 0),
+            pointDiff: Number(st.pointDiff || 0),
+            pointsFor: st.pointsFor ?? null,
+            pointsAgainst: st.pointsAgainst ?? null,
+            netEpaPerGame: st.netEpaPerGame ?? null
+          };
+          if (st.netEpaPerGame != null && Number.isFinite(Number(st.netEpaPerGame))) {
+            aggEpaByTeam[ab] = { netEpaPerGame: Number(st.netEpaPerGame) };
           }
-          simIn.remainingGames = kept;
         }
-      }
+        const leagueRatingsLive = computeLeaguePowerRatings({
+          completedGames: simIn.completedGames || [],
+          remainingGames: simIn.remainingGames || [],
+          preseasonPriors: simIn.preseasonPriors || {},
+          weeklyTeamStats: simIn.weeklyTeamStats || null,
+          teamAggregateEpa: Object.keys(aggEpaByTeam).length > 0 ? aggEpaByTeam : null,
+          standingsByAbbr: standingsForRatings,
+          injuryAdjustmentsByTeam: simIn.injuryAdjustmentsByTeam || null,
+          currentWeek: Number(appData.meta?.currentWeek || 0) || null
+        }).byAbbr;
 
-      // Recompute 32-team Hierarchical Bayesian Iterative SRS + MOV-Elo + Preseason Prior + QB/Injury ratings
-      // so BOTH conferences preserve EPA, venue-adjusted SOS, remaining SOS, and live injury adjustments!
-      const standingsForRatings = {};
-      const aggEpaByTeam = {};
-      const activeConfListForSync =
-        Array.isArray(simIn.conferenceTeams) && simIn.conferenceTeams.length > 0
-          ? simIn.conferenceTeams
-          : simIn.nfcTeams || [];
-      for (const nt of activeConfListForSync) {
-        const ab = normalizeTeamAbbrClient(nt.abbr);
-        standingsForRatings[ab] = {
-          wins: Number(nt.wins || 0),
-          losses: Number(nt.losses || 0),
-          ties: Number(nt.ties || 0),
-          pointDiff: Number(nt.pointDiff || 0),
-          pointsFor: nt.pointsFor ?? null,
-          pointsAgainst: nt.pointsAgainst ?? null,
-          netEpaPerGame: nt.netEpaPerGame ?? null
+        const applyRatingsToTeamList = list => {
+          for (const nt of list) {
+            const ab = normalizeTeamAbbrClient(nt.abbr);
+            const lr = leagueRatingsLive[ab];
+            if (!lr) continue;
+            nt.powerRating = lr.powerRating;
+            nt.preseasonPriorSpread = lr.preseasonPriorSpread;
+            nt.preseasonPriorElo = lr.preseasonPriorElo;
+            nt.sosSpreadAdj = lr.sosSpreadAdj;
+            nt.remainingSosSpread = lr.remainingSosSpread;
+            nt.remainingSosRank = lr.remainingSosRank;
+            nt.qbInjuryEloAdj = lr.qbInjuryEloAdj;
+            nt.nonQbInjuryEloAdj = lr.nonQbInjuryEloAdj;
+            nt.nextGameEloDelta = lr.nextGameEloDelta;
+            if (lr.qbStatusNote) nt.qbStatusNote = lr.qbStatusNote;
+          }
         };
-        if (nt.netEpaPerGame != null && Number.isFinite(Number(nt.netEpaPerGame))) {
-          aggEpaByTeam[ab] = { netEpaPerGame: Number(nt.netEpaPerGame) };
+        applyRatingsToTeamList(activeConfListForSync);
+        if (Array.isArray(simIn.nfcTeams) && simIn.nfcTeams !== activeConfListForSync) {
+          applyRatingsToTeamList(simIn.nfcTeams);
         }
-      }
-      const otherStForRatings =
-        simIn.otherConferenceStandings && Object.keys(simIn.otherConferenceStandings).length > 0
-          ? simIn.otherConferenceStandings
-          : simIn.afcStandings || {};
-      for (const [rawAb, st] of Object.entries(otherStForRatings)) {
-        const ab = normalizeTeamAbbrClient(rawAb);
-        standingsForRatings[ab] = {
-          wins: Number(st.wins || 0),
-          losses: Number(st.losses || 0),
-          ties: Number(st.ties || 0),
-          pointDiff: Number(st.pointDiff || 0),
-          pointsFor: st.pointsFor ?? null,
-          pointsAgainst: st.pointsAgainst ?? null,
-          netEpaPerGame: st.netEpaPerGame ?? null
-        };
-        if (st.netEpaPerGame != null && Number.isFinite(Number(st.netEpaPerGame))) {
-          aggEpaByTeam[ab] = { netEpaPerGame: Number(st.netEpaPerGame) };
-        }
-      }
-      const leagueRatingsLive = computeLeaguePowerRatings({
-        completedGames: simIn.completedGames || [],
-        remainingGames: simIn.remainingGames || [],
-        preseasonPriors: simIn.preseasonPriors || {},
-        weeklyTeamStats: simIn.weeklyTeamStats || null,
-        teamAggregateEpa: Object.keys(aggEpaByTeam).length > 0 ? aggEpaByTeam : null,
-        standingsByAbbr: standingsForRatings,
-        injuryAdjustmentsByTeam: simIn.injuryAdjustmentsByTeam || null,
-        currentWeek: Number(appData.meta?.currentWeek || 0) || null
-      }).byAbbr;
-
-      const applyRatingsToTeamList = list => {
-        for (const nt of list) {
-          const ab = normalizeTeamAbbrClient(nt.abbr);
+        if (!simIn.otherConferenceNextGameDeltas) simIn.otherConferenceNextGameDeltas = {};
+        for (const rawAb of Object.keys(otherStForRatings)) {
+          const ab = normalizeTeamAbbrClient(rawAb);
           const lr = leagueRatingsLive[ab];
           if (!lr) continue;
-          nt.powerRating = lr.powerRating;
-          nt.preseasonPriorSpread = lr.preseasonPriorSpread;
-          nt.preseasonPriorElo = lr.preseasonPriorElo;
-          nt.sosSpreadAdj = lr.sosSpreadAdj;
-          nt.remainingSosSpread = lr.remainingSosSpread;
-          nt.remainingSosRank = lr.remainingSosRank;
-          nt.qbInjuryEloAdj = lr.qbInjuryEloAdj;
-          nt.nonQbInjuryEloAdj = lr.nonQbInjuryEloAdj;
-          nt.nextGameEloDelta = lr.nextGameEloDelta;
-          if (lr.qbStatusNote) nt.qbStatusNote = lr.qbStatusNote;
+          if (simIn.afcRatings) simIn.afcRatings[ab] = lr.powerRating;
+          if (simIn.afcPowerRatings) simIn.afcPowerRatings[ab] = lr.powerRating;
+          if (simIn.otherConferencePowerRatings) simIn.otherConferencePowerRatings[ab] = lr.powerRating;
+          simIn.otherConferenceNextGameDeltas[ab] = lr.nextGameEloDelta;
+          const stObj = otherStForRatings[rawAb];
+          if (stObj) {
+            stObj.preseasonPriorSpread = lr.preseasonPriorSpread;
+            stObj.preseasonPriorElo = lr.preseasonPriorElo;
+            stObj.sosSpreadAdj = lr.sosSpreadAdj;
+            stObj.remainingSosSpread = lr.remainingSosSpread;
+            stObj.remainingSosRank = lr.remainingSosRank;
+            stObj.qbInjuryEloAdj = lr.qbInjuryEloAdj;
+            stObj.nonQbInjuryEloAdj = lr.nonQbInjuryEloAdj;
+            stObj.nextGameEloDelta = lr.nextGameEloDelta;
+            if (lr.qbStatusNote) stObj.qbStatusNote = lr.qbStatusNote;
+          }
         }
-      };
-      applyRatingsToTeamList(activeConfListForSync);
-      if (Array.isArray(simIn.nfcTeams) && simIn.nfcTeams !== activeConfListForSync) {
-        applyRatingsToTeamList(simIn.nfcTeams);
-      }
-      if (!simIn.otherConferenceNextGameDeltas) simIn.otherConferenceNextGameDeltas = {};
-      for (const rawAb of Object.keys(otherStForRatings)) {
-        const ab = normalizeTeamAbbrClient(rawAb);
-        const lr = leagueRatingsLive[ab];
-        if (!lr) continue;
-        if (simIn.afcRatings) simIn.afcRatings[ab] = lr.powerRating;
-        if (simIn.afcPowerRatings) simIn.afcPowerRatings[ab] = lr.powerRating;
-        if (simIn.otherConferencePowerRatings) simIn.otherConferencePowerRatings[ab] = lr.powerRating;
-        simIn.otherConferenceNextGameDeltas[ab] = lr.nextGameEloDelta;
-        const stObj = otherStForRatings[rawAb];
-        if (stObj) {
-          stObj.preseasonPriorSpread = lr.preseasonPriorSpread;
-          stObj.preseasonPriorElo = lr.preseasonPriorElo;
-          stObj.sosSpreadAdj = lr.sosSpreadAdj;
-          stObj.remainingSosSpread = lr.remainingSosSpread;
-          stObj.remainingSosRank = lr.remainingSosRank;
-          stObj.qbInjuryEloAdj = lr.qbInjuryEloAdj;
-          stObj.nonQbInjuryEloAdj = lr.nonQbInjuryEloAdj;
-          stObj.nextGameEloDelta = lr.nextGameEloDelta;
-          if (lr.qbStatusNote) stObj.qbStatusNote = lr.qbStatusNote;
-        }
-      }
 
-      const freshMc = runPlayoffMonteCarlo({
-        ...simIn,
-        targetTeam: activeTeam.abbr,
-        conference: activeTeam.conference,
-        iterations: 10000,
-        seed: 492026
-      });
-      if (freshMc?.sfOdds) {
-        const simNowIso = new Date().toISOString();
-        simIn.modelVersion = PLAYOFF_MODEL_VERSION;
-        simIn.lastSimulatedAt = simNowIso;
-        appData.seasonal.playoffPicture.lastSimulatedAt = simNowIso;
-        appData.seasonal.playoffPicture.baselineSimulation = freshMc;
-        syncPlayoffDerivedViewsAfterResim(appData.seasonal.playoffPicture, simIn, freshMc, activeTeam, {
-          reselectGames: Boolean(prunedRemainingCount > 0 || standingsOrScoresChanged)
+        const freshMc = runPlayoffMonteCarlo({
+          ...simIn,
+          targetTeam: activeTeam.abbr,
+          conference: activeTeam.conference,
+          iterations: 10000,
+          seed: 492026
         });
+        if (freshMc?.sfOdds) {
+          const simNowIso = new Date().toISOString();
+          simIn.modelVersion = PLAYOFF_MODEL_VERSION;
+          simIn.lastSimulatedAt = simNowIso;
+          delete simIn._needsPlayoffResync;
+          appData.seasonal.playoffPicture.lastSimulatedAt = simNowIso;
+          appData.seasonal.playoffPicture.baselineSimulation = freshMc;
+          syncPlayoffDerivedViewsAfterResim(appData.seasonal.playoffPicture, simIn, freshMc, activeTeam, {
+            reselectGames: Boolean(prunedRemainingCount > 0 || standingsOrScoresChanged || rootingIsStale)
+          });
+          mutated = true;
+        }
       }
     } catch {
       // Keep baseline simulation on error

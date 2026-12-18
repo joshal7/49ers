@@ -1341,6 +1341,243 @@ export function reconcileLiveScoreboardIntoPlayoffGames(simInputs, liveScoreboar
 }
 
 /**
+ * Deterministically reconciles `simInputs.remainingGames` against `completedGames`, the active
+ * club's completed regular-season schedule weeks, and all 32 teams' current W-L-T games-played
+ * counts so no completed week or >17-game season can ever linger across boot snapshots or live
+ * ESPN overlays on any of the 32 NFL team sites.
+ */
+export function pruneStalePlayoffRemainingGames(
+  simInputs,
+  { activeTeamAbbr = '', completedTeamWeeks = null, scheduleGames = null, minLiveWeek = null } = {}
+) {
+  if (!simInputs || typeof simInputs !== 'object') {
+    return { prunedCount: 0, remainingCount: 0 };
+  }
+  let prunedCount = 0;
+
+  // 1. Reconcile & deduplicate any mixed-ID completed/remaining schedule games
+  const initialRemLen = Array.isArray(simInputs.remainingGames) ? simInputs.remainingGames.length : 0;
+  const rec = reconcileAndDedupePlayoffGames(simInputs.completedGames, simInputs.remainingGames);
+  simInputs.completedGames = rec.completedGames;
+  simInputs.remainingGames = rec.remainingGames;
+  if (simInputs.remainingGames.length < initialRemLen) {
+    prunedCount += initialRemLen - simInputs.remainingGames.length;
+  }
+
+  // 1b. If ESPN's active regular-season scoreboard has already rolled to `minLiveWeek` (e.g. Week 15),
+  // any remaining game strictly earlier than `minLiveWeek` (e.g. Week 14) is already completed even if
+  // the prior-week scoreboard backfill failed or live standings lag a just-finished TNF game by a few minutes.
+  const minLiveWkNum = Number(minLiveWeek || 0);
+  if (
+    minLiveWkNum >= 2 &&
+    minLiveWkNum <= 18 &&
+    Array.isArray(simInputs.remainingGames) &&
+    simInputs.remainingGames.length > 0
+  ) {
+    const beforeMinWk = simInputs.remainingGames.length;
+    simInputs.remainingGames = simInputs.remainingGames.filter(rg => {
+      const wk = Number(rg?.week || 0);
+      return !(wk >= 1 && wk < minLiveWkNum);
+    });
+    if (simInputs.remainingGames.length < beforeMinWk) {
+      prunedCount += beforeMinWk - simInputs.remainingGames.length;
+    }
+  }
+
+  // 2. Move any newly completed active-team regular-season schedule games out of remainingGames
+  const targetAbbr = activeTeamAbbr ? normalizeTeamAbbr(activeTeamAbbr) : '';
+  const doneWeeks = new Set(completedTeamWeeks instanceof Set ? [...completedTeamWeeks] : []);
+  if (Array.isArray(scheduleGames)) {
+    for (const g of scheduleGames) {
+      if (g && g.completed && (g.seasonType || 'REG') === 'REG' && Number(g.week) >= 1 && Number(g.week) <= 18) {
+        doneWeeks.add(Number(g.week));
+      }
+    }
+  }
+  if (targetAbbr && doneWeeks.size > 0 && Array.isArray(simInputs.remainingGames) && simInputs.remainingGames.length > 0) {
+    const isTargetGame = rg =>
+      normalizeTeamAbbr(rg?.home) === targetAbbr || normalizeTeamAbbr(rg?.away) === targetAbbr;
+    const newlyDone = simInputs.remainingGames.filter(rg => isTargetGame(rg) && doneWeeks.has(Number(rg?.week)));
+    if (newlyDone.length > 0) {
+      prunedCount += newlyDone.length;
+      simInputs.remainingGames = simInputs.remainingGames.filter(
+        rg => !(isTargetGame(rg) && doneWeeks.has(Number(rg?.week)))
+      );
+      if (Array.isArray(scheduleGames)) {
+        const compKeys = new Set(
+          (simInputs.completedGames || []).map(cg => canonicalPlayoffGameKey(cg)).filter(Boolean)
+        );
+        for (const nd of newlyDone) {
+          const ndKey = canonicalPlayoffGameKey(nd);
+          if (ndKey && compKeys.has(ndKey)) continue;
+          const schedItem = scheduleGames.find(
+            s => s && (s.seasonType || 'REG') === 'REG' && Number(s.week) === Number(nd.week)
+          );
+          if (schedItem && schedItem.sfScore != null && schedItem.oppScore != null) {
+            const teamIsHome = normalizeTeamAbbr(nd.home) === targetAbbr;
+            const homeScore = teamIsHome ? Number(schedItem.sfScore) : Number(schedItem.oppScore);
+            const awayScore = teamIsHome ? Number(schedItem.oppScore) : Number(schedItem.sfScore);
+            simInputs.completedGames = [
+              ...(simInputs.completedGames || []),
+              {
+                id: nd.id,
+                week: nd.week,
+                home: nd.home,
+                away: nd.away,
+                homeScore,
+                awayScore,
+                ...(nd.neutral != null ? { neutral: Boolean(nd.neutral) } : {}),
+                ...(nd.divGame != null ? { divGame: Boolean(nd.divGame) } : {})
+              }
+            ];
+            if (ndKey) compKeys.add(ndKey);
+          }
+        }
+      }
+    }
+  }
+
+  // 3. Prune earliest-week excess games across all 32 teams whenever standings show played + remaining > 17
+  if (Array.isArray(simInputs.remainingGames) && simInputs.remainingGames.length > 0) {
+    const playedCountByAbbr = new Map();
+    const activeConfTeamsList =
+      Array.isArray(simInputs.conferenceTeams) && simInputs.conferenceTeams.length > 0
+        ? simInputs.conferenceTeams
+        : simInputs.nfcTeams || [];
+    for (const nt of activeConfTeamsList) {
+      const ab = normalizeTeamAbbr(nt?.abbr);
+      if (!ab) continue;
+      playedCountByAbbr.set(ab, (Number(nt.wins) || 0) + (Number(nt.losses) || 0) + (Number(nt.ties) || 0));
+    }
+    const otherConfStandingsMap =
+      simInputs.otherConferenceStandings && Object.keys(simInputs.otherConferenceStandings).length > 0
+        ? simInputs.otherConferenceStandings
+        : simInputs.afcStandings || {};
+    for (const [abRaw, st] of Object.entries(otherConfStandingsMap)) {
+      const ab = normalizeTeamAbbr(abRaw);
+      if (!ab || !st) continue;
+      playedCountByAbbr.set(ab, (Number(st.wins) || 0) + (Number(st.losses) || 0) + (Number(st.ties) || 0));
+    }
+    const remCountByAbbr = new Map();
+    for (const rg of simInputs.remainingGames) {
+      const h = normalizeTeamAbbr(rg?.home);
+      const a = normalizeTeamAbbr(rg?.away);
+      if (h) remCountByAbbr.set(h, (remCountByAbbr.get(h) || 0) + 1);
+      if (a) remCountByAbbr.set(a, (remCountByAbbr.get(a) || 0) + 1);
+    }
+    const excessByAbbr = new Map();
+    for (const [ab, played] of playedCountByAbbr.entries()) {
+      const excess = played + (remCountByAbbr.get(ab) || 0) - 17;
+      if (excess > 0) excessByAbbr.set(ab, excess);
+    }
+    if (excessByAbbr.size > 0) {
+      const sortedRem = [...simInputs.remainingGames].sort((a, b) => Number(a?.week || 0) - Number(b?.week || 0));
+      const kept = [];
+      for (const rg of sortedRem) {
+        const h = normalizeTeamAbbr(rg?.home);
+        const a = normalizeTeamAbbr(rg?.away);
+        const exH = excessByAbbr.get(h) || 0;
+        const exA = excessByAbbr.get(a) || 0;
+        const bothExceeded = exH > 0 && exA > 0;
+        const singleMockExceeded =
+          (exH > 0 && !playedCountByAbbr.has(a)) || (exA > 0 && !playedCountByAbbr.has(h));
+        if (bothExceeded || singleMockExceeded) {
+          if (exH > 0) excessByAbbr.set(h, exH - 1);
+          if (exA > 0) excessByAbbr.set(a, exA - 1);
+          prunedCount++;
+        } else {
+          kept.push(rg);
+        }
+      }
+      simInputs.remainingGames = kept;
+    }
+  }
+
+  return {
+    prunedCount,
+    remainingCount: Array.isArray(simInputs.remainingGames) ? simInputs.remainingGames.length : 0
+  };
+}
+
+/**
+ * Returns true when `playoffPicture.rootingLeverage` is out of sync with `simulatorInputs.remainingGames`
+ * (e.g., still contains a completed or pruned prior-week game, or is missing the active team's game
+ * in the next two upcoming weeks after a prior week rolled off).
+ */
+export function isRootingLeverageStale(
+  playoffPicture,
+  { activeTeamAbbr = '', completedTeamWeeks = null } = {}
+) {
+  const simIn = playoffPicture?.simulatorInputs;
+  if (!simIn) return false;
+  const remGames = Array.isArray(simIn.remainingGames) ? simIn.remainingGames : [];
+  const rooting = Array.isArray(playoffPicture.rootingLeverage) ? playoffPicture.rootingLeverage : [];
+  if (remGames.length === 0) return rooting.length > 0;
+  if (rooting.length === 0) return true;
+
+  const targetAbbr = normalizeTeamAbbr(activeTeamAbbr || simIn.targetTeam || '');
+  const confTeamList =
+    Array.isArray(simIn.conferenceTeams) && simIn.conferenceTeams.length > 0
+      ? simIn.conferenceTeams
+      : simIn.nfcTeams || [];
+  const confSet = new Set(confTeamList.map(t => normalizeTeamAbbr(t?.abbr)).filter(Boolean));
+  const confRem =
+    confSet.size > 0
+      ? remGames.filter(g => confSet.has(normalizeTeamAbbr(g?.home)) || confSet.has(normalizeTeamAbbr(g?.away)))
+      : remGames;
+  const expectedWeeks = [...new Set(confRem.map(g => Number(g?.week || 0)).filter(Boolean))]
+    .sort((a, b) => a - b)
+    .slice(0, 2);
+  const expectedWeekSet = new Set(expectedWeeks);
+
+  const completedKeys = new Set(
+    (simIn.completedGames || []).map(cg => canonicalPlayoffGameKey(cg)).filter(Boolean)
+  );
+  const remainingKeys = new Set(remGames.map(rg => canonicalPlayoffGameKey(rg)).filter(Boolean));
+  const rootingKeys = new Set();
+
+  for (const g of rooting) {
+    if (!g) return true;
+    if (g.completed || String(g.statusState || g.state || '').toLowerCase() === 'post') return true;
+    const ck = canonicalPlayoffGameKey(g);
+    if (ck) {
+      if (completedKeys.has(ck)) return true;
+      if (remainingKeys.size > 0 && !remainingKeys.has(ck)) return true;
+      rootingKeys.add(ck);
+    }
+    const wk = Number(g.week || 0);
+    if (expectedWeekSet.size > 0 && wk > 0 && !expectedWeekSet.has(wk)) return true;
+    if (
+      targetAbbr &&
+      completedTeamWeeks instanceof Set &&
+      completedTeamWeeks.has(wk) &&
+      (normalizeTeamAbbr(g.home) === targetAbbr || normalizeTeamAbbr(g.away) === targetAbbr)
+    ) {
+      return true;
+    }
+  }
+
+  // If the active team has an upcoming game in either of the next two remaining weeks that isn't
+  // in `rootingLeverage` (e.g., Week 14 was stripped leaving only Week 15 while Week 16 is missing),
+  // force a full two-week reselection.
+  if (targetAbbr && expectedWeeks.length > 0) {
+    for (const wk of expectedWeeks) {
+      const teamRemGame = remGames.find(
+        rg =>
+          Number(rg?.week) === wk &&
+          (normalizeTeamAbbr(rg?.home) === targetAbbr || normalizeTeamAbbr(rg?.away) === targetAbbr)
+      );
+      if (teamRemGame) {
+        const tk = canonicalPlayoffGameKey(teamRemGame);
+        if (tk && !rootingKeys.has(tk)) return true;
+      }
+    }
+  }
+
+  return false;
+}
+
+/**
  * Samples a realistic positive integer victory margin conditional on the winner (`M_winner > 0`).
  * Uses a fast closed-form truncated-normal expectation approximation (`0.5 * (mu + sqrt(mu^2 + 196))`)
  * so heavy favorites win by wider margins on average (~14-18 pts) while heavy underdogs pulling an
@@ -3907,7 +4144,16 @@ export function computeRootingGuideLeverage(baseConfig, targetOrMaxCount = null,
 
   if (isExplicitList) {
     const dedupedCandidates = reconcileAndDedupePlayoffGames(reconciled.completedGames, targetOrMaxCount);
-    candidateGames = dedupedCandidates.remainingGames;
+    const activeRemKeys = new Set(
+      reconciled.remainingGames.map(rg => canonicalPlayoffGameKey(rg)).filter(Boolean)
+    );
+    candidateGames =
+      activeRemKeys.size > 0
+        ? dedupedCandidates.remainingGames.filter(g => {
+            const ck = canonicalPlayoffGameKey(g);
+            return !ck || activeRemKeys.has(ck);
+          })
+        : dedupedCandidates.remainingGames;
   } else {
     if (targetOrMaxCount != null && Number.isFinite(Number(targetOrMaxCount)) && Number(targetOrMaxCount) > 0) {
       explicitMaxTotal = Math.floor(Number(targetOrMaxCount));
@@ -4222,7 +4468,7 @@ function calcStandingsWinPct(w = 0, l = 0, t = 0) {
 /**
  * Derives exact HOME, AWAY, DIV, CONF, PF, PA, STRK, and H2H records from completed regular-season games.
  */
-function deriveTeamSplitsFromCompletedGames(completedGames = []) {
+export function deriveTeamSplitsFromCompletedGames(completedGames = []) {
   const sortedGames = [...(Array.isArray(completedGames) ? completedGames : [])]
     .filter(
       g =>

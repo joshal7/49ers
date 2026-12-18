@@ -6385,7 +6385,9 @@ async function main() {
         await sleep(40);
         const collapsesAgain = Boolean(document.querySelector('[data-schedule-previous-games]')?.open === false);
         const preRowCountInPrev = document.querySelectorAll('[data-schedule-previous-list] [data-schedule-season-type="PRE"]').length;
-        const hasUnclinchedTracker = Boolean(document.querySelector('[data-schedule-postseason-tracker="unclinched"]'));
+        const hasUnclinchedTracker = Boolean(
+          document.querySelector('[data-schedule-postseason-tracker="unclinched"], [data-schedule-season-type="POST"]')
+        );
 
         // Test live DOM transitions across Postseason qualification states (Clinched Unknown Opponent, 1st-Round Bye, and Round-by-Round Advancement)
         const st = window.__49ersDiagnostics.getState();
@@ -8200,9 +8202,16 @@ async function main() {
           rootingRowsBefore.find(r => r !== firstRowEl) ||
           rootingRowsBefore[1];
         const firstRowId = firstRowEl?.getAttribute('data-rooting-game-id') || '';
-        const secondRowId = secondRowEl?.getAttribute('data-rooting-game-id') || '';
+        const otherRowIds = rootingRowsBefore
+          .map(r => r.getAttribute('data-rooting-game-id') || '')
+          .filter(id => id && id !== firstRowId);
         const firstRowTextBefore = firstRowEl?.querySelector('[data-rooting-impact-line]')?.textContent?.trim() || '';
-        const secondRowTextBefore = secondRowEl?.querySelector('[data-rooting-impact-line]')?.textContent?.trim() || '';
+        const otherRowsBefore = Object.fromEntries(
+          otherRowIds.map(id => [
+            id,
+            document.querySelector(`#playoffRootingCard [data-rooting-game-id="${id}"] [data-rooting-impact-line]`)?.textContent?.trim() || ''
+          ])
+        );
         const recommendedFirstBtn =
           firstRowEl?.querySelector('.team-pick-btn.recommended') ||
           document.querySelector('[data-action="toggle-playoff-winner"]');
@@ -8222,16 +8231,24 @@ async function main() {
         const deltasAfterPick = document.querySelectorAll('[data-playoff-delta]').length;
         const firstRowTextAfter =
           document.querySelector(`#playoffRootingCard [data-rooting-game-id="${firstRowId}"] [data-rooting-impact-line]`)?.textContent?.trim() || '';
-        const secondRowTextAfter =
-          document.querySelector(`#playoffRootingCard [data-rooting-game-id="${secondRowId}"] [data-rooting-impact-line]`)?.textContent?.trim() || '';
+        const otherRowsAfter = Object.fromEntries(
+          otherRowIds.map(id => [
+            id,
+            document.querySelector(`#playoffRootingCard [data-rooting-game-id="${id}"] [data-rooting-impact-line]`)?.textContent?.trim() || ''
+          ])
+        );
+        const anyOtherRowChanged = otherRowIds.some(id => otherRowsAfter[id] !== otherRowsBefore[id]);
         const rootingSimStateDone =
           document.querySelector('[data-rooting-guide-weeks]')?.getAttribute('data-rooting-sim-state') === 'ready';
         document.querySelector('[data-action="reset-playoff-overrides"]')?.click();
         await sleep(80);
         const simBarCleared = !document.querySelector('[data-playoff-sim-bar="active"]');
         const deltasAfterClear = document.querySelectorAll('[data-playoff-delta]').length;
-        const secondRowTextRestored =
-          document.querySelector(`#playoffRootingCard [data-rooting-game-id="${secondRowId}"] [data-rooting-impact-line]`)?.textContent?.trim() || '';
+        const allOtherRowsRestored = otherRowIds.every(
+          id =>
+            (document.querySelector(`#playoffRootingCard [data-rooting-game-id="${id}"] [data-rooting-impact-line]`)?.textContent?.trim() || '') ===
+            otherRowsBefore[id]
+        );
 
         return {
           scenariosVisible,
@@ -8262,12 +8279,13 @@ async function main() {
           deltasAfterPick,
           firstRowTextBefore,
           firstRowTextAfter,
-          secondRowTextBefore,
-          secondRowTextAfter,
+          otherRowsBefore,
+          otherRowsAfter,
+          anyOtherRowChanged,
           rootingSimStateDone,
           simBarCleared,
           deltasAfterClear,
-          secondRowTextRestored
+          allOtherRowsRestored
         };
       });
 
@@ -8311,10 +8329,10 @@ async function main() {
           poCheck.rootingSimStateDone &&
           poCheck.firstRowTextAfter.includes('Picked') &&
           !poCheck.firstRowTextBefore.includes('swing') &&
-          poCheck.secondRowTextAfter !== poCheck.secondRowTextBefore &&
+          poCheck.anyOtherRowChanged &&
           poCheck.simBarCleared &&
           poCheck.deltasAfterClear === 0 &&
-          poCheck.secondRowTextRestored === poCheck.secondRowTextBefore,
+          poCheck.allOtherRowsRestored,
         `Sticky Simulation Impact Bar & Dynamic Marginal Rooting Guide lifecycle failed: ${JSON.stringify(poCheck)}`
       );
 

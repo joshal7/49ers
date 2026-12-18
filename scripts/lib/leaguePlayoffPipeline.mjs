@@ -30,6 +30,7 @@ import {
   computeLeaguePowerRatings,
   computePreseasonPriorsFromHistory,
   computeRootingGuideLeverage,
+  deriveTeamSplitsFromCompletedGames,
   estimateTeamInjurySpreadAdjustments,
   reconcileAndDedupePlayoffGames,
   runPlayoffMonteCarlo
@@ -463,8 +464,48 @@ export function buildSharedLeaguePlayoffContext({
 
   const standingsMap =
     standingsByAbbr instanceof Map
-      ? standingsByAbbr
+      ? new Map(standingsByAbbr)
       : new Map(Object.entries(standingsByAbbr || {}).map(([k, v]) => [normalizeAnyTeamAbbr(k), v]));
+
+  // Reconcile any ESPN `/standings` lag immediately after a game goes Final on `/scoreboard`:
+  // if `compGames` already contains strictly more completed games for a club than `standingsMap`
+  // (e.g. TNF winner still 12-1 on `/standings` while `completedGames` has 14 games + 3 remaining = 17),
+  // promote the exact derived W-L-T, div/conf/home/away splits, PF/PA/PD & streak so every club
+  // strictly satisfies the 17-game invariant (`played + remaining === 17`).
+  const derivedSplits = deriveTeamSplitsFromCompletedGames(compGames)?.splitsByAbbr || new Map();
+  const remCountByAbbr = new Map();
+  for (const rg of remGames) {
+    const h = normalizeAnyTeamAbbr(rg?.home || '');
+    const a = normalizeAnyTeamAbbr(rg?.away || '');
+    if (h) remCountByAbbr.set(h, (remCountByAbbr.get(h) || 0) + 1);
+    if (a) remCountByAbbr.set(a, (remCountByAbbr.get(a) || 0) + 1);
+  }
+  const fmtWlt = (w, l, t) => (t > 0 ? `${w}-${l}-${t}` : `${w}-${l}`);
+  for (const t of ALL_NFL_TEAMS) {
+    const d = derivedSplits.get(t.abbr);
+    if (!d) continue;
+    const derivedGp = d.w + d.l + d.t;
+    const remGp = remCountByAbbr.get(t.abbr) || 0;
+    const prevSt = standingsMap.get(t.abbr);
+    const stGp = prevSt ? (Number(prevSt.wins) || 0) + (Number(prevSt.losses) || 0) + (Number(prevSt.ties) || 0) : 0;
+    if (derivedGp > stGp && derivedGp + remGp === 17) {
+      standingsMap.set(t.abbr, {
+        ...(prevSt || { abbr: t.abbr, name: t.fullName, clincher: '', seed: null }),
+        wins: d.w,
+        losses: d.l,
+        ties: d.t,
+        pf: d.pf,
+        pa: d.pa,
+        pd: d.pf - d.pa,
+        record: fmtWlt(d.w, d.l, d.t),
+        divRec: fmtWlt(d.divW, d.divL, d.divT),
+        confRec: fmtWlt(d.confW, d.confL, d.confT),
+        homeRec: fmtWlt(d.homeW, d.homeL, d.homeT),
+        awayRec: fmtWlt(d.awayW, d.awayL, d.awayT),
+        streak: d.lastOutcome && d.streakCount > 0 ? `${d.lastOutcome}${d.streakCount}` : prevSt?.streak || ''
+      });
+    }
+  }
 
   const getNetEpa = abbr => {
     if (!netEpaByTeam) return null;

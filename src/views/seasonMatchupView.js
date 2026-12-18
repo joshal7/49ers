@@ -3516,6 +3516,15 @@ function renderPlayoffSimulator(
   const completedSimKeys = new Set(
     (pp.simulatorInputs?.completedGames || []).map(cg => canonicalPlayoffGameKey(cg)).filter(Boolean)
   );
+  const remainingSimWeeks = (pp.simulatorInputs?.remainingGames || [])
+    .map(rg => Number(rg?.week || 0))
+    .filter(w => w >= 1 && w <= 18);
+  const minRemainingSimWeek = remainingSimWeeks.length > 0 ? Math.min(...remainingSimWeeks) : 0;
+  const completedActiveWeeks = new Set(
+    (appData?.scheduleMatchup?.schedule || [])
+      .filter(s => s && s.completed && (s.seasonType || 'REG') === 'REG' && Number(s.week) >= 1 && Number(s.week) <= 18)
+      .map(s => Number(s.week))
+  );
   const activeRootingList = (
     Array.isArray(dynamicRootingLeverage) && dynamicRootingLeverage.length > 0
       ? dynamicRootingLeverage
@@ -3525,6 +3534,16 @@ function renderPlayoffSimulator(
     if (g.completed || String(g.statusState || g.state || '').toLowerCase() === 'post') return false;
     const ck = canonicalPlayoffGameKey(g);
     if (ck && completedSimKeys.has(ck)) return false;
+    const wk = Number(g.week || 0);
+    if (minRemainingSimWeek > 0 && wk > 0 && wk < minRemainingSimWeek) return false;
+    if (
+      completedActiveWeeks.has(wk) &&
+      (String(g.home || '').toUpperCase() === activeTeam.abbr ||
+        String(g.away || '').toUpperCase() === activeTeam.abbr ||
+        g.isTeamGame)
+    ) {
+      return false;
+    }
     const liveEntry = lookupRootingGameLiveScore(g, liveScoresMap);
     if (liveEntry && (liveEntry.completed || String(liveEntry.state || '').toLowerCase() === 'post')) {
       return false;
