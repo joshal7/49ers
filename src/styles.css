@@ -7929,7 +7929,7 @@ a.raw-item-thumb.salient-thumb:hover {
 }
 
 .brief-card.compact-wire-card {
-  padding: 8px 10px;
+  padding: 9px 10px 11px;
   gap: 4px;
 }
 
@@ -12337,7 +12337,7 @@ mark.search-hl {
 .wire-feed-stream.wire-list-compact {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 8px;
 }
 
 .wire-feed-stream.is-rich-stream > .brief-card.rich-x-card {
@@ -12345,13 +12345,14 @@ mark.search-hl {
   border: 0;
   border-radius: 0;
   border-bottom: 1px solid var(--border-subtle);
-  padding: 12px 14px;
+  padding: 14px 14px 18px;
   gap: 6px;
   transition: background 0.14s ease;
 }
 
 .wire-feed-stream.is-rich-stream > .brief-card.rich-x-card:last-child {
   border-bottom: 0;
+  padding-bottom: 14px;
 }
 
 @media (hover: hover) and (pointer: fine) {
@@ -12399,12 +12400,13 @@ mark.search-hl {
   border: 0;
   border-radius: 0;
   border-bottom: 1px solid var(--border-subtle);
-  padding: 11px 12px;
+  padding: 12px 12px 15px;
   gap: 5px;
 }
 
 .home-wire-list.is-rich-home-stream > .brief-card.rich-x-card.is-home-feed-card:last-child {
   border-bottom: 0;
+  padding-bottom: 12px;
 }
 
 .home-wire-list.is-rich-home-stream > .brief-card.rich-x-card.breaking-elevated {
@@ -12981,7 +12983,11 @@ mark.search-hl {
 
 @media (max-width: 480px) {
   .wire-feed-stream.is-rich-stream > .brief-card.rich-x-card {
-    padding: 11px 12px;
+    padding: 13px 12px 16px;
+  }
+
+  .wire-feed-stream.is-rich-stream > .brief-card.rich-x-card:last-child {
+    padding-bottom: 13px;
   }
 
   .rich-feed-media-stage {

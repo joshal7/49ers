@@ -9253,6 +9253,10 @@ async function main() {
         await sleep(60);
         const newsSaveShareBarCount = document.querySelectorAll('.wire-card-quiet-actions, [data-action="toggle-save-news-item"], [data-action="share-news-item"], [data-action="toggle-news-saved-filter"]').length;
         const newsCardsVisibleCount = document.querySelectorAll('.brief-card').length;
+        const nonLastRichCard = document.querySelector('.wire-feed-stream.is-rich-stream > .brief-card.rich-x-card:not(:last-child)');
+        const nonLastRichStyle = nonLastRichCard ? getComputedStyle(nonLastRichCard) : null;
+        const newsCardPadTop = nonLastRichStyle ? parseFloat(nonLastRichStyle.paddingTop) : 0;
+        const newsCardPadBottom = nonLastRichStyle ? parseFloat(nonLastRichStyle.paddingBottom) : 0;
 
         // 2. Stats: Interactive 32-Team EPA Quadrant toggle & click team logo
         document.querySelector('[data-nav-tab="season"]')?.click();
@@ -9420,6 +9424,8 @@ async function main() {
         return {
           newsSaveShareBarCount,
           newsCardsVisibleCount,
+          newsCardPadTop,
+          newsCardPadBottom,
           hasEpaQuad,
           quadLogoCount,
           quadLegacyDotCount,
@@ -9445,7 +9451,13 @@ async function main() {
           vsMetricsRendered
         };
       });
-      assert(uxAudit.newsSaveShareBarCount === 0 && uxAudit.newsCardsVisibleCount >= 5, `News Save/Share footer bar must be completely removed: ${JSON.stringify(uxAudit)}`);
+      assert(
+        uxAudit.newsSaveShareBarCount === 0 &&
+          uxAudit.newsCardsVisibleCount >= 5 &&
+          uxAudit.newsCardPadBottom >= 16 &&
+          uxAudit.newsCardPadBottom > uxAudit.newsCardPadTop,
+        `News Save/Share footer bar must be removed and non-last cards must have asymmetric trailing separation whitespace: ${JSON.stringify(uxAudit)}`
+      );
       assert(
         uxAudit.hasEpaQuad &&
           uxAudit.quadLogoCount === 32 &&
