@@ -27,6 +27,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import tls from 'node:tls';
+import { isModelEligibleForFreeOverflow, isModernFrontierElementModel } from '../../src/engine/geminiQuotaManager.js';
 
 export const DEFAULT_OVERFLOW_BUDGET_CONFIG = Object.freeze({
   monthlySpendCapUsd: 0.5,
@@ -43,11 +44,6 @@ export const DEFAULT_OVERFLOW_BUDGET_CONFIG = Object.freeze({
   cloudPrepayAccountId: '01035B-01A68B-2B4398'
 });
 
-const DISALLOWED_EXPENSIVE_OVERFLOW_MODEL_RE =
-  /\b(pro|carbon|argon|neon|imagen|veo|lyria|genie|deep-research|robotics|computer-use|ultra)\b/i;
-const ALLOWED_OVERFLOW_MODEL_RE =
-  /^gemini-(?:\d+(?:\.\d+)?)-(?:hydrogen|flash|flash-lite|distill)/i;
-
 /**
  * Conservative upper-bound USD per 1M tokens so spend tracking slightly overestimates rather
  * than underestimates actual Cloud Prepay drawdown.
@@ -57,13 +53,14 @@ export function resolveOverflowModelPricingPerMillion(modelId = '') {
   if (/\b(?:flash-lite|lite)\b/.test(id)) {
     return { inputPerM: 0.12, outputPerM: 0.48 };
   }
+  if (isModernFrontierElementModel(id)) {
+    return { inputPerM: 1.5, outputPerM: 7.5 };
+  }
   return { inputPerM: 0.35, outputPerM: 1.5 };
 }
 
 export function isModelAllowedForOverflow(modelId = '') {
-  const id = String(modelId || '').replace(/^models\//i, '').trim().toLowerCase();
-  if (!id || DISALLOWED_EXPENSIVE_OVERFLOW_MODEL_RE.test(id)) return false;
-  return ALLOWED_OVERFLOW_MODEL_RE.test(id);
+  return isModelEligibleForFreeOverflow(modelId);
 }
 
 export function estimateOverflowCallCostUsd(modelId = '', { inputTokens = 0, outputTokens = 0, searchQueries = 0, priorSearchQueriesThisMonth = 0 } = {}) {

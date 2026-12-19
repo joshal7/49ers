@@ -63,9 +63,14 @@ import {
 } from '../src/engine/powerRankingsLiveFetcher.js';
 import {
   DEFAULT_GEMINI_QUOTA_CONFIG,
+  DEFAULT_LITE_FALLBACK_MODELS,
+  GEMINI_CATALOG_SCHEMA_VERSION,
   createSerializedQuotaMutex,
   estimateGeminiCallTokens,
+  getActivePremierModel,
   getQuotaPacificDateKey,
+  isModelEligibleForFreeOverflow,
+  isModernFrontierElementModel,
   isSearchGroundingAllowed,
   markSearchGroundingUnavailableToday,
   normalizeGeminiQuotaState,
@@ -467,11 +472,28 @@ function isCacheableStructuredIntel(rawText = '', team = null, oppAbbr = '', { c
   return Boolean(extractFirstValidJsonObject(s));
 }
 
-async function loadAndRefreshWorkerQuotaState(env, apiKey) {
+function serializeWorkerCatalogSnapshot(state) {
+  return {
+    catalogSchemaVersion: state.catalogSchemaVersion || GEMINI_CATALOG_SCHEMA_VERSION,
+    pools: state.pools,
+    catalogUpdatedAtMs: state.catalogUpdatedAtMs,
+    limitProbeUpdatedAtMs: state.limitProbeUpdatedAtMs || 0,
+    limitRevalidatedAtMs: state.limitRevalidatedAtMs || 0,
+    modelCatalogMeta: state.modelCatalogMeta || {},
+    deprecatedModels: state.deprecatedModels || {},
+    zeroQuotaModels: state.zeroQuotaModels || {},
+    discoveredLimits: state.discoveredLimits || {},
+    probedModels: state.probedModels || {},
+    learnedRpdCaps: state.learnedRpdCaps || {},
+    learnedRpdCapsUpdatedAtMs: state.learnedRpdCapsUpdatedAtMs || {}
+  };
+}
+
+async function loadAndRefreshWorkerQuotaState(env, apiKey, { probeLimits = true } = {}) {
   const nowMs = Date.now();
   const ptDate = getQuotaPacificDateKey(nowMs);
-  const kvKey = `gemini:quota:v2:${ptDate}`;
-  const catalogKvKey = 'gemini:catalog:v2';
+  const kvKey = `gemini:quota:v3:${ptDate}`;
+  const catalogKvKey = 'gemini:catalog:v3';
   let stored = null;
   let storedCatalog = null;
   if (env?.SHARED_CACHE) {
@@ -485,32 +507,48 @@ async function loadAndRefreshWorkerQuotaState(env, apiKey) {
   const merged = normalizeGeminiQuotaState(
     {
       ...(stored || {}),
+      ...(storedCatalog?.catalogSchemaVersion ? { catalogSchemaVersion: storedCatalog.catalogSchemaVersion } : {}),
       ...(storedCatalog?.pools ? { pools: storedCatalog.pools } : {}),
       ...(storedCatalog?.catalogUpdatedAtMs ? { catalogUpdatedAtMs: storedCatalog.catalogUpdatedAtMs } : {}),
+      ...(storedCatalog?.limitProbeUpdatedAtMs ? { limitProbeUpdatedAtMs: storedCatalog.limitProbeUpdatedAtMs } : {}),
+      ...(storedCatalog?.limitRevalidatedAtMs ? { limitRevalidatedAtMs: storedCatalog.limitRevalidatedAtMs } : {}),
+      ...(storedCatalog?.modelCatalogMeta ? { modelCatalogMeta: storedCatalog.modelCatalogMeta } : {}),
       deprecatedModels: {
         ...(storedCatalog?.deprecatedModels || {}),
         ...(stored?.deprecatedModels || {})
       },
+      zeroQuotaModels: {
+        ...(storedCatalog?.zeroQuotaModels || {}),
+        ...(stored?.zeroQuotaModels || {})
+      },
+      discoveredLimits: {
+        ...(storedCatalog?.discoveredLimits || {}),
+        ...(stored?.discoveredLimits || {})
+      },
+      probedModels: {
+        ...(storedCatalog?.probedModels || {}),
+        ...(stored?.probedModels || {})
+      },
       learnedRpdCaps: {
         ...(storedCatalog?.learnedRpdCaps || {}),
         ...(stored?.learnedRpdCaps || {})
+      },
+      learnedRpdCapsUpdatedAtMs: {
+        ...(storedCatalog?.learnedRpdCapsUpdatedAtMs || {}),
+        ...(stored?.learnedRpdCapsUpdatedAtMs || {})
       }
     },
     nowMs
   );
   const refreshed = await refreshGeminiModelCatalogIfDue(merged, apiKey, {
     nowMs,
+    probeLimits,
     timeoutMs: 6000
   });
   if (refreshed.refreshed && env?.SHARED_CACHE) {
     await env.SHARED_CACHE.put(
       catalogKvKey,
-      JSON.stringify({
-        pools: refreshed.state.pools,
-        catalogUpdatedAtMs: refreshed.state.catalogUpdatedAtMs,
-        deprecatedModels: refreshed.state.deprecatedModels,
-        learnedRpdCaps: refreshed.state.learnedRpdCaps
-      }),
+      JSON.stringify(serializeWorkerCatalogSnapshot(refreshed.state)),
       { expirationTtl: 60 * 60 * 24 * 8 }
     ).catch(() => {});
   }
@@ -524,12 +562,7 @@ async function saveWorkerQuotaState(env, kvKey, catalogKvKey, state) {
       env.SHARED_CACHE.put(kvKey, JSON.stringify(state), { expirationTtl: 60 * 60 * 28 }),
       env.SHARED_CACHE.put(
         catalogKvKey,
-        JSON.stringify({
-          pools: state.pools,
-          catalogUpdatedAtMs: state.catalogUpdatedAtMs,
-          deprecatedModels: state.deprecatedModels,
-          learnedRpdCaps: state.learnedRpdCaps
-        }),
+        JSON.stringify(serializeWorkerCatalogSnapshot(state)),
         { expirationTtl: 60 * 60 * 24 * 8 }
       )
     ]);
@@ -642,7 +675,8 @@ async function callGeminiSinglePass(
             signal: AbortSignal.timeout(attemptTimeoutMs)
           });
           if (!res.ok) {
-            const errSnippet = (await res.text().catch(() => '')).slice(0, 180);
+            const errBody = await res.text().catch(() => '');
+            const errSnippet = errBody.slice(0, 180);
             lastError = `${model} (${withSearch ? 'search' : 'direct'}, HTTP ${res.status}): ${errSnippet || res.statusText}`;
             recordGeminiCallOutcome(quotaState, {
               modelId: model,
@@ -651,6 +685,8 @@ async function callGeminiSinglePass(
               estimatedTokens: estTokens,
               isPriorityTeam,
               usedSearch: withSearch,
+              errorBody: errBody,
+              headers: res.headers,
               reservationId: activeReservationId,
               nowMs: Date.now()
             });
@@ -676,6 +712,7 @@ async function callGeminiSinglePass(
             estimatedTokens: estTokens,
             isPriorityTeam,
             usedSearch: withSearch,
+            headers: res.headers,
             reservationId: activeReservationId,
             nowMs: Date.now()
           });
@@ -725,10 +762,9 @@ async function callGeminiSinglePass(
         } catch {}
       }
       const allowedOverflowModel =
-        (quotaState.pools?.[pool] || [PRIMARY_GEMINI_REASONING_MODEL]).find(m =>
-          /^gemini-(?:\d+(?:\.\d+)?)-(?:hydrogen|flash|flash-lite|distill)/i.test(m) &&
-          !/\b(pro|carbon|argon|neon)\b/i.test(m)
-        ) || (pool === 'lite' ? 'gemini-3.5-flash-lite' : 'gemini-3.8-flash');
+        (quotaState.pools?.[pool] || [getActivePremierModel(quotaState)]).find(m =>
+          isModelEligibleForFreeOverflow(m)
+        ) || (pool === 'lite' ? DEFAULT_LITE_FALLBACK_MODELS[0] : getActivePremierModel(quotaState));
 
       if (!ovState.autoPaused && ovState.monthlySpendUsd < capUsd && ovState.dailyCalls < dailyCap) {
         try {
@@ -764,7 +800,10 @@ async function callGeminiSinglePass(
             const inTok = Number(usage.promptTokenCount) || estTokens;
             const outTok = (Number(usage.candidatesTokenCount) || 0) + (Number(usage.thoughtsTokenCount) || 0) || Math.max(128, Math.ceil(ovText.length / 4));
             const isLiteOv = /\blite\b/i.test(allowedOverflowModel);
-            const callUsd = (inTok / 1_000_000) * (isLiteOv ? 0.12 : 0.35) + (outTok / 1_000_000) * (isLiteOv ? 0.48 : 1.5);
+            const isElemOv = isModernFrontierElementModel(allowedOverflowModel);
+            const inRate = isLiteOv ? 0.12 : isElemOv ? 1.5 : 0.35;
+            const outRate = isLiteOv ? 0.48 : isElemOv ? 7.5 : 1.5;
+            const callUsd = (inTok / 1_000_000) * inRate + (outTok / 1_000_000) * outRate;
             ovState.monthlyCalls += 1;
             ovState.dailyCalls += 1;
             ovState.monthlySpendUsd = Number((ovState.monthlySpendUsd + callUsd).toFixed(6));
@@ -1690,8 +1729,23 @@ export default {
       return jsonResp({ error: 'Data asset not found' }, 404, cors);
     }
 
-    // 3. Health & Active Team Metadata
+    // 3. Health & Active Team Metadata (dynamically resolves live discovered premier model from KV)
     if (request.method === 'GET' && url.pathname === '/api/health') {
+      let cachedCatalog = null;
+      if (env?.SHARED_CACHE) {
+        try {
+          cachedCatalog = await env.SHARED_CACHE.get('gemini:catalog:v3', 'json');
+        } catch {}
+      }
+      const healthApiKey = String(env.GEMINI_NFL_API_KEY || env.GEMINI_API_KEY || '').trim();
+      const catalogStale =
+        !cachedCatalog?.catalogUpdatedAtMs ||
+        Date.now() - Number(cachedCatalog.catalogUpdatedAtMs) >=
+          DEFAULT_GEMINI_QUOTA_CONFIG.catalogRefreshIntervalHours * 3_600_000;
+      if (healthApiKey && catalogStale && typeof ctx?.waitUntil === 'function') {
+        ctx.waitUntil(loadAndRefreshWorkerQuotaState(env, healthApiKey, { probeLimits: true }).catch(() => {}));
+      }
+      const liveActiveModel = getActivePremierModel(cachedCatalog, PRIMARY_GEMINI_REASONING_MODEL);
       return jsonResp(
         {
           ok: true,
@@ -1705,7 +1759,15 @@ export default {
           division: team.division,
           timezone: team.timezone,
           priorityTier: team.priorityTier,
-          activeModel: PRIMARY_GEMINI_REASONING_MODEL,
+          activeModel: liveActiveModel,
+          premierPool: Array.isArray(cachedCatalog?.pools?.premier)
+            ? cachedCatalog.pools.premier
+            : [liveActiveModel],
+          catalogUpdatedAt: cachedCatalog?.catalogUpdatedAtMs
+            ? new Date(cachedCatalog.catalogUpdatedAtMs).toISOString()
+            : null,
+          catalogRefreshIntervalHours: DEFAULT_GEMINI_QUOTA_CONFIG.catalogRefreshIntervalHours,
+          limitProbeIntervalHours: DEFAULT_GEMINI_QUOTA_CONFIG.limitProbeIntervalHours,
           interactiveAiMode: 'BYOK_REQUIRED',
           fleet: 'all-32-nfl-teams'
         },

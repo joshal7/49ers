@@ -40,20 +40,21 @@
     "eliminatedAt": null
   },
   "aiEngine": {
-    "activeModel": "gemini-4-hydrogen",
+    "activeModel": "gemini-helium",
     "thinkingLevel": "XHIGH",
     "thinkingBudget": 24576,
     "autoPollEnabled": true,
     "pollIntervalHours": 24,
     "candidateCascade": [
+      "gemini-helium",
       "gemini-4-hydrogen",
       "gemini-3.8-flash",
       "gemini-3.6-flash",
-      "gemini-3.5-flash",
       "gemini-3-flash-preview"
     ],
-    "source": "default-free-tier-cascade (gemini-4-hydrogen XHIGH)",
+    "source": "dynamic-catalog-auto-discovery",
     "lastCheckedAt": "2026-12-08T17:20:23.494Z",
-    "quotaOwner": "joshalbox@gmail.com"
+    "quotaOwner": "joshalbox@gmail.com",
+    "limitProbeIntervalHours": 168
   }
 }

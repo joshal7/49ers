@@ -2621,9 +2621,9 @@ await testAsync('Worker live /api/analyze defaults to gemini-4-hydrogen on HIGH 
       )
     ).json();
 
-    assert.ok(capturedUrl.includes('models/gemini-4-hydrogen:generateContent'), `Expected gemini-4-hydrogen URL, got ${capturedUrl}`);
-    assert.deepEqual(capturedBody.generationConfig?.thinkingConfig, { thinkingLevel: 'HIGH' }, 'Expected live /api/analyze Gemini 4 Hydrogen HIGH thinkingLevel');
-    assert.equal(res.item.modelUsed, 'gemini-4-hydrogen');
+    assert.ok(capturedUrl.includes('models/gemini-helium:generateContent'), `Expected gemini-helium URL, got ${capturedUrl}`);
+    assert.deepEqual(capturedBody.generationConfig?.thinkingConfig, { thinkingLevel: 'HIGH' }, 'Expected live /api/analyze Gemini Helium HIGH thinkingLevel');
+    assert.equal(res.item.modelUsed, 'gemini-helium');
     assert.equal(res.item.thinkingLevel, 'HIGH');
     assert.ok(!res.item.markdown.includes('INTERNAL_SECRET_THOUGHT_SCRATCHPAD'), 'Thought part must never leak into output');
     assert.ok(!/Bryce Huff/i.test(res.item.markdown), 'Active-49er Bryce Huff hallucination must be scrubbed');
@@ -2634,8 +2634,12 @@ await testAsync('Worker live /api/analyze defaults to gemini-4-hydrogen on HIGH 
   }
 });
 
-await testAsync('Free-tier model discovery & Worker /api/model-status automatically rank Gemini 4 Hydrogen (XHIGH) #1 and fail over cleanly', async () => {
-  assert.equal(DEFAULT_FREE_MODEL_CASCADE[0], 'gemini-4-hydrogen');
+await testAsync('Free-tier model discovery & Worker /api/model-status automatically rank Gemini Helium (XHIGH) #1 and fail over cleanly', async () => {
+  assert.equal(DEFAULT_FREE_MODEL_CASCADE[0], 'gemini-helium');
+  assert.ok(
+    scoreFreeTierGeminiModel('gemini-helium') > scoreFreeTierGeminiModel('gemini-4-hydrogen'),
+    'gemini-helium on XHIGH must outscore gemini-4-hydrogen'
+  );
   assert.ok(
     scoreFreeTierGeminiModel('gemini-4-hydrogen') > scoreFreeTierGeminiModel('gemini-4.0-flash'),
     'gemini-4-hydrogen on XHIGH must outscore gemini-4.0-flash and all 3.x models'
@@ -2662,9 +2666,10 @@ await testAsync('Free-tier model discovery & Worker /api/model-status automatica
     { name: 'models/gemini-3.8-flash', supportedGenerationMethods: ['generateContent'] },
     { name: 'models/gemini-2.5-flash-preview-tts', supportedGenerationMethods: ['generateContent'] }
   ]);
-  assert.equal(ranked[0], 'gemini-4-hydrogen', 'Merged fallback cascade must keep gemini-4-hydrogen at #1');
-  assert.equal(ranked[1], 'gemini-3.9-flash', 'Catalog poll must rank newly released gemini-3.9-flash right behind Hydrogen');
-  assert.equal(ranked[2], 'gemini-3.8-flash');
+  assert.equal(ranked[0], 'gemini-helium', 'Merged fallback cascade must keep gemini-helium at #1');
+  assert.equal(ranked[1], 'gemini-4-hydrogen', 'Merged fallback cascade must keep gemini-4-hydrogen at #2');
+  assert.equal(ranked[2], 'gemini-3.9-flash', 'Catalog poll must rank newly released gemini-3.9-flash right behind Hydrogen');
+  assert.equal(ranked[3], 'gemini-3.8-flash');
 
   const origFetch = globalThis.fetch;
   const calledUrls = [];
@@ -2675,6 +2680,7 @@ await testAsync('Free-tier model discovery & Worker /api/model-status automatica
       return new Response(
         JSON.stringify({
           models: [
+            { name: 'models/gemini-helium', supportedGenerationMethods: ['generateContent'] },
             { name: 'models/gemini-4-hydrogen', supportedGenerationMethods: ['generateContent'] },
             { name: 'models/gemini-3.8-flash', supportedGenerationMethods: ['generateContent'] }
           ]
@@ -2682,8 +2688,7 @@ await testAsync('Free-tier model discovery & Worker /api/model-status automatica
         { status: 200, headers: { 'Content-Type': 'application/json' } }
       );
     }
-    if (u.includes('models/gemini-4-hydrogen:generateContent')) {
-      // Simulate quota exhaustion / 429 on gemini-4-hydrogen to verify automatic failover to 3.8-flash
+    if (u.includes('models/gemini-helium:generateContent') || u.includes('models/gemini-4-hydrogen:generateContent')) {
       return new Response(JSON.stringify({ error: { message: 'Quota exceeded' } }), { status: 429 });
     }
     return new Response(
@@ -2704,7 +2709,7 @@ await testAsync('Free-tier model discovery & Worker /api/model-status automatica
         envAuto
       )
     ).json();
-    assert.equal(statusRes.bestModel, 'gemini-4-hydrogen', 'Polling /api/model-status?poll=1 must discover gemini-4-hydrogen');
+    assert.equal(statusRes.bestModel, 'gemini-helium', 'Polling /api/model-status?poll=1 must discover gemini-helium');
     assert.equal(statusRes.thinkingLevel, 'XHIGH');
     assert.equal(statusRes.thinkingBudget, 24576);
 
@@ -2719,6 +2724,7 @@ await testAsync('Free-tier model discovery & Worker /api/model-status automatica
       )
     ).json();
     assert.ok(analyzeRes.item.markdown.includes('Verified Failover Synthesis'));
+    assert.ok(calledUrls.some(u => u.includes('models/gemini-helium:generateContent')));
     assert.ok(calledUrls.some(u => u.includes('models/gemini-4-hydrogen:generateContent')));
     assert.ok(calledUrls.some(u => u.includes('models/gemini-3.8-flash:generateContent')));
   } finally {
@@ -3280,8 +3286,9 @@ test('Accuracy-over-latency system prompts, 3.8+ High model ranking, Studio Pro 
     'Worker EDITORIAL_SYSTEM_PROMPT must explicitly prioritize accuracy & quality over generation time'
   );
 
-  // Highest-quality Free-Tier model ranking: Gemini 4 Hydrogen (XHIGH) #1 -> 3.8 Flash (HIGH) #2 ahead of 0-quota Pro tiers
-  assert.equal(DEFAULT_FREE_MODEL_CASCADE[0], 'gemini-4-hydrogen');
+  // Highest-quality Free-Tier model ranking: Gemini Helium (XHIGH) #1 -> Hydrogen -> 3.8 Flash (HIGH) ahead of 0-quota Pro tiers
+  assert.equal(DEFAULT_FREE_MODEL_CASCADE[0], 'gemini-helium');
+  assert.ok(scoreFreeTierGeminiModel('gemini-helium') > scoreFreeTierGeminiModel('gemini-4-hydrogen'));
   assert.ok(scoreFreeTierGeminiModel('gemini-4-hydrogen') > scoreFreeTierGeminiModel('gemini-3.8-flash'));
   assert.ok(scoreFreeTierGeminiModel('gemini-3.8-flash') > scoreFreeTierGeminiModel('gemini-3.8-pro'));
   assert.ok(scoreFreeTierGeminiModel('gemini-3.8-flash') > scoreFreeTierGeminiModel('gemini-2.5-pro'));
@@ -3406,7 +3413,7 @@ await testAsync('Worker /api/analyze & /api/podcast run 2-pass High-Thinking ver
     );
     assert.equal(analyzeRes.status, 200);
     const analyzeJson = await analyzeRes.json();
-    assert.equal(analyzeJson.item.modelUsed, 'gemini-4-hydrogen');
+    assert.equal(analyzeJson.item.modelUsed, 'gemini-helium');
     assert.equal(analyzeJson.item.thinkingLevel, 'HIGH');
     assert.equal(analyzeJson.item.qualityPriority, 'accuracy_over_latency');
     assert.equal(analyzeJson.item.verifiedPasses, 2);
@@ -3427,7 +3434,7 @@ await testAsync('Worker /api/analyze & /api/podcast run 2-pass High-Thinking ver
     );
     assert.equal(podRes.status, 200);
     const podJson = await podRes.json();
-    assert.equal(podJson.episode.modelUsed, 'gemini-4-hydrogen');
+    assert.equal(podJson.episode.modelUsed, 'gemini-helium');
     assert.equal(podJson.episode.thinkingLevel, 'HIGH');
     assert.equal(podJson.episode.verifiedPasses, 2);
     assert.equal(podJson.episode.qualityPriority, 'accuracy_over_latency');
@@ -3937,18 +3944,18 @@ await testAsync('Dynamic Gemini Auto-Update selects Gemini 4 Hydrogen (XHIGH), m
     assert.equal(label.modelId, 'gemini-4-hydrogen');
     assert.equal(label.thinkingLevel, 'XHIGH');
 
-    // Verify stale retired gemini-3-pro-preview or 0-quota gemini-4-carbon in localStorage prefs is migrated to gemini-4-hydrogen
+    // Verify stale retired gemini-3-pro-preview or 0-quota gemini-4-carbon in localStorage prefs is migrated to primary premier model (gemini-helium)
     const migratedLabel = resolveActiveHighQualityModelLabel(null, {
       verifiedGeminiModel: 'gemini-3-pro-preview'
     });
-    assert.equal(migratedLabel.modelId, 'gemini-4-hydrogen');
+    assert.equal(migratedLabel.modelId, 'gemini-helium');
     assert.equal(migratedLabel.thinkingLevel, 'XHIGH');
     assert.equal(migratedLabel.shortModelName, 'Deep Research');
 
     const migratedCarbon = resolveActiveHighQualityModelLabel(null, {
       verifiedGeminiModel: 'gemini-4-carbon'
     });
-    assert.equal(migratedCarbon.modelId, 'gemini-4-hydrogen');
+    assert.equal(migratedCarbon.modelId, 'gemini-helium');
     assert.equal(migratedCarbon.thinkingLevel, 'XHIGH');
 
     // Run a second time with no new models: should NOT trigger callback
@@ -6972,8 +6979,8 @@ test('Unified 6-Tab News Architecture, 5PM PT Daily Gemini 4 Hydrogen (XHIGH) To
     cands,
     fullAppData
   );
-  assert.ok(parsedAiBrief && parsedAiBrief.sources.length >= 4, 'Failed to parse valid Gemini 4 Hydrogen XHIGH brief JSON');
-  assert.equal(parsedAiBrief.modelUsed, 'gemini-4-hydrogen');
+  assert.ok(parsedAiBrief && parsedAiBrief.sources.length >= 4, 'Failed to parse valid premier XHIGH brief JSON');
+  assert.equal(parsedAiBrief.modelUsed, 'gemini-helium');
   assert.equal(parsedAiBrief.thinkingLevel, 'XHIGH');
   assert.ok(/\[[^\]]+\]\(https:\/\/[^)]+\)/.test(parsedAiBrief.summary), 'Expected S# citations converted to verified HTTPS links');
   assert.ok(!/\(\[|\bper\s+\[/i.test(parsedAiBrief.summary), 'Expected wrapping parens and "per " stripped around inline link icons');
@@ -7762,12 +7769,12 @@ await testAsync('Cross-surface Gemini 4 Hydrogen thinking-level split audit: XHI
   );
   const { discoverBestFreeGeminiModel } = await import('../scripts/lib/aiSynthesisEngine.mjs');
 
-  // 1. Worker /api/health reports gemini-4-hydrogen + XHIGH default + HIGH live interactive
+  // 1. Worker /api/health reports premier model (gemini-helium) + XHIGH default + HIGH live interactive
   const env = createMockWorkerEnv({ GEMINI_API_KEY: 'mock-hydrogen-key' });
   const healthJson = await (
     await edgeWorker.fetch(new Request('https://worker.example/api/health'), env)
   ).json();
-  assert.equal(healthJson.defaultFreeModel, 'gemini-4-hydrogen');
+  assert.equal(healthJson.defaultFreeModel, 'gemini-helium');
   assert.equal(healthJson.thinkingLevel, 'XHIGH');
   assert.equal(healthJson.liveInteractiveThinkingLevel, 'HIGH');
 
@@ -7845,9 +7852,9 @@ await testAsync('Cross-surface Gemini 4 Hydrogen thinking-level split audit: XHI
         env
       )
     ).json();
-    assert.equal(workerBriefRes.modelUsed, 'gemini-4-hydrogen');
+    assert.equal(workerBriefRes.modelUsed, 'gemini-helium');
     assert.equal(workerBriefRes.thinkingLevel, 'XHIGH');
-    assert.ok(captured[0].url.includes('models/gemini-4-hydrogen:generateContent'));
+    assert.ok(captured[0].url.includes('models/gemini-helium:generateContent'));
     assert.deepEqual(captured[0].body.generationConfig.thinkingConfig, { thinkingLevel: 'XHIGH' });
 
     const workerMatchupRes = await (
@@ -7860,7 +7867,7 @@ await testAsync('Cross-surface Gemini 4 Hydrogen thinking-level split audit: XHI
         env
       )
     ).json();
-    assert.equal(workerMatchupRes.modelUsed, 'gemini-4-hydrogen');
+    assert.equal(workerMatchupRes.modelUsed, 'gemini-helium');
 
     // 3. Browser refreshDailyTopNewsBriefIfDue hits gemini-4-hydrogen with XHIGH
     const fullAppData = {
@@ -7982,9 +7989,9 @@ await testAsync('Cross-surface Gemini 4 Hydrogen thinking-level split audit: XHI
     // 4C. Verify live quota probe in discoverBestFreeGeminiModel uses `HIGH` (fast health check) while reporting `XHIGH` for scheduled runs
     captured.length = 0;
     const probedModelState = await discoverBestFreeGeminiModel('AIzaProbeKey', { probeQuota: true });
-    assert.equal(probedModelState.activeModel, 'gemini-4-hydrogen');
+    assert.equal(probedModelState.activeModel, 'gemini-helium');
     assert.equal(probedModelState.thinkingLevel, 'XHIGH');
-    const probeGenCall = captured.find(c => c.url.includes('models/gemini-4-hydrogen:generateContent'));
+    const probeGenCall = captured.find(c => c.url.includes('models/gemini-helium:generateContent'));
     assert.deepEqual(probeGenCall?.body?.generationConfig?.thinkingConfig, { thinkingLevel: 'HIGH' });
 
     // 5. Verify shareService preserves `HIGH` on live reports and defaults legacy un-tagged payloads to `XHIGH`
@@ -7998,7 +8005,7 @@ await testAsync('Cross-surface Gemini 4 Hydrogen thinking-level split audit: XHI
       new URL('https://49ers.joshal.com/')
     );
     const hydratedLive = await extractIncomingSharedRoute(new URL(liveShareUrl));
-    assert.equal(hydratedLive?.analysis?.modelUsed, 'gemini-4-hydrogen');
+    assert.equal(hydratedLive?.analysis?.modelUsed, 'gemini-helium');
     assert.equal(hydratedLive?.analysis?.thinkingLevel, 'HIGH');
 
     const shareUrl = await buildShareableAnalysisUrl(
@@ -8006,7 +8013,7 @@ await testAsync('Cross-surface Gemini 4 Hydrogen thinking-level split audit: XHI
       new URL('https://49ers.joshal.com/')
     );
     const hydrated = await extractIncomingSharedRoute(new URL(shareUrl));
-    assert.equal(hydrated?.analysis?.modelUsed, 'gemini-4-hydrogen');
+    assert.equal(hydrated?.analysis?.modelUsed, 'gemini-helium');
     assert.equal(hydrated?.analysis?.thinkingLevel, 'XHIGH');
 
     // 6. Verify Hydrogen XHIGH stays #1 across transient 60s RPM 429s until daily tokens actually run out, then falls back cleanly to 3.8 HIGH
@@ -32180,10 +32187,18 @@ await testAsync(
     assert.equal(mockApp.health.irAndReserveTracker.length, 3, 'West & Mustapha must remain in Injured Reserve tracker after leaving Injury Report');
 
     // 4. Live ESPN roster reconciliation (`reconcileLiveEspnSfRosterAndDepthChart`) transitions active -> IR & PS -> active
+    const relNowMs = Date.now();
+    const relSched = [
+      { week: 1, dateIso: new Date(relNowMs - 90 * 86_400_000).toISOString(), completed: true, opponent: { abbr: 'ARI' } },
+      { week: 13, dateIso: new Date(relNowMs - 5 * 86_400_000).toISOString(), completed: true, opponent: { abbr: 'NYG' } },
+      { week: 14, dateIso: new Date(relNowMs + 2 * 86_400_000).toISOString(), completed: false, opponent: { abbr: 'LAR' } },
+      { week: 15, dateIso: new Date(relNowMs + 9 * 86_400_000).toISOString(), completed: false, opponent: { abbr: 'LAC' } },
+      { week: 16, dateIso: new Date(relNowMs + 16 * 86_400_000).toISOString(), completed: false, opponent: { abbr: 'KC' } }
+    ];
     const mockEspnSyncApp = {
       meta: { seasonYear: 2026, currentWeek: 14, teamAbbr: 'DET' },
       health: { week: 14, byeWeek: 9, practiceReport: [], irAndReserveTracker: [] },
-      scheduleMatchup: { schedule: sched.map(g => ({ ...g })), upcomingMatchup: { week: 14, kickoffIso: '2026-12-13T21:25:00Z' } },
+      scheduleMatchup: { schedule: relSched, upcomingMatchup: { week: 14, kickoffIso: relSched[2].dateIso } },
       roster: {
         count: 2,
         players: [
@@ -32212,7 +32227,7 @@ await testAsync(
         athletes: [
           {
             position: 'injuredReserveOrOut',
-            items: [{ id: '5001', fullName: 'Aidan Hutchinson', injuries: [{ status: 'Injured Reserve', date: '2026-12-12T18:00:00Z', details: { type: 'Knee' } }] }]
+            items: [{ id: '5001', fullName: 'Aidan Hutchinson', injuries: [{ status: 'Injured Reserve', date: new Date(relNowMs - 6 * 3_600_000).toISOString(), details: { type: 'Knee' } }] }]
           },
           {
             position: 'offense',
@@ -39206,6 +39221,221 @@ await testAsync(
       if (origLocalStorage === undefined) delete globalThis.localStorage;
       else globalThis.localStorage = origLocalStorage;
     }
+  }
+);
+
+await testAsync(
+  'Gemini Helium Auto-Promotion, Zero-Hardcoding Periodic Model + RPM/RPD Limit Discovery, QuotaFailure Parsing & Weekly Re-Validation',
+  async () => {
+    const fs = await import('node:fs');
+    const path = await import('node:path');
+    const {
+      DEFAULT_GEMINI_QUOTA_CONFIG,
+      DEFAULT_PREMIER_FALLBACK_MODELS,
+      GEMINI_CATALOG_SCHEMA_VERSION,
+      parseGeminiModelVersion,
+      classifyAndScoreCatalogModel,
+      buildDynamicGeminiPoolsFromCatalog,
+      getActivePremierModel,
+      parseGeminiQuotaErrorDetails,
+      normalizeGeminiQuotaState,
+      resolveModelLimits,
+      recordGeminiCallOutcome,
+      refreshGeminiModelCatalogIfDue
+    } = await import('../src/engine/geminiQuotaManager.js');
+    const {
+      PRIMARY_GEMINI_REASONING_MODEL,
+      scoreBestGeminiReasoningModel,
+      rankBestGeminiReasoningModels,
+      rankSecondTierGeminiFlashModels,
+      rankGeminiTtsModels,
+      buildGeminiThinkingConfig,
+      resolveGeminiThinkingLevelLabel
+    } = await import('../src/engine/geminiStudioPrompts.js');
+    const { scoreFreeTierGeminiModel } = await import('../scripts/lib/aiSynthesisEngine.mjs');
+    const { isModelAllowedForOverflow } = await import('../scripts/lib/geminiOverflowBudgetGuard.mjs');
+
+    const baseMs = Date.parse('2026-12-19T20:00:00Z');
+
+    assert.equal(PRIMARY_GEMINI_REASONING_MODEL, 'gemini-helium');
+    assert.equal(DEFAULT_PREMIER_FALLBACK_MODELS[0], 'gemini-helium');
+    assert.equal(getActivePremierModel(), 'gemini-helium');
+    assert.ok(parseGeminiModelVersion('gemini-helium') > parseGeminiModelVersion('gemini-4-hydrogen'));
+    assert.ok(scoreBestGeminiReasoningModel('gemini-helium') > scoreBestGeminiReasoningModel('gemini-4-hydrogen'));
+    assert.ok(scoreFreeTierGeminiModel('gemini-helium') > scoreFreeTierGeminiModel('gemini-4-hydrogen'));
+    assert.equal(isModelAllowedForOverflow('gemini-helium'), true);
+    assert.equal(isModelAllowedForOverflow('gemini-4-neon'), false);
+    assert.equal(isModelAllowedForOverflow('gemini-carbon'), false);
+
+    assert.deepEqual(buildGeminiThinkingConfig('gemini-helium'), { thinkingLevel: 'XHIGH' });
+    assert.deepEqual(buildGeminiThinkingConfig('gemini-helium', null, { preferredThinkingLevel: 'HIGH' }), { thinkingLevel: 'HIGH' });
+    assert.deepEqual(buildGeminiThinkingConfig('gemini-helium', null, { preferredThinkingLevel: 'MINIMAL' }), { thinkingLevel: 'MINIMAL' });
+    assert.equal(resolveGeminiThinkingLevelLabel('gemini-helium'), 'XHIGH');
+    assert.equal(resolveGeminiThinkingLevelLabel('gemini-helium', 'MINIMAL'), 'MINIMAL');
+
+    const liveCatalogWithHelium = [
+      { name: 'models/gemini-helium', displayName: 'Gemini Helium', inputTokenLimit: 1048576, outputTokenLimit: 65536, thinking: true, supportedGenerationMethods: ['generateContent'] },
+      { name: 'models/gemini-4-hydrogen', displayName: 'Gemini 4 Hydrogen', inputTokenLimit: 1048576, outputTokenLimit: 65536, thinking: true, supportedGenerationMethods: ['generateContent'] },
+      { name: 'models/gemini-4-carbon', supportedGenerationMethods: ['generateContent'] },
+      { name: 'models/gemini-4-argon', supportedGenerationMethods: ['generateContent'] },
+      { name: 'models/gemini-4-neon', supportedGenerationMethods: ['generateContent'] },
+      { name: 'models/gemini-3.8-flash', supportedGenerationMethods: ['generateContent'] },
+      { name: 'models/gemini-3.5-flash-lite', supportedGenerationMethods: ['generateContent'] },
+      { name: 'models/gemini-helium-tts', supportedGenerationMethods: ['generateContent'] },
+      { name: 'models/gemini-4-hydrogen-tts', supportedGenerationMethods: ['generateContent'] }
+    ];
+    const poolsNow = buildDynamicGeminiPoolsFromCatalog(liveCatalogWithHelium, { nowMs: baseMs });
+    assert.equal(poolsNow.premier[0], 'gemini-helium', 'Live catalog must dynamically promote gemini-helium to #1 premier');
+    assert.equal(poolsNow.premier[1], 'gemini-4-hydrogen');
+    assert.equal(poolsNow.premier[2], 'gemini-3.8-flash');
+    assert.equal(poolsNow.lite[0], 'gemini-3.5-flash-lite');
+    assert.equal(rankBestGeminiReasoningModels(liveCatalogWithHelium)[0], 'gemini-helium');
+    assert.equal(rankSecondTierGeminiFlashModels(liveCatalogWithHelium)[0], 'gemini-4-hydrogen');
+    assert.equal(rankGeminiTtsModels(liveCatalogWithHelium)[0], 'gemini-helium-tts');
+
+    const futureCls = classifyAndScoreCatalogModel({
+      name: 'models/gemini-lithium',
+      supportedGenerationMethods: ['generateContent']
+    });
+    assert.ok(futureCls && futureCls.pool === 'premier' && futureCls.score > classifyAndScoreCatalogModel('gemini-helium').score);
+
+    const unknownCodenameCls = classifyAndScoreCatalogModel({
+      name: 'models/gemini-aurora',
+      displayName: 'Gemini 4.4 Aurora',
+      inputTokenLimit: 1048576,
+      outputTokenLimit: 65536,
+      thinking: true,
+      supportedGenerationMethods: ['generateContent']
+    });
+    assert.ok(unknownCodenameCls && unknownCodenameCls.pool === 'premier' && unknownCodenameCls.score > classifyAndScoreCatalogModel('gemini-helium').score);
+
+    const rpmErrJson = JSON.stringify({
+      error: {
+        code: 429,
+        message: 'Quota exceeded for quota metric GenerateRequestsPerMinutePerProjectPerModel-FreeTier, limit: 10',
+        details: [
+          {
+            '@type': 'type.googleapis.com/google.rpc.QuotaFailure',
+            violations: [{ quotaId: 'GenerateRequestsPerMinutePerProjectPerModel-FreeTier', quotaValue: '10' }]
+          },
+          { '@type': 'type.googleapis.com/google.rpc.RetryInfo', retryDelay: '22s' }
+        ]
+      }
+    });
+    const parsedRpm = parseGeminiQuotaErrorDetails(429, rpmErrJson, null);
+    assert.equal(parsedRpm.isPerMinute, true);
+    assert.equal(parsedRpm.isPerDay, false);
+    assert.equal(parsedRpm.rpmLimit, 10);
+    assert.equal(parsedRpm.retryAfterMs, 22_000);
+
+    const st = normalizeGeminiQuotaState({ pools: { premier: ['gemini-helium', 'gemini-4-hydrogen'], lite: ['gemini-3.5-flash-lite'] } }, baseMs);
+    recordGeminiCallOutcome(st, { modelId: 'gemini-helium', status: 429, ok: false, errorBody: rpmErrJson, nowMs: baseMs });
+    assert.equal(st.dailyUsage['gemini-helium'].exhausted, false, 'Transient RPM 429 must NEVER kill model for the rest of the day');
+    assert.equal(resolveModelLimits('gemini-helium', { state: st, nowMs: baseMs }).rpmLimit, 10);
+    assert.ok(st.rpmCooldownUntilMs['gemini-helium'] >= baseMs + 22_000);
+
+    const rpdErrJson = JSON.stringify({
+      error: {
+        code: 429,
+        message: 'Daily quota exceeded',
+        details: [
+          {
+            '@type': 'type.googleapis.com/google.rpc.QuotaFailure',
+            violations: [{ quotaId: 'GenerateRequestsPerDayPerProjectPerModel-FreeTier', quotaValue: '150' }]
+          }
+        ]
+      }
+    });
+    recordGeminiCallOutcome(st, { modelId: 'gemini-helium', status: 429, ok: false, errorBody: rpdErrJson, nowMs: baseMs + 30_000 });
+    assert.equal(st.dailyUsage['gemini-helium'].exhausted, true);
+    assert.equal(resolveModelLimits('gemini-helium', { state: st, nowMs: baseMs + 30_000 }).rpdLimit, 150);
+
+    const staleOldState = normalizeGeminiQuotaState(
+      {
+        catalogSchemaVersion: 2,
+        catalogUpdatedAtMs: baseMs - 2 * 3_600_000,
+        pools: { premier: ['gemini-4-hydrogen'], lite: ['gemini-3.5-flash-lite'] }
+      },
+      baseMs
+    );
+    const liveProbeFetch = async (url) => {
+      if (String(url).includes('/models?')) {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            models: [
+              { name: 'models/gemini-quasar', displayName: 'Gemini 4.9 Quasar', inputTokenLimit: 1048576, thinking: true, supportedGenerationMethods: ['generateContent'] },
+              ...liveCatalogWithHelium
+            ]
+          })
+        };
+      }
+      if (String(url).includes('/models/gemini-quasar:generateContent')) {
+        return {
+          ok: false,
+          status: 429,
+          headers: new Headers(),
+          text: async () =>
+            JSON.stringify({
+              error: {
+                code: 429,
+                message: 'limit: 0',
+                details: [
+                  {
+                    '@type': 'type.googleapis.com/google.rpc.QuotaFailure',
+                    violations: [{ quotaId: 'GenerateRequestsPerDayPerProjectPerModel-FreeTier', quotaValue: '0' }]
+                  }
+                ]
+              }
+            })
+        };
+      }
+      if (String(url).includes('/models/gemini-helium:generateContent')) {
+        return {
+          ok: true,
+          status: 200,
+          headers: new Headers({
+            'x-ratelimit-limit-requests': '10',
+            'x-ratelimit-limit-requests-day': '250'
+          }),
+          text: async () => '{}'
+        };
+      }
+      return { ok: false, status: 404, headers: new Headers(), text: async () => 'not found' };
+    };
+
+    const probedRes = await refreshGeminiModelCatalogIfDue(staleOldState, 'AIzaMockKey', {
+      nowMs: baseMs,
+      probeLimits: true,
+      fetchImpl: liveProbeFetch
+    });
+    assert.equal(probedRes.refreshed, true);
+    assert.equal(probedRes.state.catalogSchemaVersion, GEMINI_CATALOG_SCHEMA_VERSION);
+    assert.equal(probedRes.state.pools.premier[0], 'gemini-helium');
+    assert.ok(!probedRes.state.pools.premier.includes('gemini-quasar'));
+    assert.ok(probedRes.state.zeroQuotaModels['gemini-quasar'] > baseMs);
+    const heliumLimits = resolveModelLimits('gemini-helium', { state: probedRes.state, nowMs: baseMs });
+    assert.equal(heliumLimits.rpmLimit, 10);
+    assert.equal(heliumLimits.rpdLimit, 250);
+
+    const after8DaysMs = baseMs + 8 * 86_400_000;
+    const revalidatedState = normalizeGeminiQuotaState(probedRes.state, after8DaysMs);
+    assert.equal(revalidatedState.zeroQuotaModels['gemini-quasar'], undefined);
+    assert.equal(revalidatedState.discoveredLimits['gemini-helium'], undefined);
+    assert.equal(
+      resolveModelLimits('gemini-helium', { state: revalidatedState, nowMs: after8DaysMs }).rpdLimit,
+      DEFAULT_GEMINI_QUOTA_CONFIG.tierLimits.premier.rpdLimit
+    );
+
+    for (const rel of ['worker/wrangler.toml', 'worker/pages-nfl-teams/wrangler.toml', 'worker/pages-nfl-joshal/wrangler.toml']) {
+      const toml = fs.readFileSync(path.join(process.cwd(), rel), 'utf8');
+      assert.ok(/GEMINI_DEFAULT_FREE_MODEL\s*=\s*"auto"/.test(toml));
+    }
+    const sfMeta = JSON.parse(fs.readFileSync(path.join(process.cwd(), 'data/teams/49ers/meta.json'), 'utf8'));
+    assert.equal(sfMeta.aiEngine?.activeModel, 'gemini-helium');
+    const kcMeta = JSON.parse(fs.readFileSync(path.join(process.cwd(), 'data/teams/chiefs/meta.json'), 'utf8'));
+    assert.equal(kcMeta.aiEngine?.activeModel, 'gemini-helium');
   }
 );
 

@@ -24,7 +24,8 @@ import {
 } from '../../src/engine/groundingValidator.js';
 import {
   buildGeminiThinkingConfig,
-  resolveGeminiThinkingLevelLabel
+  resolveGeminiThinkingLevelLabel,
+  scoreBestGeminiReasoningModel
 } from '../../src/engine/geminiStudioPrompts.js';
 import {
   DEFAULT_GEMINI_QUOTA_CONFIG,
@@ -32,6 +33,7 @@ import {
   DEFAULT_PREMIER_FALLBACK_MODELS,
   createSerializedQuotaMutex,
   estimateGeminiCallTokens,
+  getActivePremierModel,
   isSearchGroundingAllowed,
   markSearchGroundingUnavailableToday,
   normalizeGeminiQuotaState,
@@ -45,81 +47,19 @@ import { isModelAllowedForOverflow } from './geminiOverflowBudgetGuard.mjs';
 const withPipelineQuotaLock = createSerializedQuotaMutex();
 
 /**
- * Default ordered cascade of best available Free-Tier Gemini models (dynamically overridden
- * by live `/v1beta/models` polling via `geminiQuotaManager.js` as models launch/deprecate).
+ * Bootstrap fallback cascade of Free-Tier Gemini models (dynamically overridden
+ * by periodic `/v1beta/models` polling + live RPM/RPD limit discovery via `geminiQuotaManager.js`).
  */
-export const DEFAULT_FREE_MODEL_CASCADE = [
-  'gemini-4-hydrogen',
-  'gemini-3.8-flash',
-  'gemini-3.6-flash',
-  'gemini-3.5-flash',
-  'gemini-3-flash-preview'
-];
+export const DEFAULT_FREE_MODEL_CASCADE = [...DEFAULT_PREMIER_FALLBACK_MODELS];
 
 export const HIGH_THINKING_BUDGET = 24576;
 
 /**
  * Scores a Gemini model identifier or `/v1beta/models` catalog entry for Free-Tier
- * high-reasoning suitability. Higher score = better free-tier reasoning model.
- * Prioritizes `gemini-4-hydrogen` (`XHIGH` thinking) at #1, followed by newer Flash High tiers.
+ * high-reasoning suitability (delegates to shared non-hardcoded scorer in `geminiStudioPrompts.js`).
  */
 export function scoreFreeTierGeminiModel(modelEntryOrId) {
-  const rawName =
-    typeof modelEntryOrId === 'string'
-      ? modelEntryOrId
-      : String(modelEntryOrId?.name || modelEntryOrId?.id || '');
-  const id = rawName.replace(/^models\//i, '').trim().toLowerCase();
-  if (!id.startsWith('gemini-')) return -1;
-
-  // Exclude non-text, audio-only, live-stream, image/video, embedding, or ultra-small lite/8b models
-  if (
-    /\b(tts|audio|imagen|image|veo|video|embedding|aqa|vision|robotics|computer-use|learnlm|gemma|lite|8b|nano|live|customtools|thinking)\b/i.test(
-      id
-    )
-  ) {
-    return -1;
-  }
-
-  if (
-    /^gemini-3-pro-preview\b/i.test(id) ||
-    /^gemini-2\.5-(?:pro|flash)-preview-\d/i.test(id)
-  ) {
-    return -1;
-  }
-
-  if (
-    typeof modelEntryOrId === 'object' &&
-    modelEntryOrId !== null &&
-    Array.isArray(modelEntryOrId.supportedGenerationMethods) &&
-    !modelEntryOrId.supportedGenerationMethods.includes('generateContent')
-  ) {
-    return -1;
-  }
-
-  const verMatch = id.match(/^gemini-(\d+(?:\.\d+)?)/);
-  const versionNum = verMatch ? parseFloat(verMatch[1]) : /\bhydrogen\b/.test(id) ? 4.0 : 2.0;
-  if (!Number.isFinite(versionNum) || versionNum < 2.5) return -1;
-
-  const isHydrogen = /\bhydrogen\b/.test(id);
-  const isFlash = /\bflash\b/.test(id);
-  const isPro = /\bpro\b/.test(id);
-  const isCarbonOrArgon = /\b(carbon|argon)\b/.test(id);
-  if (!isHydrogen && !isFlash && !isPro && !isCarbonOrArgon) return -1;
-
-  // Google AI Studio Free Tier prioritizes Gemini 4 Hydrogen (`XHIGH`), followed by 3.8+ Flash High-Thinking models;
-  // paid-only Carbon/Argon & 3.1/2.5 Pro remain lower fallback tiers.
-  const freeTierBonus = isHydrogen
-    ? 360
-    : isFlash
-      ? 285
-      : isPro && versionNum >= 3.8
-        ? 270
-        : 80;
-  const versionScore = Math.round(versionNum * 100);
-  const stabilityAdj = /\bexp\b/.test(id) ? -18 : /\bpreview\b/.test(id) ? -6 : 10;
-  const latestAliasPenalty = id.endsWith('-latest') ? -4 : 0;
-
-  return freeTierBonus + versionScore + stabilityAdj + latestAliasPenalty;
+  return scoreBestGeminiReasoningModel(modelEntryOrId);
 }
 
 /**
@@ -166,9 +106,9 @@ export async function discoverBestFreeGeminiModel(apiKey = process.env.GEMINI_AP
       thinkingLevel: resolveGeminiThinkingLevelLabel(DEFAULT_FREE_MODEL_CASCADE[0]),
       thinkingBudget: HIGH_THINKING_BUDGET,
       autoPollEnabled: true,
-      pollIntervalHours: 2,
+      pollIntervalHours: 24,
       candidateCascade: [...DEFAULT_FREE_MODEL_CASCADE],
-      source: 'default-free-tier-cascade (gemini-4-hydrogen XHIGH)',
+      source: `default-free-tier-cascade (${DEFAULT_FREE_MODEL_CASCADE[0]} ${resolveGeminiThinkingLevelLabel(DEFAULT_FREE_MODEL_CASCADE[0])})`,
       lastCheckedAt: nowIso
     };
   }
@@ -393,11 +333,12 @@ async function callGeminiCascade(
     isPriorityTeam = false,
     allowSearchGrounding = true,
     maxOutputTokens = 2048,
+    preferredThinkingLevel = null,
     quotaConfig = DEFAULT_GEMINI_QUOTA_CONFIG
   } = {}
 ) {
   const requestedBudget =
-    payload?.generationConfig?.thinkingConfig?.thinkingBudget || HIGH_THINKING_BUDGET;
+    payload?.generationConfig?.thinkingConfig?.thinkingBudget ?? HIGH_THINKING_BUDGET;
   const estTokens = estimateGeminiCallTokens(
     payload?.contents?.[0]?.parts?.[0]?.text || '',
     payload?.systemInstruction?.parts?.[0]?.text || '',
@@ -444,7 +385,10 @@ async function callGeminiCascade(
     attempted.add(model);
 
     try {
-      const modelThinkingConfig = buildGeminiThinkingConfig(model, requestedBudget);
+      const modelThinkingConfig =
+        preferredThinkingLevel
+          ? buildGeminiThinkingConfig(model, { preferredThinkingLevel })
+          : buildGeminiThinkingConfig(model, requestedBudget);
       const trySearchFirst = Boolean(
         allowSearchGrounding &&
           payload?.tools?.some?.(t => t && 'google_search' in t) &&
@@ -470,19 +414,20 @@ async function callGeminiCascade(
           signal: AbortSignal.timeout(timeoutMs),
           body: JSON.stringify(modelPayload)
         });
-        if (res.status === 400 && modelThinkingConfig?.thinkingLevel === 'XHIGH') {
-          const highFallbackPayload = {
+        if (res.status === 400 && (modelThinkingConfig?.thinkingLevel === 'XHIGH' || pool === 'lite')) {
+          const { thinkingConfig: _dropThink, ...cleanGenCfg } = modelPayload.generationConfig || {};
+          const fallbackPayload = {
             ...modelPayload,
-            generationConfig: {
-              ...(modelPayload.generationConfig || {}),
-              thinkingConfig: { thinkingLevel: 'HIGH' }
-            }
+            generationConfig:
+              modelThinkingConfig?.thinkingLevel === 'XHIGH'
+                ? { ...cleanGenCfg, thinkingConfig: { thinkingLevel: 'HIGH' } }
+                : cleanGenCfg
           };
           res = await fetch(endpoint, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             signal: AbortSignal.timeout(timeoutMs),
-            body: JSON.stringify(highFallbackPayload)
+            body: JSON.stringify(fallbackPayload)
           });
         }
         if (res.ok) {
@@ -498,6 +443,7 @@ async function callGeminiCascade(
                 estimatedTokens: estTokens,
                 isPriorityTeam,
                 usedSearch: useSearch,
+                headers: res.headers,
                 reservationId,
                 nowMs: Date.now(),
                 config: quotaConfig
@@ -511,6 +457,7 @@ async function callGeminiCascade(
           }
           return { ok: true, modelUsed: model, grounded: useSearch, json, actualTokens };
         }
+        const errBody = await res.text().catch(() => '');
         if (quotaState) {
           await withPipelineQuotaLock(() => {
             recordGeminiCallOutcome(quotaState, {
@@ -520,6 +467,8 @@ async function callGeminiCascade(
               estimatedTokens: estTokens,
               isPriorityTeam,
               usedSearch: useSearch,
+              errorBody: errBody,
+              headers: res.headers,
               reservationId,
               nowMs: Date.now(),
               config: quotaConfig
@@ -740,7 +689,7 @@ export async function runSinglePassDailyGeminiSynthesis({
     if (cleanOverflowKey && cleanOverflowKey !== cleanFreeKey && overflowBudgetController) {
       const overflowModel =
         cascade.find(m => isModelAllowedForOverflow(m)) ||
-        (pool === 'lite' ? 'gemini-3.5-flash-lite' : 'gemini-3.8-flash');
+        (pool === 'lite' ? DEFAULT_LITE_FALLBACK_MODELS[0] : getActivePremierModel(quotaState));
       const gate = await overflowBudgetController.checkAllowed({ modelId: overflowModel, useSearch: false });
       if (gate.allowed) {
         if (gate.waitMs > 0) await new Promise(r => setTimeout(r, Math.min(gate.waitMs, 15_000)));
@@ -799,6 +748,70 @@ export async function runSinglePassDailyGeminiSynthesis({
   } catch {
     return { ok: false, rawText: '', modelUsed: null };
   }
+}
+
+/**
+ * Free-tier-only structured JSON call on Pool 2 (`lite`) for background 30-min pipeline triage,
+ * trade intelligence classification, and weekly self-healing parsers.
+ * Prefers `gemini-3.1-flash-lite` -> `gemini-3.5-flash-lite` (opposite of the Edge Worker's
+ * `3.5 -> 3.1` preference) so GitHub Actions and Cloudflare Edge never contend on RPM.
+ */
+export async function runFlashLiteStructuredJsonCall({
+  apiKey = process.env.GEMINI_NFL_API_KEY || process.env.GEMINI_API_KEY,
+  systemPrompt = 'Return ONLY valid JSON matching the requested schema.',
+  userPrompt = '',
+  responseSchema = null,
+  quotaState = null,
+  isPriorityTeam = false,
+  maxOutputTokens = 2048,
+  temperature = 0.05,
+  timeoutMs = 15000
+} = {}) {
+  const cleanKey = String(apiKey || '').trim();
+  if (!cleanKey || !userPrompt) return { ok: false, rawText: '', modelUsed: null };
+
+  const dynamicLite =
+    Array.isArray(quotaState?.pools?.lite) && quotaState.pools.lite.length > 0
+      ? [...quotaState.pools.lite]
+      : [...DEFAULT_LITE_FALLBACK_MODELS];
+  const ciPreferred = ['gemini-3.1-flash-lite', 'gemini-3.5-flash-lite'].filter(m =>
+    dynamicLite.includes(m)
+  );
+  const cascade = [...ciPreferred, ...dynamicLite.filter(m => !ciPreferred.includes(m))];
+  if (cascade.length === 0) return { ok: false, rawText: '', modelUsed: null };
+
+  try {
+    const res = await callGeminiCascade(
+      cleanKey,
+      cascade,
+      {
+        systemInstruction: { parts: [{ text: systemPrompt }] },
+        generationConfig: {
+          temperature,
+          maxOutputTokens,
+          responseMimeType: 'application/json',
+          ...(responseSchema ? { responseSchema } : {})
+        },
+        contents: [{ role: 'user', parts: [{ text: String(userPrompt).slice(0, 24000) }] }]
+      },
+      timeoutMs,
+      {
+        quotaState,
+        pool: 'lite',
+        isPriorityTeam,
+        allowSearchGrounding: false,
+        preferredThinkingLevel: 'NONE',
+        maxOutputTokens
+      }
+    );
+    if (res.ok && res.json) {
+      const rawText = extractGeminiResponseText(res.json);
+      if (rawText) {
+        return { ok: true, rawText, modelUsed: res.modelUsed };
+      }
+    }
+  } catch {}
+  return { ok: false, rawText: '', modelUsed: null };
 }
 
 /**

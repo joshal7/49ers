@@ -996,7 +996,7 @@ await runSim('Scenario 7 [Worker /api/live-wire & Atomic Wire Dedup]: Worker hyd
 // ---------------------------------------------------------------------------
 // Scenario 8: Gemini Token Conservation Audit (Hydrogen Preserved vs 3.8 Flash)
 // ---------------------------------------------------------------------------
-await runSim('Scenario 8 [Gemini Token Tiering]: discoverBestFreeGeminiModel uses 0 generateContent tokens by default; pipeline routes change-gated capNote to Pool 2 (lite) while preserving Pool 1 (premier / gemini-4-hydrogen) for flagship briefs', async () => {
+await runSim('Scenario 8 [Gemini Token Tiering]: discoverBestFreeGeminiModel uses 0 generateContent tokens by default; pipeline routes change-gated capNote to Pool 2 (lite) while preserving Pool 1 (premier / gemini-helium) for flagship briefs', async () => {
   const origFetch = globalThis.fetch;
   let generateContentCalls = 0;
   globalThis.fetch = async url => {
@@ -1008,6 +1008,7 @@ await runSim('Scenario 8 [Gemini Token Tiering]: discoverBestFreeGeminiModel use
       ok: true,
       json: async () => ({
         models: [
+          { name: 'models/gemini-helium', supportedGenerationMethods: ['generateContent'] },
           { name: 'models/gemini-4-hydrogen', supportedGenerationMethods: ['generateContent'] },
           { name: 'models/gemini-3.8-flash', supportedGenerationMethods: ['generateContent'] }
         ]
@@ -1016,7 +1017,7 @@ await runSim('Scenario 8 [Gemini Token Tiering]: discoverBestFreeGeminiModel use
   };
   try {
     const disc = await discoverBestFreeGeminiModel('fake-test-key');
-    assert.equal(disc.activeModel, 'gemini-4-hydrogen');
+    assert.equal(disc.activeModel, 'gemini-helium');
     assert.equal(generateContentCalls, 0, 'Default model discovery must spend 0 generateContent tokens');
   } finally {
     globalThis.fetch = origFetch;
@@ -1028,8 +1029,9 @@ await runSim('Scenario 8 [Gemini Token Tiering]: discoverBestFreeGeminiModel use
     'Pipeline must change-gate capPurchasingPowerNote and route it to Pool 2 (lite) so Pool 1 premier tokens stay preserved'
   );
   assert.ok(
-    pipelineSrc.includes("pool: 'premier'") && pipelineSrc.includes("quotaState?.pools?.premier?.[0]"),
-    'Pipeline must preserve Pool 1 premier (gemini-4-hydrogen) for flagship Top News Brief'
+    pipelineSrc.includes("pool: 'premier'") &&
+      (pipelineSrc.includes('getActivePremierModel(') || pipelineSrc.includes('quotaState?.pools?.premier?.[0]')),
+    'Pipeline must preserve Pool 1 premier (dynamically resolved via getActivePremierModel) for flagship Top News Brief'
   );
 });
 

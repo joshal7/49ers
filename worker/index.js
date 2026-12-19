@@ -20,6 +20,8 @@
 import {
   PRIMARY_GEMINI_REASONING_MODEL,
   LIVE_INTERACTIVE_GEMINI_THINKING_LEVEL,
+  DEFAULT_BEST_REASONING_CASCADE,
+  scoreBestGeminiReasoningModel,
   rankSecondTierGeminiFlashModels,
   buildGeminiThinkingConfig,
   resolveGeminiThinkingLevelLabel,
@@ -66,14 +68,7 @@ import {
   parseAndSanitizeDailyTopNewsBrief
 } from '../src/services/aiWorkerClient.js';
 
-export const DEFAULT_FREE_MODEL_CASCADE = [
-  'gemini-4-hydrogen',
-  'gemini-3.8-flash',
-  'gemini-3.5-flash',
-  'gemini-3-flash-preview',
-  'gemini-2.5-flash',
-  'gemini-2.5-pro'
-];
+export const DEFAULT_FREE_MODEL_CASCADE = [...DEFAULT_BEST_REASONING_CASCADE];
 
 export const DEFAULT_AUDIO_TTS_CASCADE = [
   'gemini-2.5-pro-preview-tts',
@@ -99,59 +94,7 @@ UNHURRIED HIGH-THINKING MANDATE — PRIORITIZE ACCURACY & ANALYTICAL QUALITY OVE
 7. STRICT EDITORIAL CHARTER: ZERO clickbait, sensationalism, tabloid drama, blind homer hype, or filler throat-clearing. Separate Verified Facts, Film/Scheme Mechanics (11/21 personnel, Wide-9, T-E stunt geometry, Cover 2/3/4/Quarters, EPA/play, CPOE, RYOE), and CBA Salary Cap Math.`;
 
 export function scoreFreeTierGeminiModel(modelEntryOrId) {
-  const rawName =
-    typeof modelEntryOrId === 'string'
-      ? modelEntryOrId
-      : String(modelEntryOrId?.name || modelEntryOrId?.id || '');
-  const id = rawName.replace(/^models\//i, '').trim().toLowerCase();
-  if (!id.startsWith('gemini-')) return -1;
-
-  if (
-    /\b(tts|audio|imagen|image|veo|video|embedding|aqa|vision|robotics|computer-use|learnlm|gemma|lite|8b|nano|customtools|thinking)\b/i.test(
-      id
-    )
-  ) {
-    return -1;
-  }
-
-  if (
-    /^gemini-3-pro-preview\b/i.test(id) ||
-    /^gemini-2\.5-(?:pro|flash)-preview-\d/i.test(id)
-  ) {
-    return -1;
-  }
-
-  if (
-    typeof modelEntryOrId === 'object' &&
-    modelEntryOrId !== null &&
-    Array.isArray(modelEntryOrId.supportedGenerationMethods) &&
-    !modelEntryOrId.supportedGenerationMethods.includes('generateContent')
-  ) {
-    return -1;
-  }
-
-  const verMatch = id.match(/^gemini-(\d+(?:\.\d+)?)/);
-  const versionNum = verMatch ? parseFloat(verMatch[1]) : /\bhydrogen\b/.test(id) ? 4.0 : 2.0;
-  if (!Number.isFinite(versionNum) || versionNum < 2.5) return -1;
-
-  const isHydrogen = /\bhydrogen\b/.test(id);
-  const isFlash = /\bflash\b/.test(id);
-  const isPro = /\bpro\b/.test(id);
-  const isCarbonOrArgon = /\b(carbon|argon)\b/.test(id);
-  if (!isHydrogen && !isFlash && !isPro && !isCarbonOrArgon) return -1;
-
-  const freeTierBonus = isHydrogen
-    ? 360
-    : isFlash
-      ? 285
-      : isPro && versionNum >= 3.8
-        ? 270
-        : 80;
-  const versionScore = Math.round(versionNum * 100);
-  const stabilityAdj = id.includes('exp') ? -18 : id.includes('preview') ? -6 : 10;
-  const latestAliasPenalty = id.endsWith('-latest') ? -4 : 0;
-
-  return freeTierBonus + versionScore + stabilityAdj + latestAliasPenalty;
+  return scoreBestGeminiReasoningModel(modelEntryOrId);
 }
 
 export function rankFreeTierModelsFromCatalog(catalogModels = []) {
@@ -421,10 +364,14 @@ async function resolveModelCascade(env) {
   const baseCascade = Array.isArray(cachedState?.rankedCascade) && cachedState.rankedCascade.length > 0
     ? cachedState.rankedCascade
     : DEFAULT_FREE_MODEL_CASCADE;
+  const envDefaultModel =
+    env.GEMINI_DEFAULT_FREE_MODEL && env.GEMINI_DEFAULT_FREE_MODEL !== 'auto'
+      ? env.GEMINI_DEFAULT_FREE_MODEL
+      : null;
   const primary =
     explicitModel ||
     cachedState?.bestModel ||
-    env.GEMINI_DEFAULT_FREE_MODEL ||
+    envDefaultModel ||
     DEFAULT_FREE_MODEL_CASCADE[0];
   return [primary, ...baseCascade.filter(m => m !== primary)];
 }
@@ -1670,7 +1617,12 @@ export default {
     }
 
     if (request.method === 'GET' && url.pathname === '/api/health') {
-      const defaultFreeModel = env.GEMINI_DEFAULT_FREE_MODEL || DEFAULT_FREE_MODEL_CASCADE[0];
+      const cachedBest = (await env.SHARED_CACHE?.get('meta:best_free_model', 'json').catch(() => null)) || null;
+      const envDefault =
+        env.GEMINI_DEFAULT_FREE_MODEL && env.GEMINI_DEFAULT_FREE_MODEL !== 'auto'
+          ? env.GEMINI_DEFAULT_FREE_MODEL
+          : null;
+      const defaultFreeModel = cachedBest?.bestModel || envDefault || DEFAULT_FREE_MODEL_CASCADE[0];
       return jsonResponse(
         {
           ok: true,

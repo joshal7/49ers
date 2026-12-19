@@ -84,6 +84,10 @@ import {
   buildDeepScoutingAnalysisMarkdown
 } from '../engine/deepResearchEngine.js';
 import {
+  isModernFrontierElementModel,
+  parseGeminiQuotaErrorDetails
+} from '../engine/geminiQuotaManager.js';
+import {
   PRIMARY_GEMINI_REASONING_MODEL,
   PRIMARY_GEMINI_THINKING_LEVEL,
   LIVE_INTERACTIVE_GEMINI_THINKING_LEVEL,
@@ -125,6 +129,8 @@ export const ANALYSIS_PIPELINE_STAGES = [
 
 const DEFAULT_GEMINI_API_BASE = 'https://generativelanguage.googleapis.com/v1beta';
 const LIVE_PRODUCTION_FALLBACK_CASCADE = [
+  'gemini-helium',
+  'gemini-helium-preview',
   'gemini-4-hydrogen',
   'gemini-4-hydrogen-preview',
   'gemini-3.8-flash',
@@ -213,11 +219,13 @@ function getDailyDeadModelSet(storeMap, cacheKey) {
 
 function isDailyOrHardModelExhaustion(status, errText = '') {
   if (status === 404) return true;
+  const parsed = parseGeminiQuotaErrorDetails(status, errText, null);
+  if (parsed.isZeroQuota) return true;
   if (status === 403 && /free tier|not available|permission/i.test(errText)) return true;
   if (status === 429) {
-    if (/limit:\s*0\b|per_day|PerDay|daily/i.test(errText)) return true;
+    if (parsed.isPerDay) return true;
     // Do NOT blacklist a model for the day if it only hit a rolling 60-second per-minute RPM/TPM cap
-    if (/requests[\s_-]+per[\s_-]+minute|tokens[\s_-]+per[\s_-]+minute|per[\s_-]+minute|retry(?:\s+in|Delay)/i.test(errText)) {
+    if (parsed.isPerMinute || /retry(?:\s+in|Delay)/i.test(errText)) {
       return false;
     }
     if (/exceeded your current quota|free_tier|RESOURCE_EXHAUSTED/i.test(errText)) return true;
@@ -240,7 +248,7 @@ function sanitizeRetiredModelId(modelId = '') {
 
 function migrateZeroQuotaFreeTierModelId(modelId = '') {
   const clean = sanitizeRetiredModelId(modelId);
-  if (/^gemini-3\.1-pro(?:-preview)?\b|^gemini-2\.5-pro\b|^gemini-4-(?:carbon|argon)\b/i.test(clean)) {
+  if (/^gemini-3\.1-pro(?:-preview)?\b|^gemini-2\.5-pro\b|^gemini-4-(?:carbon|argon|neon)\b|^gemini-(?:carbon|argon|neon)\b/i.test(clean)) {
     return PRIMARY_GEMINI_REASONING_MODEL;
   }
   return clean;
@@ -1904,9 +1912,9 @@ function stitchGeminiPcmChunksToStereoWav(pcmChunks = [], sampleRate = 24000) {
 function isStructuredSpeechMetadataTtsModel(modelId = '') {
   const clean = String(modelId || '').toLowerCase();
   if (/^gemini-2\.5-/i.test(clean)) return false;
-  // Preview checkpoints (`*-preview-tts`) use the 2.5 Transcript prompt format; GA `gemini-3.x-*-tts` / `gemini-4*-tts` use `speechMetadata`
+  // Preview checkpoints (`*-preview-tts`) use the 2.5 Transcript prompt format; GA `gemini-3.x-*-tts` / `gemini-4*-tts` / element TTS use `speechMetadata`
   if (clean.includes('-preview-tts')) return false;
-  return /^gemini-(?:[3-9]|\d{2}|.*hydrogen)/i.test(clean);
+  return /^gemini-(?:[3-9]|\d{2})/i.test(clean) || isModernFrontierElementModel(clean);
 }
 
 function buildGeminiTtsRequestPayload(block, { solo = false, directorHeader = '', useSpeechMetadata = false } = {}) {

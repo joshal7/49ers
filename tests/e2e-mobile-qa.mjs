@@ -1474,24 +1474,48 @@ async function main() {
       const inlineMp4Audit = await cdp.eval(async () => {
         const metaReferrer = document.querySelector('meta[name="referrer"]')?.getAttribute('content') || '';
         document.querySelector('[data-action="set-news-category"][data-category="videos"]')?.click();
-        const cards = Array.from(document.querySelectorAll('.brief-card'));
-        const nativeClipCard = cards.find(c => {
-          const directVid = c.querySelector('[data-autoplay-video="native"] video[data-watch-url*="x.com/"], [data-autoplay-video="native"] video[data-watch-url*="espn.com/"], [data-autoplay-video="native"] video[src*="video.twimg.com"]');
-          if (directVid) return true;
-          return (
-            c.querySelector('button[data-action="play-inline-video"]') &&
-            c.querySelector('.video-launch-bar a[href*="x.com/"], .video-launch-bar a[href*="espn.com/"]')
+        const findNativeCard = () => {
+          const cards = Array.from(document.querySelectorAll('.brief-card'));
+          return cards.find(c => {
+            const directVid = c.querySelector('[data-autoplay-video="native"] video[data-watch-url*="x.com/"], [data-autoplay-video="native"] video[data-watch-url*="espn.com/"], [data-autoplay-video="native"] video[src*="video.twimg.com"]');
+            if (directVid) return true;
+            return (
+              c.querySelector('button[data-action="play-inline-video"]') &&
+              c.querySelector('.video-launch-bar a[href*="x.com/"], .video-launch-bar a[href*="espn.com/"]')
+            );
+          });
+        };
+        let nativeClipCard = findNativeCard();
+        let restoredClip = null;
+        if (!nativeClipCard) {
+          const st = window.__49ersDiagnostics?.getState?.();
+          const rawClip = (st?.appData?.news?.rawStream || []).find(
+            i => i?.videoStreamUrl && /video\.twimg\.com|espncdn\.com/i.test(String(i.videoStreamUrl))
           );
-        });
+          if (rawClip) {
+            restoredClip = { item: rawClip, publishedAt: rawClip.publishedAt };
+            rawClip.publishedAt = new Date().toISOString();
+            window.__49ersDiagnostics?.forceRender?.();
+            nativeClipCard = findNativeCard();
+          }
+        }
         const directVideoEl = nativeClipCard?.querySelector('[data-autoplay-video="native"] video[data-autoplay-el="1"]') || null;
         const playBtn = !directVideoEl ? nativeClipCard?.querySelector('button[data-action="play-inline-video"]') : null;
         if (!directVideoEl && !playBtn) {
+          if (restoredClip) {
+            restoredClip.item.publishedAt = restoredClip.publishedAt;
+            window.__49ersDiagnostics?.forceRender?.();
+          }
           document.querySelector('[data-action="set-news-category"][data-category="all"]')?.click();
           return { found: false, metaReferrer };
         }
         if (playBtn) playBtn.click();
         const videoEl = directVideoEl || document.querySelector('.video-iframe-wrap video');
         if (!videoEl) {
+          if (restoredClip) {
+            restoredClip.item.publishedAt = restoredClip.publishedAt;
+            window.__49ersDiagnostics?.forceRender?.();
+          }
           document.querySelector('[data-action="set-news-category"][data-category="all"]')?.click();
           return { found: true, mounted: false, metaReferrer };
         }
@@ -1525,6 +1549,10 @@ async function main() {
         try {
           videoEl.pause();
         } catch {}
+        if (restoredClip) {
+          restoredClip.item.publishedAt = restoredClip.publishedAt;
+          window.__49ersDiagnostics?.forceRender?.();
+        }
         document.querySelector('[data-action="set-news-category"][data-category="all"]')?.click();
         return snapshot;
       });

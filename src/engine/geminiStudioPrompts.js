@@ -6,15 +6,16 @@
  * Serverless Edge Worker (`worker/index.js`), and scheduled ingestion (`scripts/lib/aiSynthesisEngine.mjs`).
  *
  * Core Mandates:
- * 1. Always select the highest-capability reasoning model available on the key (prioritizing
- *    `gemini-4-hydrogen` on Google AI Studio Free Tier & API—using `XHIGH` thinking for
+ * 1. Always dynamically select the highest-capability free-tier reasoning model available from
+ *    periodic `/v1beta/models` catalog & quota discovery (currently promoting `gemini-helium`
+ *    at #1 ahead of `gemini-4-hydrogen` and `gemini-3.8-flash`—using `XHIGH` thinking for
  *    non-time-sensitive daily briefs/matchups/scheduled pipelines and `HIGH` thinking for live
- *    user-waiting Auto Pod & On-Demand AI Analysis—cascading cleanly to `gemini-3.8-flash` `HIGH`).
+ *    user-waiting Auto Pod & On-Demand AI Analysis—with zero hardcoded model lock-in).
  * 2. Respect Gemini API `thinkingConfig` generation boundaries strictly:
- *    - Gemini 4 Hydrogen & Gemini 4+ models (`gemini-4-hydrogen*`, `gemini-4*`):
- *      `{ thinkingLevel: "XHIGH" }` (scheduled/background default) or `{ thinkingLevel: "HIGH" }`
- *      (live interactive processing)—strictly mutually exclusive with `thinkingBudget`.
- *    - Gemini 3.x models (`gemini-3*`): `{ thinkingLevel: "HIGH" }`
+ *    - Gemini Helium / Gemini 4+ element & frontier models (`gemini-helium`, `gemini-4-hydrogen`,
+ *      future periodic elements & `gemini-4+`): `{ thinkingLevel: "XHIGH" | "HIGH" | "MEDIUM" | "LOW" | "MINIMAL" }`
+ *      —strictly mutually exclusive with `thinkingBudget`.
+ *    - Gemini 3.x models (`gemini-3*`): `{ thinkingLevel: "HIGH" | "MEDIUM" | "LOW" }`
  *      (passing `thinkingBudget` or `"XHIGH"` to Gemini 3.x causes HTTP 400 INVALID_ARGUMENT).
  *    - Gemini 2.5 models (`gemini-2.5-pro`, `gemini-2.5-flash`): `{ thinkingBudget: 32768 }` (Pro)
  *      or `{ thinkingBudget: 24576 }` (Flash) (passing `thinkingLevel` to 2.5 causes HTTP 400).
@@ -24,21 +25,26 @@
  */
 
 import { ALL_NFL_TEAMS, getActiveTeamConfig, getTeamCoaches, resolveTeamConfig } from '../config/teamRegistry.js';
+import {
+  DEFAULT_PREMIER_FALLBACK_MODELS,
+  PERIODIC_ELEMENT_MODEL_VERSIONS,
+  isModernFrontierElementModel,
+  parseGeminiModelVersion
+} from './geminiQuotaManager.js';
 
-export const PRIMARY_GEMINI_REASONING_MODEL = 'gemini-4-hydrogen';
+export const PRIMARY_GEMINI_REASONING_MODEL = DEFAULT_PREMIER_FALLBACK_MODELS[0];
 export const PRIMARY_GEMINI_THINKING_LEVEL = 'XHIGH';
 export const LIVE_INTERACTIVE_GEMINI_THINKING_LEVEL = 'HIGH';
 export const DEEP_ANALYSIS_GEMINI_THINKING_LEVEL = 'MEDIUM';
 export const FAST_ANALYSIS_GEMINI_THINKING_LEVEL = 'LOW';
 
 /**
- * Ordered default cascade prioritizing `gemini-4-hydrogen` (`Gemini 4 Hydrogen` at maximum
- * `thinkingLevel: "XHIGH"` on Google AI Studio Free Tier & API), followed by `gemini-3.8-flash` (`HIGH`),
- * `gemini-3.6-flash`, `gemini-3-flash-preview`, `gemini-2.5-flash`, and high-quota Flash-Lite fallbacks.
- * Note: `gemini-3-pro-preview` was retired by Google and is excluded; paid-only `Carbon`/`Argon` and
- * `3.1-pro`/`2.5-pro` have `0/0` Free-Tier quota on Google AI Studio unless billing is enabled.
+ * Bootstrap fallback cascade used strictly before a live `/v1beta/models` catalog poll completes
+ * (prioritizing `gemini-helium` -> `gemini-4-hydrogen` -> `gemini-3.8-flash` -> ...).
+ * Always superseded by periodic dynamic catalog discovery (`geminiQuotaManager.js`).
  */
 export const DEFAULT_BEST_REASONING_CASCADE = [
+  'gemini-helium',
   'gemini-4-hydrogen',
   'gemini-3.8-flash',
   'gemini-3.7-flash',
@@ -57,10 +63,13 @@ export const DEFAULT_FAST_ANALYSIS_CASCADE = [
   'gemini-3.5-flash',
   'gemini-3-flash-preview',
   'gemini-2.5-flash',
+  'gemini-helium',
   'gemini-4-hydrogen'
 ];
 
 export const DEFAULT_NOTEBOOKLM_TTS_CASCADE = [
+  'gemini-helium-tts',
+  'gemini-helium-preview-tts',
   'gemini-4-hydrogen-tts',
   'gemini-4-hydrogen-preview-tts',
   'gemini-3.8-flash-tts',
@@ -72,13 +81,30 @@ export const DEFAULT_NOTEBOOKLM_TTS_CASCADE = [
   'gemini-2.5-pro-preview-tts'
 ];
 
+function scoreGeminiTtsModel(modelEntryOrId) {
+  const rawName =
+    typeof modelEntryOrId === 'string'
+      ? modelEntryOrId
+      : String(modelEntryOrId?.name || modelEntryOrId?.id || '');
+  const id = rawName.replace(/^models\//i, '').trim().toLowerCase();
+  if (!id || !/^gemini-.*tts/i.test(id)) return -1;
+  const ver = parseGeminiModelVersion(modelEntryOrId) || 2.5;
+  const isElem = isModernFrontierElementModel(id);
+  const isLite = /\blite\b/.test(id);
+  const isFlash = /\bflash\b/.test(id);
+  const isPro = /\bpro\b/.test(id);
+  const familyBonus = isElem ? 220 : isFlash && !isLite ? 160 : isLite ? 110 : isPro ? 140 : 120;
+  const stabilityAdj = /\bexp\b/.test(id) ? -18 : /\bpreview\b/.test(id) ? -6 : 10;
+  return Math.round(ver * 100) + familyBonus + stabilityAdj;
+}
+
 /**
- * Dynamically discovers and orders all Gemini Multi-Speaker TTS models available on an API key's
- * `/v1beta/models` catalog, defaulting to Gemini 4 Hydrogen TTS first until tokens run out,
- * then falling back to Gemini 3.8 TTS (`3.8-flash-tts` -> `3.8-flash-lite-tts`) and `2.5` TTS.
+ * Dynamically discovers and scores all Gemini Multi-Speaker TTS models available on an API key's
+ * `/v1beta/models` catalog (automatically promoting newer generations like Helium TTS / Hydrogen TTS
+ * ahead of 3.8 and 2.5 TTS without hardcoding model IDs).
  */
 export function rankGeminiTtsModels(catalogModels = []) {
-  const catalogTtsIds = [];
+  const catalogScored = new Map();
   for (const entry of catalogModels) {
     const rawName = typeof entry === 'string' ? entry : String(entry?.name || entry?.id || '');
     const cleanId = rawName.replace(/^models\//i, '').trim();
@@ -91,28 +117,23 @@ export function rankGeminiTtsModels(catalogModels = []) {
     ) {
       continue;
     }
-    if (!catalogTtsIds.includes(cleanId)) {
-      catalogTtsIds.push(cleanId);
+    const sc = scoreGeminiTtsModel(entry);
+    if (sc > 0) {
+      catalogScored.set(cleanId, Math.max(catalogScored.get(cleanId) || 0, sc));
     }
   }
 
-  if (catalogTtsIds.length === 0) {
+  if (catalogScored.size === 0) {
     return [...DEFAULT_NOTEBOOKLM_TTS_CASCADE];
   }
 
-  const ordered = [];
-  for (const preferred of DEFAULT_NOTEBOOKLM_TTS_CASCADE) {
-    if (catalogTtsIds.includes(preferred) && !ordered.includes(preferred)) {
-      ordered.push(preferred);
-    }
-  }
-  for (const discovered of catalogTtsIds) {
-    if (!ordered.includes(discovered)) {
-      ordered.push(discovered);
-    }
-  }
-  // Append core Hydrogen -> 3.8 -> 2.5 cross-bucket fallbacks at tail in case `/v1beta/models` omits unlisted aliases
+  const ordered = [...catalogScored.entries()]
+    .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+    .map(([id]) => id);
+
+  // Append core cross-bucket fallbacks at tail in case `/v1beta/models` omits unlisted aliases
   for (const coreFallback of [
+    'gemini-helium-tts',
     'gemini-4-hydrogen-tts',
     'gemini-3.8-flash-tts',
     'gemini-3.8-flash-lite-tts',
@@ -147,20 +168,20 @@ export const FLASH_HIGH_THINKING_BUDGET = 24576;
 
 /**
  * Scores a Gemini model ID or `/v1beta/models` catalog object for deep football & cap reasoning
- * on Google AI Studio Free-Tier & API keys.
- * Prioritizes `gemini-4-hydrogen` (`Gemini 4 Hydrogen` at `XHIGH` thinking, active Free-Tier quota),
- * followed by High-Thinking Flash models (`gemini-3.8-flash`) ahead of 0-quota paid-only tiers.
+ * on Google AI Studio Free-Tier & API keys (zero hardcoded single-model lock-in).
+ * Automatically ranks newer generations & periodic-table frontier models (`gemini-helium` ->
+ * `gemini-4-hydrogen` -> future periodic/distilled/Flash releases) ahead of 0-quota paid-only tiers.
  */
 export function scoreBestGeminiReasoningModel(modelEntryOrId) {
-  const rawName =
-    typeof modelEntryOrId === 'string'
-      ? modelEntryOrId
-      : String(modelEntryOrId?.name || modelEntryOrId?.id || '');
+  const isObj = typeof modelEntryOrId === 'object' && modelEntryOrId !== null;
+  const rawName = isObj
+    ? String(modelEntryOrId.name || modelEntryOrId.id || '')
+    : String(modelEntryOrId || '');
   const id = rawName.replace(/^models\//i, '').trim().toLowerCase();
   if (!id.startsWith('gemini-')) return -1;
 
   if (
-    /\b(tts|audio|imagen|image|veo|video|embedding|aqa|vision|robotics|computer-use|learnlm|gemma|lite|8b|nano|live|customtools|thinking)\b/i.test(
+    /\b(tts|audio|imagen|image|veo|video|embedding|aqa|vision|robotics|computer-use|learnlm|gemma|lite|8b|nano|live|customtools|thinking|omni|transcribe|translate|decision|lyria|genie|antigravity|deep-research)\b/i.test(
       id
     )
   ) {
@@ -176,33 +197,49 @@ export function scoreBestGeminiReasoningModel(modelEntryOrId) {
   }
 
   if (
-    typeof modelEntryOrId === 'object' &&
-    modelEntryOrId !== null &&
+    isObj &&
     Array.isArray(modelEntryOrId.supportedGenerationMethods) &&
     !modelEntryOrId.supportedGenerationMethods.includes('generateContent')
   ) {
     return -1;
   }
 
-  const verMatch = id.match(/^gemini-(\d+(?:\.\d+)?)/);
-  const versionNum = verMatch ? parseFloat(verMatch[1]) : /\bhydrogen\b/.test(id) ? 4.0 : 2.0;
+  const versionNum = parseGeminiModelVersion(modelEntryOrId);
   if (!Number.isFinite(versionNum) || versionNum < 2.5) return -1;
 
-  const isHydrogen = /\bhydrogen\b/.test(id);
+  const isElementPremier = isModernFrontierElementModel(id);
+  const isDistilled = /\bdistill/.test(id);
   const isPro = /\bpro\b/.test(id);
   const isFlash = /\bflash\b/.test(id);
-  const isCarbonOrArgon = /\b(carbon|argon)\b/.test(id);
-  if (!isHydrogen && !isPro && !isFlash && !isCarbonOrArgon) return -1;
+  const isPaidOnlyCodename = /\b(carbon|argon|neon)\b/.test(id);
+  const isUnknownModernCodename =
+    !isElementPremier &&
+    !isDistilled &&
+    !isPro &&
+    !isFlash &&
+    !isPaidOnlyCodename &&
+    isObj &&
+    (Number(modelEntryOrId.inputTokenLimit || 0) >= 500_000 ||
+      Number(modelEntryOrId.outputTokenLimit || 0) >= 32_768 ||
+      modelEntryOrId.thinking === true);
 
-  // Gemini 4 Hydrogen (`gemini-4-hydrogen` on `XHIGH`) is #1 on Google AI Studio Free Tier & API;
-  // 3.8+ Flash (`HIGH`) is #2 Free-Tier failover ahead of 0-quota Carbon/Argon & Pro tiers.
-  const tierBonus = isHydrogen
+  if (!isElementPremier && !isDistilled && !isPro && !isFlash && !isPaidOnlyCodename && !isUnknownModernCodename) {
+    return -1;
+  }
+
+  // Periodic-table frontier/efficiency series (`gemini-helium`, `gemini-4-hydrogen`, future elements)
+  // lead Free-Tier & API scoring, followed by Distilled, Flash (`HIGH`), and 3.8+ Pro ahead of 0-quota paid-only tiers.
+  const tierBonus = isElementPremier
     ? 360
-    : isFlash
-      ? 285
-      : isPro && versionNum >= 3.8
-        ? 270
-        : 80;
+    : isUnknownModernCodename
+      ? 355
+      : isDistilled
+        ? 340
+        : isFlash
+          ? 285
+          : isPro && versionNum >= 3.8
+            ? 270
+            : 80;
   const versionScore = Math.round(versionNum * 100);
   const stabilityAdj = /\bexp\b/.test(id) ? -18 : /\bpreview\b/.test(id) ? -6 : 10;
   const latestAliasPenalty = id.endsWith('-latest') ? -4 : 0;
@@ -211,8 +248,8 @@ export function scoreBestGeminiReasoningModel(modelEntryOrId) {
 }
 
 /**
- * Ranks discovered `/v1beta/models` entries first (by Hydrogen XHIGH-first reasoning score),
- * then appends any remaining fallback entries from `DEFAULT_BEST_REASONING_CASCADE`.
+ * Ranks discovered `/v1beta/models` entries first (by highest free-tier reasoning score),
+ * then appends any remaining bootstrap fallback entries from `DEFAULT_BEST_REASONING_CASCADE`.
  */
 export function rankBestGeminiReasoningModels(catalogModels = []) {
   const catalogScored = new Map();
@@ -239,22 +276,27 @@ export function rankBestGeminiReasoningModels(catalogModels = []) {
 }
 
 /**
- * Extracts a canonical version+tier family key (e.g. `4.0:hydrogen`, `3.8:flash`, `4.2:flash`)
+ * Extracts a canonical version+tier family key (e.g. `4.1:helium`, `4.0:hydrogen`, `3.8:flash`, `4.2:flash`)
  * so preview/latest/stable checkpoints of the same model family group together when stepping
  * down one tier (`top-tier minus 1`).
  */
 export function extractGeminiModelFamilyKey(modelId = '') {
   const clean = String(modelId || '').replace(/^models\//i, '').trim().toLowerCase();
   if (!clean) return '';
-  const verMatch = clean.match(/^gemini-(\d+(?:\.\d+)?)/);
-  const ver = verMatch ? parseFloat(verMatch[1]).toFixed(1) : /\bhydrogen\b/.test(clean) ? '4.0' : '2.0';
-  const tier = /\bhydrogen\b/.test(clean)
-    ? 'hydrogen'
-    : /\bflash\b/.test(clean)
-      ? 'flash'
-      : /\bpro\b/.test(clean)
-        ? 'pro'
-        : 'other';
+  const verNum = parseGeminiModelVersion(clean);
+  const ver = verNum > 0 ? verNum.toFixed(1) : '2.0';
+  const elemKey = Object.keys(PERIODIC_ELEMENT_MODEL_VERSIONS).find(el =>
+    new RegExp(`\\b${el}\\b`).test(clean)
+  );
+  const tier = elemKey
+    ? elemKey
+    : /\bdistill/.test(clean)
+      ? 'distilled'
+      : /\bflash\b/.test(clean)
+        ? 'flash'
+        : /\bpro\b/.test(clean)
+          ? 'pro'
+          : 'other';
   return `${ver}:${tier}`;
 }
 
@@ -262,10 +304,8 @@ export function extractGeminiModelFamilyKey(modelId = '') {
  * Ranks free-tier Flash/reasoning models starting at **Top-Tier Minus 1** (`N - 1`) for lightweight
  * structured extraction tasks (such as 90-minute NFL game-day inactives lookup) that do not require
  * flagship reasoning quota:
- * - Today: `#1` is `gemini-4-hydrogen` -> returns `['gemini-3.8-flash', 'gemini-3.6-flash', ...]`
- * - Auto-increments automatically as new models ship in `/v1beta/models`: e.g. when `gemini-5-hydrogen`
- *   or `gemini-4.5-flash` becomes `#1`, `gemini-4-hydrogen` / `gemini-4.x-flash` automatically promotes
- *   to `#1` in this `N - 1` cascade!
+ * - Auto-increments automatically as new models ship in `/v1beta/models`: e.g. when `gemini-helium`
+ *   becomes `#1`, `gemini-4-hydrogen` / `gemini-3.8-flash` automatically promote to `#1` in `N - 1`!
  * Appends the flagship `#1` family only at the very tail as a last-resort fallback.
  */
 export function rankSecondTierGeminiFlashModels(catalogModels = []) {
@@ -276,9 +316,9 @@ export function rankSecondTierGeminiFlashModels(catalogModels = []) {
   const minusOne = fullRanked.filter(id => extractGeminiModelFamilyKey(id) !== topFamily);
   if (minusOne.length === 0) return fullRanked;
 
-  // Prefer free Flash/Hydrogen tiers ahead of any 0-quota Pro checkpoints in the N-1 list
-  const flashFirst = minusOne.filter(id => /\b(flash|hydrogen)\b/i.test(id));
-  const nonFlashRest = minusOne.filter(id => !/\b(flash|hydrogen)\b/i.test(id));
+  // Prefer free Flash/element-premier tiers ahead of any 0-quota Pro checkpoints in the N-1 list
+  const flashFirst = minusOne.filter(id => /\bflash\b/i.test(id) || isModernFrontierElementModel(id));
+  const nonFlashRest = minusOne.filter(id => !flashFirst.includes(id));
   const topFamilyTail = fullRanked.filter(id => extractGeminiModelFamilyKey(id) === topFamily);
 
   return [...flashFirst, ...nonFlashRest, ...topFamilyTail];
@@ -289,7 +329,7 @@ export function rankSecondTierGeminiFlashModels(catalogModels = []) {
  * Prioritizes the highest-version full Flash model (`gemini-3.8-flash` -> `3.7` -> `3.6` -> `3.5` ->
  * `3-flash-preview` -> `2.5-flash`, auto-upgrading when `gemini-4.x-flash` ships) for ~3–4x faster
  * decoding & 1.5–4s TTFT over preconditioned 32-team data, keeping flagship reasoning models
- * (`gemini-4-hydrogen`) at the tail as fallback.
+ * (`gemini-helium`, `gemini-4-hydrogen`) at the tail as fallback.
  */
 export function rankFastAnalysisGeminiModels(catalogModels = []) {
   const fullRanked = rankBestGeminiReasoningModels(catalogModels);
@@ -304,10 +344,9 @@ export function rankFastAnalysisGeminiModels(catalogModels = []) {
 
 /**
  * Resolves the effective thinking level label for a given Gemini model and optional preferred tier:
- * - Gemini 4 Hydrogen / Gemini 4+ (`gemini-4*`, `*hydrogen*`): `'XHIGH'` by default (non-time-sensitive
- *   daily briefs/matchups/scheduled jobs), or `'HIGH'`/`'MEDIUM'`/`'LOW'` when explicitly requested
- * - Gemini 3.x / 2.5 (`gemini-3*`, `gemini-2.5*`): `'HIGH'` by default (or `'MEDIUM'`/`'LOW'` when requested;
- *   never `'XHIGH'`)
+ * - Gemini Helium / Gemini 4+ element & frontier models (`gemini-helium`, `gemini-4-hydrogen`, `gemini-4+`):
+ *   `'XHIGH'` by default (non-time-sensitive daily briefs/matchups/scheduled jobs), or `'HIGH'`/`'MEDIUM'`/`'LOW'`/`'MINIMAL'` when explicitly requested
+ * - Gemini 3.x / 2.5 (`gemini-3*`, `gemini-2.5*`): `'HIGH'` by default (or `'MEDIUM'`/`'LOW'` when requested; never `'XHIGH'`)
  */
 export function resolveGeminiThinkingLevelLabel(modelId = '', preferredLevel = null) {
   const clean = String(modelId || '').replace(/^models\//i, '').trim().toLowerCase();
@@ -318,14 +357,12 @@ export function resolveGeminiThinkingLevelLabel(modelId = '', preferredLevel = n
   if (!clean) {
     return requested === 'HIGH' ? 'HIGH' : PRIMARY_GEMINI_THINKING_LEVEL;
   }
-  const isGen4OrHydrogen =
-    /\bhydrogen\b/.test(clean) ||
-    (() => {
-      const verMatch = clean.match(/^gemini-(\d+(?:\.\d+)?)/);
-      const ver = verMatch ? parseFloat(verMatch[1]) : 2.0;
-      return ver >= 4.0;
-    })();
-  if (!isGen4OrHydrogen) {
+  const ver = parseGeminiModelVersion(clean);
+  const isGen4Plus = isModernFrontierElementModel(clean) || ver >= 4.0;
+  if (requested === 'MINIMAL' && isGen4Plus) {
+    return 'MINIMAL';
+  }
+  if (!isGen4Plus) {
     return 'HIGH';
   }
   return requested === 'HIGH' ? 'HIGH' : 'XHIGH';
@@ -333,9 +370,9 @@ export function resolveGeminiThinkingLevelLabel(modelId = '', preferredLevel = n
 
 /**
  * Builds the exact generation-compatible `thinkingConfig` object for `generativelanguage.googleapis.com/v1beta`.
- * - Gemini 4 Hydrogen & Gemini 4+ (`gemini-4-hydrogen`, `gemini-4*`):
+ * - Gemini Helium & Gemini 4+ (`gemini-helium`, `gemini-4-hydrogen`, `gemini-4*`):
  *   `{ thinkingLevel: 'XHIGH' }` by default (scheduled/non-time-sensitive), `{ thinkingLevel: 'HIGH' }`
- *   for live interactive tasks, or `{ thinkingLevel: 'LOW' | 'MEDIUM' }` for lightweight extraction.
+ *   for live interactive tasks, or `{ thinkingLevel: 'MINIMAL' | 'LOW' | 'MEDIUM' }` when requested.
  *   Strictly mutually exclusive with `thinkingBudget`!
  * - Gemini 3.x (`gemini-3*`): `{ thinkingLevel: 'HIGH' }` (or `'LOW'` / `'MEDIUM'` when requested; mutually exclusive with `thinkingBudget`!)
  * - Gemini 2.5 Pro: `{ thinkingBudget: 32768 }`
@@ -350,21 +387,31 @@ export function buildGeminiThinkingConfig(modelId = '', customBudget = null, opt
         : {};
   const numericBudget = customBudget && typeof customBudget === 'object' ? null : customBudget;
   const preferredLevel = String(opts.preferredThinkingLevel || '').trim().toUpperCase();
+  if (preferredLevel === 'NONE' || preferredLevel === 'OFF') {
+    const cleanNone = String(modelId || '').replace(/^models\//i, '').trim().toLowerCase();
+    const verNone = parseGeminiModelVersion(cleanNone);
+    // Gemini 2.5 Flash/Flash-Lite supports explicit thinkingBudget: 0; Gen 3+/4 supports MINIMAL
+    if (verNone >= 3.0 || isModernFrontierElementModel(cleanNone)) {
+      return { thinkingLevel: 'MINIMAL' };
+    }
+    return { thinkingBudget: 0 };
+  }
   const gen4Level =
-    preferredLevel === 'LOW' || preferredLevel === 'MEDIUM' || preferredLevel === 'HIGH'
+    preferredLevel === 'MINIMAL' ||
+    preferredLevel === 'LOW' ||
+    preferredLevel === 'MEDIUM' ||
+    preferredLevel === 'HIGH'
       ? preferredLevel
       : 'XHIGH';
   const gen3Level =
-    preferredLevel === 'LOW' || preferredLevel === 'MEDIUM' ? preferredLevel : 'HIGH';
+    preferredLevel === 'MINIMAL' || preferredLevel === 'LOW' || preferredLevel === 'MEDIUM'
+      ? preferredLevel
+      : 'HIGH';
 
   const clean = String(modelId || '').replace(/^models\//i, '').trim().toLowerCase();
-  if (/\bhydrogen\b/.test(clean)) {
-    return { thinkingLevel: gen4Level };
-  }
-  const verMatch = clean.match(/^gemini-(\d+(?:\.\d+)?)/);
-  const ver = verMatch ? parseFloat(verMatch[1]) : 2.0;
+  const ver = parseGeminiModelVersion(clean);
 
-  if (ver >= 4.0) {
+  if (isModernFrontierElementModel(clean) || ver >= 4.0) {
     return { thinkingLevel: gen4Level };
   }
   if (ver >= 3.0) {

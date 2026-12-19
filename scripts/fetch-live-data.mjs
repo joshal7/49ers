@@ -224,6 +224,9 @@ import {
   resolveGeminiThinkingLevelLabel
 } from '../src/engine/geminiStudioPrompts.js';
 import {
+  DEFAULT_GEMINI_QUOTA_CONFIG,
+  DEFAULT_PREMIER_FALLBACK_MODELS,
+  getActivePremierModel,
   isSearchGroundingAllowed,
   normalizeGeminiQuotaState,
   refreshGeminiModelCatalogIfDue,
@@ -705,9 +708,9 @@ async function loadSharedLeagueContext(seasonYear = 2026, { geminiApiKey = '' } 
     }).catch(() => null),
     discoverBestFreeGeminiModel(geminiApiKey, { timeoutMs: 7000 }).catch(() => ({
       activeModel: PRIMARY_GEMINI_REASONING_MODEL,
-      thinkingLevel: 'XHIGH',
+      thinkingLevel: resolveGeminiThinkingLevelLabel(PRIMARY_GEMINI_REASONING_MODEL),
       source: 'fallback',
-      candidateCascade: [PRIMARY_GEMINI_REASONING_MODEL, 'gemini-3.8-flash']
+      candidateCascade: [...DEFAULT_PREMIER_FALLBACK_MODELS]
     })),
     fetchJsonSafe('https://api.sleeper.app/v1/players/nfl', 14000).catch(() => null)
   ]);
@@ -1036,7 +1039,7 @@ async function loadSharedLeagueContext(seasonYear = 2026, { geminiApiKey = '' } 
   const quotaRefresh = await refreshGeminiModelCatalogIfDue(
     normalizeGeminiQuotaState(rawQuotaState, Date.now()),
     geminiApiKey,
-    { nowMs: Date.now(), timeoutMs: 7000 }
+    { nowMs: Date.now(), probeLimits: true, timeoutMs: 7000 }
   );
   const quotaState = quotaRefresh.state;
   const persistQuotaState = () => {
@@ -1823,7 +1826,9 @@ async function generateGroundedDailyBrief(
                 ? Number(cycleState.targetGame.week)
                 : appData.meta?.currentWeek || 1,
               generatedAt: kvJson.generatedAt || new Date(nowMs).toISOString(),
-              modelUsed: kvJson.modelUsed || aiModelDiscovery?.activeModel || 'gemini-4-hydrogen',
+              modelUsed:
+                kvJson.modelUsed ||
+                getActivePremierModel(quotaState, aiModelDiscovery?.activeModel || PRIMARY_GEMINI_REASONING_MODEL),
               source: 'pipeline-gemini-daily'
             }
           );
@@ -1851,7 +1856,10 @@ async function generateGroundedDailyBrief(
         overflowApiKey,
         overflowBudgetController,
         teamAbbr: team.abbr,
-        preferredModel: quotaState?.pools?.premier?.[0] || aiModelDiscovery?.activeModel || 'gemini-4-hydrogen',
+        preferredModel: getActivePremierModel(
+          quotaState,
+          aiModelDiscovery?.activeModel || PRIMARY_GEMINI_REASONING_MODEL
+        ),
         promptText: buildDailyTopNewsBriefPrompt(appData, sourceCandidates, nowMs, {
           previousBrief: priorCycleBrief
         }),
@@ -1877,7 +1885,9 @@ async function generateGroundedDailyBrief(
               ? Number(cycleState.targetGame.week)
               : appData.meta?.currentWeek || 1,
             generatedAt: synthGenIso,
-            modelUsed: aiNewsBriefRes.modelUsed || 'gemini-4-hydrogen',
+            modelUsed:
+              aiNewsBriefRes.modelUsed ||
+              getActivePremierModel(quotaState, aiModelDiscovery?.activeModel || PRIMARY_GEMINI_REASONING_MODEL),
             source: 'pipeline-gemini-daily'
           }
         );
@@ -4816,17 +4826,28 @@ async function buildTeamBundle(team, leagueCtx, { geminiApiKey = '', overflowApi
       mathematicallyEliminated: (playoffPicture.baselineSimulation?.teamOdds?.makePlayoffsPct ?? 50) <= 0,
       eliminatedAt: null
     },
-    aiEngine: {
-      activeModel: leagueCtx.aiModelDiscovery?.activeModel || PRIMARY_GEMINI_REASONING_MODEL,
-      thinkingLevel: 'XHIGH',
-      thinkingBudget: 24576,
-      autoPollEnabled: true,
-      pollIntervalHours: 24,
-      candidateCascade: leagueCtx.aiModelDiscovery?.candidateCascade || [PRIMARY_GEMINI_REASONING_MODEL, 'gemini-3.8-flash'],
-      source: leagueCtx.aiModelDiscovery?.source || 'live-v1beta',
-      lastCheckedAt: nowIso,
-      quotaOwner: 'joshalbox@gmail.com'
-    }
+    aiEngine: (() => {
+      const dynamicActive = getActivePremierModel(
+        leagueCtx.quotaState,
+        leagueCtx.aiModelDiscovery?.activeModel || PRIMARY_GEMINI_REASONING_MODEL
+      );
+      const dynamicCascade =
+        Array.isArray(leagueCtx.quotaState?.pools?.premier) && leagueCtx.quotaState.pools.premier.length > 0
+          ? leagueCtx.quotaState.pools.premier
+          : leagueCtx.aiModelDiscovery?.candidateCascade || [...DEFAULT_PREMIER_FALLBACK_MODELS];
+      return {
+        activeModel: dynamicActive,
+        thinkingLevel: resolveGeminiThinkingLevelLabel(dynamicActive),
+        thinkingBudget: 24576,
+        autoPollEnabled: true,
+        pollIntervalHours: DEFAULT_GEMINI_QUOTA_CONFIG.catalogRefreshIntervalHours,
+        limitProbeIntervalHours: DEFAULT_GEMINI_QUOTA_CONFIG.limitProbeIntervalHours,
+        candidateCascade: dynamicCascade,
+        source: leagueCtx.aiModelDiscovery?.source || 'live-v1beta',
+        lastCheckedAt: nowIso,
+        quotaOwner: 'joshalbox@gmail.com'
+      };
+    })()
   };
 
   const kickoffDate = nextUnplayed?.dateIso ? new Date(nextUnplayed.dateIso) : null;
