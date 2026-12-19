@@ -21,7 +21,8 @@ import {
   aggregateWeeklyNgsStats2026,
   aggregateWeeklyPfrAdvStats2026,
   computeLeaguePositionalLeaderboards,
-  computeLeagueTeamStatsPayload
+  computeLeagueTeamStatsPayload,
+  computeNflPasserRating
 } from './statsLeaderboardEngine.js';
 
 export const LIVE_STATS_POSTGAME_TTL_MS = 15 * 60_000; // 15 min within 24h of a completed game
@@ -981,6 +982,10 @@ export function applyNflverseLiveStatsToTeamRoster({
     setNZ('pInt', r.passing_interceptions);
     setNZ('pSck', r.sacks_suffered);
     setNZ('pEpa', r.passing_epa, 2);
+    if (r.passing_cpoe !== '' && r.passing_cpoe != null && safeNum(r.attempts) > 0) {
+      const cpoeVal = safeNum(r.passing_cpoe, 2);
+      if (Number.isFinite(cpoeVal)) entry.cpoe = cpoeVal;
+    }
     setNZ('rAtt', r.carries);
     setNZ('rYds', r.rushing_yards);
     setNZ('rTd', r.rushing_tds);
@@ -990,6 +995,11 @@ export function applyNflverseLiveStatsToTeamRoster({
     setNZ('recYds', r.receiving_yards);
     setNZ('recTd', r.receiving_tds);
     setNZ('recEpa', r.receiving_epa, 2);
+    setNZ('yac', r.receiving_yards_after_catch);
+    if (r.target_share !== '' && r.target_share != null) {
+      const tShr = safeNum(Number(r.target_share) * 100, 1);
+      if (tShr > 0) entry.tShr = tShr;
+    }
     const totTkl =
       safeNum(r.def_tackles_solo) + safeNum(r.def_tackle_assists) + safeNum(r.def_tackles_with_assist);
     if (totTkl !== 0) entry.tkl = totTkl;
@@ -1182,9 +1192,54 @@ export function applyNflverseLiveStatsToTeamRoster({
   const qbrAgg = qbrWeek.length > 0 ? aggregateEspnQbr2026({ qbrWeek, seasonYear: yr }) : null;
 
   // 6. Reconcile every player on `roster.players`
+  // 3b. Index weekly PFR Defense (`advstats_week_def`) for per-game CB/S coverage & EDGE/IDL/LB pressures
+  const weeklyPfrDefByPfr = new Map();
+  const weeklyPfrDefByTeamName = new Map();
+  let maxPfrDefWeek = 0;
+  const yrStr = String(yr);
+  for (const r of pfrDefWeek || []) {
+    if (!r) continue;
+    if (r.season != null && String(r.season) !== yrStr) continue;
+    const gt = String(r.game_type || 'REG').toUpperCase();
+    if (gt !== 'REG' && gt !== 'POST') continue;
+    const wk = Number(r.week || 0);
+    if (wk <= 0) continue;
+    if (wk > maxPfrDefWeek) maxPfrDefWeek = wk;
+    const tm = normalizeAnyTeamAbbr(r.team || '') || String(r.team || '');
+    const cTgt = safeNum(r.def_targets);
+    const cCmp = safeNum(r.def_completions_allowed);
+    const cYds = safeNum(r.def_yards_allowed);
+    const cTd = safeNum(r.def_receiving_td_allowed);
+    const cInt = safeNum(r.def_ints);
+    const prss = safeNum(r.def_pressures);
+    const dObj = {
+      wk,
+      pfrD: 1,
+      ...(cTgt > 0 ? { cTgt } : {}),
+      ...(cCmp > 0 ? { cCmp } : {}),
+      ...(cYds !== 0 ? { cYds } : {}),
+      ...(cTd > 0 ? { cTd } : {}),
+      ...(cInt > 0 ? { cInt } : {}),
+      ...(cTgt > 0 ? { cRat: computeNflPasserRating(cCmp, cTgt, cYds, cTd, cInt) } : {}),
+      ...(prss > 0 ? { prss } : {})
+    };
+    const pfr = String(r.pfr_player_id || '').trim();
+    if (pfr) {
+      if (!weeklyPfrDefByPfr.has(pfr)) weeklyPfrDefByPfr.set(pfr, new Map());
+      weeklyPfrDefByPfr.get(pfr).set(wk, dObj);
+    }
+    const nk = normLiveStatPlayerName(r.pfr_player_name || r.player);
+    if (nk && tm) {
+      const k = `${tm}:${nk}`;
+      if (!weeklyPfrDefByTeamName.has(k)) weeklyPfrDefByTeamName.set(k, new Map());
+      weeklyPfrDefByTeamName.get(k).set(wk, dObj);
+    }
+  }
+
   let mutated = false;
   const hasWeeklyStats = statsPlayerWeek.length > 0;
   const hasSnaps = snapsCurrent.length > 0;
+  const hasPfrDefWeek = maxPfrDefWeek > 0;
   const hasRegStats = statsPlayerCurrent.length > 0;
 
   for (const p of roster.players) {
@@ -1195,6 +1250,12 @@ export function applyNflverseLiveStatsToTeamRoster({
 
     // 6a. Weekly Game Log (`weeklyLog2026`)
     if (hasWeeklyStats || hasSnaps) {
+      const prevByWeek = new Map();
+      for (const prevW of p.weeklyLog2026 || []) {
+        const prevWkNum = Number(prevW?.wk || 0);
+        if (prevWkNum > 0) prevByWeek.set(prevWkNum, prevW);
+      }
+
       const byWeek = new Map();
       // Preserve any existing ESPN-only weeks that are STRICTLY newer than nflverseMaxStatWeek
       for (const prevW of p.weeklyLog2026 || []) {
@@ -1238,6 +1299,46 @@ export function applyNflverseLiveStatsToTeamRoster({
           } else {
             byWeek.set(Number(wk), { ...sEntry });
           }
+        }
+      }
+
+      if (hasPfrDefWeek) {
+        const pfrDefMap =
+          (pfrId && weeklyPfrDefByPfr.get(pfrId)) ||
+          (nk && weeklyPfrDefByTeamName.get(`${normTeam}:${nk}`)) ||
+          null;
+        if (pfrDefMap) {
+          for (const [wk, dObj] of pfrDefMap.entries()) {
+            const cur = byWeek.get(Number(wk));
+            if (!cur) continue;
+            cur.pfrD = 1;
+            if (dObj.cTgt) cur.cTgt = dObj.cTgt;
+            if (dObj.cCmp) cur.cCmp = dObj.cCmp;
+            if (dObj.cYds) cur.cYds = dObj.cYds;
+            if (dObj.cTd) cur.cTd = dObj.cTd;
+            if (dObj.cInt) cur.cInt = dObj.cInt;
+            if (dObj.cRat != null) cur.cRat = dObj.cRat;
+            if (dObj.prss) cur.prss = dObj.prss;
+          }
+        }
+        for (const cur of byWeek.values()) {
+          if (Number(cur.wk) <= maxPfrDefWeek && (Number(cur.dSn || 0) > 0 || Number(cur.dPct || 0) > 0)) {
+            cur.pfrD = 1;
+          }
+        }
+      } else {
+        // Lightweight live sync without pfrDefWeek: preserve already-baked PFR weekly fields from static snapshot
+        for (const [wk, cur] of byWeek.entries()) {
+          const prevW = prevByWeek.get(wk);
+          if (!prevW || !prevW.pfrD) continue;
+          cur.pfrD = 1;
+          if (prevW.cTgt) cur.cTgt = prevW.cTgt;
+          if (prevW.cCmp) cur.cCmp = prevW.cCmp;
+          if (prevW.cYds) cur.cYds = prevW.cYds;
+          if (prevW.cTd) cur.cTd = prevW.cTd;
+          if (prevW.cInt) cur.cInt = prevW.cInt;
+          if (prevW.cRat != null) cur.cRat = prevW.cRat;
+          if (prevW.prss) cur.prss = prevW.prss;
         }
       }
 

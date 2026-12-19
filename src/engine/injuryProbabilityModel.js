@@ -41,6 +41,11 @@ import {
 } from './breakingClassifier.js';
 import { isItemAllowedByUserPrefs } from './antiFluffFilter.js';
 import {
+  SEMANTIC_TRIAGE_SCHEMA_VERSION,
+  getAiTriageInjuryEventsForPlayer,
+  getAiTriageRosterMovesForPlayer
+} from './semanticTriageEngine.js';
+import {
   compareLatestNewsItems,
   computeTopSignalScore,
   normalizeNewsSortMode
@@ -2854,9 +2859,48 @@ export function evaluateCorroboratedNewsInjurySignal({
 
   for (const item of newsItems) {
     if (!item || item.isClickbait || item.type === 'video') continue;
+    // Option A — Pre-Promotion Gate: hold unverified live candidates from injecting Est DNP / IR mutations
+    if (item._triagePending === true) continue;
     const itemMeta = getNewsItemSignalFastMeta(item);
     const pubMs = itemMeta.pubMs;
     if (pubMs === null || pubMs < scanFloorMs || pubMs > nowMs + 3_600_000) continue;
+
+    // Option A — Authoritative Semantic Triage Gate on Weekly Practice / IR / 21-Day Window signals:
+    // Eliminates corresponding-move false IR placements, opponent leaks, prior-season flashbacks, and
+    // common-noun surname collisions before regex evaluation ever runs!
+    if (item.aiTriage && Number(item.aiTriage.schemaVersion || 0) >= SEMANTIC_TRIAGE_SCHEMA_VERSION) {
+      if (item.aiTriage.isRetrospective || item.aiTriage.isPromoOrOffTopic) continue;
+      const aiInjForPlayer = (getAiTriageInjuryEventsForPlayer(item, playerName, playerId) || []).filter(
+        ev => ev.belongsToActiveTeam && ev.isNewCurrentGameOrWeekInjury && ev.status !== 'none' && ev.status !== 'unclear_context'
+      );
+      const aiMovesForPlayer = (getAiTriageRosterMovesForPlayer(item, playerName, playerId) || []).filter(
+        mv => mv.isConfirmed && ['placed_ir', 'opened_21d_window', 'activated_ir'].includes(mv.moveType)
+      );
+      // If Flash-Lite verified this item and found ZERO active-team injury/IR signals for THIS player, skip!
+      if (aiInjForPlayer.length === 0 && aiMovesForPlayer.length === 0) continue;
+      // Apply confirmed roster moves directly when post-game window matches
+      if (pubMs >= postGameMinMs) {
+        for (const mv of aiMovesForPlayer) {
+          if (mv.moveType === 'opened_21d_window') hasOfficialTxDesignation = true;
+          else if (mv.moveType === 'activated_ir') hasOfficialActivationFromIr = true;
+          else if (mv.moveType === 'placed_ir') {
+            const irSrcKey = String(item.outletId || item.reporterId || item.author || item.id || 'ai_triage')
+              .toLowerCase()
+              .replace(/[^a-z0-9]+/g, '_')
+              .slice(0, 48);
+            placedOnIrAllSources.add(irSrcKey);
+            if (pubMs > placedOnIrPubMs) {
+              placedOnIrPubMs = pubMs;
+              placedOnIrClause = aiInjForPlayer[0]?.evidenceQuote || String(item.title || item.fullText || '').slice(0, 180);
+            }
+          }
+        }
+      }
+      // If every AI injury event for this player is purely speculative, do NOT let regexes upgrade it to Est DNP/IR
+      if (aiMovesForPlayer.length === 0 && aiInjForPlayer.every(ev => ev.status === 'speculative')) {
+        continue;
+      }
+    }
 
     const inMentionedList = Boolean(itemMeta.mentionedSet && itemMeta.mentionedSet.has(targetStrippedLower));
     if (

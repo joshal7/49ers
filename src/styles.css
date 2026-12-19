@@ -3189,6 +3189,14 @@ button.featured-player-chip:active {
   background: linear-gradient(90deg, #D97706, var(--amber));
 }
 
+.mini-meter-fill.tone-neutral {
+  background: linear-gradient(90deg, rgba(148, 163, 184, 0.55), rgba(148, 163, 184, 0.85));
+}
+
+[data-theme="light"] .mini-meter-fill.tone-neutral {
+  background: linear-gradient(90deg, rgba(100, 116, 139, 0.45), rgba(100, 116, 139, 0.72));
+}
+
 /* Compact Side-Thumbnail Layout for Home Briefs & Raw Beat Stream */
 .media-split-row {
   display: grid;
@@ -5638,9 +5646,36 @@ tr.unit-overall-banner.overall-stat-row td {
   flex-shrink: 0;
 }
 
+.rank-cell-inline {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.rank-pct-pill {
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--text-muted);
+  letter-spacing: -0.02em;
+  min-width: 26px;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.player-rank-trigger {
+  gap: 5px;
+}
+
 @media (max-width: 559px) {
   .rank-badge-trigger .mini-meter-track {
     display: none;
+  }
+  .rank-pct-pill {
+    font-size: 10px;
+    min-width: 22px;
+  }
+  .player-rank-trigger {
+    gap: 4px;
   }
   tr.unit-overall-banner.overall-stat-row td {
     padding: 7.5px 5.5px !important;

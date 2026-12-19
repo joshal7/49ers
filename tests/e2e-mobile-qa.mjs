@@ -1486,6 +1486,7 @@ async function main() {
           });
         };
         let nativeClipCard = findNativeCard();
+        // If static snapshot's native X/ESPN MP4 aged past the latest completed-game slate, temporarily freshen its timestamp so we still verify real HTTP 206 video.twimg.com decode!
         let restoredClip = null;
         if (!nativeClipCard) {
           const st = window.__49ersDiagnostics?.getState?.();
@@ -8622,8 +8623,8 @@ async function main() {
         `Tapping Game Log row must close sheet and open Gamecast: ${JSON.stringify(dossierDeep)}`
       );
 
-      // 3b. Defensive Player Game Log: Impact column visible in table below + dotted explanation tooltip popover
-      const defImpactAudit = await cdp.eval(async () => {
+      // 3b. Defensive Player Game Log: Position-specific roles (LB Fred Warner + CB Deommodore Lenoir) aligned 1:1 with 2026 stats
+      const defRoleAudit = await cdp.eval(async () => {
         const sleep = ms => new Promise(r => setTimeout(r, ms));
         document.querySelector('[data-nav-tab="roster"]')?.click();
         await sleep(60);
@@ -8638,37 +8639,58 @@ async function main() {
         await sleep(70);
         document.querySelector('#sheetBody [data-action="set-player-stats-mode"][data-stats-mode="gamelog"]')?.click();
         await sleep(80);
-        const impactThJargon = document.querySelector(
-          '#sheetBody table.gamelog-table thead th [data-jargon="defensive_impact_score"]'
+        const lbRole = document.querySelector('#sheetBody table.gamelog-table')?.getAttribute('data-gamelog-role') || '';
+        const lbHeaders = Array.from(document.querySelectorAll('#sheetBody table.gamelog-table thead th')).map(th => th.textContent.trim());
+        const lbTrigger = document.querySelector('#sheetBody .gamelog-metric-trigger')?.textContent?.trim() || '';
+        document.getElementById('closeSheetBtn')?.click();
+        await sleep(50);
+
+        const lenoirBtn = Array.from(document.querySelectorAll('.player-row')).find(el =>
+          el.textContent.includes('Deommodore Lenoir')
         );
-        const impactHeaderInfo = document.querySelector(
-          '#sheetBody .gamelog-header-row [data-jargon="defensive_impact_score"]'
-        );
-        const triggerText = document.querySelector('#sheetBody .gamelog-metric-trigger')?.textContent?.trim() || '';
-        impactThJargon?.click();
-        await sleep(60);
-        const pop = document.getElementById('jargonPopover');
-        const popVisible = Boolean(pop && !pop.hidden);
-        const popText = pop?.textContent?.trim() || '';
-        if (pop && !pop.hidden) pop.hidden = true;
+        lenoirBtn?.click();
+        await sleep(80);
+        document.querySelector('[data-action="set-player-tab"][data-player-tab="stats"]')?.click();
+        await sleep(70);
+        const cb2026NoSavant = !document.querySelector('#sheetBody [data-savant-percentiles="true"]');
+        const cbRankPcts = document.querySelectorAll('#sheetBody [data-stat-percentile]').length;
+        const cbProfileNeutral = document.querySelectorAll('#sheetBody [data-profile-metric="true"]').length;
+        document.querySelector('#sheetBody [data-action="set-player-stats-mode"][data-stats-mode="gamelog"]')?.click();
+        await sleep(80);
+        const dbRole = document.querySelector('#sheetBody table.gamelog-table')?.getAttribute('data-gamelog-role') || '';
+        const dbHeaders = Array.from(document.querySelectorAll('#sheetBody table.gamelog-table thead th')).map(th => th.textContent.trim());
+        const dbTrigger = document.querySelector('#sheetBody .gamelog-metric-trigger')?.textContent?.trim() || '';
         document.getElementById('closeSheetBtn')?.click();
         await sleep(50);
         return {
           foundWarner: Boolean(warnerBtn),
-          hasImpactTableHeader: Boolean(impactThJargon),
-          hasImpactSparkInfo: Boolean(impactHeaderInfo),
-          triggerText,
-          popVisible,
-          popHasFormula: /Tackles/i.test(popText) && /Sacks/i.test(popText)
+          lbRole,
+          lbHeaders,
+          lbTrigger,
+          foundLenoir: Boolean(lenoirBtn),
+          cb2026NoSavant,
+          cbRankPcts,
+          cbProfileNeutral,
+          dbRole,
+          dbHeaders,
+          dbTrigger
         };
       });
       assert(
-        defImpactAudit.foundWarner &&
-          defImpactAudit.hasImpactTableHeader &&
-          defImpactAudit.hasImpactSparkInfo &&
-          defImpactAudit.popVisible &&
-          defImpactAudit.popHasFormula,
-        `Defensive Impact column + dotted jargon tooltip audit failed: ${JSON.stringify(defImpactAudit)}`
+        defRoleAudit.foundWarner &&
+          defRoleAudit.lbRole === 'lb' &&
+          defRoleAudit.lbHeaders.includes('Tkl') &&
+          !defRoleAudit.lbHeaders.includes('Impact') &&
+          /Tackles/i.test(defRoleAudit.lbTrigger) &&
+          defRoleAudit.foundLenoir &&
+          defRoleAudit.cb2026NoSavant &&
+          defRoleAudit.cbRankPcts >= 4 &&
+          defRoleAudit.dbRole === 'db' &&
+          defRoleAudit.dbHeaders.includes('C/T') &&
+          defRoleAudit.dbHeaders.includes('Rtg') &&
+          !defRoleAudit.dbHeaders.includes('Sck') &&
+          !defRoleAudit.dbHeaders.includes('Impact'),
+        `Position-specific defensive Game Log & unified 2026 Rank/%ile audit failed: ${JSON.stringify(defRoleAudit)}`
       );
 
       // 4. Compact 320px portrait & Light theme overflow audit on Moves, Free Agents & Snap Matrix
@@ -9445,7 +9467,7 @@ async function main() {
         document.querySelector('[data-action="set-cap-unit-filter"][data-cap-unit="ALL"]')?.click();
         await sleep(30);
 
-        // 5. Player Dossier: Savant Percentile Sliders + Career Passing Yards Arc + 1v1 VS Mode (with 2026 stats)
+        // 5. Player Dossier: Unified Rank/%ile Table (Zero Redundant Savant Card) + Career Passing Yards Arc + 1v1 VS Mode
         document.querySelector('[data-action="set-roster-sub"][data-roster-sub="roster"]')?.click();
         await sleep(50);
         const purdyRow = Array.from(document.querySelectorAll('.player-row')).find(el => el.textContent.includes('Brock Purdy'));
@@ -9453,7 +9475,12 @@ async function main() {
         await sleep(40);
         document.querySelector('[data-action="set-player-tab"][data-player-tab="stats"]')?.click();
         await sleep(40);
-        const hasSavantSliders = Boolean(document.querySelector('[data-savant-percentiles="true"]'));
+        const hasRedundantSavant = Boolean(document.querySelector('[data-savant-percentiles="true"]'));
+        const hasUnifiedRankPct = document.querySelectorAll('#sheetBody .player-stats-table [data-stat-percentile]').length >= 5;
+        const statsNoOverflow = Boolean(
+          document.getElementById('sheetBody') &&
+            document.getElementById('sheetBody').scrollWidth <= document.getElementById('sheetBody').clientWidth + 1
+        );
         document.querySelector('[data-action="set-player-stats-mode"][data-stats-mode="career"]')?.click();
         await sleep(40);
         const careerArcText = document.querySelector('[data-career-trajectory="true"]')?.textContent || '';
@@ -9491,7 +9518,9 @@ async function main() {
           pracKeyAtBottom,
           healthRankModalWorks,
           lbFilterExact,
-          hasSavantSliders,
+          hasRedundantSavant,
+          hasUnifiedRankPct,
+          statsNoOverflow,
           careerArcExact,
           vsHeroRendered,
           vsMetricsRendered
@@ -9522,7 +9551,7 @@ async function main() {
       assert(uxAudit.pracKeyAtBottom, `Practice pip key must render at bottom of injury table: ${JSON.stringify(uxAudit)}`);
       assert(uxAudit.healthRankModalWorks, `Clickable 32-team Health Rank modal (current week + season avg sort + cross-links) failed: ${JSON.stringify(uxAudit)}`);
       assert(uxAudit.lbFilterExact, `Cap Linebackers unit filter leaked non-LB players: ${JSON.stringify(uxAudit)}`);
-      assert(uxAudit.hasSavantSliders && uxAudit.careerArcExact && uxAudit.vsHeroRendered && uxAudit.vsMetricsRendered, `Player Savant Sliders / Career Arc / 1v1 VS Mode failed: ${JSON.stringify(uxAudit)}`);
+      assert(!uxAudit.hasRedundantSavant && uxAudit.hasUnifiedRankPct && uxAudit.statsNoOverflow && uxAudit.careerArcExact && uxAudit.vsHeroRendered && uxAudit.vsMetricsRendered, `Player Unified Rank/%ile / Career Arc / 1v1 VS Mode failed: ${JSON.stringify(uxAudit)}`);
       await cdp.assertNoOverflow('UX Overhaul Complete Interactive Suite at 390x844');
     });
 

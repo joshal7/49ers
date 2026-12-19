@@ -19,7 +19,8 @@ import { windDegreesToCompass, wmoCodeToShortCondition } from '../../src/config/
 import {
   aggregateEspnQbr2026,
   aggregateWeeklyNgsStats2026,
-  aggregateWeeklyPfrAdvStats2026
+  aggregateWeeklyPfrAdvStats2026,
+  computeNflPasserRating
 } from '../../src/engine/statsLeaderboardEngine.js';
 import { buildCombineIndexer } from './combineSpider.mjs';
 
@@ -486,6 +487,7 @@ export async function loadSharedNflversePlayerContext(seasonYear = 2026) {
   const weeklyPlayerLogsIndex = buildWeeklyPlayerLogsIndex({
     statsPlayerWeek: statsPlayerWeekCurrent,
     snapsCurrent,
+    pfrDefWeek: pfrDefWeekCurrent,
     gamesRows,
     seasonYear
   });
@@ -737,6 +739,7 @@ export function buildScheduleH2hByOpponentMap(
 export function buildWeeklyPlayerLogsIndex({
   statsPlayerWeek = [],
   snapsCurrent = [],
+  pfrDefWeek = [],
   gamesRows = [],
   seasonYear = 2026
 } = {}) {
@@ -831,6 +834,10 @@ export function buildWeeklyPlayerLogsIndex({
     setIfNonZero('pInt', r.passing_interceptions);
     setIfNonZero('pSck', r.sacks_suffered);
     setIfNonZero('pEpa', r.passing_epa, 2);
+    if (r.passing_cpoe !== '' && r.passing_cpoe != null && Number(r.attempts || 0) > 0) {
+      const cpoeVal = num(r.passing_cpoe, 2);
+      if (Number.isFinite(cpoeVal)) entry.cpoe = cpoeVal;
+    }
     setIfNonZero('rAtt', r.carries);
     setIfNonZero('rYds', r.rushing_yards);
     setIfNonZero('rTd', r.rushing_tds);
@@ -840,6 +847,11 @@ export function buildWeeklyPlayerLogsIndex({
     setIfNonZero('recYds', r.receiving_yards);
     setIfNonZero('recTd', r.receiving_tds);
     setIfNonZero('recEpa', r.receiving_epa, 2);
+    setIfNonZero('yac', r.receiving_yards_after_catch);
+    if (r.target_share !== '' && r.target_share != null) {
+      const tShr = num(Number(r.target_share) * 100, 1);
+      if (tShr > 0) entry.tShr = tShr;
+    }
     const totTkl = num(r.def_tackles_solo) + num(r.def_tackle_assists) + num(r.def_tackles_with_assist);
     if (totTkl !== 0) entry.tkl = totTkl;
     setIfNonZero('tfl', r.def_tackles_for_loss);
@@ -919,7 +931,54 @@ export function buildWeeklyPlayerLogsIndex({
     }
   }
 
-  return { statsByGsis, statsByName, snapsByPfr, snapsByName };
+  // 4. Index weekly PFR Defense (`advstats_week_def_{year}`) for per-game CB/S coverage & EDGE/IDL/LB pressures
+  const pfrDefByPfr = new Map();
+  const pfrDefByName = new Map();
+  let maxPfrDefWeek = 0;
+  const seasonYearStr = String(seasonYear);
+  for (const r of pfrDefWeek || []) {
+    if (!r) continue;
+    if (r.season != null && String(r.season) !== seasonYearStr) continue;
+    const gt = String(r.game_type || 'REG').toUpperCase();
+    if (gt !== 'REG' && gt !== 'POST') continue;
+    const wk = Number(r.week || 0);
+    if (wk <= 0) continue;
+    if (wk > maxPfrDefWeek) maxPfrDefWeek = wk;
+
+    const tm = normalizeAnyTeamAbbr(r.team || '') || String(r.team || '');
+    const cTgt = num(r.def_targets);
+    const cCmp = num(r.def_completions_allowed);
+    const cYds = num(r.def_yards_allowed);
+    const cTd = num(r.def_receiving_td_allowed);
+    const cInt = num(r.def_ints);
+    const prss = num(r.def_pressures);
+    const pfrObj = {
+      wk,
+      tm,
+      pfrD: 1,
+      ...(cTgt > 0 ? { cTgt } : {}),
+      ...(cCmp > 0 ? { cCmp } : {}),
+      ...(cYds !== 0 ? { cYds } : {}),
+      ...(cTd > 0 ? { cTd } : {}),
+      ...(cInt > 0 ? { cInt } : {}),
+      ...(cTgt > 0 ? { cRat: computeNflPasserRating(cCmp, cTgt, cYds, cTd, cInt) } : {}),
+      ...(prss > 0 ? { prss } : {})
+    };
+
+    const pfr = String(r.pfr_player_id || '').trim();
+    if (pfr) {
+      if (!pfrDefByPfr.has(pfr)) pfrDefByPfr.set(pfr, new Map());
+      pfrDefByPfr.get(pfr).set(wk, pfrObj);
+    }
+    const nk = normPlayerName(r.pfr_player_name || r.player);
+    if (nk) {
+      if (!pfrDefByName.has(nk)) pfrDefByName.set(nk, new Map());
+      pfrDefByName.get(nk).set(`${tm}:${wk}`, pfrObj);
+      if (!pfrDefByName.get(nk).has(String(wk))) pfrDefByName.get(nk).set(String(wk), pfrObj);
+    }
+  }
+
+  return { statsByGsis, statsByName, snapsByPfr, snapsByName, pfrDefByPfr, pfrDefByName, maxPfrDefWeek };
 }
 
 /**
@@ -989,6 +1048,47 @@ export function resolvePlayerWeeklyLog(
     if (!matchedTeam) {
       for (const [k, sObj] of nmSnap.entries()) {
         if (!k.includes(':')) applySnapEntry(sObj);
+      }
+    }
+  }
+
+  // Merge weekly PFR defense coverage & pressure fields (prefer exact PFR ID; fallback to team-matched name)
+  const applyPfrDefEntry = dObj => {
+    const wk = Number(dObj.wk);
+    const existing = byWeek.get(wk);
+    if (!existing) return;
+    existing.pfrD = 1;
+    if (dObj.cTgt) existing.cTgt = dObj.cTgt;
+    if (dObj.cCmp) existing.cCmp = dObj.cCmp;
+    if (dObj.cYds) existing.cYds = dObj.cYds;
+    if (dObj.cTd) existing.cTd = dObj.cTd;
+    if (dObj.cInt) existing.cInt = dObj.cInt;
+    if (dObj.cRat != null) existing.cRat = dObj.cRat;
+    if (dObj.prss) existing.prss = dObj.prss;
+  };
+  const pfrDefMap = (pfrId && weeklyIndex.pfrDefByPfr?.get(String(pfrId))) || null;
+  if (pfrDefMap) {
+    for (const dObj of pfrDefMap.values()) applyPfrDefEntry(dObj);
+  } else if (nk && weeklyIndex.pfrDefByName?.has(nk)) {
+    const nmDef = weeklyIndex.pfrDefByName.get(nk);
+    let matchedDefTeam = false;
+    for (const [k, dObj] of nmDef.entries()) {
+      if (k.includes(':') && k.startsWith(`${normTeam}:`)) {
+        applyPfrDefEntry(dObj);
+        matchedDefTeam = true;
+      }
+    }
+    if (!matchedDefTeam) {
+      for (const [k, dObj] of nmDef.entries()) {
+        if (!k.includes(':')) applyPfrDefEntry(dObj);
+      }
+    }
+  }
+  const maxPfrDefWk = Number(weeklyIndex.maxPfrDefWeek || 0);
+  if (maxPfrDefWk > 0) {
+    for (const w of byWeek.values()) {
+      if (Number(w.wk) <= maxPfrDefWk && (Number(w.dSn || 0) > 0 || Number(w.dPct || 0) > 0)) {
+        w.pfrD = 1;
       }
     }
   }

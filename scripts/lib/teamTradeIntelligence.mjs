@@ -1379,9 +1379,24 @@ function buildTieredRumorsForTeam({
   );
 
   const tradeNews = (rawStream || []).filter(item => {
+    // Option A — Honor Flash-Lite Semantic Triage: immediately exclude retrospective trade recaps & promos!
+    if (item?.aiTriage) {
+      if (item.aiTriage.isRetrospective || item.aiTriage.isPromoOrOffTopic) return false;
+      if (item.aiTriage.eventType === 'retrospective_recap' || item.aiTriage.eventType === 'promo_or_offtopic') {
+        return false;
+      }
+    }
     const title = String(item.title || '');
     const text = `${title} ${item.summary || ''}`;
     if (/\bmock draft\b/i.test(title)) return false;
+    // Also guard deterministic retrospective midseason trade recaps when offline
+    if (
+      /\b(?:acquir(?:ed|ing)|traded\s+for)\b[\s\S]{0,120}\b(?:midseason|earlier\s+this\s+season|in\s+\d+\s+games|with\s+\w+\s+games?\s+remaining|under\s+contract\s+through)\b/i.test(
+        text
+      )
+    ) {
+      return false;
+    }
     // Never let IR return designations, injury reports, or GM/coach extensions masquerade as Trade Rumors!
     if (
       /\b(?:designate[ds]?\s+[\s\S]{0,36}\s+(?:for|to)\s+return|practice\s+window|activated\s+from\s+(?:ir|injured\s+reserve)|placed\s+on\s+(?:ir|injured\s+reserve))\b/i.test(

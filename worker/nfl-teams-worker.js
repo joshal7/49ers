@@ -104,6 +104,22 @@ import {
   parseRotoWireInactivesHtml,
   parseEspnCoreEventRosterInactives
 } from '../src/engine/gameDayRosterEngine.js';
+import {
+  INACTIVES_RESPONSE_SCHEMA,
+  MAX_TRIAGE_BATCH_SIZE,
+  MAX_TRIAGE_TEXT_CHARS,
+  POWER_RANKINGS_FALLBACK_SCHEMA,
+  SEMANTIC_TRIAGE_SCHEMA_VERSION,
+  TRIAGE_RESPONSE_SCHEMA,
+  buildInactivesExtractionPrompt,
+  buildPowerRankingsFallbackPrompt,
+  buildSemanticTriageSystemPrompt,
+  buildSemanticTriageUserPrompt,
+  computeTriageItemHash,
+  normalizeInactivesExtraction,
+  safeParseFirstJson,
+  validateAndNormalizeTriageBatch
+} from '../src/engine/semanticTriageEngine.js';
 import { buildKeySyncCspHeader } from '../src/services/sharedApiKeyStore.js';
 
 const ALLOWED_SHORTENER_HOST_RE =
@@ -576,10 +592,13 @@ async function callGeminiSinglePass(
     userPrompt,
     thinkingLevel = 'XHIGH',
     jsonMode = false,
+    responseSchema = null,
     useGoogleSearch = true,
     pool = 'premier',
+    preferredModels = null,
     team = null,
-    maxOutputTokens = 2048
+    maxOutputTokens = 2048,
+    temperature = 0.18
   }
 ) {
   const apiKey = String(env.GEMINI_NFL_API_KEY || env.GEMINI_API_KEY || '').trim();
@@ -587,17 +606,37 @@ async function callGeminiSinglePass(
 
   const isPriorityTeam = team?.abbr === 'SF';
   const estTokens = estimateGeminiCallTokens(userPrompt, systemPrompt, maxOutputTokens);
-  const { state: quotaState, kvKey, catalogKvKey } = await loadAndRefreshWorkerQuotaState(env, apiKey);
+  // Keep latency-sensitive Pool 2 (`lite`) triage calls fast: never block them on a 24h Premier limit probe!
+  const { state: quotaState, kvKey, catalogKvKey } = await loadAndRefreshWorkerQuotaState(env, apiKey, {
+    probeLimits: pool !== 'lite'
+  });
 
   const attempted = new Set();
   let lastError = 'All Gemini cascade tiers exhausted or reserved';
   let stateDirty = false;
 
+  // Worker prefers 3.5-flash-lite first on Pool 2 (`lite`), while GitHub Actions prefers 3.1-flash-lite first,
+  // preventing CI-vs-Edge RPM contention across all 32 teams.
+  const basePoolModels = (() => {
+    const dynamicPool = quotaState.pools?.[pool] || [PRIMARY_GEMINI_REASONING_MODEL];
+    if (Array.isArray(preferredModels) && preferredModels.length > 0) {
+      const ordered = preferredModels.filter(m => dynamicPool.includes(m));
+      const rest = dynamicPool.filter(m => !ordered.includes(m));
+      return [...ordered, ...rest];
+    }
+    if (pool === 'lite') {
+      const edgePreferred = ['gemini-3.5-flash-lite', 'gemini-3.1-flash-lite'].filter(m =>
+        dynamicPool.includes(m)
+      );
+      const rest = dynamicPool.filter(m => !edgePreferred.includes(m));
+      return [...edgePreferred, ...rest];
+    }
+    return dynamicPool;
+  })();
+
   try {
     for (let step = 0; step < 6; step += 1) {
-      const poolList = (quotaState.pools?.[pool] || [PRIMARY_GEMINI_REASONING_MODEL]).filter(
-        m => !attempted.has(m)
-      );
+      const poolList = basePoolModels.filter(m => !attempted.has(m));
       if (poolList.length === 0) break;
 
       const slotRes = await withWorkerQuotaLock(async () => {
@@ -632,7 +671,10 @@ async function callGeminiSinglePass(
       let activeReservationId = slotRes.reservationId;
       attempted.add(model);
 
-      const primaryThinking = buildGeminiThinkingConfig(model, { preferredThinkingLevel: thinkingLevel });
+      const primaryThinking =
+        String(thinkingLevel || '').toUpperCase() === 'OMIT'
+          ? null
+          : buildGeminiThinkingConfig(model, { preferredThinkingLevel: thinkingLevel });
       const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`;
       const trySearchFirst = Boolean(
         useGoogleSearch && !jsonMode && isSearchGroundingAllowed(quotaState, Date.now())
@@ -647,6 +689,8 @@ async function callGeminiSinglePass(
       }
       if (primaryThinking?.thinkingLevel === 'XHIGH') {
         attempts.push({ withSearch: false, thinkingConfig: { thinkingLevel: 'HIGH' } });
+      } else if (pool === 'lite' && primaryThinking) {
+        attempts.push({ withSearch: false, thinkingConfig: null });
       }
 
       let searchFailedQuota = false;
@@ -654,9 +698,11 @@ async function callGeminiSinglePass(
         const { withSearch, thinkingConfig } = attempts[idx];
         const attemptTimeoutMs = withSearch
           ? 15000
-          : thinkingConfig?.thinkingLevel === 'XHIGH'
-            ? 55000
-            : 28000;
+          : pool === 'lite'
+            ? 12000
+            : thinkingConfig?.thinkingLevel === 'XHIGH'
+              ? 55000
+              : 28000;
         try {
           const res = await fetch(endpoint, {
             method: 'POST',
@@ -665,9 +711,10 @@ async function callGeminiSinglePass(
               systemInstruction: { parts: [{ text: systemPrompt }] },
               ...(withSearch ? { tools: [{ google_search: {} }] } : {}),
               generationConfig: {
-                temperature: 0.18,
+                temperature,
                 maxOutputTokens,
                 ...(jsonMode && !withSearch ? { responseMimeType: 'application/json' } : {}),
+                ...(jsonMode && !withSearch && responseSchema ? { responseSchema } : {}),
                 ...(thinkingConfig ? { thinkingConfig } : {})
               },
               contents: [{ role: 'user', parts: [{ text: String(userPrompt).slice(0, 24000) }] }]
@@ -2095,21 +2142,100 @@ export default {
             currentWeek: curWk
           });
           const byTeam = {};
+          let cbsParsedCount = 0;
+          let espnPanelParsedCount = 0;
           for (const club of Object.values(TEAM_REGISTRY)) {
+            const espnEntry = sharedPayloads.espnPanelRaw
+              ? parseEspnPanelArticle(
+                  sharedPayloads.espnPanelRaw.articleMeta,
+                  sharedPayloads.espnPanelRaw.storyHtml,
+                  club.abbr
+                )
+              : null;
+            const cbsEntry = parseCbsSportsHtml(sharedPayloads.cbsHtml, club.abbr);
+            if (espnEntry) espnPanelParsedCount += 1;
+            if (cbsEntry) cbsParsedCount += 1;
             byTeam[club.abbr] = [
               parseInpredictableHtml(sharedPayloads.inpredictableHtml, club.abbr),
               parseNfeloHtml(sharedPayloads.nfeloHtml, { seasonYear: seasonYr, teamAbbr: club.abbr }),
               parseRbsdmRatingsJson(sharedPayloads.rbsdmRatingsJson, sharedPayloads.rbsdmMetaJson, club.abbr),
               parseEspnFpiJson(sharedPayloads.espnFpiJson, club.abbr),
-              sharedPayloads.espnPanelRaw
-                ? parseEspnPanelArticle(
-                    sharedPayloads.espnPanelRaw.articleMeta,
-                    sharedPayloads.espnPanelRaw.storyHtml,
-                    club.abbr
-                  )
-                : null,
-              parseCbsSportsHtml(sharedPayloads.cbsHtml, club.abbr)
+              espnEntry,
+              cbsEntry
             ].filter(Boolean);
+          }
+
+          // Tier 2 Self-Healing Fallback (~2-4 Flash-Lite calls/week total across all 32 teams):
+          // Only fires when CBS or ESPN Panel HTML was fetched but a CMS redesign broke regex parsing (<28/32 teams).
+          const healPowerRankingsSource = async (srcId, srcLabel, rawHtml, srcUrl) => {
+            if (!rawHtml || rawHtml.length < 1500) return;
+            const kvHealKey = `pr:ai:v1:${srcId}:${seasonYr}:w${curWk}`;
+            let healed = null;
+            if (env?.SHARED_CACHE) {
+              try {
+                const rawCached = await env.SHARED_CACHE.get(kvHealKey);
+                if (rawCached) healed = JSON.parse(rawCached);
+              } catch {}
+            }
+            if (!healed && (env?.GEMINI_NFL_API_KEY || env?.GEMINI_API_KEY)) {
+              const gen = await callGeminiSinglePass(env, {
+                systemPrompt: 'Extract NFL team power rankings into strict JSON.',
+                userPrompt: buildPowerRankingsFallbackPrompt({ sourceName: srcLabel, rawHtml }),
+                thinkingLevel: 'NONE',
+                jsonMode: true,
+                responseSchema: POWER_RANKINGS_FALLBACK_SCHEMA,
+                useGoogleSearch: false,
+                pool: 'lite',
+                team,
+                maxOutputTokens: 2048,
+                temperature: 0.05
+              });
+              if (gen.ok && gen.rawText) {
+                const parsedAi = safeParseFirstJson(gen.rawText);
+                if (Array.isArray(parsedAi?.rankings) && parsedAi.rankings.length >= 24) {
+                  healed = parsedAi;
+                  if (env?.SHARED_CACHE) {
+                    const putP = env.SHARED_CACHE.put(kvHealKey, JSON.stringify(healed), {
+                      expirationTtl: 60 * 60 * 24 * 7
+                    }).catch(() => {});
+                    if (ctx && typeof ctx.waitUntil === 'function') ctx.waitUntil(putP);
+                  }
+                }
+              }
+            }
+            if (Array.isArray(healed?.rankings)) {
+              for (const r of healed.rankings) {
+                const abbr = normalizeAnyTeamAbbr(r?.teamAbbr || '');
+                const rankNum = Number(r?.rank);
+                if (!abbr || !byTeam[abbr] || !Number.isInteger(rankNum) || rankNum < 1 || rankNum > 32) continue;
+                if (byTeam[abbr].some(e => e?.id === srcId)) continue;
+                byTeam[abbr].push({
+                  id: srcId,
+                  name: srcLabel,
+                  rank: rankNum,
+                  url: srcUrl,
+                  blurb: String(r?.blurb || '').trim().slice(0, 140),
+                  weekLabel: String(healed.weekLabel || `Week ${curWk}`).trim(),
+                  selfHealedAi: true
+                });
+              }
+            }
+          };
+          if (cbsParsedCount < 28 && sharedPayloads.cbsHtml) {
+            await healPowerRankingsSource(
+              'cbs_sports',
+              'CBS Sports',
+              sharedPayloads.cbsHtml,
+              'https://www.cbssports.com/nfl/powerrankings/'
+            );
+          }
+          if (espnPanelParsedCount < 28 && sharedPayloads.espnPanelRaw?.storyHtml) {
+            await healPowerRankingsSource(
+              'espn_panel',
+              'ESPN Panel',
+              sharedPayloads.espnPanelRaw.storyHtml,
+              sharedPayloads.espnPanelRaw.articleMeta?.url || 'https://www.espn.com/nfl/story/_/page/NFLpowerrankings/'
+            );
           }
           leagueMap = {
             fetchedAt: new Date().toISOString(),
@@ -2950,7 +3076,210 @@ export default {
       return jsonResp({ ok: true, expanded }, 200, cors);
     }
 
-    // 5. Short-TTL Edge-Cached Game-Day Inactives (0 KV writes! Canonical Club RSS + RotoWire + ESPN Core Roster)
+    // 4c. Option A Live Semantic Triage Gatekeeper (`POST /api/triage-wire`, Pool 2 Flash-Lite, Edge+KV hash-cached)
+    if (request.method === 'POST' && url.pathname === '/api/triage-wire') {
+      const originHdr = String(request.headers.get('Origin') || '').trim();
+      const allowedOrigin =
+        !originHdr ||
+        /^https:\/\/(?:[a-z0-9-]+\.)?joshal\.com$/i.test(originHdr) ||
+        /^https:\/\/[a-z0-9-]+\.pages\.dev$/i.test(originHdr) ||
+        /^http:\/\/(?:localhost|127\.0\.0\.1)(?::\d+)?$/i.test(originHdr);
+      if (!allowedOrigin) {
+        return jsonResp({ ok: false, error: 'Origin not permitted' }, 403, cors);
+      }
+
+      let body = null;
+      try {
+        body = await request.json();
+      } catch {
+        return jsonResp({ ok: false, error: 'Invalid JSON payload' }, 400, cors);
+      }
+      const rawItems = Array.isArray(body?.items) ? body.items.slice(0, MAX_TRIAGE_BATCH_SIZE) : [];
+      if (rawItems.length === 0) {
+        return jsonResp({ ok: true, verdicts: {}, fromCacheCount: 0, classifiedCount: 0 }, 200, cors);
+      }
+
+      const targetAbbr = normalizeAnyTeamAbbr(body?.teamAbbr || '') || team.abbr;
+      const targetTeam = getTeamByAbbr(targetAbbr) || team;
+      const weekNum = Number(body?.week || 0) || null;
+      const gameState = String(body?.gameState || 'off_day').slice(0, 24);
+      const opponentName = String(body?.opponentName || '').slice(0, 48);
+      const currentDateIso = String(body?.currentDateIso || new Date().toISOString().slice(0, 10)).slice(0, 16);
+
+      const normalizedItems = [];
+      for (const it of rawItems) {
+        if (!it || typeof it !== 'object') continue;
+        const cleanItem = {
+          title: String(it.title || '').slice(0, 320),
+          fullText: String(it.fullText || '').slice(0, MAX_TRIAGE_TEXT_CHARS),
+          summary: String(it.summary || '').slice(0, 500),
+          source: String(it.source || it.author || '').slice(0, 80),
+          publishedAt: String(it.publishedAt || '').slice(0, 32),
+          _teamAbbr: targetTeam.abbr
+        };
+        const hash = computeTriageItemHash(targetTeam.abbr, cleanItem);
+        normalizedItems.push({ ...cleanItem, triageHash: hash });
+      }
+      if (normalizedItems.length === 0) {
+        return jsonResp({ ok: true, verdicts: {}, fromCacheCount: 0, classifiedCount: 0 }, 200, cors);
+      }
+
+      const verdicts = {};
+      const misses = [];
+      const edgeCache = typeof caches !== 'undefined' && caches?.default ? caches.default : null;
+
+      await Promise.all(
+        normalizedItems.map(async it => {
+          if (edgeCache) {
+            try {
+              const hit = await edgeCache.match(
+                new Request(`https://triage-cache.internal/v${SEMANTIC_TRIAGE_SCHEMA_VERSION}/${encodeURIComponent(it.triageHash)}`)
+              );
+              if (hit) {
+                const v = await hit.json();
+                if (v && Number(v.schemaVersion || 0) >= SEMANTIC_TRIAGE_SCHEMA_VERSION) {
+                  verdicts[it.triageHash] = v;
+                  return;
+                }
+              }
+            } catch {}
+          }
+          misses.push(it);
+        })
+      );
+
+      const kvMapKey = `triage:v${SEMANTIC_TRIAGE_SCHEMA_VERSION}:${targetTeam.abbr}`;
+      let kvMap = null;
+      const stillMissing = [];
+      if (misses.length > 0 && env?.SHARED_CACHE) {
+        try {
+          const rawKv = await env.SHARED_CACHE.get(kvMapKey);
+          if (rawKv) {
+            const parsedKv = JSON.parse(rawKv);
+            if (parsedKv && typeof parsedKv === 'object') kvMap = parsedKv;
+          }
+        } catch {}
+      }
+      for (const it of misses) {
+        const hitKv = kvMap?.[it.triageHash];
+        if (hitKv && Number(hitKv.schemaVersion || 0) >= SEMANTIC_TRIAGE_SCHEMA_VERSION) {
+          verdicts[it.triageHash] = hitKv;
+          if (edgeCache) {
+            const putEdge = edgeCache
+              .put(
+                new Request(`https://triage-cache.internal/v${SEMANTIC_TRIAGE_SCHEMA_VERSION}/${encodeURIComponent(it.triageHash)}`),
+                new Response(JSON.stringify(hitKv), {
+                  status: 200,
+                  headers: { 'Content-Type': 'application/json', 'Cache-Control': 'public, max-age=21600' }
+                })
+              )
+              .catch(() => {});
+            if (ctx && typeof ctx.waitUntil === 'function') ctx.waitUntil(putEdge);
+          }
+        } else {
+          stillMissing.push(it);
+        }
+      }
+
+      const fromCacheCount = Object.keys(verdicts).length;
+      let classifiedCount = 0;
+      let modelUsed = '';
+
+      if (stillMissing.length > 0) {
+        let rosterPlayers = [];
+        if (env?.ASSETS) {
+          try {
+            const rRes = await env.ASSETS.fetch(new Request(`${url.origin}/data/teams/${targetTeam.slug}/roster.json`));
+            if (rRes.ok) {
+              const rJson = await rRes.json();
+              rosterPlayers = [
+                ...(Array.isArray(rJson?.players) ? rJson.players : []),
+                ...(Array.isArray(rJson?.irReservePlayers) ? rJson.irReservePlayers : [])
+              ];
+            }
+          } catch {}
+        }
+
+        const gen = await callGeminiSinglePass(env, {
+          systemPrompt: buildSemanticTriageSystemPrompt(),
+          userPrompt: buildSemanticTriageUserPrompt({
+            teamAbbr: targetTeam.abbr,
+            teamName: targetTeam.fullName,
+            currentDateIso,
+            week: weekNum,
+            gameState,
+            opponentName,
+            rosterPlayers,
+            candidates: stillMissing
+          }),
+          thinkingLevel: 'NONE',
+          jsonMode: true,
+          responseSchema: TRIAGE_RESPONSE_SCHEMA,
+          useGoogleSearch: false,
+          pool: 'lite',
+          team: targetTeam,
+          maxOutputTokens: 2048,
+          temperature: 0.05
+        });
+
+        if (gen.ok && gen.rawText) {
+          modelUsed = gen.modelUsed || '';
+          const freshVerdicts = validateAndNormalizeTriageBatch(gen.rawText, {
+            teamAbbr: targetTeam.abbr,
+            rosterPlayers,
+            expectedHashes: stillMissing.map(i => i.triageHash),
+            modelUsed
+          });
+          const freshKeys = Object.keys(freshVerdicts);
+          classifiedCount = freshKeys.length;
+          if (freshKeys.length > 0) {
+            Object.assign(verdicts, freshVerdicts);
+            if (edgeCache) {
+              for (const [h, v] of Object.entries(freshVerdicts)) {
+                const putEdge = edgeCache
+                  .put(
+                    new Request(`https://triage-cache.internal/v${SEMANTIC_TRIAGE_SCHEMA_VERSION}/${encodeURIComponent(h)}`),
+                    new Response(JSON.stringify(v), {
+                      status: 200,
+                      headers: { 'Content-Type': 'application/json', 'Cache-Control': 'public, max-age=21600' }
+                    })
+                  )
+                  .catch(() => {});
+                if (ctx && typeof ctx.waitUntil === 'function') ctx.waitUntil(putEdge);
+              }
+            }
+            if (env?.SHARED_CACHE) {
+              const nextMap = { ...(kvMap || {}), ...freshVerdicts };
+              const entries = Object.entries(nextMap)
+                .sort((a, b) => Date.parse(b[1]?.classifiedAt || 0) - Date.parse(a[1]?.classifiedAt || 0))
+                .slice(0, 160);
+              const prunedMap = Object.fromEntries(entries);
+              const putKv = env.SHARED_CACHE.put(kvMapKey, JSON.stringify(prunedMap), {
+                expirationTtl: 60 * 60 * 72
+              }).catch(() => {});
+              if (ctx && typeof ctx.waitUntil === 'function') ctx.waitUntil(putKv);
+              else await putKv;
+            }
+          }
+        }
+      }
+
+      return jsonResp(
+        {
+          ok: true,
+          teamAbbr: targetTeam.abbr,
+          verdicts,
+          fromCacheCount,
+          classifiedCount,
+          modelUsed
+        },
+        200,
+        cors,
+        { 'Cache-Control': 'no-store' }
+      );
+    }
+
+    // 5. Short-TTL Edge-Cached Game-Day Inactives (0 KV writes on hit! Canonical Club RSS + Flash-Lite HTML Extractor + RotoWire + ESPN Core Roster)
     if (request.method === 'GET' && url.pathname === '/api/gameday-inactives') {
       return handleCachedEdgeGet(request, team.abbr, 90, async () => {
         const teamsParam = String(url.searchParams.get('teams') || team.abbr)
@@ -3006,6 +3335,7 @@ export default {
         });
 
         const clubParsedByTeam = {};
+        const clubRawHtmlByTeam = {};
         await Promise.all(
           targetTeams.map(async abbr => {
             const disc = discoveredByTeam[abbr];
@@ -3020,6 +3350,7 @@ export default {
             } catch {}
             const parseSource = artHtml || disc.inlineHtml || disc.description || '';
             if (!parseSource) return;
+            clubRawHtmlByTeam[abbr] = parseSource;
             const tCfg = abbr === primaryAbbr ? primaryTeam : oppTeam;
             const parsed = parseOfficialClubInactivesArticle(parseSource, [], {
               week,
@@ -3031,6 +3362,100 @@ export default {
             }
           })
         );
+
+        // Tier 2 Game-Day Inactives Semantic Extractor (<=16-32 Flash-Lite calls/week across all 32 teams, 6h KV cache):
+        // Runs ONLY when an official club inactives article was fetched AND deterministic HTML scraping returned
+        // abnormal counts (<5 or >8 inactives) or missed dual-team opponent lists!
+        const primaryDetCount = clubParsedByTeam[primaryAbbr]?.inactives?.length || 0;
+        const oppDetCount = oppAbbr ? clubParsedByTeam[oppAbbr]?.inactives?.length || 0 : 6;
+        const rawClubArt = clubRawHtmlByTeam[primaryAbbr] || (oppAbbr ? clubRawHtmlByTeam[oppAbbr] : '') || '';
+        const needsAiInactivesAssist =
+          Boolean(rawClubArt && rawClubArt.length >= 250) &&
+          (primaryDetCount < 5 || primaryDetCount > 8 || (oppAbbr && (oppDetCount < 5 || oppDetCount > 8)));
+
+        if (needsAiInactivesAssist && (env?.GEMINI_NFL_API_KEY || env?.GEMINI_API_KEY)) {
+          const gameKey = gameId || `${primaryAbbr}_${oppAbbr || 'opp'}_w${week || 0}`;
+          const kvInactKey = `inactives:ai:v1:${gameKey}`;
+          let aiInact = null;
+          if (env?.SHARED_CACHE) {
+            try {
+              const rawCached = await env.SHARED_CACHE.get(kvInactKey);
+              if (rawCached) aiInact = JSON.parse(rawCached);
+            } catch {}
+          }
+          if (!aiInact) {
+            const loadRoster = async tCfg => {
+              if (!env?.ASSETS || !tCfg?.slug) return [];
+              try {
+                const r = await env.ASSETS.fetch(new Request(`${url.origin}/data/teams/${tCfg.slug}/roster.json`));
+                if (!r.ok) return [];
+                const j = await r.json();
+                return Array.isArray(j?.players) ? j.players : [];
+              } catch {
+                return [];
+              }
+            };
+            const [primRoster, oppRoster] = await Promise.all([loadRoster(primaryTeam), loadRoster(oppTeam)]);
+            const gen = await callGeminiSinglePass(env, {
+              systemPrompt: 'Extract official NFL game-day inactives into strict JSON.',
+              userPrompt: buildInactivesExtractionPrompt({
+                teamAbbr: primaryAbbr,
+                teamName: primaryTeam?.fullName || primaryAbbr,
+                oppAbbr,
+                oppName: oppTeam?.fullName || oppName,
+                week,
+                rawArticleText: rawClubArt,
+                teamRoster: primRoster,
+                oppRoster
+              }),
+              thinkingLevel: 'NONE',
+              jsonMode: true,
+              responseSchema: INACTIVES_RESPONSE_SCHEMA,
+              useGoogleSearch: false,
+              pool: 'lite',
+              team: primaryTeam,
+              maxOutputTokens: 1024,
+              temperature: 0.05
+            });
+            if (gen.ok && gen.rawText) {
+              const normalized = normalizeInactivesExtraction(gen.rawText, {
+                teamRoster: primRoster,
+                oppRoster
+              });
+              if (normalized && (normalized.teamInactives.length >= 3 || normalized.oppInactives.length >= 3)) {
+                aiInact = normalized;
+                if (env?.SHARED_CACHE) {
+                  const putInact = env.SHARED_CACHE.put(kvInactKey, JSON.stringify(aiInact), {
+                    expirationTtl: 60 * 60 * 6
+                  }).catch(() => {});
+                  if (ctx && typeof ctx.waitUntil === 'function') ctx.waitUntil(putInact);
+                }
+              }
+            }
+          }
+          if (aiInact) {
+            if (aiInact.teamInactives?.length >= 3 && (primaryDetCount < 5 || primaryDetCount > 8)) {
+              clubParsedByTeam[primaryAbbr] = {
+                officialPosted: true,
+                inactives: aiInact.teamInactives,
+                activeNames: aiInact.teamActiveNames || [],
+                emergencyQbKeys: new Set(
+                  (aiInact.teamEmergencyQbs || []).map(nm => String(nm || '').toLowerCase().replace(/[^a-z0-9]/g, ''))
+                )
+              };
+            }
+            if (oppAbbr && aiInact.oppInactives?.length >= 3 && (oppDetCount < 5 || oppDetCount > 8)) {
+              clubParsedByTeam[oppAbbr] = {
+                officialPosted: true,
+                inactives: aiInact.oppInactives,
+                activeNames: aiInact.oppActiveNames || [],
+                emergencyQbKeys: new Set(
+                  (aiInact.oppEmergencyQbs || []).map(nm => String(nm || '').toLowerCase().replace(/[^a-z0-9]/g, ''))
+                )
+              };
+            }
+          }
+        }
 
         const normKeyForEmQb = nm =>
           String(nm || '')

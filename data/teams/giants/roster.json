@@ -58223,7 +58223,9 @@
           "tkl": 3,
           "qbh": 1,
           "dSn": 53,
-          "dPct": 91
+          "dPct": 91,
+          "pfrD": 1,
+          "prss": 1
         },
         {
           "wk": 2,
@@ -58238,7 +58240,9 @@
           "sck": 1,
           "qbh": 1,
           "dSn": 55,
-          "dPct": 89
+          "dPct": 89,
+          "pfrD": 1,
+          "prss": 1
         },
         {
           "wk": 3,
@@ -58251,7 +58255,8 @@
           "dSn": 58,
           "dPct": 97,
           "sSn": 1,
-          "sPct": 4
+          "sPct": 4,
+          "pfrD": 1
         },
         {
           "wk": 4,
@@ -58264,7 +58269,9 @@
           "tkl": 3,
           "qbh": 3,
           "dSn": 64,
-          "dPct": 97
+          "dPct": 97,
+          "pfrD": 1,
+          "prss": 4
         },
         {
           "wk": 5,
@@ -58280,7 +58287,13 @@
           "sck": 1,
           "qbh": 1,
           "dSn": 54,
-          "dPct": 87
+          "dPct": 87,
+          "pfrD": 1,
+          "cTgt": 1,
+          "cCmp": 1,
+          "cYds": 15,
+          "cRat": 118.8,
+          "prss": 1
         },
         {
           "wk": 6,
@@ -58292,7 +58305,9 @@
           "gid": "401873000",
           "qbh": 1,
           "dSn": 47,
-          "dPct": 65
+          "dPct": 65,
+          "pfrD": 1,
+          "prss": 2
         },
         {
           "wk": 7,
@@ -58304,7 +58319,13 @@
           "gid": "401873016",
           "tkl": 4,
           "dSn": 57,
-          "dPct": 93
+          "dPct": 93,
+          "pfrD": 1,
+          "cTgt": 1,
+          "cCmp": 1,
+          "cYds": 2,
+          "cRat": 79.2,
+          "prss": 1
         },
         {
           "wk": 9,
@@ -58317,7 +58338,8 @@
           "gid": "401873044",
           "tkl": 1,
           "dSn": 53,
-          "dPct": 76
+          "dPct": 76,
+          "pfrD": 1
         },
         {
           "wk": 10,
@@ -58332,7 +58354,9 @@
           "tfl": 1,
           "qbh": 1,
           "dSn": 62,
-          "dPct": 90
+          "dPct": 90,
+          "pfrD": 1,
+          "prss": 1
         },
         {
           "wk": 11,
@@ -58347,7 +58371,9 @@
           "sck": 2,
           "qbh": 5,
           "dSn": 55,
-          "dPct": 76
+          "dPct": 76,
+          "pfrD": 1,
+          "prss": 5
         },
         {
           "wk": 12,
@@ -58360,7 +58386,13 @@
           "tkl": 4,
           "qbh": 1,
           "dSn": 51,
-          "dPct": 80
+          "dPct": 80,
+          "pfrD": 1,
+          "cTgt": 2,
+          "cCmp": 1,
+          "cYds": -8,
+          "cRat": 56.3,
+          "prss": 1
         }
       ],
       "careerSeasons": [
@@ -58947,20 +58979,6 @@
                 "posAvgDisplay": "4",
                 "scope": "player",
                 "leaderboardKey": "LB:pfr_pressures"
-              },
-              {
-                "key": "def_snap_pct",
-                "label": "Defensive Snap Share %",
-                "group": "Tackling Reliability, Blitz & Snaps",
-                "value": 85.5,
-                "displayValue": "85.5%",
-                "rank": 42,
-                "totalPeers": 119,
-                "qualified": false,
-                "higherIsBetter": true,
-                "posAvgDisplay": "58.3%",
-                "scope": "player",
-                "leaderboardKey": "LB:def_snap_pct"
               }
             ]
           }
@@ -60105,7 +60123,8 @@
           "dSn": 1,
           "dPct": 2,
           "sSn": 7,
-          "sPct": 37
+          "sPct": 37,
+          "pfrD": 1
         },
         {
           "wk": 2,
@@ -60119,7 +60138,12 @@
           "dSn": 1,
           "dPct": 2,
           "sSn": 6,
-          "sPct": 25
+          "sPct": 25,
+          "pfrD": 1,
+          "cTgt": 1,
+          "cCmp": 1,
+          "cYds": 19,
+          "cRat": 118.8
         },
         {
           "wk": 3,
@@ -60133,7 +60157,12 @@
           "dSn": 16,
           "dPct": 27,
           "sSn": 7,
-          "sPct": 30
+          "sPct": 30,
+          "pfrD": 1,
+          "cTgt": 2,
+          "cCmp": 2,
+          "cYds": 22,
+          "cRat": 112.5
         },
         {
           "wk": 5,
@@ -60148,7 +60177,12 @@
           "dSn": 29,
           "dPct": 47,
           "sSn": 11,
-          "sPct": 33
+          "sPct": 33,
+          "pfrD": 1,
+          "cTgt": 2,
+          "cCmp": 1,
+          "cYds": 1,
+          "cRat": 56.3
         },
         {
           "wk": 6,
@@ -60162,7 +60196,12 @@
           "dSn": 29,
           "dPct": 40,
           "sSn": 11,
-          "sPct": 31
+          "sPct": 31,
+          "pfrD": 1,
+          "cTgt": 3,
+          "cCmp": 3,
+          "cYds": 21,
+          "cRat": 95.8
         },
         {
           "wk": 7,
@@ -60174,7 +60213,12 @@
           "gid": "401873016",
           "tkl": 7,
           "dSn": 61,
-          "dPct": 100
+          "dPct": 100,
+          "pfrD": 1,
+          "cTgt": 2,
+          "cCmp": 1,
+          "cYds": 12,
+          "cRat": 68.8
         },
         {
           "wk": 9,
@@ -60190,7 +60234,12 @@
           "dSn": 47,
           "dPct": 67,
           "sSn": 5,
-          "sPct": 17
+          "sPct": 17,
+          "pfrD": 1,
+          "cTgt": 3,
+          "cCmp": 1,
+          "cYds": 20,
+          "cRat": 57.6
         },
         {
           "wk": 10,
@@ -60207,7 +60256,13 @@
           "dSn": 54,
           "dPct": 78,
           "sSn": 4,
-          "sPct": 15
+          "sPct": 15,
+          "pfrD": 1,
+          "cTgt": 6,
+          "cCmp": 3,
+          "cYds": 11,
+          "cInt": 1,
+          "cRat": 16.7
         },
         {
           "wk": 11,
@@ -60222,7 +60277,12 @@
           "dSn": 72,
           "dPct": 100,
           "sSn": 2,
-          "sPct": 7
+          "sPct": 7,
+          "pfrD": 1,
+          "cTgt": 6,
+          "cCmp": 3,
+          "cYds": 58,
+          "cRat": 84
         },
         {
           "wk": 12,
@@ -60235,7 +60295,12 @@
           "tkl": 9,
           "pd": 3,
           "dSn": 64,
-          "dPct": 100
+          "dPct": 100,
+          "pfrD": 1,
+          "cTgt": 7,
+          "cCmp": 4,
+          "cYds": 40,
+          "cRat": 73.5
         },
         {
           "wk": 13,
@@ -60248,7 +60313,13 @@
           "tkl": 8,
           "pd": 1,
           "dSn": 67,
-          "dPct": 99
+          "dPct": 99,
+          "pfrD": 1,
+          "cTgt": 3,
+          "cCmp": 2,
+          "cYds": 8,
+          "cTd": 2,
+          "cRat": 109.7
         }
       ],
       "careerSeasons": [
@@ -60799,7 +60870,8 @@
                 "higherIsBetter": true,
                 "posAvgDisplay": "10.2 yds",
                 "scope": "player",
-                "leaderboardKey": "S:pfr_dadot"
+                "leaderboardKey": "S:pfr_dadot",
+                "isProfileMetric": true
               },
               {
                 "key": "def_tfl",
@@ -60842,20 +60914,6 @@
                 "posAvgDisplay": "1",
                 "scope": "player",
                 "leaderboardKey": "S:pfr_pressures"
-              },
-              {
-                "key": "def_snap_pct",
-                "label": "Defensive Snap Share %",
-                "group": "Box Disruption, Tackling & Snaps",
-                "value": 60.2,
-                "displayValue": "60.2%",
-                "rank": 70,
-                "totalPeers": 125,
-                "qualified": true,
-                "higherIsBetter": true,
-                "posAvgDisplay": "62.8%",
-                "scope": "player",
-                "leaderboardKey": "S:def_snap_pct"
               }
             ]
           }
@@ -61144,7 +61202,14 @@
           "dSn": 58,
           "dPct": 100,
           "sSn": 3,
-          "sPct": 16
+          "sPct": 16,
+          "pfrD": 1,
+          "cTgt": 3,
+          "cCmp": 3,
+          "cYds": 20,
+          "cTd": 1,
+          "cRat": 134,
+          "prss": 1
         },
         {
           "wk": 2,
@@ -61158,7 +61223,12 @@
           "dSn": 59,
           "dPct": 95,
           "sSn": 6,
-          "sPct": 25
+          "sPct": 25,
+          "pfrD": 1,
+          "cTgt": 1,
+          "cCmp": 1,
+          "cYds": 4,
+          "cRat": 83.3
         },
         {
           "wk": 3,
@@ -61174,7 +61244,12 @@
           "dSn": 60,
           "dPct": 100,
           "sSn": 6,
-          "sPct": 26
+          "sPct": 26,
+          "pfrD": 1,
+          "cTgt": 4,
+          "cCmp": 3,
+          "cYds": 13,
+          "cRat": 78.1
         },
         {
           "wk": 4,
@@ -61191,7 +61266,14 @@
           "dSn": 66,
           "dPct": 100,
           "sSn": 3,
-          "sPct": 10
+          "sPct": 10,
+          "pfrD": 1,
+          "cTgt": 7,
+          "cCmp": 7,
+          "cYds": 28,
+          "cInt": 1,
+          "cRat": 43.8,
+          "prss": 1
         },
         {
           "wk": 5,
@@ -61209,7 +61291,13 @@
           "dSn": 62,
           "dPct": 100,
           "sSn": 2,
-          "sPct": 6
+          "sPct": 6,
+          "pfrD": 1,
+          "cTgt": 2,
+          "cCmp": 2,
+          "cYds": 19,
+          "cRat": 106.3,
+          "prss": 1
         },
         {
           "wk": 6,
@@ -61223,7 +61311,12 @@
           "dSn": 72,
           "dPct": 100,
           "sSn": 5,
-          "sPct": 14
+          "sPct": 14,
+          "pfrD": 1,
+          "cTgt": 5,
+          "cCmp": 3,
+          "cYds": 7,
+          "cRat": 64.6
         },
         {
           "wk": 7,
@@ -61239,7 +61332,13 @@
           "dSn": 61,
           "dPct": 100,
           "sSn": 4,
-          "sPct": 14
+          "sPct": 14,
+          "pfrD": 1,
+          "cTgt": 4,
+          "cCmp": 3,
+          "cYds": 15,
+          "cRat": 80.2,
+          "prss": 2
         },
         {
           "wk": 9,
@@ -61257,7 +61356,13 @@
           "dSn": 70,
           "dPct": 100,
           "sSn": 6,
-          "sPct": 20
+          "sPct": 20,
+          "pfrD": 1,
+          "cTgt": 7,
+          "cCmp": 5,
+          "cYds": 30,
+          "cRat": 79.5,
+          "prss": 3
         },
         {
           "wk": 10,
@@ -61272,7 +61377,12 @@
           "dSn": 69,
           "dPct": 100,
           "sSn": 4,
-          "sPct": 15
+          "sPct": 15,
+          "pfrD": 1,
+          "cTgt": 4,
+          "cCmp": 4,
+          "cYds": 21,
+          "cRat": 88.5
         },
         {
           "wk": 11,
@@ -61288,7 +61398,13 @@
           "dSn": 72,
           "dPct": 100,
           "sSn": 2,
-          "sPct": 7
+          "sPct": 7,
+          "pfrD": 1,
+          "cTgt": 4,
+          "cCmp": 4,
+          "cYds": 21,
+          "cRat": 88.5,
+          "prss": 2
         },
         {
           "wk": 12,
@@ -61302,7 +61418,12 @@
           "dSn": 64,
           "dPct": 100,
           "sSn": 3,
-          "sPct": 9
+          "sPct": 9,
+          "pfrD": 1,
+          "cTgt": 1,
+          "cCmp": 1,
+          "cYds": 30,
+          "cRat": 118.8
         },
         {
           "wk": 13,
@@ -61318,7 +61439,13 @@
           "dSn": 68,
           "dPct": 100,
           "sSn": 1,
-          "sPct": 4
+          "sPct": 4,
+          "pfrD": 1,
+          "cTgt": 4,
+          "cCmp": 2,
+          "cYds": 15,
+          "cTd": 1,
+          "cRat": 99
         }
       ],
       "careerSeasons": [
@@ -61744,20 +61871,6 @@
                 "posAvgDisplay": "4",
                 "scope": "player",
                 "leaderboardKey": "LB:pfr_pressures"
-              },
-              {
-                "key": "def_snap_pct",
-                "label": "Defensive Snap Share %",
-                "group": "Tackling Reliability, Blitz & Snaps",
-                "value": 99.6,
-                "displayValue": "99.6%",
-                "rank": 4,
-                "totalPeers": 119,
-                "qualified": true,
-                "higherIsBetter": true,
-                "posAvgDisplay": "58.3%",
-                "scope": "player",
-                "leaderboardKey": "LB:def_snap_pct"
               }
             ]
           }
@@ -62701,7 +62814,8 @@
           "dSn": 18,
           "dPct": 25,
           "sSn": 8,
-          "sPct": 23
+          "sPct": 23,
+          "pfrD": 1
         },
         {
           "wk": 7,
@@ -62715,7 +62829,8 @@
           "dSn": 24,
           "dPct": 39,
           "sSn": 4,
-          "sPct": 14
+          "sPct": 14,
+          "pfrD": 1
         },
         {
           "wk": 9,
@@ -62730,7 +62845,8 @@
           "dSn": 21,
           "dPct": 30,
           "sSn": 2,
-          "sPct": 7
+          "sPct": 7,
+          "pfrD": 1
         },
         {
           "wk": 10,
@@ -62745,7 +62861,8 @@
           "dSn": 23,
           "dPct": 33,
           "sSn": 4,
-          "sPct": 15
+          "sPct": 15,
+          "pfrD": 1
         },
         {
           "wk": 11,
@@ -62758,7 +62875,8 @@
           "dSn": 22,
           "dPct": 31,
           "sSn": 4,
-          "sPct": 14
+          "sPct": 14,
+          "pfrD": 1
         },
         {
           "wk": 12,
@@ -62772,7 +62890,8 @@
           "dSn": 36,
           "dPct": 56,
           "sSn": 7,
-          "sPct": 21
+          "sPct": 21,
+          "pfrD": 1
         },
         {
           "wk": 13,
@@ -62786,7 +62905,12 @@
           "dSn": 30,
           "dPct": 44,
           "sSn": 6,
-          "sPct": 23
+          "sPct": 23,
+          "pfrD": 1,
+          "cTgt": 1,
+          "cCmp": 1,
+          "cYds": 4,
+          "cRat": 83.3
         }
       ],
       "careerSeasons": [
@@ -63191,20 +63315,6 @@
                 "posAvgDisplay": "5.5%",
                 "scope": "player",
                 "leaderboardKey": "IDL:pfr_mtkl_pct"
-              },
-              {
-                "key": "def_snap_pct",
-                "label": "Defensive Snap Share %",
-                "group": "Havoc, Tackling Precision & Snaps",
-                "value": 36.9,
-                "displayValue": "36.9%",
-                "rank": 90,
-                "totalPeers": 113,
-                "qualified": true,
-                "higherIsBetter": true,
-                "posAvgDisplay": "49.1%",
-                "scope": "player",
-                "leaderboardKey": "IDL:def_snap_pct"
               }
             ]
           }
@@ -63362,7 +63472,8 @@
           "oSn": 2,
           "oPct": 3,
           "sSn": 3,
-          "sPct": 10
+          "sPct": 10,
+          "tShr": 3.4
         }
       ],
       "careerSeasons": [
@@ -63941,7 +64052,8 @@
                 "higherIsBetter": true,
                 "posAvgDisplay": "11.0 yds",
                 "scope": "player",
-                "leaderboardKey": "WR:adot"
+                "leaderboardKey": "WR:adot",
+                "isProfileMetric": true
               },
               {
                 "key": "wopr",
@@ -64158,7 +64270,8 @@
           "dSn": 49,
           "dPct": 84,
           "sSn": 3,
-          "sPct": 16
+          "sPct": 16,
+          "pfrD": 1
         },
         {
           "wk": 2,
@@ -64173,7 +64286,9 @@
           "dSn": 42,
           "dPct": 68,
           "sSn": 5,
-          "sPct": 21
+          "sPct": 21,
+          "pfrD": 1,
+          "prss": 2
         },
         {
           "wk": 3,
@@ -64185,7 +64300,9 @@
           "gid": "401872956",
           "qbh": 1,
           "dSn": 25,
-          "dPct": 42
+          "dPct": 42,
+          "pfrD": 1,
+          "prss": 3
         }
       ],
       "careerSeasons": [
@@ -64800,20 +64917,6 @@
                 "posAvgDisplay": "4",
                 "scope": "player",
                 "leaderboardKey": "LB:pfr_pressures"
-              },
-              {
-                "key": "def_snap_pct",
-                "label": "Defensive Snap Share %",
-                "group": "Tackling Reliability, Blitz & Snaps",
-                "value": 64.7,
-                "displayValue": "64.7%",
-                "rank": 60,
-                "totalPeers": 119,
-                "qualified": false,
-                "higherIsBetter": true,
-                "posAvgDisplay": "58.3%",
-                "scope": "player",
-                "leaderboardKey": "LB:def_snap_pct"
               }
             ]
           }
@@ -66504,7 +66607,9 @@
           "recYds": 19,
           "recEpa": -1.05,
           "oSn": 34,
-          "oPct": 59
+          "oPct": 59,
+          "tShr": 12.5,
+          "yac": 23
         },
         {
           "wk": 3,
@@ -66522,7 +66627,9 @@
           "recYds": 40,
           "recEpa": 1.49,
           "oSn": 49,
-          "oPct": 77
+          "oPct": 77,
+          "tShr": 19,
+          "yac": 10
         },
         {
           "wk": 4,
@@ -66540,7 +66647,9 @@
           "recYds": 8,
           "recEpa": 0.78,
           "oSn": 43,
-          "oPct": 64
+          "oPct": 64,
+          "tShr": 3.4,
+          "yac": 6
         },
         {
           "wk": 5,
@@ -66559,7 +66668,9 @@
           "recYds": 12,
           "recEpa": 1.02,
           "oSn": 56,
-          "oPct": 63
+          "oPct": 63,
+          "tShr": 5.8,
+          "yac": 15
         },
         {
           "wk": 6,
@@ -66589,7 +66700,9 @@
           "recYds": -3,
           "recEpa": -1.05,
           "oSn": 37,
-          "oPct": 56
+          "oPct": 56,
+          "tShr": 3.7,
+          "yac": 2
         },
         {
           "wk": 10,
@@ -66609,7 +66722,9 @@
           "recYds": 44,
           "recEpa": 1.14,
           "oSn": 58,
-          "oPct": 89
+          "oPct": 89,
+          "tShr": 11.8,
+          "yac": 39
         },
         {
           "wk": 11,
@@ -66627,7 +66742,9 @@
           "recYds": 14,
           "recEpa": -3.3,
           "oSn": 59,
-          "oPct": 84
+          "oPct": 84,
+          "tShr": 18.4,
+          "yac": 17
         },
         {
           "wk": 12,
@@ -66645,7 +66762,9 @@
           "recYds": 10,
           "recEpa": 0.06,
           "oSn": 30,
-          "oPct": 54
+          "oPct": 54,
+          "tShr": 4.5,
+          "yac": 5
         }
       ],
       "careerSeasons": [
@@ -67194,7 +67313,8 @@
                 "higherIsBetter": true,
                 "posAvgDisplay": "24.4%",
                 "scope": "player",
-                "leaderboardKey": "RB:ngs_8box_pct"
+                "leaderboardKey": "RB:ngs_8box_pct",
+                "isProfileMetric": true
               }
             ]
           },
@@ -67799,20 +67919,6 @@
                 "posAvgDisplay": "1",
                 "scope": "player",
                 "leaderboardKey": "LB:def_ff"
-              },
-              {
-                "key": "def_snap_pct",
-                "label": "Defensive Snap Share %",
-                "group": "Tackling Reliability, Blitz & Snaps",
-                "value": 0,
-                "displayValue": "0.0%",
-                "rank": 119,
-                "totalPeers": 119,
-                "qualified": false,
-                "higherIsBetter": true,
-                "posAvgDisplay": "58.3%",
-                "scope": "player",
-                "leaderboardKey": "LB:def_snap_pct"
               }
             ]
           }
@@ -67957,7 +68063,8 @@
           "oSn": 20,
           "oPct": 26,
           "sSn": 14,
-          "sPct": 40
+          "sPct": 40,
+          "tShr": 7
         },
         {
           "wk": 7,
@@ -68596,7 +68703,8 @@
                 "higherIsBetter": true,
                 "posAvgDisplay": "11.0 yds",
                 "scope": "player",
-                "leaderboardKey": "WR:adot"
+                "leaderboardKey": "WR:adot",
+                "isProfileMetric": true
               },
               {
                 "key": "wopr",
@@ -68785,7 +68893,8 @@
           "dSn": 28,
           "dPct": 48,
           "sSn": 13,
-          "sPct": 68
+          "sPct": 68,
+          "pfrD": 1
         },
         {
           "wk": 2,
@@ -68799,7 +68908,8 @@
           "dSn": 39,
           "dPct": 63,
           "sSn": 10,
-          "sPct": 42
+          "sPct": 42,
+          "pfrD": 1
         },
         {
           "wk": 3,
@@ -68813,7 +68923,8 @@
           "dSn": 35,
           "dPct": 58,
           "sSn": 13,
-          "sPct": 57
+          "sPct": 57,
+          "pfrD": 1
         },
         {
           "wk": 4,
@@ -68827,7 +68938,8 @@
           "dSn": 25,
           "dPct": 38,
           "sSn": 12,
-          "sPct": 41
+          "sPct": 41,
+          "pfrD": 1
         }
       ],
       "careerSeasons": [
@@ -69434,20 +69546,6 @@
                 "posAvgDisplay": "1",
                 "scope": "player",
                 "leaderboardKey": "EDGE:def_pd"
-              },
-              {
-                "key": "def_snap_pct",
-                "label": "Defensive Snap Share %",
-                "group": "Tackling Precision, Disruption & Snaps",
-                "value": 51.7,
-                "displayValue": "51.7%",
-                "rank": 85,
-                "totalPeers": 165,
-                "qualified": false,
-                "higherIsBetter": true,
-                "posAvgDisplay": "50.0%",
-                "scope": "player",
-                "leaderboardKey": "EDGE:def_snap_pct"
               }
             ]
           }
@@ -69732,7 +69830,9 @@
           "oSn": 19,
           "oPct": 27,
           "sSn": 12,
-          "sPct": 41
+          "sPct": 41,
+          "tShr": 2.6,
+          "yac": 3
         },
         {
           "wk": 12,
@@ -70352,20 +70452,6 @@
                 "leaderboardKey": "TE:rec_1d"
               },
               {
-                "key": "off_snap_pct",
-                "label": "Offensive Snap Share %",
-                "group": "Hands, Chains & Snap Share",
-                "value": 33.9,
-                "displayValue": "33.9%",
-                "rank": 72,
-                "totalPeers": 131,
-                "qualified": true,
-                "higherIsBetter": true,
-                "posAvgDisplay": "40.4%",
-                "scope": "player",
-                "leaderboardKey": "TE:off_snap_pct"
-              },
-              {
                 "key": "adot",
                 "label": "Avg Depth of Target (aDOT)",
                 "group": "Route Profile & After-the-Catch",
@@ -70377,7 +70463,8 @@
                 "higherIsBetter": true,
                 "posAvgDisplay": "6.2 yds",
                 "scope": "player",
-                "leaderboardKey": "TE:adot"
+                "leaderboardKey": "TE:adot",
+                "isProfileMetric": true
               }
             ]
           }
@@ -70548,7 +70635,8 @@
           "dSn": 23,
           "dPct": 37,
           "sSn": 6,
-          "sPct": 25
+          "sPct": 25,
+          "pfrD": 1
         },
         {
           "wk": 3,
@@ -70561,7 +70649,8 @@
           "dSn": 13,
           "dPct": 22,
           "sSn": 3,
-          "sPct": 13
+          "sPct": 13,
+          "pfrD": 1
         },
         {
           "wk": 4,
@@ -70578,7 +70667,9 @@
           "dSn": 15,
           "dPct": 23,
           "sSn": 4,
-          "sPct": 14
+          "sPct": 14,
+          "pfrD": 1,
+          "prss": 1
         },
         {
           "wk": 5,
@@ -70594,7 +70685,8 @@
           "dSn": 14,
           "dPct": 23,
           "sSn": 5,
-          "sPct": 15
+          "sPct": 15,
+          "pfrD": 1
         },
         {
           "wk": 7,
@@ -70605,7 +70697,8 @@
           "pa": 21,
           "gid": "401873016",
           "dSn": 9,
-          "dPct": 15
+          "dPct": 15,
+          "pfrD": 1
         },
         {
           "wk": 11,
@@ -70620,7 +70713,9 @@
           "dSn": 15,
           "dPct": 21,
           "sSn": 2,
-          "sPct": 7
+          "sPct": 7,
+          "pfrD": 1,
+          "prss": 1
         },
         {
           "wk": 12,
@@ -70634,7 +70729,8 @@
           "dSn": 15,
           "dPct": 23,
           "sSn": 12,
-          "sPct": 35
+          "sPct": 35,
+          "pfrD": 1
         },
         {
           "wk": 13,
@@ -70647,7 +70743,8 @@
           "dSn": 11,
           "dPct": 16,
           "sSn": 4,
-          "sPct": 15
+          "sPct": 15,
+          "pfrD": 1
         }
       ],
       "careerSeasons": [
@@ -71045,20 +71142,6 @@
                 "posAvgDisplay": "1",
                 "scope": "player",
                 "leaderboardKey": "IDL:def_pd"
-              },
-              {
-                "key": "def_snap_pct",
-                "label": "Defensive Snap Share %",
-                "group": "Havoc, Tackling Precision & Snaps",
-                "value": 22,
-                "displayValue": "22.0%",
-                "rank": 112,
-                "totalPeers": 113,
-                "qualified": false,
-                "higherIsBetter": true,
-                "posAvgDisplay": "49.1%",
-                "scope": "player",
-                "leaderboardKey": "IDL:def_snap_pct"
               }
             ]
           }
@@ -71344,7 +71427,12 @@
           "dSn": 6,
           "dPct": 10,
           "sSn": 12,
-          "sPct": 63
+          "sPct": 63,
+          "pfrD": 1,
+          "cTgt": 2,
+          "cCmp": 1,
+          "cYds": 17,
+          "cRat": 79.2
         },
         {
           "wk": 2,
@@ -71356,7 +71444,13 @@
           "gid": "401872947",
           "tkl": 3,
           "dSn": 62,
-          "dPct": 100
+          "dPct": 100,
+          "pfrD": 1,
+          "cTgt": 5,
+          "cCmp": 4,
+          "cYds": 42,
+          "cTd": 2,
+          "cRat": 141.3
         },
         {
           "wk": 3,
@@ -71368,7 +71462,13 @@
           "gid": "401872956",
           "tkl": 4,
           "dSn": 57,
-          "dPct": 95
+          "dPct": 95,
+          "pfrD": 1,
+          "cTgt": 6,
+          "cCmp": 5,
+          "cYds": 43,
+          "cTd": 1,
+          "cRat": 136.1
         },
         {
           "wk": 4,
@@ -71428,7 +71528,8 @@
           "dSn": 3,
           "dPct": 4,
           "sSn": 13,
-          "sPct": 45
+          "sPct": 45,
+          "pfrD": 1
         },
         {
           "wk": 12,
@@ -71840,7 +71941,8 @@
                 "higherIsBetter": false,
                 "posAvgDisplay": "46",
                 "scope": "player",
-                "leaderboardKey": "CB:pfr_tgts_allowed"
+                "leaderboardKey": "CB:pfr_tgts_allowed",
+                "isProfileMetric": true
               },
               {
                 "key": "pfr_dadot",
@@ -71854,7 +71956,8 @@
                 "higherIsBetter": true,
                 "posAvgDisplay": "10.3 yds",
                 "scope": "player",
-                "leaderboardKey": "CB:pfr_dadot"
+                "leaderboardKey": "CB:pfr_dadot",
+                "isProfileMetric": true
               },
               {
                 "key": "def_solo",
@@ -71897,20 +72000,6 @@
                 "posAvgDisplay": "9.6%",
                 "scope": "player",
                 "leaderboardKey": "CB:pfr_mtkl_pct"
-              },
-              {
-                "key": "def_snap_pct",
-                "label": "Defensive Snap Share %",
-                "group": "Run Support, Tackling & Snaps",
-                "value": 20.9,
-                "displayValue": "20.9%",
-                "rank": 131,
-                "totalPeers": 141,
-                "qualified": true,
-                "higherIsBetter": true,
-                "posAvgDisplay": "64.5%",
-                "scope": "player",
-                "leaderboardKey": "CB:def_snap_pct"
               }
             ]
           }
@@ -72667,7 +72756,8 @@
           "div": 1,
           "gid": "401872930",
           "dSn": 18,
-          "dPct": 31
+          "dPct": 31,
+          "pfrD": 1
         },
         {
           "wk": 3,
@@ -72678,7 +72768,8 @@
           "pa": 7,
           "gid": "401872956",
           "dSn": 23,
-          "dPct": 38
+          "dPct": 38,
+          "pfrD": 1
         },
         {
           "wk": 4,
@@ -72693,7 +72784,9 @@
           "dSn": 36,
           "dPct": 55,
           "sSn": 1,
-          "sPct": 3
+          "sPct": 3,
+          "pfrD": 1,
+          "prss": 1
         },
         {
           "wk": 5,
@@ -72708,7 +72801,9 @@
           "dSn": 33,
           "dPct": 53,
           "sSn": 4,
-          "sPct": 12
+          "sPct": 12,
+          "pfrD": 1,
+          "prss": 1
         },
         {
           "wk": 6,
@@ -72722,7 +72817,8 @@
           "dSn": 37,
           "dPct": 51,
           "sSn": 7,
-          "sPct": 20
+          "sPct": 20,
+          "pfrD": 1
         },
         {
           "wk": 7,
@@ -72737,7 +72833,9 @@
           "dSn": 20,
           "dPct": 33,
           "sSn": 3,
-          "sPct": 11
+          "sPct": 11,
+          "pfrD": 1,
+          "prss": 1
         },
         {
           "wk": 9,
@@ -72756,7 +72854,9 @@
           "dSn": 34,
           "dPct": 49,
           "sSn": 2,
-          "sPct": 7
+          "sPct": 7,
+          "pfrD": 1,
+          "prss": 1
         },
         {
           "wk": 10,
@@ -72771,7 +72871,8 @@
           "dSn": 27,
           "dPct": 39,
           "sSn": 4,
-          "sPct": 15
+          "sPct": 15,
+          "pfrD": 1
         },
         {
           "wk": 12,
@@ -72785,7 +72886,8 @@
           "dSn": 22,
           "dPct": 34,
           "sSn": 6,
-          "sPct": 18
+          "sPct": 18,
+          "pfrD": 1
         },
         {
           "wk": 13,
@@ -72799,7 +72901,8 @@
           "dSn": 16,
           "dPct": 24,
           "sSn": 6,
-          "sPct": 23
+          "sPct": 23,
+          "pfrD": 1
         }
       ],
       "careerSeasons": [
@@ -73274,20 +73377,6 @@
                 "posAvgDisplay": "5.5%",
                 "scope": "player",
                 "leaderboardKey": "IDL:pfr_mtkl_pct"
-              },
-              {
-                "key": "def_snap_pct",
-                "label": "Defensive Snap Share %",
-                "group": "Havoc, Tackling Precision & Snaps",
-                "value": 40.7,
-                "displayValue": "40.7%",
-                "rank": 80,
-                "totalPeers": 113,
-                "qualified": true,
-                "higherIsBetter": true,
-                "posAvgDisplay": "49.1%",
-                "scope": "player",
-                "leaderboardKey": "IDL:def_snap_pct"
               }
             ]
           }
@@ -73449,7 +73538,9 @@
           "recYds": 27,
           "recEpa": 2.03,
           "oSn": 39,
-          "oPct": 57
+          "oPct": 57,
+          "tShr": 6.9,
+          "yac": 2
         },
         {
           "wk": 2,
@@ -73464,7 +73555,9 @@
           "recYds": 48,
           "recEpa": 2.6,
           "oSn": 42,
-          "oPct": 72
+          "oPct": 72,
+          "tShr": 9.4,
+          "yac": 18
         },
         {
           "wk": 3,
@@ -73482,7 +73575,8 @@
           "recYds": 20,
           "recEpa": 1.48,
           "oSn": 28,
-          "oPct": 44
+          "oPct": 44,
+          "tShr": 14.3
         },
         {
           "wk": 4,
@@ -73495,7 +73589,8 @@
           "tgt": 2,
           "recEpa": -1.75,
           "oSn": 37,
-          "oPct": 55
+          "oPct": 55,
+          "tShr": 6.9
         },
         {
           "wk": 5,
@@ -73511,7 +73606,9 @@
           "recYds": 14,
           "recEpa": -3.02,
           "oSn": 58,
-          "oPct": 65
+          "oPct": 65,
+          "tShr": 13.5,
+          "yac": 14
         },
         {
           "wk": 6,
@@ -73527,7 +73624,8 @@
           "tgt": 2,
           "recEpa": -0.87,
           "oSn": 28,
-          "oPct": 36
+          "oPct": 36,
+          "tShr": 4.7
         },
         {
           "wk": 7,
@@ -73545,7 +73643,8 @@
           "recYds": 4,
           "recEpa": -1.01,
           "oSn": 36,
-          "oPct": 55
+          "oPct": 55,
+          "tShr": 11.1
         },
         {
           "wk": 9,
@@ -73566,7 +73665,9 @@
           "oSn": 37,
           "oPct": 55,
           "sSn": 1,
-          "sPct": 3
+          "sPct": 3,
+          "tShr": 14.8,
+          "yac": 7
         },
         {
           "wk": 10,
@@ -73582,7 +73683,9 @@
           "recYds": 8,
           "recEpa": -0.78,
           "oSn": 46,
-          "oPct": 71
+          "oPct": 71,
+          "tShr": 14.7,
+          "yac": 5
         },
         {
           "wk": 11,
@@ -73595,7 +73698,8 @@
           "tgt": 5,
           "recEpa": -2.68,
           "oSn": 48,
-          "oPct": 69
+          "oPct": 69,
+          "tShr": 13.2
         },
         {
           "wk": 12,
@@ -73613,7 +73717,9 @@
           "recYds": -2,
           "recEpa": -0.61,
           "oSn": 28,
-          "oPct": 50
+          "oPct": 50,
+          "tShr": 4.5,
+          "yac": 1
         },
         {
           "wk": 13,
@@ -73628,7 +73734,9 @@
           "recYds": 106,
           "recEpa": 4.01,
           "oSn": 36,
-          "oPct": 57
+          "oPct": 57,
+          "tShr": 14.7,
+          "yac": 17
         }
       ],
       "careerSeasons": [
@@ -74279,7 +74387,8 @@
                 "higherIsBetter": true,
                 "posAvgDisplay": "11.0 yds",
                 "scope": "player",
-                "leaderboardKey": "WR:adot"
+                "leaderboardKey": "WR:adot",
+                "isProfileMetric": true
               },
               {
                 "key": "wopr",
@@ -74499,7 +74608,9 @@
           "dSn": 34,
           "dPct": 49,
           "sSn": 1,
-          "sPct": 3
+          "sPct": 3,
+          "pfrD": 1,
+          "prss": 1
         },
         {
           "wk": 10,
@@ -74512,7 +74623,8 @@
           "gid": "401873052",
           "tkl": 1,
           "dSn": 23,
-          "dPct": 33
+          "dPct": 33,
+          "pfrD": 1
         },
         {
           "wk": 11,
@@ -74525,7 +74637,9 @@
           "dSn": 45,
           "dPct": 62,
           "sSn": 4,
-          "sPct": 14
+          "sPct": 14,
+          "pfrD": 1,
+          "prss": 1
         },
         {
           "wk": 12,
@@ -74539,7 +74653,8 @@
           "dSn": 33,
           "dPct": 52,
           "sSn": 6,
-          "sPct": 18
+          "sPct": 18,
+          "pfrD": 1
         },
         {
           "wk": 13,
@@ -74556,7 +74671,13 @@
           "dSn": 59,
           "dPct": 87,
           "sSn": 6,
-          "sPct": 23
+          "sPct": 23,
+          "pfrD": 1,
+          "cTgt": 1,
+          "cCmp": 1,
+          "cYds": 14,
+          "cRat": 118.8,
+          "prss": 2
         }
       ],
       "careerSeasons": [
@@ -75189,20 +75310,6 @@
                 "posAvgDisplay": "4",
                 "scope": "player",
                 "leaderboardKey": "LB:pfr_pressures"
-              },
-              {
-                "key": "def_snap_pct",
-                "label": "Defensive Snap Share %",
-                "group": "Tackling Reliability, Blitz & Snaps",
-                "value": 56.6,
-                "displayValue": "56.6%",
-                "rank": 67,
-                "totalPeers": 119,
-                "qualified": false,
-                "higherIsBetter": true,
-                "posAvgDisplay": "58.3%",
-                "scope": "player",
-                "leaderboardKey": "LB:def_snap_pct"
               }
             ]
           }
@@ -75317,7 +75424,8 @@
           "gid": "401873088",
           "tkl": 2,
           "dSn": 16,
-          "dPct": 25
+          "dPct": 25,
+          "pfrD": 1
         }
       ],
       "careerSeasons": [
@@ -75778,20 +75886,6 @@
                 "posAvgDisplay": "1",
                 "scope": "player",
                 "leaderboardKey": "EDGE:def_pd"
-              },
-              {
-                "key": "def_snap_pct",
-                "label": "Defensive Snap Share %",
-                "group": "Tackling Precision, Disruption & Snaps",
-                "value": 25,
-                "displayValue": "25.0%",
-                "rank": 145,
-                "totalPeers": 165,
-                "qualified": false,
-                "higherIsBetter": true,
-                "posAvgDisplay": "50.0%",
-                "scope": "player",
-                "leaderboardKey": "EDGE:def_snap_pct"
               }
             ]
           }
@@ -75953,7 +76047,13 @@
           "dSn": 48,
           "dPct": 83,
           "sSn": 3,
-          "sPct": 16
+          "sPct": 16,
+          "pfrD": 1,
+          "cTgt": 7,
+          "cCmp": 4,
+          "cYds": 23,
+          "cTd": 1,
+          "cRat": 103
         },
         {
           "wk": 4,
@@ -75967,7 +76067,14 @@
           "dInt": 1,
           "pd": 4,
           "dSn": 66,
-          "dPct": 100
+          "dPct": 100,
+          "pfrD": 1,
+          "cTgt": 9,
+          "cCmp": 4,
+          "cYds": 29,
+          "cTd": 2,
+          "cInt": 1,
+          "cRat": 52.5
         },
         {
           "wk": 5,
@@ -75981,7 +76088,12 @@
           "tkl": 6,
           "pd": 1,
           "dSn": 62,
-          "dPct": 100
+          "dPct": 100,
+          "pfrD": 1,
+          "cTgt": 4,
+          "cCmp": 2,
+          "cYds": 36,
+          "cRat": 81.3
         },
         {
           "wk": 6,
@@ -75994,7 +76106,13 @@
           "tkl": 4,
           "pd": 1,
           "dSn": 72,
-          "dPct": 100
+          "dPct": 100,
+          "pfrD": 1,
+          "cTgt": 5,
+          "cCmp": 3,
+          "cYds": 36,
+          "cRat": 82.1,
+          "prss": 2
         },
         {
           "wk": 7,
@@ -76007,7 +76125,13 @@
           "tkl": 2,
           "pd": 2,
           "dSn": 61,
-          "dPct": 100
+          "dPct": 100,
+          "pfrD": 1,
+          "cTgt": 7,
+          "cCmp": 4,
+          "cYds": 25,
+          "cTd": 1,
+          "cRat": 104.2
         },
         {
           "wk": 9,
@@ -76020,7 +76144,12 @@
           "gid": "401873044",
           "tkl": 4,
           "dSn": 69,
-          "dPct": 99
+          "dPct": 99,
+          "pfrD": 1,
+          "cTgt": 7,
+          "cCmp": 2,
+          "cYds": 13,
+          "cRat": 39.6
         },
         {
           "wk": 10,
@@ -76035,7 +76164,12 @@
           "tfl": 1,
           "pd": 1,
           "dSn": 69,
-          "dPct": 100
+          "dPct": 100,
+          "pfrD": 1,
+          "cTgt": 3,
+          "cCmp": 2,
+          "cYds": 27,
+          "cRat": 95.1
         },
         {
           "wk": 11,
@@ -76049,7 +76183,13 @@
           "dInt": 1,
           "pd": 3,
           "dSn": 70,
-          "dPct": 97
+          "dPct": 97,
+          "pfrD": 1,
+          "cTgt": 9,
+          "cCmp": 2,
+          "cYds": 21,
+          "cInt": 1,
+          "cRat": 0
         },
         {
           "wk": 12,
@@ -76061,7 +76201,12 @@
           "gid": "401873088",
           "tkl": 2,
           "dSn": 64,
-          "dPct": 100
+          "dPct": 100,
+          "pfrD": 1,
+          "cTgt": 4,
+          "cCmp": 1,
+          "cYds": 12,
+          "cRat": 39.6
         },
         {
           "wk": 13,
@@ -76074,7 +76219,12 @@
           "tkl": 6,
           "pd": 1,
           "dSn": 67,
-          "dPct": 99
+          "dPct": 99,
+          "pfrD": 1,
+          "cTgt": 4,
+          "cCmp": 2,
+          "cYds": 32,
+          "cRat": 77.1
         }
       ],
       "careerSeasons": [
@@ -76673,7 +76823,8 @@
                 "higherIsBetter": false,
                 "posAvgDisplay": "46",
                 "scope": "player",
-                "leaderboardKey": "CB:pfr_tgts_allowed"
+                "leaderboardKey": "CB:pfr_tgts_allowed",
+                "isProfileMetric": true
               },
               {
                 "key": "pfr_dadot",
@@ -76687,7 +76838,8 @@
                 "higherIsBetter": true,
                 "posAvgDisplay": "10.3 yds",
                 "scope": "player",
-                "leaderboardKey": "CB:pfr_dadot"
+                "leaderboardKey": "CB:pfr_dadot",
+                "isProfileMetric": true
               },
               {
                 "key": "def_solo",
@@ -76730,20 +76882,6 @@
                 "posAvgDisplay": "9.6%",
                 "scope": "player",
                 "leaderboardKey": "CB:pfr_mtkl_pct"
-              },
-              {
-                "key": "def_snap_pct",
-                "label": "Defensive Snap Share %",
-                "group": "Run Support, Tackling & Snaps",
-                "value": 97.8,
-                "displayValue": "97.8%",
-                "rank": 10,
-                "totalPeers": 141,
-                "qualified": true,
-                "higherIsBetter": true,
-                "posAvgDisplay": "64.5%",
-                "scope": "player",
-                "leaderboardKey": "CB:def_snap_pct"
               }
             ]
           }
@@ -77226,7 +77364,8 @@
           "dSn": 27,
           "dPct": 47,
           "sSn": 1,
-          "sPct": 5
+          "sPct": 5,
+          "pfrD": 1
         },
         {
           "wk": 2,
@@ -77240,7 +77379,8 @@
           "dSn": 33,
           "dPct": 53,
           "sSn": 1,
-          "sPct": 4
+          "sPct": 4,
+          "pfrD": 1
         },
         {
           "wk": 3,
@@ -77254,7 +77394,8 @@
           "dSn": 30,
           "dPct": 50,
           "sSn": 1,
-          "sPct": 4
+          "sPct": 4,
+          "pfrD": 1
         },
         {
           "wk": 4,
@@ -77267,7 +77408,9 @@
           "tkl": 2,
           "qbh": 1,
           "dSn": 42,
-          "dPct": 64
+          "dPct": 64,
+          "pfrD": 1,
+          "prss": 1
         },
         {
           "wk": 5,
@@ -77282,7 +77425,8 @@
           "dSn": 32,
           "dPct": 52,
           "sSn": 1,
-          "sPct": 3
+          "sPct": 3,
+          "pfrD": 1
         },
         {
           "wk": 6,
@@ -77297,7 +77441,8 @@
           "dSn": 44,
           "dPct": 61,
           "sSn": 1,
-          "sPct": 3
+          "sPct": 3,
+          "pfrD": 1
         },
         {
           "wk": 7,
@@ -77312,7 +77457,9 @@
           "dSn": 44,
           "dPct": 72,
           "sSn": 1,
-          "sPct": 4
+          "sPct": 4,
+          "pfrD": 1,
+          "prss": 1
         },
         {
           "wk": 9,
@@ -77328,7 +77475,9 @@
           "sck": 1,
           "qbh": 2,
           "dSn": 38,
-          "dPct": 54
+          "dPct": 54,
+          "pfrD": 1,
+          "prss": 3
         },
         {
           "wk": 10,
@@ -77341,7 +77490,8 @@
           "gid": "401873052",
           "tkl": 1,
           "dSn": 47,
-          "dPct": 68
+          "dPct": 68,
+          "pfrD": 1
         },
         {
           "wk": 11,
@@ -77356,7 +77506,9 @@
           "sck": 1,
           "qbh": 2,
           "dSn": 41,
-          "dPct": 57
+          "dPct": 57,
+          "pfrD": 1,
+          "prss": 2
         },
         {
           "wk": 12,
@@ -77371,7 +77523,9 @@
           "dSn": 47,
           "dPct": 73,
           "sSn": 1,
-          "sPct": 3
+          "sPct": 3,
+          "pfrD": 1,
+          "prss": 2
         },
         {
           "wk": 13,
@@ -77383,7 +77537,9 @@
           "gid": "401873095",
           "tkl": 1,
           "dSn": 48,
-          "dPct": 71
+          "dPct": 71,
+          "pfrD": 1,
+          "prss": 1
         }
       ],
       "careerSeasons": [
@@ -78003,20 +78159,6 @@
                 "posAvgDisplay": "5.5%",
                 "scope": "player",
                 "leaderboardKey": "IDL:pfr_mtkl_pct"
-              },
-              {
-                "key": "def_snap_pct",
-                "label": "Defensive Snap Share %",
-                "group": "Havoc, Tackling Precision & Snaps",
-                "value": 60.2,
-                "displayValue": "60.2%",
-                "rank": 28,
-                "totalPeers": 113,
-                "qualified": true,
-                "higherIsBetter": true,
-                "posAvgDisplay": "49.1%",
-                "scope": "player",
-                "leaderboardKey": "IDL:def_snap_pct"
               }
             ]
           }
@@ -79214,7 +79356,12 @@
           "gid": "401872930",
           "tkl": 2,
           "dSn": 48,
-          "dPct": 83
+          "dPct": 83,
+          "pfrD": 1,
+          "cTgt": 4,
+          "cCmp": 3,
+          "cYds": 22,
+          "cRat": 87.5
         },
         {
           "wk": 2,
@@ -79228,7 +79375,8 @@
           "dSn": 30,
           "dPct": 48,
           "sSn": 1,
-          "sPct": 4
+          "sPct": 4,
+          "pfrD": 1
         },
         {
           "wk": 3,
@@ -79240,7 +79388,12 @@
           "gid": "401872956",
           "tkl": 11,
           "dSn": 49,
-          "dPct": 82
+          "dPct": 82,
+          "pfrD": 1,
+          "cTgt": 7,
+          "cCmp": 5,
+          "cYds": 34,
+          "cRat": 81.8
         },
         {
           "wk": 4,
@@ -79254,7 +79407,10 @@
           "dSn": 43,
           "dPct": 65,
           "sSn": 6,
-          "sPct": 21
+          "sPct": 21,
+          "pfrD": 1,
+          "cTgt": 3,
+          "cRat": 39.6
         },
         {
           "wk": 5,
@@ -79270,7 +79426,13 @@
           "sck": 2,
           "qbh": 4,
           "dSn": 48,
-          "dPct": 77
+          "dPct": 77,
+          "pfrD": 1,
+          "cTgt": 3,
+          "cCmp": 2,
+          "cYds": 8,
+          "cRat": 70.1,
+          "prss": 4
         },
         {
           "wk": 6,
@@ -79282,7 +79444,13 @@
           "gid": "401873000",
           "tkl": 4,
           "dSn": 53,
-          "dPct": 74
+          "dPct": 74,
+          "pfrD": 1,
+          "cTgt": 6,
+          "cCmp": 2,
+          "cYds": 6,
+          "cTd": 1,
+          "cRat": 81.9
         },
         {
           "wk": 7,
@@ -79294,7 +79462,12 @@
           "gid": "401873016",
           "tkl": 1,
           "dSn": 39,
-          "dPct": 64
+          "dPct": 64,
+          "pfrD": 1,
+          "cTgt": 1,
+          "cCmp": 1,
+          "cYds": 43,
+          "cRat": 118.8
         },
         {
           "wk": 9,
@@ -79307,7 +79480,12 @@
           "gid": "401873044",
           "tkl": 4,
           "dSn": 58,
-          "dPct": 83
+          "dPct": 83,
+          "pfrD": 1,
+          "cTgt": 7,
+          "cCmp": 5,
+          "cYds": 47,
+          "cRat": 89.6
         },
         {
           "wk": 10,
@@ -79320,7 +79498,13 @@
           "gid": "401873052",
           "tkl": 6,
           "dSn": 55,
-          "dPct": 80
+          "dPct": 80,
+          "pfrD": 1,
+          "cTgt": 5,
+          "cCmp": 3,
+          "cYds": 62,
+          "cTd": 1,
+          "cRat": 143.3
         },
         {
           "wk": 11,
@@ -79333,7 +79517,12 @@
           "tkl": 7,
           "pd": 3,
           "dSn": 60,
-          "dPct": 83
+          "dPct": 83,
+          "pfrD": 1,
+          "cTgt": 9,
+          "cCmp": 6,
+          "cYds": 70,
+          "cRat": 90
         },
         {
           "wk": 13,
@@ -79348,7 +79537,13 @@
           "sck": 0.5,
           "qbh": 2,
           "dSn": 36,
-          "dPct": 53
+          "dPct": 53,
+          "pfrD": 1,
+          "cTgt": 4,
+          "cCmp": 4,
+          "cYds": 52,
+          "cRat": 118.8,
+          "prss": 2
         }
       ],
       "careerSeasons": [
@@ -79836,7 +80031,8 @@
                 "higherIsBetter": false,
                 "posAvgDisplay": "46",
                 "scope": "player",
-                "leaderboardKey": "CB:pfr_tgts_allowed"
+                "leaderboardKey": "CB:pfr_tgts_allowed",
+                "isProfileMetric": true
               },
               {
                 "key": "pfr_dadot",
@@ -79850,7 +80046,8 @@
                 "higherIsBetter": true,
                 "posAvgDisplay": "10.3 yds",
                 "scope": "player",
-                "leaderboardKey": "CB:pfr_dadot"
+                "leaderboardKey": "CB:pfr_dadot",
+                "isProfileMetric": true
               },
               {
                 "key": "def_solo",
@@ -79893,20 +80090,6 @@
                 "posAvgDisplay": "9.6%",
                 "scope": "player",
                 "leaderboardKey": "CB:pfr_mtkl_pct"
-              },
-              {
-                "key": "def_snap_pct",
-                "label": "Defensive Snap Share %",
-                "group": "Run Support, Tackling & Snaps",
-                "value": 72,
-                "displayValue": "72.0%",
-                "rank": 69,
-                "totalPeers": 141,
-                "qualified": true,
-                "higherIsBetter": true,
-                "posAvgDisplay": "64.5%",
-                "scope": "player",
-                "leaderboardKey": "CB:def_snap_pct"
               }
             ]
           }
@@ -80724,20 +80907,6 @@
                 "posAvgDisplay": "1",
                 "scope": "player",
                 "leaderboardKey": "S:def_tfl"
-              },
-              {
-                "key": "def_snap_pct",
-                "label": "Defensive Snap Share %",
-                "group": "Box Disruption, Tackling & Snaps",
-                "value": 0,
-                "displayValue": "0.0%",
-                "rank": 125,
-                "totalPeers": 125,
-                "qualified": false,
-                "higherIsBetter": true,
-                "posAvgDisplay": "62.8%",
-                "scope": "player",
-                "leaderboardKey": "S:def_snap_pct"
               }
             ]
           }
@@ -82251,7 +82420,12 @@
           "dSn": 52,
           "dPct": 90,
           "sSn": 3,
-          "sPct": 16
+          "sPct": 16,
+          "pfrD": 1,
+          "cTgt": 4,
+          "cCmp": 2,
+          "cYds": 18,
+          "cRat": 62.5
         },
         {
           "wk": 2,
@@ -82266,7 +82440,12 @@
           "dSn": 60,
           "dPct": 97,
           "sSn": 5,
-          "sPct": 21
+          "sPct": 21,
+          "pfrD": 1,
+          "cTgt": 5,
+          "cCmp": 3,
+          "cYds": 51,
+          "cRat": 94.6
         },
         {
           "wk": 3,
@@ -82281,7 +82460,12 @@
           "dSn": 60,
           "dPct": 100,
           "sSn": 2,
-          "sPct": 9
+          "sPct": 9,
+          "pfrD": 1,
+          "cTgt": 7,
+          "cCmp": 3,
+          "cYds": 25,
+          "cRat": 52.7
         },
         {
           "wk": 4,
@@ -82297,7 +82481,13 @@
           "dSn": 66,
           "dPct": 100,
           "sSn": 4,
-          "sPct": 14
+          "sPct": 14,
+          "pfrD": 1,
+          "cTgt": 8,
+          "cCmp": 5,
+          "cYds": 59,
+          "cInt": 1,
+          "cRat": 45.3
         },
         {
           "wk": 5,
@@ -82312,7 +82502,12 @@
           "dSn": 62,
           "dPct": 100,
           "sSn": 4,
-          "sPct": 12
+          "sPct": 12,
+          "pfrD": 1,
+          "cTgt": 4,
+          "cCmp": 3,
+          "cYds": 40,
+          "cRat": 106.3
         },
         {
           "wk": 6,
@@ -82327,7 +82522,11 @@
           "dSn": 41,
           "dPct": 57,
           "sSn": 4,
-          "sPct": 11
+          "sPct": 11,
+          "pfrD": 1,
+          "cTgt": 1,
+          "cRat": 39.6,
+          "prss": 1
         },
         {
           "wk": 9,
@@ -82343,7 +82542,12 @@
           "dSn": 69,
           "dPct": 99,
           "sSn": 2,
-          "sPct": 7
+          "sPct": 7,
+          "pfrD": 1,
+          "cTgt": 6,
+          "cCmp": 4,
+          "cYds": 40,
+          "cRat": 85.4
         },
         {
           "wk": 10,
@@ -82358,7 +82562,12 @@
           "dSn": 69,
           "dPct": 100,
           "sSn": 4,
-          "sPct": 15
+          "sPct": 15,
+          "pfrD": 1,
+          "cTgt": 3,
+          "cCmp": 2,
+          "cYds": 22,
+          "cRat": 88.2
         },
         {
           "wk": 11,
@@ -82370,7 +82579,10 @@
           "gid": "401873069",
           "pd": 1,
           "dSn": 4,
-          "dPct": 6
+          "dPct": 6,
+          "pfrD": 1,
+          "cTgt": 1,
+          "cRat": 39.6
         }
       ],
       "careerSeasons": [
@@ -82959,7 +83171,8 @@
                 "higherIsBetter": false,
                 "posAvgDisplay": "46",
                 "scope": "player",
-                "leaderboardKey": "CB:pfr_tgts_allowed"
+                "leaderboardKey": "CB:pfr_tgts_allowed",
+                "isProfileMetric": true
               },
               {
                 "key": "pfr_dadot",
@@ -82973,7 +83186,8 @@
                 "higherIsBetter": true,
                 "posAvgDisplay": "10.3 yds",
                 "scope": "player",
-                "leaderboardKey": "CB:pfr_dadot"
+                "leaderboardKey": "CB:pfr_dadot",
+                "isProfileMetric": true
               },
               {
                 "key": "def_solo",
@@ -83016,20 +83230,6 @@
                 "posAvgDisplay": "9.6%",
                 "scope": "player",
                 "leaderboardKey": "CB:pfr_mtkl_pct"
-              },
-              {
-                "key": "def_snap_pct",
-                "label": "Defensive Snap Share %",
-                "group": "Run Support, Tackling & Snaps",
-                "value": 83.2,
-                "displayValue": "83.2%",
-                "rank": 52,
-                "totalPeers": 141,
-                "qualified": true,
-                "higherIsBetter": true,
-                "posAvgDisplay": "64.5%",
-                "scope": "player",
-                "leaderboardKey": "CB:def_snap_pct"
               }
             ]
           }
@@ -83616,7 +83816,9 @@
           "recTd": 2,
           "recEpa": 10.08,
           "oSn": 34,
-          "oPct": 49
+          "oPct": 49,
+          "tShr": 27.6,
+          "yac": 14
         },
         {
           "wk": 2,
@@ -83631,7 +83833,9 @@
           "recYds": 33,
           "recEpa": -0.36,
           "oSn": 40,
-          "oPct": 69
+          "oPct": 69,
+          "tShr": 31.3,
+          "yac": 4
         },
         {
           "wk": 3,
@@ -83646,7 +83850,9 @@
           "recYds": 13,
           "recEpa": -1.09,
           "oSn": 54,
-          "oPct": 84
+          "oPct": 84,
+          "tShr": 23.8,
+          "yac": 5
         },
         {
           "wk": 4,
@@ -83661,7 +83867,9 @@
           "recYds": 66,
           "recEpa": -3.61,
           "oSn": 44,
-          "oPct": 66
+          "oPct": 66,
+          "tShr": 41.4,
+          "yac": 28
         },
         {
           "wk": 5,
@@ -83678,7 +83886,9 @@
           "recTd": 2,
           "recEpa": 8.6,
           "oSn": 71,
-          "oPct": 80
+          "oPct": 80,
+          "tShr": 25,
+          "yac": 37
         },
         {
           "wk": 6,
@@ -83694,7 +83904,9 @@
           "recTd": 1,
           "recEpa": -0.54,
           "oSn": 70,
-          "oPct": 91
+          "oPct": 91,
+          "tShr": 25.6,
+          "yac": 28
         },
         {
           "wk": 7,
@@ -83709,7 +83921,9 @@
           "recYds": 12,
           "recEpa": -0.28,
           "oSn": 57,
-          "oPct": 86
+          "oPct": 86,
+          "tShr": 14.8,
+          "yac": 3
         },
         {
           "wk": 9,
@@ -83728,7 +83942,9 @@
           "oSn": 50,
           "oPct": 75,
           "sSn": 1,
-          "sPct": 3
+          "sPct": 3,
+          "tShr": 22.2,
+          "yac": 31
         },
         {
           "wk": 10,
@@ -83745,7 +83961,9 @@
           "recTd": 1,
           "recEpa": 6.36,
           "oSn": 57,
-          "oPct": 88
+          "oPct": 88,
+          "tShr": 32.4,
+          "yac": 73
         },
         {
           "wk": 11,
@@ -83760,7 +83978,9 @@
           "recYds": 35,
           "recEpa": 1.54,
           "oSn": 53,
-          "oPct": 76
+          "oPct": 76,
+          "tShr": 7.9,
+          "yac": 20
         },
         {
           "wk": 12,
@@ -83775,7 +83995,9 @@
           "recYds": 30,
           "recEpa": 0.62,
           "oSn": 44,
-          "oPct": 79
+          "oPct": 79,
+          "tShr": 9.1,
+          "yac": 26
         },
         {
           "wk": 13,
@@ -83792,7 +84014,9 @@
           "recEpa": 5.02,
           "tkl": 1,
           "oSn": 50,
-          "oPct": 79
+          "oPct": 79,
+          "tShr": 32.4,
+          "yac": 9
         }
       ],
       "careerSeasons": [
@@ -84443,20 +84667,6 @@
                 "leaderboardKey": "TE:rec_1d"
               },
               {
-                "key": "off_snap_pct",
-                "label": "Offensive Snap Share %",
-                "group": "Hands, Chains & Snap Share",
-                "value": 76.8,
-                "displayValue": "76.8%",
-                "rank": 13,
-                "totalPeers": 131,
-                "qualified": true,
-                "higherIsBetter": true,
-                "posAvgDisplay": "40.4%",
-                "scope": "player",
-                "leaderboardKey": "TE:off_snap_pct"
-              },
-              {
                 "key": "adot",
                 "label": "Avg Depth of Target (aDOT)",
                 "group": "Route Profile & After-the-Catch",
@@ -84468,7 +84678,8 @@
                 "higherIsBetter": true,
                 "posAvgDisplay": "6.2 yds",
                 "scope": "player",
-                "leaderboardKey": "TE:adot"
+                "leaderboardKey": "TE:adot",
+                "isProfileMetric": true
               },
               {
                 "key": "ngs_sep",
@@ -85211,7 +85422,8 @@
           "rYds": 26,
           "rEpa": 0.33,
           "oSn": 31,
-          "oPct": 40
+          "oPct": 40,
+          "cpoe": 5.74
         },
         {
           "wk": 7,
@@ -85230,7 +85442,8 @@
           "rYds": 1,
           "rEpa": -0.71,
           "oSn": 61,
-          "oPct": 92
+          "oPct": 92,
+          "cpoe": 8.01
         },
         {
           "wk": 9,
@@ -85250,7 +85463,8 @@
           "rYds": 22,
           "rEpa": 1.09,
           "oSn": 51,
-          "oPct": 76
+          "oPct": 76,
+          "cpoe": 0.9
         },
         {
           "wk": 10,
@@ -85272,7 +85486,8 @@
           "rYds": 34,
           "rEpa": 0.52,
           "oSn": 62,
-          "oPct": 95
+          "oPct": 95,
+          "cpoe": -0.29
         },
         {
           "wk": 11,
@@ -85293,7 +85508,8 @@
           "rEpa": 1.02,
           "tkl": 1,
           "oSn": 65,
-          "oPct": 93
+          "oPct": 93,
+          "cpoe": -13.93
         },
         {
           "wk": 12,
@@ -85314,7 +85530,8 @@
           "rYds": -1,
           "rEpa": -2.77,
           "oSn": 53,
-          "oPct": 95
+          "oPct": 95,
+          "cpoe": -5.19
         },
         {
           "wk": 13,
@@ -85335,7 +85552,8 @@
           "rYds": 5,
           "rEpa": -0.04,
           "oSn": 60,
-          "oPct": 95
+          "oPct": 95,
+          "cpoe": -3.83
         }
       ],
       "careerSeasons": [
@@ -85999,7 +86217,8 @@
                 "higherIsBetter": true,
                 "posAvgDisplay": "8.13 yds",
                 "scope": "player",
-                "leaderboardKey": "QB:ngs_iay"
+                "leaderboardKey": "QB:ngs_iay",
+                "isProfileMetric": true
               },
               {
                 "key": "ngs_aggr",
@@ -86013,7 +86232,8 @@
                 "higherIsBetter": false,
                 "posAvgDisplay": "14.9%",
                 "scope": "player",
-                "leaderboardKey": "QB:ngs_aggr"
+                "leaderboardKey": "QB:ngs_aggr",
+                "isProfileMetric": true
               },
               {
                 "key": "pfr_bad_throw_pct",
@@ -86473,7 +86693,8 @@
           "dSn": 1,
           "dPct": 1,
           "sSn": 23,
-          "sPct": 77
+          "sPct": 77,
+          "pfrD": 1
         },
         {
           "wk": 10,
@@ -86499,7 +86720,9 @@
           "dSn": 5,
           "dPct": 7,
           "sSn": 23,
-          "sPct": 79
+          "sPct": 79,
+          "pfrD": 1,
+          "prss": 1
         },
         {
           "wk": 12,
@@ -86524,7 +86747,8 @@
           "dSn": 1,
           "dPct": 1,
           "sSn": 22,
-          "sPct": 85
+          "sPct": 85,
+          "pfrD": 1
         }
       ],
       "careerSeasons": [
@@ -86943,20 +87167,6 @@
                 "posAvgDisplay": "4",
                 "scope": "player",
                 "leaderboardKey": "LB:pfr_pressures"
-              },
-              {
-                "key": "def_snap_pct",
-                "label": "Defensive Snap Share %",
-                "group": "Tackling Reliability, Blitz & Snaps",
-                "value": 0.8,
-                "displayValue": "0.8%",
-                "rank": 117,
-                "totalPeers": 119,
-                "qualified": false,
-                "higherIsBetter": true,
-                "posAvgDisplay": "58.3%",
-                "scope": "player",
-                "leaderboardKey": "LB:def_snap_pct"
               }
             ]
           }
@@ -87599,7 +87809,8 @@
           "oSn": 9,
           "oPct": 13,
           "sSn": 10,
-          "sPct": 33
+          "sPct": 33,
+          "tShr": 3.7
         },
         {
           "wk": 10,
@@ -87628,7 +87839,8 @@
           "oSn": 6,
           "oPct": 9,
           "sSn": 4,
-          "sPct": 14
+          "sPct": 14,
+          "tShr": 5.3
         },
         {
           "wk": 12,
@@ -88232,7 +88444,8 @@
                 "higherIsBetter": true,
                 "posAvgDisplay": "11.0 yds",
                 "scope": "player",
-                "leaderboardKey": "WR:adot"
+                "leaderboardKey": "WR:adot",
+                "isProfileMetric": true
               },
               {
                 "key": "wopr",
@@ -88511,7 +88724,8 @@
           "rYds": 1,
           "rEpa": 0.29,
           "oSn": 51,
-          "oPct": 88
+          "oPct": 88,
+          "cpoe": -25.33
         },
         {
           "wk": 3,
@@ -88530,7 +88744,8 @@
           "rYds": 14,
           "rEpa": 1.06,
           "oSn": 64,
-          "oPct": 100
+          "oPct": 100,
+          "cpoe": -4.8
         },
         {
           "wk": 4,
@@ -88549,7 +88764,8 @@
           "pEpa": 2.4,
           "tkl": 1,
           "oSn": 67,
-          "oPct": 100
+          "oPct": 100,
+          "cpoe": 1.34
         },
         {
           "wk": 5,
@@ -88570,7 +88786,8 @@
           "rYds": 27,
           "rEpa": 3.55,
           "oSn": 84,
-          "oPct": 94
+          "oPct": 94,
+          "cpoe": -0.25
         },
         {
           "wk": 6,
@@ -88591,7 +88808,8 @@
           "rYds": 4,
           "rEpa": 1.9,
           "oSn": 46,
-          "oPct": 60
+          "oPct": 60,
+          "cpoe": -15.65
         },
         {
           "wk": 7,
@@ -88627,7 +88845,8 @@
           "rYds": 11,
           "rEpa": 2.16,
           "oSn": 16,
-          "oPct": 24
+          "oPct": 24,
+          "cpoe": 21.59
         },
         {
           "wk": 10,
@@ -88659,7 +88878,8 @@
           "rTd": 1,
           "rEpa": 3,
           "oSn": 5,
-          "oPct": 7
+          "oPct": 7,
+          "cpoe": -60.79
         },
         {
           "wk": 12,
@@ -89409,7 +89629,8 @@
                 "higherIsBetter": true,
                 "posAvgDisplay": "8.13 yds",
                 "scope": "player",
-                "leaderboardKey": "QB:ngs_iay"
+                "leaderboardKey": "QB:ngs_iay",
+                "isProfileMetric": true
               },
               {
                 "key": "ngs_aggr",
@@ -89423,7 +89644,8 @@
                 "higherIsBetter": false,
                 "posAvgDisplay": "14.9%",
                 "scope": "player",
-                "leaderboardKey": "QB:ngs_aggr"
+                "leaderboardKey": "QB:ngs_aggr",
+                "isProfileMetric": true
               },
               {
                 "key": "pfr_bad_throw_pct",
@@ -90319,7 +90541,8 @@
           "rYds": 54,
           "rEpa": 2.2,
           "oSn": 69,
-          "oPct": 100
+          "oPct": 100,
+          "cpoe": 13.38
         },
         {
           "wk": 2,
@@ -90334,7 +90557,8 @@
           "pYds": 20,
           "pEpa": -0.66,
           "oSn": 7,
-          "oPct": 12
+          "oPct": 12,
+          "cpoe": -5.34
         }
       ],
       "careerSeasons": [
@@ -90866,7 +91090,8 @@
                 "higherIsBetter": true,
                 "posAvgDisplay": "8.13 yds",
                 "scope": "player",
-                "leaderboardKey": "QB:ngs_iay"
+                "leaderboardKey": "QB:ngs_iay",
+                "isProfileMetric": true
               },
               {
                 "key": "ngs_aggr",
@@ -90880,7 +91105,8 @@
                 "higherIsBetter": false,
                 "posAvgDisplay": "14.9%",
                 "scope": "player",
-                "leaderboardKey": "QB:ngs_aggr"
+                "leaderboardKey": "QB:ngs_aggr",
+                "isProfileMetric": true
               },
               {
                 "key": "pfr_bad_throw_pct",
@@ -92079,7 +92305,13 @@
           "dSn": 58,
           "dPct": 100,
           "sSn": 1,
-          "sPct": 5
+          "sPct": 5,
+          "pfrD": 1,
+          "cTgt": 3,
+          "cCmp": 1,
+          "cYds": 9,
+          "cInt": 1,
+          "cRat": 2.8
         },
         {
           "wk": 2,
@@ -92095,7 +92327,14 @@
           "dSn": 62,
           "dPct": 100,
           "sSn": 3,
-          "sPct": 12
+          "sPct": 12,
+          "pfrD": 1,
+          "cTgt": 3,
+          "cCmp": 1,
+          "cYds": 50,
+          "cTd": 1,
+          "cInt": 1,
+          "cRat": 81.9
         },
         {
           "wk": 3,
@@ -92111,7 +92350,11 @@
           "dSn": 60,
           "dPct": 100,
           "sSn": 2,
-          "sPct": 9
+          "sPct": 9,
+          "pfrD": 1,
+          "cTgt": 2,
+          "cInt": 1,
+          "cRat": 0
         },
         {
           "wk": 4,
@@ -92125,7 +92368,12 @@
           "dSn": 66,
           "dPct": 100,
           "sSn": 1,
-          "sPct": 3
+          "sPct": 3,
+          "pfrD": 1,
+          "cTgt": 2,
+          "cCmp": 1,
+          "cYds": 20,
+          "cRat": 85.4
         },
         {
           "wk": 5,
@@ -92140,7 +92388,13 @@
           "dSn": 62,
           "dPct": 100,
           "sSn": 1,
-          "sPct": 3
+          "sPct": 3,
+          "pfrD": 1,
+          "cTgt": 3,
+          "cCmp": 2,
+          "cYds": 29,
+          "cRat": 97.9,
+          "prss": 1
         },
         {
           "wk": 6,
@@ -92156,7 +92410,12 @@
           "dSn": 72,
           "dPct": 100,
           "sSn": 1,
-          "sPct": 3
+          "sPct": 3,
+          "pfrD": 1,
+          "cTgt": 6,
+          "cCmp": 2,
+          "cYds": 13,
+          "cRat": 42.4
         },
         {
           "wk": 9,
@@ -92172,7 +92431,10 @@
           "dSn": 70,
           "dPct": 100,
           "sSn": 3,
-          "sPct": 10
+          "sPct": 10,
+          "pfrD": 1,
+          "cTgt": 1,
+          "cRat": 39.6
         },
         {
           "wk": 10,
@@ -92189,7 +92451,14 @@
           "dSn": 69,
           "dPct": 100,
           "sSn": 1,
-          "sPct": 4
+          "sPct": 4,
+          "pfrD": 1,
+          "cTgt": 4,
+          "cCmp": 2,
+          "cYds": 40,
+          "cTd": 1,
+          "cInt": 1,
+          "cRat": 85.4
         },
         {
           "wk": 11,
@@ -92204,7 +92473,13 @@
           "dSn": 72,
           "dPct": 100,
           "sSn": 3,
-          "sPct": 10
+          "sPct": 10,
+          "pfrD": 1,
+          "cTgt": 5,
+          "cCmp": 3,
+          "cYds": 52,
+          "cTd": 1,
+          "cRat": 135
         },
         {
           "wk": 12,
@@ -92219,7 +92494,14 @@
           "dInt": 1,
           "pd": 1,
           "dSn": 64,
-          "dPct": 100
+          "dPct": 100,
+          "pfrD": 1,
+          "cTgt": 4,
+          "cCmp": 3,
+          "cYds": 40,
+          "cInt": 1,
+          "cRat": 66.7,
+          "prss": 1
         },
         {
           "wk": 13,
@@ -92231,7 +92513,12 @@
           "gid": "401873095",
           "tkl": 7,
           "dSn": 68,
-          "dPct": 100
+          "dPct": 100,
+          "pfrD": 1,
+          "cTgt": 3,
+          "cCmp": 2,
+          "cYds": 52,
+          "cRat": 109.7
         }
       ],
       "careerSeasons": [
@@ -92850,7 +93137,8 @@
                 "higherIsBetter": true,
                 "posAvgDisplay": "10.2 yds",
                 "scope": "player",
-                "leaderboardKey": "S:pfr_dadot"
+                "leaderboardKey": "S:pfr_dadot",
+                "isProfileMetric": true
               },
               {
                 "key": "def_tfl",
@@ -92893,20 +93181,6 @@
                 "posAvgDisplay": "1",
                 "scope": "player",
                 "leaderboardKey": "S:pfr_pressures"
-              },
-              {
-                "key": "def_snap_pct",
-                "label": "Defensive Snap Share %",
-                "group": "Box Disruption, Tackling & Snaps",
-                "value": 100,
-                "displayValue": "100.0%",
-                "rank": 3,
-                "totalPeers": 125,
-                "qualified": true,
-                "higherIsBetter": true,
-                "posAvgDisplay": "62.8%",
-                "scope": "player",
-                "leaderboardKey": "S:def_snap_pct"
               }
             ]
           }
@@ -96209,7 +96483,9 @@
           "dSn": 27,
           "dPct": 47,
           "sSn": 3,
-          "sPct": 16
+          "sPct": 16,
+          "pfrD": 1,
+          "prss": 2
         },
         {
           "wk": 2,
@@ -96222,7 +96498,12 @@
           "dSn": 32,
           "dPct": 52,
           "sSn": 5,
-          "sPct": 21
+          "sPct": 21,
+          "pfrD": 1,
+          "cTgt": 3,
+          "cCmp": 2,
+          "cYds": 21,
+          "cRat": 86.8
         },
         {
           "wk": 3,
@@ -96236,7 +96517,8 @@
           "dSn": 40,
           "dPct": 67,
           "sSn": 2,
-          "sPct": 9
+          "sPct": 9,
+          "pfrD": 1
         },
         {
           "wk": 4,
@@ -96250,7 +96532,8 @@
           "dSn": 63,
           "dPct": 95,
           "sSn": 4,
-          "sPct": 14
+          "sPct": 14,
+          "pfrD": 1
         },
         {
           "wk": 5,
@@ -96265,7 +96548,9 @@
           "dSn": 54,
           "dPct": 87,
           "sSn": 1,
-          "sPct": 3
+          "sPct": 3,
+          "pfrD": 1,
+          "prss": 1
         },
         {
           "wk": 6,
@@ -96279,7 +96564,9 @@
           "dSn": 61,
           "dPct": 85,
           "sSn": 7,
-          "sPct": 20
+          "sPct": 20,
+          "pfrD": 1,
+          "prss": 1
         },
         {
           "wk": 7,
@@ -96293,7 +96580,10 @@
           "dSn": 49,
           "dPct": 80,
           "sSn": 3,
-          "sPct": 11
+          "sPct": 11,
+          "pfrD": 1,
+          "cTgt": 1,
+          "cRat": 39.6
         },
         {
           "wk": 9,
@@ -96309,7 +96599,9 @@
           "dSn": 58,
           "dPct": 83,
           "sSn": 2,
-          "sPct": 7
+          "sPct": 7,
+          "pfrD": 1,
+          "prss": 2
         },
         {
           "wk": 10,
@@ -96324,7 +96616,13 @@
           "dSn": 52,
           "dPct": 75,
           "sSn": 4,
-          "sPct": 15
+          "sPct": 15,
+          "pfrD": 1,
+          "cTgt": 2,
+          "cCmp": 2,
+          "cYds": 35,
+          "cRat": 118.8,
+          "prss": 1
         },
         {
           "wk": 11,
@@ -96338,7 +96636,9 @@
           "dSn": 52,
           "dPct": 72,
           "sSn": 2,
-          "sPct": 7
+          "sPct": 7,
+          "pfrD": 1,
+          "prss": 1
         },
         {
           "wk": 12,
@@ -96350,7 +96650,12 @@
           "gid": "401873088",
           "tkl": 5,
           "dSn": 46,
-          "dPct": 72
+          "dPct": 72,
+          "pfrD": 1,
+          "cTgt": 1,
+          "cCmp": 1,
+          "cYds": 13,
+          "cRat": 118.8
         },
         {
           "wk": 13,
@@ -96362,7 +96667,8 @@
           "gid": "401873095",
           "tkl": 3,
           "dSn": 62,
-          "dPct": 91
+          "dPct": 91,
+          "pfrD": 1
         }
       ],
       "careerSeasons": [
@@ -97038,20 +97344,6 @@
                 "posAvgDisplay": "4",
                 "scope": "player",
                 "leaderboardKey": "LB:pfr_pressures"
-              },
-              {
-                "key": "def_snap_pct",
-                "label": "Defensive Snap Share %",
-                "group": "Tackling Reliability, Blitz & Snaps",
-                "value": 75.5,
-                "displayValue": "75.5%",
-                "rank": 55,
-                "totalPeers": 119,
-                "qualified": false,
-                "higherIsBetter": true,
-                "posAvgDisplay": "58.3%",
-                "scope": "player",
-                "leaderboardKey": "LB:def_snap_pct"
               }
             ]
           }
@@ -97740,7 +98032,9 @@
           "oSn": 20,
           "oPct": 29,
           "sSn": 9,
-          "sPct": 29
+          "sPct": 29,
+          "tShr": 8.3,
+          "yac": 4
         },
         {
           "wk": 2,
@@ -97758,7 +98052,9 @@
           "oSn": 31,
           "oPct": 53,
           "sSn": 8,
-          "sPct": 35
+          "sPct": 35,
+          "tShr": 6.9,
+          "yac": 19
         },
         {
           "wk": 3,
@@ -97832,7 +98128,9 @@
           "oSn": 1,
           "oPct": 1,
           "sSn": 10,
-          "sPct": 40
+          "sPct": 40,
+          "tShr": 2.9,
+          "yac": 20
         },
         {
           "wk": 8,
@@ -97864,7 +98162,9 @@
           "oSn": 6,
           "oPct": 11,
           "sSn": 6,
-          "sPct": 21
+          "sPct": 21,
+          "tShr": 6.3,
+          "yac": 14
         },
         {
           "wk": 10,
@@ -98343,7 +98643,8 @@
                 "higherIsBetter": true,
                 "posAvgDisplay": "11.0 yds",
                 "scope": "player",
-                "leaderboardKey": "WR:adot"
+                "leaderboardKey": "WR:adot",
+                "isProfileMetric": true
               },
               {
                 "key": "wopr",
@@ -98659,7 +98960,9 @@
           "recYds": 25,
           "recEpa": 0.35,
           "oSn": 50,
-          "oPct": 72
+          "oPct": 72,
+          "tShr": 13.8,
+          "yac": 15
         },
         {
           "wk": 2,
@@ -98677,7 +98980,9 @@
           "oSn": 47,
           "oPct": 81,
           "sSn": 7,
-          "sPct": 29
+          "sPct": 29,
+          "tShr": 18.8,
+          "yac": 6
         },
         {
           "wk": 3,
@@ -98694,7 +98999,9 @@
           "oSn": 44,
           "oPct": 69,
           "sSn": 3,
-          "sPct": 13
+          "sPct": 13,
+          "tShr": 9.5,
+          "yac": 8
         },
         {
           "wk": 4,
@@ -98711,7 +99018,9 @@
           "recEpa": 3.4,
           "tkl": 1,
           "oSn": 44,
-          "oPct": 66
+          "oPct": 66,
+          "tShr": 10.3,
+          "yac": 4
         },
         {
           "wk": 5,
@@ -98727,7 +99036,9 @@
           "recYds": 20,
           "recEpa": 1.41,
           "oSn": 64,
-          "oPct": 72
+          "oPct": 72,
+          "tShr": 3.8,
+          "yac": 17
         },
         {
           "wk": 6,
@@ -98745,7 +99056,9 @@
           "oSn": 72,
           "oPct": 94,
           "sSn": 2,
-          "sPct": 6
+          "sPct": 6,
+          "tShr": 18.6,
+          "yac": 9
         },
         {
           "wk": 7,
@@ -98762,7 +99075,9 @@
           "oSn": 49,
           "oPct": 74,
           "sSn": 5,
-          "sPct": 18
+          "sPct": 18,
+          "tShr": 18.5,
+          "yac": 39
         },
         {
           "wk": 9,
@@ -98780,7 +99095,9 @@
           "oSn": 56,
           "oPct": 84,
           "sSn": 1,
-          "sPct": 3
+          "sPct": 3,
+          "tShr": 18.5,
+          "yac": 6
         },
         {
           "wk": 10,
@@ -98796,7 +99113,9 @@
           "recYds": 62,
           "recEpa": 2.83,
           "oSn": 58,
-          "oPct": 89
+          "oPct": 89,
+          "tShr": 11.8,
+          "yac": 6
         },
         {
           "wk": 11,
@@ -98811,7 +99130,9 @@
           "recYds": 25,
           "recEpa": 0.02,
           "oSn": 61,
-          "oPct": 87
+          "oPct": 87,
+          "tShr": 13.2,
+          "yac": 7
         },
         {
           "wk": 12,
@@ -98828,7 +99149,9 @@
           "recEpa": 5.89,
           "tkl": 1,
           "oSn": 49,
-          "oPct": 88
+          "oPct": 88,
+          "tShr": 36.4,
+          "yac": 57
         },
         {
           "wk": 13,
@@ -98843,7 +99166,9 @@
           "recYds": 24,
           "recEpa": -2.27,
           "oSn": 52,
-          "oPct": 83
+          "oPct": 83,
+          "tShr": 20.6,
+          "yac": 7
         }
       ],
       "careerSeasons": [
@@ -99388,7 +99713,8 @@
                 "higherIsBetter": true,
                 "posAvgDisplay": "11.0 yds",
                 "scope": "player",
-                "leaderboardKey": "WR:adot"
+                "leaderboardKey": "WR:adot",
+                "isProfileMetric": true
               },
               {
                 "key": "wopr",
@@ -99650,7 +99976,8 @@
           "dSn": 4,
           "dPct": 7,
           "sSn": 23,
-          "sPct": 82
+          "sPct": 82,
+          "pfrD": 1
         },
         {
           "wk": 9,
@@ -99665,7 +99992,8 @@
           "dSn": 1,
           "dPct": 1,
           "sSn": 25,
-          "sPct": 83
+          "sPct": 83,
+          "pfrD": 1
         },
         {
           "wk": 11,
@@ -99679,7 +100007,8 @@
           "dSn": 4,
           "dPct": 6,
           "sSn": 23,
-          "sPct": 79
+          "sPct": 79,
+          "pfrD": 1
         },
         {
           "wk": 12,
@@ -99693,7 +100022,8 @@
           "dSn": 5,
           "dPct": 8,
           "sSn": 28,
-          "sPct": 82
+          "sPct": 82,
+          "pfrD": 1
         },
         {
           "wk": 13,
@@ -99706,7 +100036,8 @@
           "dSn": 2,
           "dPct": 3,
           "sSn": 22,
-          "sPct": 85
+          "sPct": 85,
+          "pfrD": 1
         }
       ],
       "careerSeasons": [
@@ -100339,20 +100670,6 @@
                 "posAvgDisplay": "4",
                 "scope": "player",
                 "leaderboardKey": "LB:pfr_pressures"
-              },
-              {
-                "key": "def_snap_pct",
-                "label": "Defensive Snap Share %",
-                "group": "Tackling Reliability, Blitz & Snaps",
-                "value": 2.8,
-                "displayValue": "2.8%",
-                "rank": 114,
-                "totalPeers": 119,
-                "qualified": false,
-                "higherIsBetter": true,
-                "posAvgDisplay": "58.3%",
-                "scope": "player",
-                "leaderboardKey": "LB:def_snap_pct"
               }
             ]
           }
@@ -100556,7 +100873,9 @@
           "recYds": 69,
           "recEpa": 3.73,
           "oSn": 36,
-          "oPct": 52
+          "oPct": 52,
+          "tShr": 31,
+          "yac": 10
         },
         {
           "wk": 2,
@@ -100571,7 +100890,9 @@
           "recYds": 1,
           "recEpa": -5.22,
           "oSn": 43,
-          "oPct": 74
+          "oPct": 74,
+          "tShr": 12.5,
+          "yac": 4
         },
         {
           "wk": 3,
@@ -100586,7 +100907,9 @@
           "recYds": 26,
           "recEpa": -2.79,
           "oSn": 50,
-          "oPct": 78
+          "oPct": 78,
+          "tShr": 28.6,
+          "yac": 21
         },
         {
           "wk": 4,
@@ -100602,7 +100925,9 @@
           "recTd": 1,
           "recEpa": 8.09,
           "oSn": 51,
-          "oPct": 76
+          "oPct": 76,
+          "tShr": 24.1,
+          "yac": 7
         },
         {
           "wk": 5,
@@ -100619,7 +100944,9 @@
           "recTd": 1,
           "recEpa": 3.22,
           "oSn": 80,
-          "oPct": 90
+          "oPct": 90,
+          "tShr": 38.5,
+          "yac": 32
         },
         {
           "wk": 6,
@@ -100635,7 +100962,9 @@
           "recEpa": 1.14,
           "tkl": 1,
           "oSn": 66,
-          "oPct": 86
+          "oPct": 86,
+          "tShr": 34.9,
+          "yac": 52
         },
         {
           "wk": 7,
@@ -100650,7 +100979,9 @@
           "recYds": 111,
           "recEpa": 3.59,
           "oSn": 48,
-          "oPct": 73
+          "oPct": 73,
+          "tShr": 33.3,
+          "yac": 32
         },
         {
           "wk": 9,
@@ -100668,7 +100999,9 @@
           "oSn": 53,
           "oPct": 79,
           "sSn": 1,
-          "sPct": 3
+          "sPct": 3,
+          "tShr": 29.6,
+          "yac": 12
         },
         {
           "wk": 10,
@@ -100685,7 +101018,9 @@
           "recEpa": -4.04,
           "tkl": 1,
           "oSn": 52,
-          "oPct": 80
+          "oPct": 80,
+          "tShr": 20.6,
+          "yac": 20
         },
         {
           "wk": 11,
@@ -100701,7 +101036,9 @@
           "recTd": 1,
           "recEpa": -1.22,
           "oSn": 53,
-          "oPct": 76
+          "oPct": 76,
+          "tShr": 31.6,
+          "yac": 10
         },
         {
           "wk": 12,
@@ -100716,7 +101053,9 @@
           "recYds": 77,
           "recEpa": 2.9,
           "oSn": 43,
-          "oPct": 77
+          "oPct": 77,
+          "tShr": 27.3,
+          "yac": 68
         },
         {
           "wk": 13,
@@ -100732,7 +101071,9 @@
           "recEpa": -2.23,
           "tkl": 1,
           "oSn": 42,
-          "oPct": 67
+          "oPct": 67,
+          "tShr": 17.6,
+          "yac": 16
         }
       ],
       "careerSeasons": [
@@ -101441,7 +101782,8 @@
                 "higherIsBetter": true,
                 "posAvgDisplay": "11.0 yds",
                 "scope": "player",
-                "leaderboardKey": "WR:adot"
+                "leaderboardKey": "WR:adot",
+                "isProfileMetric": true
               },
               {
                 "key": "wopr",
@@ -102424,7 +102766,8 @@
           "dSn": 2,
           "dPct": 3,
           "sSn": 21,
-          "sPct": 64
+          "sPct": 64,
+          "pfrD": 1
         },
         {
           "wk": 6,
@@ -102452,7 +102795,14 @@
           "dSn": 61,
           "dPct": 100,
           "sSn": 1,
-          "sPct": 4
+          "sPct": 4,
+          "pfrD": 1,
+          "cTgt": 7,
+          "cCmp": 5,
+          "cYds": 32,
+          "cTd": 1,
+          "cRat": 120.2,
+          "prss": 1
         },
         {
           "wk": 9,
@@ -102468,7 +102818,13 @@
           "sck": 1,
           "qbh": 2,
           "dSn": 70,
-          "dPct": 100
+          "dPct": 100,
+          "pfrD": 1,
+          "cTgt": 6,
+          "cCmp": 1,
+          "cYds": 19,
+          "cRat": 40.3,
+          "prss": 2
         },
         {
           "wk": 10,
@@ -102484,7 +102840,12 @@
           "dSn": 69,
           "dPct": 100,
           "sSn": 1,
-          "sPct": 4
+          "sPct": 4,
+          "pfrD": 1,
+          "cTgt": 4,
+          "cCmp": 3,
+          "cYds": 25,
+          "cRat": 90.6
         },
         {
           "wk": 11,
@@ -102498,7 +102859,13 @@
           "dSn": 69,
           "dPct": 96,
           "sSn": 2,
-          "sPct": 7
+          "sPct": 7,
+          "pfrD": 1,
+          "cTgt": 6,
+          "cCmp": 5,
+          "cYds": 45,
+          "cRat": 97.9,
+          "prss": 1
         },
         {
           "wk": 12,
@@ -102512,7 +102879,12 @@
           "dSn": 64,
           "dPct": 100,
           "sSn": 2,
-          "sPct": 6
+          "sPct": 6,
+          "pfrD": 1,
+          "cTgt": 2,
+          "cCmp": 2,
+          "cYds": 10,
+          "cRat": 87.5
         },
         {
           "wk": 13,
@@ -102526,7 +102898,12 @@
           "dSn": 68,
           "dPct": 100,
           "sSn": 1,
-          "sPct": 4
+          "sPct": 4,
+          "pfrD": 1,
+          "cTgt": 5,
+          "cCmp": 5,
+          "cYds": 62,
+          "cRat": 118.3
         }
       ],
       "careerSeasons": [
@@ -103202,20 +103579,6 @@
                 "posAvgDisplay": "4",
                 "scope": "player",
                 "leaderboardKey": "LB:pfr_pressures"
-              },
-              {
-                "key": "def_snap_pct",
-                "label": "Defensive Snap Share %",
-                "group": "Tackling Reliability, Blitz & Snaps",
-                "value": 54.5,
-                "displayValue": "54.5%",
-                "rank": 68,
-                "totalPeers": 119,
-                "qualified": true,
-                "higherIsBetter": true,
-                "posAvgDisplay": "58.3%",
-                "scope": "player",
-                "leaderboardKey": "LB:def_snap_pct"
               }
             ]
           }
@@ -103375,7 +103738,12 @@
           "dSn": 2,
           "dPct": 3,
           "sSn": 22,
-          "sPct": 92
+          "sPct": 92,
+          "pfrD": 1,
+          "cTgt": 1,
+          "cCmp": 1,
+          "cYds": 7,
+          "cRat": 95.8
         },
         {
           "wk": 3,
@@ -103388,7 +103756,8 @@
           "dSn": 3,
           "dPct": 5,
           "sSn": 19,
-          "sPct": 83
+          "sPct": 83,
+          "pfrD": 1
         },
         {
           "wk": 4,
@@ -103426,7 +103795,13 @@
           "dSn": 31,
           "dPct": 43,
           "sSn": 29,
-          "sPct": 83
+          "sPct": 83,
+          "pfrD": 1,
+          "cTgt": 1,
+          "cCmp": 1,
+          "cYds": 18,
+          "cTd": 1,
+          "cRat": 158.3
         },
         {
           "wk": 7,
@@ -103476,7 +103851,11 @@
           "dSn": 45,
           "dPct": 70,
           "sSn": 12,
-          "sPct": 35
+          "sPct": 35,
+          "pfrD": 1,
+          "cTgt": 2,
+          "cRat": 39.6,
+          "prss": 1
         },
         {
           "wk": 13,
@@ -103489,7 +103868,8 @@
           "dSn": 8,
           "dPct": 12,
           "sSn": 22,
-          "sPct": 85
+          "sPct": 85,
+          "pfrD": 1
         }
       ],
       "careerSeasons": [
@@ -103982,7 +104362,8 @@
                 "higherIsBetter": false,
                 "posAvgDisplay": "46",
                 "scope": "player",
-                "leaderboardKey": "CB:pfr_tgts_allowed"
+                "leaderboardKey": "CB:pfr_tgts_allowed",
+                "isProfileMetric": true
               },
               {
                 "key": "pfr_dadot",
@@ -103996,7 +104377,8 @@
                 "higherIsBetter": true,
                 "posAvgDisplay": "10.3 yds",
                 "scope": "player",
-                "leaderboardKey": "CB:pfr_dadot"
+                "leaderboardKey": "CB:pfr_dadot",
+                "isProfileMetric": true
               },
               {
                 "key": "def_solo",
@@ -104039,20 +104421,6 @@
                 "posAvgDisplay": "9.6%",
                 "scope": "player",
                 "leaderboardKey": "CB:pfr_mtkl_pct"
-              },
-              {
-                "key": "def_snap_pct",
-                "label": "Defensive Snap Share %",
-                "group": "Run Support, Tackling & Snaps",
-                "value": 13.3,
-                "displayValue": "13.3%",
-                "rank": 135,
-                "totalPeers": 141,
-                "qualified": false,
-                "higherIsBetter": true,
-                "posAvgDisplay": "64.5%",
-                "scope": "player",
-                "leaderboardKey": "CB:def_snap_pct"
               }
             ]
           }
@@ -104573,20 +104941,6 @@
                 "posAvgDisplay": "1",
                 "scope": "player",
                 "leaderboardKey": "CB:def_tfl"
-              },
-              {
-                "key": "def_snap_pct",
-                "label": "Defensive Snap Share %",
-                "group": "Run Support, Tackling & Snaps",
-                "value": 0,
-                "displayValue": "0.0%",
-                "rank": 141,
-                "totalPeers": 141,
-                "qualified": false,
-                "higherIsBetter": true,
-                "posAvgDisplay": "64.5%",
-                "scope": "player",
-                "leaderboardKey": "CB:def_snap_pct"
               }
             ]
           }
@@ -104788,7 +105142,8 @@
           "tgt": 1,
           "recEpa": -0.43,
           "oSn": 37,
-          "oPct": 54
+          "oPct": 54,
+          "tShr": 3.4
         },
         {
           "wk": 2,
@@ -104827,7 +105182,8 @@
           "recYds": 1,
           "recEpa": -0.96,
           "oSn": 31,
-          "oPct": 46
+          "oPct": 46,
+          "tShr": 6.9
         },
         {
           "wk": 5,
@@ -104911,7 +105267,9 @@
           "recYds": 5,
           "recEpa": -0.16,
           "oSn": 23,
-          "oPct": 41
+          "oPct": 41,
+          "tShr": 4.5,
+          "yac": 8
         },
         {
           "wk": 13,
@@ -104926,7 +105284,9 @@
           "recYds": 5,
           "recEpa": 0.44,
           "oSn": 20,
-          "oPct": 32
+          "oPct": 32,
+          "tShr": 2.9,
+          "yac": 6
         }
       ],
       "careerSeasons": [
@@ -105771,7 +106131,12 @@
           "dSn": 10,
           "dPct": 17,
           "sSn": 8,
-          "sPct": 42
+          "sPct": 42,
+          "pfrD": 1,
+          "cTgt": 3,
+          "cCmp": 2,
+          "cYds": 25,
+          "cRat": 92.4
         },
         {
           "wk": 7,
@@ -105784,7 +106149,12 @@
           "tkl": 2,
           "tfl": 1,
           "dSn": 61,
-          "dPct": 100
+          "dPct": 100,
+          "pfrD": 1,
+          "cTgt": 2,
+          "cCmp": 1,
+          "cYds": -1,
+          "cRat": 56.3
         },
         {
           "wk": 9,
@@ -105810,7 +106180,13 @@
           "dInt": 1,
           "pd": 4,
           "dSn": 67,
-          "dPct": 93
+          "dPct": 93,
+          "pfrD": 1,
+          "cTgt": 6,
+          "cCmp": 1,
+          "cYds": 23,
+          "cInt": 1,
+          "cRat": 3.5
         },
         {
           "wk": 12,
@@ -105823,7 +106199,12 @@
           "tkl": 6,
           "tfl": 2,
           "dSn": 64,
-          "dPct": 100
+          "dPct": 100,
+          "pfrD": 1,
+          "cTgt": 1,
+          "cCmp": 1,
+          "cYds": 61,
+          "cRat": 118.8
         },
         {
           "wk": 13,
@@ -105835,7 +106216,13 @@
           "gid": "401873095",
           "tkl": 7,
           "dSn": 67,
-          "dPct": 99
+          "dPct": 99,
+          "pfrD": 1,
+          "cTgt": 6,
+          "cCmp": 5,
+          "cYds": 54,
+          "cTd": 1,
+          "cRat": 143.8
         }
       ],
       "careerSeasons": [
@@ -106409,7 +106796,8 @@
                 "higherIsBetter": false,
                 "posAvgDisplay": "46",
                 "scope": "player",
-                "leaderboardKey": "CB:pfr_tgts_allowed"
+                "leaderboardKey": "CB:pfr_tgts_allowed",
+                "isProfileMetric": true
               },
               {
                 "key": "pfr_dadot",
@@ -106423,7 +106811,8 @@
                 "higherIsBetter": true,
                 "posAvgDisplay": "10.3 yds",
                 "scope": "player",
-                "leaderboardKey": "CB:pfr_dadot"
+                "leaderboardKey": "CB:pfr_dadot",
+                "isProfileMetric": true
               },
               {
                 "key": "def_solo",
@@ -106466,20 +106855,6 @@
                 "posAvgDisplay": "9.6%",
                 "scope": "player",
                 "leaderboardKey": "CB:pfr_mtkl_pct"
-              },
-              {
-                "key": "def_snap_pct",
-                "label": "Defensive Snap Share %",
-                "group": "Run Support, Tackling & Snaps",
-                "value": 68.2,
-                "displayValue": "68.2%",
-                "rank": 75,
-                "totalPeers": 141,
-                "qualified": true,
-                "higherIsBetter": true,
-                "posAvgDisplay": "64.5%",
-                "scope": "player",
-                "leaderboardKey": "CB:def_snap_pct"
               }
             ]
           }
@@ -107765,7 +108140,8 @@
                 "higherIsBetter": true,
                 "posAvgDisplay": "10.2 yds",
                 "scope": "player",
-                "leaderboardKey": "S:pfr_dadot"
+                "leaderboardKey": "S:pfr_dadot",
+                "isProfileMetric": true
               },
               {
                 "key": "def_tfl",
@@ -107808,20 +108184,6 @@
                 "posAvgDisplay": "1",
                 "scope": "player",
                 "leaderboardKey": "S:pfr_pressures"
-              },
-              {
-                "key": "def_snap_pct",
-                "label": "Defensive Snap Share %",
-                "group": "Box Disruption, Tackling & Snaps",
-                "value": 0,
-                "displayValue": "0.0%",
-                "rank": 125,
-                "totalPeers": 125,
-                "qualified": false,
-                "higherIsBetter": true,
-                "posAvgDisplay": "62.8%",
-                "scope": "player",
-                "leaderboardKey": "S:def_snap_pct"
               }
             ]
           }
@@ -108932,7 +109294,8 @@
           "dSn": 26,
           "dPct": 45,
           "sSn": 4,
-          "sPct": 21
+          "sPct": 21,
+          "pfrD": 1
         },
         {
           "wk": 2,
@@ -108946,7 +109309,8 @@
           "dSn": 29,
           "dPct": 47,
           "sSn": 6,
-          "sPct": 25
+          "sPct": 25,
+          "pfrD": 1
         },
         {
           "wk": 3,
@@ -108960,7 +109324,8 @@
           "dSn": 26,
           "dPct": 43,
           "sSn": 3,
-          "sPct": 13
+          "sPct": 13,
+          "pfrD": 1
         },
         {
           "wk": 4,
@@ -108976,7 +109341,8 @@
           "dSn": 37,
           "dPct": 56,
           "sSn": 4,
-          "sPct": 14
+          "sPct": 14,
+          "pfrD": 1
         },
         {
           "wk": 5,
@@ -108992,7 +109358,8 @@
           "dSn": 32,
           "dPct": 52,
           "sSn": 5,
-          "sPct": 15
+          "sPct": 15,
+          "pfrD": 1
         },
         {
           "wk": 6,
@@ -109006,7 +109373,8 @@
           "dSn": 50,
           "dPct": 69,
           "sSn": 8,
-          "sPct": 23
+          "sPct": 23,
+          "pfrD": 1
         },
         {
           "wk": 7,
@@ -109021,7 +109389,9 @@
           "dSn": 38,
           "dPct": 62,
           "sSn": 4,
-          "sPct": 14
+          "sPct": 14,
+          "pfrD": 1,
+          "prss": 1
         },
         {
           "wk": 9,
@@ -109036,7 +109406,8 @@
           "dSn": 35,
           "dPct": 50,
           "sSn": 2,
-          "sPct": 7
+          "sPct": 7,
+          "pfrD": 1
         },
         {
           "wk": 10,
@@ -109054,7 +109425,9 @@
           "dSn": 45,
           "dPct": 65,
           "sSn": 4,
-          "sPct": 15
+          "sPct": 15,
+          "pfrD": 1,
+          "prss": 1
         },
         {
           "wk": 11,
@@ -109069,7 +109442,9 @@
           "dSn": 45,
           "dPct": 62,
           "sSn": 4,
-          "sPct": 14
+          "sPct": 14,
+          "pfrD": 1,
+          "prss": 2
         },
         {
           "wk": 13,
@@ -109085,7 +109460,9 @@
           "dSn": 49,
           "dPct": 72,
           "sSn": 6,
-          "sPct": 23
+          "sPct": 23,
+          "pfrD": 1,
+          "prss": 1
         }
       ],
       "careerSeasons": [
@@ -109704,20 +110081,6 @@
                 "posAvgDisplay": "5.5%",
                 "scope": "player",
                 "leaderboardKey": "IDL:pfr_mtkl_pct"
-              },
-              {
-                "key": "def_snap_pct",
-                "label": "Defensive Snap Share %",
-                "group": "Havoc, Tackling Precision & Snaps",
-                "value": 56.6,
-                "displayValue": "56.6%",
-                "rank": 38,
-                "totalPeers": 113,
-                "qualified": true,
-                "higherIsBetter": true,
-                "posAvgDisplay": "49.1%",
-                "scope": "player",
-                "leaderboardKey": "IDL:def_snap_pct"
               }
             ]
           }
@@ -110442,20 +110805,6 @@
                 "posAvgDisplay": "1",
                 "scope": "player",
                 "leaderboardKey": "S:def_tfl"
-              },
-              {
-                "key": "def_snap_pct",
-                "label": "Defensive Snap Share %",
-                "group": "Box Disruption, Tackling & Snaps",
-                "value": 0,
-                "displayValue": "0.0%",
-                "rank": 125,
-                "totalPeers": 125,
-                "qualified": false,
-                "higherIsBetter": true,
-                "posAvgDisplay": "62.8%",
-                "scope": "player",
-                "leaderboardKey": "S:def_snap_pct"
               }
             ]
           }
@@ -110948,7 +111297,9 @@
           "oSn": 32,
           "oPct": 46,
           "sSn": 7,
-          "sPct": 37
+          "sPct": 37,
+          "tShr": 3.4,
+          "yac": 7
         },
         {
           "wk": 2,
@@ -110964,7 +111315,8 @@
           "oSn": 16,
           "oPct": 28,
           "sSn": 12,
-          "sPct": 50
+          "sPct": 50,
+          "tShr": 12.5
         },
         {
           "wk": 3,
@@ -110996,7 +111348,8 @@
           "oSn": 22,
           "oPct": 33,
           "sSn": 17,
-          "sPct": 59
+          "sPct": 59,
+          "tShr": 3.4
         },
         {
           "wk": 5,
@@ -111015,7 +111368,9 @@
           "oSn": 43,
           "oPct": 48,
           "sSn": 26,
-          "sPct": 79
+          "sPct": 79,
+          "tShr": 5.8,
+          "yac": 12
         },
         {
           "wk": 9,
@@ -111048,7 +111403,9 @@
           "oSn": 18,
           "oPct": 28,
           "sSn": 18,
-          "sPct": 69
+          "sPct": 69,
+          "tShr": 8.8,
+          "yac": 1
         },
         {
           "wk": 11,
@@ -111065,7 +111422,9 @@
           "oSn": 14,
           "oPct": 20,
           "sSn": 25,
-          "sPct": 86
+          "sPct": 86,
+          "tShr": 2.6,
+          "yac": 3
         }
       ],
       "careerSeasons": [
@@ -111617,20 +111976,6 @@
                 "leaderboardKey": "TE:rec_1d"
               },
               {
-                "key": "off_snap_pct",
-                "label": "Offensive Snap Share %",
-                "group": "Hands, Chains & Snap Share",
-                "value": 29.8,
-                "displayValue": "29.8%",
-                "rank": 80,
-                "totalPeers": 131,
-                "qualified": true,
-                "higherIsBetter": true,
-                "posAvgDisplay": "40.4%",
-                "scope": "player",
-                "leaderboardKey": "TE:off_snap_pct"
-              },
-              {
                 "key": "adot",
                 "label": "Avg Depth of Target (aDOT)",
                 "group": "Route Profile & After-the-Catch",
@@ -111642,7 +111987,8 @@
                 "higherIsBetter": true,
                 "posAvgDisplay": "6.2 yds",
                 "scope": "player",
-                "leaderboardKey": "TE:adot"
+                "leaderboardKey": "TE:adot",
+                "isProfileMetric": true
               }
             ]
           }
@@ -111915,7 +112261,9 @@
           "oSn": 7,
           "oPct": 11,
           "sSn": 24,
-          "sPct": 86
+          "sPct": 86,
+          "tShr": 3.7,
+          "yac": 10
         },
         {
           "wk": 12,
@@ -111933,7 +112281,9 @@
           "oSn": 14,
           "oPct": 25,
           "sSn": 21,
-          "sPct": 62
+          "sPct": 62,
+          "tShr": 9.1,
+          "yac": 2
         },
         {
           "wk": 13,
@@ -112401,20 +112751,6 @@
                 "leaderboardKey": "TE:rec_1d"
               },
               {
-                "key": "off_snap_pct",
-                "label": "Offensive Snap Share %",
-                "group": "Hands, Chains & Snap Share",
-                "value": 18.2,
-                "displayValue": "18.2%",
-                "rank": 102,
-                "totalPeers": 131,
-                "qualified": true,
-                "higherIsBetter": true,
-                "posAvgDisplay": "40.4%",
-                "scope": "player",
-                "leaderboardKey": "TE:off_snap_pct"
-              },
-              {
                 "key": "adot",
                 "label": "Avg Depth of Target (aDOT)",
                 "group": "Route Profile & After-the-Catch",
@@ -112426,7 +112762,8 @@
                 "higherIsBetter": true,
                 "posAvgDisplay": "6.2 yds",
                 "scope": "player",
-                "leaderboardKey": "TE:adot"
+                "leaderboardKey": "TE:adot",
+                "isProfileMetric": true
               }
             ]
           }
@@ -112628,7 +112965,8 @@
           "dSn": 3,
           "dPct": 5,
           "sSn": 24,
-          "sPct": 83
+          "sPct": 83,
+          "pfrD": 1
         },
         {
           "wk": 5,
@@ -112643,7 +112981,9 @@
           "dSn": 16,
           "dPct": 26,
           "sSn": 23,
-          "sPct": 70
+          "sPct": 70,
+          "pfrD": 1,
+          "prss": 1
         },
         {
           "wk": 6,
@@ -112657,7 +112997,8 @@
           "dSn": 30,
           "dPct": 42,
           "sSn": 31,
-          "sPct": 89
+          "sPct": 89,
+          "pfrD": 1
         },
         {
           "wk": 7,
@@ -112671,7 +113012,8 @@
           "dSn": 21,
           "dPct": 34,
           "sSn": 22,
-          "sPct": 79
+          "sPct": 79,
+          "pfrD": 1
         },
         {
           "wk": 9,
@@ -112686,7 +113028,8 @@
           "dSn": 10,
           "dPct": 14,
           "sSn": 24,
-          "sPct": 80
+          "sPct": 80,
+          "pfrD": 1
         },
         {
           "wk": 10,
@@ -112701,7 +113044,9 @@
           "dSn": 10,
           "dPct": 14,
           "sSn": 22,
-          "sPct": 85
+          "sPct": 85,
+          "pfrD": 1,
+          "prss": 1
         },
         {
           "wk": 11,
@@ -112714,7 +113059,8 @@
           "dSn": 12,
           "dPct": 17,
           "sSn": 23,
-          "sPct": 79
+          "sPct": 79,
+          "pfrD": 1
         },
         {
           "wk": 12,
@@ -112728,7 +113074,10 @@
           "dSn": 4,
           "dPct": 6,
           "sSn": 21,
-          "sPct": 62
+          "sPct": 62,
+          "pfrD": 1,
+          "cTgt": 1,
+          "cRat": 39.6
         },
         {
           "wk": 13,
@@ -112742,7 +113091,8 @@
           "dSn": 10,
           "dPct": 15,
           "sSn": 22,
-          "sPct": 85
+          "sPct": 85,
+          "pfrD": 1
         }
       ],
       "careerSeasons": [
@@ -113168,20 +113518,6 @@
                 "posAvgDisplay": "4",
                 "scope": "player",
                 "leaderboardKey": "LB:pfr_pressures"
-              },
-              {
-                "key": "def_snap_pct",
-                "label": "Defensive Snap Share %",
-                "group": "Tackling Reliability, Blitz & Snaps",
-                "value": 19.2,
-                "displayValue": "19.2%",
-                "rank": 91,
-                "totalPeers": 119,
-                "qualified": false,
-                "higherIsBetter": true,
-                "posAvgDisplay": "58.3%",
-                "scope": "player",
-                "leaderboardKey": "LB:def_snap_pct"
               }
             ]
           }
@@ -113382,7 +113718,12 @@
           "gid": "401872930",
           "tkl": 8,
           "dSn": 58,
-          "dPct": 100
+          "dPct": 100,
+          "pfrD": 1,
+          "cTgt": 4,
+          "cCmp": 4,
+          "cYds": 16,
+          "cRat": 83.3
         },
         {
           "wk": 2,
@@ -113395,7 +113736,13 @@
           "tkl": 5,
           "pd": 1,
           "dSn": 62,
-          "dPct": 100
+          "dPct": 100,
+          "pfrD": 1,
+          "cTgt": 4,
+          "cCmp": 4,
+          "cYds": 44,
+          "cTd": 1,
+          "cRat": 152.1
         },
         {
           "wk": 3,
@@ -113409,7 +113756,13 @@
           "qbh": 1,
           "pd": 1,
           "dSn": 60,
-          "dPct": 100
+          "dPct": 100,
+          "pfrD": 1,
+          "cTgt": 4,
+          "cCmp": 3,
+          "cYds": 32,
+          "cRat": 97.9,
+          "prss": 1
         },
         {
           "wk": 4,
@@ -113424,7 +113777,13 @@
           "sck": 1,
           "qbh": 1,
           "dSn": 66,
-          "dPct": 100
+          "dPct": 100,
+          "pfrD": 1,
+          "cTgt": 3,
+          "cCmp": 3,
+          "cYds": 22,
+          "cRat": 97.2,
+          "prss": 1
         },
         {
           "wk": 5,
@@ -113440,7 +113799,13 @@
           "sck": 1,
           "qbh": 1,
           "dSn": 62,
-          "dPct": 100
+          "dPct": 100,
+          "pfrD": 1,
+          "cTgt": 2,
+          "cCmp": 2,
+          "cYds": 26,
+          "cRat": 118.8,
+          "prss": 1
         },
         {
           "wk": 6,
@@ -113452,7 +113817,12 @@
           "gid": "401873000",
           "tkl": 9,
           "dSn": 72,
-          "dPct": 100
+          "dPct": 100,
+          "pfrD": 1,
+          "cTgt": 1,
+          "cCmp": 1,
+          "cYds": 12,
+          "cRat": 116.7
         }
       ],
       "careerSeasons": [
@@ -114067,20 +114437,6 @@
                 "posAvgDisplay": "4",
                 "scope": "player",
                 "leaderboardKey": "LB:pfr_pressures"
-              },
-              {
-                "key": "def_snap_pct",
-                "label": "Defensive Snap Share %",
-                "group": "Tackling Reliability, Blitz & Snaps",
-                "value": 100,
-                "displayValue": "100.0%",
-                "rank": 2,
-                "totalPeers": 119,
-                "qualified": true,
-                "higherIsBetter": true,
-                "posAvgDisplay": "58.3%",
-                "scope": "player",
-                "leaderboardKey": "LB:def_snap_pct"
               }
             ]
           }
@@ -114283,7 +114639,12 @@
           "dSn": 58,
           "dPct": 100,
           "sSn": 4,
-          "sPct": 21
+          "sPct": 21,
+          "pfrD": 1,
+          "cTgt": 3,
+          "cCmp": 1,
+          "cYds": 12,
+          "cRat": 46.5
         },
         {
           "wk": 2,
@@ -114298,7 +114659,12 @@
           "dSn": 62,
           "dPct": 100,
           "sSn": 11,
-          "sPct": 46
+          "sPct": 46,
+          "pfrD": 1,
+          "cTgt": 8,
+          "cCmp": 5,
+          "cYds": 108,
+          "cRat": 106.3
         },
         {
           "wk": 4,
@@ -114313,7 +114679,12 @@
           "dSn": 51,
           "dPct": 77,
           "sSn": 9,
-          "sPct": 31
+          "sPct": 31,
+          "pfrD": 1,
+          "cTgt": 5,
+          "cCmp": 1,
+          "cYds": 18,
+          "cRat": 42.1
         },
         {
           "wk": 5,
@@ -114328,7 +114699,12 @@
           "dSn": 35,
           "dPct": 56,
           "sSn": 6,
-          "sPct": 18
+          "sPct": 18,
+          "pfrD": 1,
+          "cTgt": 2,
+          "cCmp": 2,
+          "cYds": 25,
+          "cRat": 118.8
         },
         {
           "wk": 7,
@@ -114342,7 +114718,8 @@
           "dSn": 1,
           "dPct": 2,
           "sSn": 9,
-          "sPct": 32
+          "sPct": 32,
+          "pfrD": 1
         },
         {
           "wk": 9,
@@ -114370,7 +114747,8 @@
           "dSn": 1,
           "dPct": 1,
           "sSn": 18,
-          "sPct": 69
+          "sPct": 69,
+          "pfrD": 1
         },
         {
           "wk": 11,
@@ -114384,7 +114762,8 @@
           "dSn": 7,
           "dPct": 10,
           "sSn": 19,
-          "sPct": 66
+          "sPct": 66,
+          "pfrD": 1
         },
         {
           "wk": 12,
@@ -114411,7 +114790,10 @@
           "dSn": 4,
           "dPct": 6,
           "sSn": 22,
-          "sPct": 85
+          "sPct": 85,
+          "pfrD": 1,
+          "cTgt": 1,
+          "cRat": 39.6
         }
       ],
       "careerSeasons": [
@@ -114926,7 +115308,8 @@
                 "higherIsBetter": true,
                 "posAvgDisplay": "10.2 yds",
                 "scope": "player",
-                "leaderboardKey": "S:pfr_dadot"
+                "leaderboardKey": "S:pfr_dadot",
+                "isProfileMetric": true
               },
               {
                 "key": "def_tfl",
@@ -114969,20 +115352,6 @@
                 "posAvgDisplay": "1",
                 "scope": "player",
                 "leaderboardKey": "S:pfr_pressures"
-              },
-              {
-                "key": "def_snap_pct",
-                "label": "Defensive Snap Share %",
-                "group": "Box Disruption, Tackling & Snaps",
-                "value": 35.2,
-                "displayValue": "35.2%",
-                "rank": 94,
-                "totalPeers": 125,
-                "qualified": true,
-                "higherIsBetter": true,
-                "posAvgDisplay": "62.8%",
-                "scope": "player",
-                "leaderboardKey": "S:def_snap_pct"
               }
             ]
           }
@@ -115214,7 +115583,9 @@
           "oSn": 17,
           "oPct": 19,
           "sSn": 7,
-          "sPct": 21
+          "sPct": 21,
+          "tShr": 5.8,
+          "yac": 24
         },
         {
           "wk": 6,
@@ -115236,7 +115607,9 @@
           "oSn": 29,
           "oPct": 38,
           "sSn": 11,
-          "sPct": 31
+          "sPct": 31,
+          "tShr": 7,
+          "yac": 22
         },
         {
           "wk": 7,
@@ -115257,7 +115630,9 @@
           "oSn": 10,
           "oPct": 15,
           "sSn": 4,
-          "sPct": 14
+          "sPct": 14,
+          "tShr": 3.7,
+          "yac": 8
         }
       ],
       "careerSeasons": [
@@ -116173,7 +116548,8 @@
           "div": 1,
           "gid": "401872930",
           "dSn": 11,
-          "dPct": 16
+          "dPct": 16,
+          "pfrD": 1
         },
         {
           "wk": 2,
@@ -116187,7 +116563,8 @@
           "gid": "401872944",
           "tkl": 1,
           "dSn": 21,
-          "dPct": 30
+          "dPct": 30,
+          "pfrD": 1
         },
         {
           "wk": 3,
@@ -116200,7 +116577,12 @@
           "gid": "401872960",
           "tkl": 1,
           "dSn": 16,
-          "dPct": 25
+          "dPct": 25,
+          "pfrD": 1,
+          "cTgt": 1,
+          "cCmp": 1,
+          "cRat": 79.2,
+          "prss": 1
         },
         {
           "wk": 4,
@@ -116212,7 +116594,8 @@
           "pa": 30,
           "gid": "401872967",
           "dSn": 14,
-          "dPct": 25
+          "dPct": 25,
+          "pfrD": 1
         },
         {
           "wk": 5,
@@ -116224,7 +116607,9 @@
           "pa": 24,
           "gid": "401872980",
           "dSn": 10,
-          "dPct": 14
+          "dPct": 14,
+          "pfrD": 1,
+          "prss": 1
         },
         {
           "wk": 6,
@@ -116238,7 +116623,12 @@
           "tkl": 1,
           "tfl": 1,
           "dSn": 13,
-          "dPct": 17
+          "dPct": 17,
+          "pfrD": 1,
+          "cTgt": 1,
+          "cCmp": 1,
+          "cYds": 10,
+          "cRat": 108.3
         },
         {
           "wk": 7,
@@ -116252,7 +116642,8 @@
           "gid": "401873009",
           "tkl": 1,
           "dSn": 18,
-          "dPct": 27
+          "dPct": 27,
+          "pfrD": 1
         },
         {
           "wk": 8,
@@ -116268,7 +116659,9 @@
           "sck": 1,
           "qbh": 1,
           "dSn": 18,
-          "dPct": 22
+          "dPct": 22,
+          "pfrD": 1,
+          "prss": 2
         },
         {
           "wk": 9,
@@ -116280,7 +116673,8 @@
           "pa": 23,
           "gid": "401873040",
           "dSn": 19,
-          "dPct": 30
+          "dPct": 30,
+          "pfrD": 1
         },
         {
           "wk": 10,
@@ -116293,7 +116687,13 @@
           "gid": "401873063",
           "tkl": 1,
           "dSn": 28,
-          "dPct": 43
+          "dPct": 43,
+          "pfrD": 1,
+          "cTgt": 1,
+          "cCmp": 1,
+          "cYds": 66,
+          "cTd": 1,
+          "cRat": 158.3
         },
         {
           "wk": 11,
@@ -116305,7 +116705,8 @@
           "pa": 30,
           "gid": "401873073",
           "dSn": 20,
-          "dPct": 29
+          "dPct": 29,
+          "pfrD": 1
         },
         {
           "wk": 12,
@@ -116318,7 +116719,8 @@
           "div": 1,
           "gid": "401873080",
           "dSn": 24,
-          "dPct": 40
+          "dPct": 40,
+          "pfrD": 1
         },
         {
           "wk": 13,
@@ -116332,7 +116734,9 @@
           "sck": 0.5,
           "qbh": 2,
           "dSn": 6,
-          "dPct": 9
+          "dPct": 9,
+          "pfrD": 1,
+          "prss": 2
         }
       ],
       "careerSeasons": [
@@ -117071,20 +117475,6 @@
                 "posAvgDisplay": "4",
                 "scope": "player",
                 "leaderboardKey": "LB:pfr_pressures"
-              },
-              {
-                "key": "def_snap_pct",
-                "label": "Defensive Snap Share %",
-                "group": "Tackling Reliability, Blitz & Snaps",
-                "value": 25.2,
-                "displayValue": "25.2%",
-                "rank": 85,
-                "totalPeers": 119,
-                "qualified": false,
-                "higherIsBetter": true,
-                "posAvgDisplay": "58.3%",
-                "scope": "player",
-                "leaderboardKey": "LB:def_snap_pct"
               }
             ]
           }
@@ -117247,7 +117637,8 @@
           "oSn": 1,
           "oPct": 1,
           "sSn": 9,
-          "sPct": 31
+          "sPct": 31,
+          "tShr": 2.6
         },
         {
           "wk": 12,
@@ -117284,7 +117675,9 @@
           "oSn": 8,
           "oPct": 13,
           "sSn": 9,
-          "sPct": 35
+          "sPct": 35,
+          "tShr": 2.9,
+          "yac": 9
         }
       ],
       "careerSeasons": [
@@ -118015,7 +118408,8 @@
                 "higherIsBetter": true,
                 "posAvgDisplay": "11.0 yds",
                 "scope": "player",
-                "leaderboardKey": "WR:adot"
+                "leaderboardKey": "WR:adot",
+                "isProfileMetric": true
               },
               {
                 "key": "wopr",
@@ -118216,7 +118610,8 @@
           "dSn": 3,
           "dPct": 5,
           "sSn": 17,
-          "sPct": 71
+          "sPct": 71,
+          "pfrD": 1
         },
         {
           "wk": 3,
@@ -118340,7 +118735,8 @@
           "dSn": 1,
           "dPct": 1,
           "sSn": 22,
-          "sPct": 85
+          "sPct": 85,
+          "pfrD": 1
         }
       ],
       "careerSeasons": [
@@ -118752,20 +119148,6 @@
                 "posAvgDisplay": "1",
                 "scope": "player",
                 "leaderboardKey": "LB:def_ff"
-              },
-              {
-                "key": "def_snap_pct",
-                "label": "Defensive Snap Share %",
-                "group": "Tackling Reliability, Blitz & Snaps",
-                "value": 0.5,
-                "displayValue": "0.5%",
-                "rank": 118,
-                "totalPeers": 119,
-                "qualified": true,
-                "higherIsBetter": true,
-                "posAvgDisplay": "58.3%",
-                "scope": "player",
-                "leaderboardKey": "LB:def_snap_pct"
               }
             ]
           }

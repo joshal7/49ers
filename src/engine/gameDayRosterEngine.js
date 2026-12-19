@@ -17,6 +17,10 @@ import {
 } from './injuryProbabilityModel.js';
 import { decodeHtmlEntities, sanitizePlayerDisplayName, stripHtmlAndDecodeEntities } from './linkIntegrity.js';
 import { ALL_NFL_TEAMS, getActiveTeamConfig, resolveTeamConfig } from '../config/teamRegistry.js';
+import {
+  SEMANTIC_TRIAGE_SCHEMA_VERSION,
+  normalizeRosterNameKey
+} from './semanticTriageEngine.js';
 
 export { getPracticeReportLeadDays };
 
@@ -401,14 +405,15 @@ function decodeHtmlEntitiesBasic(str = '') {
 }
 
 const AMBIGUOUS_COMMON_SURNAMES = new Set([
-  'baker', 'ball', 'banks', 'bates', 'bell', 'best', 'black', 'brooks', 'brown', 'burns', 'bush',
-  'chase', 'cook', 'cross', 'fields', 'ford', 'grant', 'gray', 'green', 'hall', 'hardy', 'hayes',
-  'henry', 'hill', 'hooks', 'house', 'hunt', 'jones', 'kelly', 'king', 'lewis', 'long', 'love',
-  'lowe', 'mason', 'miles', 'moore', 'moss', 'nash', 'neal', 'pace', 'page', 'parks', 'payne',
-  'perry', 'pierce', 'price', 'quick', 'ray', 'reed', 'rice', 'rivers', 'ross', 'rush', 'scott',
-  'sharp', 'short', 'sims', 'small', 'smart', 'smith', 'snow', 'sparks', 'speed', 'steel', 'stone',
-  'strong', 'sweet', 'swift', 'taylor', 'thomas', 'walker', 'ward', 'watts', 'webb', 'wells',
-  'west', 'white', 'wills', 'wilson', 'winters', 'wise', 'wolf', 'wood', 'woods', 'wright', 'young'
+  'backs', 'baker', 'ball', 'banks', 'bates', 'bell', 'best', 'black', 'breaks', 'brooks', 'brown', 'burns', 'bush',
+  'calls', 'chase', 'checks', 'cook', 'cross', 'cuts', 'day', 'days', 'downs', 'drives', 'drops', 'ends',
+  'falls', 'feet', 'fields', 'ford', 'games', 'grant', 'gray', 'green', 'hall', 'hands', 'hardy', 'hayes',
+  'henry', 'hill', 'hits', 'holds', 'hooks', 'house', 'hunt', 'jones', 'kelly', 'king', 'lewis', 'lines', 'long', 'looks', 'losses', 'love',
+  'lowe', 'marks', 'mason', 'miles', 'months', 'moore', 'moss', 'moves', 'nash', 'neal', 'pace', 'page', 'parks', 'parts', 'passes', 'payne',
+  'perry', 'picks', 'pierce', 'plays', 'points', 'price', 'pulls', 'quick', 'ray', 'reed', 'returns', 'rice', 'rivers', 'ross', 'rush', 'sacks', 'scores', 'scott',
+  'sharp', 'short', 'shows', 'sides', 'sims', 'slips', 'small', 'smart', 'smith', 'snaps', 'snow', 'sparks', 'speed', 'spots', 'starts', 'steel', 'steps', 'stone', 'stops',
+  'strong', 'sweet', 'swift', 'taylor', 'tears', 'thomas', 'times', 'turns', 'walker', 'ward', 'watts', 'ways', 'webb', 'weeks', 'wells',
+  'west', 'white', 'wills', 'wilson', 'wins', 'winters', 'wise', 'wolf', 'wood', 'woods', 'wright', 'yards', 'young'
 ]);
 
 const NON_FIRST_NAME_LEAD_WORDS = new Set([
@@ -626,6 +631,9 @@ function doesClauseMentionPlayer(pm, clause = '', { allowUniqueSurname = false }
 
   const m = pm.surnameRegex.exec(cleanClause);
   if (!m) return false;
+  // Bare surname fallback MUST be capitalized (prevents lowercase common English nouns like
+  // "weeks with another Achilles injury" from ever matching LS Jon Weeks!)
+  if (!/[A-Z]/.test(m[0])) return false;
   // Guard against brother/homonym collisions (e.g. "Joey Bosa" must NOT match "Nick Bosa")
   const before = cleanClause.slice(0, m.index).trimEnd();
   const prevWordMatch = before.match(/(?:^|[\s,(/:;'-])([A-Z][A-Za-z'.-]{1,16})$/);
@@ -1564,9 +1572,30 @@ function splitTextIntoInjuryClauses(text = '') {
 const IN_GAME_REPLACEMENT_OR_CONSOLATION_VERB_RE =
   /\b(?:(?:is|was|now)\s+in\s+(?:at\s+[a-z0-9/-]+\s+)?for|(?:is|was|now)\s+(?:playing|in\s+at|starting\s+at|lining\s+up\s+at|manning|taking\s+snaps\s+at|subbing\s+in\s+at)\b|step(?:s|ped|ping)?\s+in\s+(?:at\s+[a-z0-9/-]+\s+)?for|fill(?:s|ed|ing)?\s+in\s+(?:at\s+[a-z0-9/-]+\s+)?for|cam(?:e|es)\s+in\s+(?:at\s+[a-z0-9/-]+\s+)?for|enter(?:s|ed|ing)?\s+(?:at\s+[a-z0-9/-]+\s+)?for|replac(?:e|es|ed|ing)\b|warming\s+up\s+for|(?:takes|took|taking)\s+over\s+(?:at\s+[a-z0-9/-]+\s+)?(?:for|at)\b|walked\s+over\s+to\s+(?:hug|console|check\s+on|encourage|embrace)|came\s+over\s+to\s+(?:hug|console|check\s+on|encourage|embrace)|gave\s+[\w\s'-]{0,20}\bhugs?\s+to|hugged|hugging|hugs\b|consoled|consoling|embraced|embracing|praying\s+for|prayers?\s+for)\b/i;
 
+const PASSER_PREPOSITIONAL_PLAY_NOUN_RE =
+  /^\s*(?:incompletion|incomplete\s+pass|pass|throw|completion|target|checkdown|screen|handoff|pitch|punt|kickoff|interception|scramble|fumble)\b/i;
+
+const PRIOR_SEASON_OR_PRAISE_RETROSPECTIVE_RE =
+  /\b(?:last\s+season|last\s+year|previous\s+season|prior\s+season|in\s+the\s+(?:\d{4}\s+)?(?:nfl\s+)?playoffs|didn['’]?t\s+(?:even\s+)?know\s+that\b|had\s+suffered\b[^.;]{0,70}\b(?:last\s+season|last\s+year|playoffs|in\s+20\d\d))\b/i;
+
+function isPasserPlayContextReference(clause = '', pm = null) {
+  if (!clause || !pm) return false;
+  const idx = findPlayerMentionOffsetInClause(pm, clause, { allowAnySurname: true });
+  if (idx < 0) return false;
+  const matchedFull = pm.regex.exec(clause);
+  const matchedLen = matchedFull && matchedFull.index === idx ? matchedFull[0].length : pm.lastNameLower.length;
+  const after = clause.slice(idx + matchedLen, idx + matchedLen + 36);
+  if (PASSER_PREPOSITIONAL_PLAY_NOUN_RE.test(after)) {
+    // e.g. "[WR] hurt on a Brock Purdy incompletion in the third quarter and went to the locker room"
+    return true;
+  }
+  return false;
+}
+
 function isHealthyReplacementOrLineupClause(clause = '', pm = null) {
   const clean = String(clause || '').trim();
   if (!clean) return false;
+  if (pm && isPasserPlayContextReference(clean, pm)) return true;
   // Standalone lineup bullet line (e.g. "LT Trent Williams", "RG Carver Willis")
   if (/^(?:LT|LG|C|RG|RT|QB|RB|WR|TE|DE|DT|NT|LB|CB|FS|SS|S|NB)\s+[A-Z][A-Za-z'.-]+\s+[A-Z][A-Za-z'.-]+$/i.test(clean)) {
     return true;
@@ -2174,9 +2203,79 @@ export function extractLiveInGameInjurySignals(
   const RE_INJURY_RE =
     /\b(?:re-?injur(?:y|ed|ing)|aggravat(?:e|ed|es|ing|ion)|again|second\s+time|(?:head(?:ed|ing)|going|went|walk(?:ed|ing)|limp(?:ed|ing))\s+back\s+to\s+the\s+(?:blue\s+)?(?:medical\s+)?tent|back\s+to\s+the\s+(?:blue\s+)?(?:medical\s+)?tent|back\s+in\s+the\s+(?:blue\s+)?(?:medical\s+)?tent|(?:head(?:ed|ing)|going|went|walk(?:ed|ing)|limp(?:ed|ing))\s+back\s+to\s+the\s+locker\s+room|exited\s+again|left\s+(?:the\s+game\s+)?again|down\s+again|limped\s+off\s+again|sidelined\s+again)\b/i;
 
+  const matcherByKey = new Map(matchers.map(pm => [pm.key, pm]));
+
   for (const { item, pubMs, text } of relevantItems) {
+    // Pre-promotion Gate (Option A): while a brand-new live candidate is awaiting Flash-Lite triage (~1-1.5s),
+    // do NOT populate unverified in-game injury cards from brittle regex guesses.
+    if (item._triagePending === true) continue;
+
+    // Semantic Triage Authoritative Path (Option A): when Flash-Lite has verified this item against the
+    // club's closed 53-man roster, consume its structured injuryEvents directly instead of clause regexes!
+    if (item.aiTriage && Number(item.aiTriage.schemaVersion || 0) >= SEMANTIC_TRIAGE_SCHEMA_VERSION) {
+      if (item.aiTriage.isRetrospective || item.aiTriage.isPromoOrOffTopic) continue;
+      for (const ev of Array.isArray(item.aiTriage.injuryEvents) ? item.aiTriage.injuryEvents : []) {
+        if (!ev || !ev.belongsToActiveTeam || !ev.isNewCurrentGameOrWeekInjury) continue;
+        if (ev.status === 'none' || ev.status === 'unclear_context' || ev.status === 'speculative') continue;
+        const pKey = ev.playerKey || normalizeRosterNameKey(ev.playerName || '');
+        const pm = matcherByKey.get(pKey);
+        if (!pm || inactiveSet.has(pm.key)) continue;
+
+        let state = null;
+        let probabilityPct = 50;
+        let status = 'Questionable to Return';
+        let badgeLabel = '50% • QTR (In-Game)';
+        if (ev.status === 'did_not_return' || ev.status === 'placed_ir') {
+          state = 'out';
+          probabilityPct = 0;
+          status = 'Out (In-Game)';
+          badgeLabel = '0% • Out (In-Game)';
+        } else if (ev.status === 'questionable') {
+          const isConc = /concussion|head/i.test(String(ev.bodyPart || ''));
+          state = 'questionable';
+          probabilityPct = isConc ? 35 : 50;
+          status = 'Questionable to Return';
+          badgeLabel = `${probabilityPct}% • QTR (In-Game)`;
+        } else if (ev.status === 'returned') {
+          state = 'returned';
+          probabilityPct = 99;
+          status = 'Active';
+          badgeLabel = '99% • In (Active)';
+        } else {
+          continue;
+        }
+        const prev = byKey.get(pm.key) || null;
+        if (prev?.state === 'out' && state === 'questionable') {
+          if (prev.injuryType === 'In-Game Injury' && ev.bodyPart) {
+            byKey.set(pm.key, { ...prev, injuryType: ev.bodyPart });
+          }
+          continue;
+        }
+        const injType = ev.bodyPart || prev?.injuryType || 'In-Game Injury';
+        const snippet = ev.evidenceQuote || text.slice(0, 180);
+        byKey.set(pm.key, {
+          key: pm.key,
+          name: pm.name,
+          position: pm.position,
+          jersey: pm.jersey,
+          state,
+          status,
+          probabilityPct,
+          badgeLabel,
+          injuryType: injType,
+          summary: snippet,
+          pubMs,
+          latestItem: item,
+          source: 'ai_triage'
+        });
+      }
+      continue;
+    }
+
     // Skip pre-game inactive list recaps posted right around kickoff
     if (/\b(?:today'?s|official|week\s*\d+|game[\s-]?day)\s+inactives\b/i.test(text)) continue;
+    // Skip prior-season / teammate-praise retrospective blurbs
+    if (PRIOR_SEASON_OR_PRAISE_RETROSPECTIVE_RE.test(text) && !FRESH_CURRENT_GAME_EXIT_CUE_RE.test(text)) continue;
     // Skip retrospective prior-week or pre-game active/cleared blurbs (e.g. Week 12 Seahawks blurbs published around Week 13 kickoff!)
     if (
       isRetrospectivePriorWeekOrPregameClearedBlurb(text, {
@@ -5767,7 +5866,7 @@ function extractPostGameSourceMeta(item = {}, fallbackLabel = 'Beat Wire') {
   return { sourceName, sourceHandle, sourceUrl };
 }
 
-export const POST_GAME_SNAPSHOT_VERSION = 7;
+export const POST_GAME_SNAPSHOT_VERSION = 8;
 
 // Mask football game-clock ("with :08 left in the first half", "2:15 left in the 3rd quarter",
 // "two timeouts left in the first half") and directional play-by-play ("rolled left in the 1st quarter",
@@ -6259,7 +6358,73 @@ export function buildPostGameInjuryReportModel({
   }
   chronologicalItems.sort((a, b) => a.pubMs - b.pubMs);
 
+  const postMatcherByKey = new Map(matchers.map(pm => [pm.key, pm]));
+
   for (const { item, pubMs, text } of chronologicalItems) {
+    // Pre-promotion Gate (Option A): hold unverified live candidates until Flash-Lite triage completes
+    if (item._triagePending === true) continue;
+
+    // Semantic Triage Authoritative Path (Option A): consume Flash-Lite verified roster-bound injuryEvents directly!
+    if (item.aiTriage && Number(item.aiTriage.schemaVersion || 0) >= SEMANTIC_TRIAGE_SCHEMA_VERSION) {
+      if (item.aiTriage.isRetrospective || item.aiTriage.isPromoOrOffTopic) continue;
+      for (const ev of Array.isArray(item.aiTriage.injuryEvents) ? item.aiTriage.injuryEvents : []) {
+        if (!ev || !ev.belongsToActiveTeam || !ev.isNewCurrentGameOrWeekInjury) continue;
+        if (ev.status === 'none' || ev.status === 'unclear_context' || ev.status === 'speculative') continue;
+        const pKey = ev.playerKey || normalizeRosterNameKey(ev.playerName || '');
+        const pm = postMatcherByKey.get(pKey);
+        if (!pm || isExcludedPregameNonParticipant(pm.key)) continue;
+        const rp = rosterByKey.get(pm.key);
+        const alreadyTracked = entriesByKey.has(pm.key);
+        const isUnplayedIr = preExistingIrKeys.has(pm.key) && !(rp?.playerId && playedIdSet.has(rp.playerId));
+        if (isUnplayedIr && !alreadyTracked) continue;
+        if (
+          !['did_not_return', 'questionable', 'returned', 'post_game_report', 'placed_ir'].includes(ev.status)
+        ) {
+          continue;
+        }
+        const rec = ensureEntry(pm.key, { name: pm.name, position: pm.position, jersey: pm.jersey });
+        if (ev.bodyPart && (!rec.injuryType || rec.injuryType === 'In-Game Injury')) {
+          rec.injuryType = ev.bodyPart;
+        }
+        if (ev.status === 'did_not_return' || ev.status === 'placed_ir') {
+          applyReturnOutcome(rec, 'did_not_return', 4);
+        } else if (ev.status === 'returned') {
+          applyReturnOutcome(rec, 'returned', 4);
+        }
+        const src = extractPostGameSourceMeta(item, `${teamName} Beat`);
+        const diagTone =
+          ev.outlook === 'optimistic'
+            ? 'positive'
+            : ev.outlook === 'severe'
+              ? 'danger'
+              : ev.outlook === 'concerning'
+                ? 'warning'
+                : 'neutral';
+        const diagLabel =
+          ev.outlook === 'optimistic'
+            ? 'Optimistic Outlook'
+            : ev.outlook === 'severe'
+              ? 'Multi-Week / Severe'
+              : ev.outlook === 'concerning'
+                ? 'Further Evaluation'
+                : '';
+        appendPlayerUpdate(rec, {
+          text: ev.evidenceQuote || text.slice(0, 220),
+          diagnosticLabel: diagLabel,
+          diagnosticTone: diagTone,
+          severityRank: ev.outlook === 'severe' ? 4 : ev.outlook === 'concerning' ? 2 : 1,
+          pubMs,
+          sourceName: src.sourceName,
+          sourceHandle: src.sourceHandle,
+          sourceUrl: src.sourceUrl,
+          isPostGame: pubMs >= completedAtMs - 10 * 60_000
+        });
+      }
+      continue;
+    }
+
+    if (PRIOR_SEASON_OR_PRAISE_RETROSPECTIVE_RE.test(text) && !FRESH_CURRENT_GAME_EXIT_CUE_RE.test(text)) continue;
+
     const clauses = splitTextIntoInjuryClauses(text);
     let activeSubjects = [];
     const seenInTweetByKey = new Map();

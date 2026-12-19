@@ -37,6 +37,7 @@ import {
 } from './linkIntegrity.js';
 import { isEditorialPhotoUrl } from './salientMediaEngine.js';
 import { ALL_NFL_TEAMS, getActiveTeamConfig, resolveTeamConfig } from '../config/teamRegistry.js';
+import { SEMANTIC_TRIAGE_SCHEMA_VERSION } from './semanticTriageEngine.js';
 
 export const SHORT_TWEET_FULL_TEXT_LIMIT = 320;
 export const WIRE_ARTICLE_EXCERPT_MAX_CHARS = 280;
@@ -1488,6 +1489,9 @@ export function computeInGameInjuryPriority(item = {}, rosterPlayers = [], teamI
   };
 }
 
+const RETROSPECTIVE_ACQUISITION_RECAP_RE =
+  /\b(?:acquir(?:ed|ing)|traded\s+for)\b[\s\S]{0,140}\b(?:midseason|earlier\s+this\s+season|at\s+the\s+(?:nfl\s+)?trade\s+deadline|in\s+(?:\d+|two|three|four|five|six|seven|eight|nine|ten)\s+games|giving\s+(?:him|them)\s+\d|leads?\s+the\s+team\s+with|with\s+(?:\d+|two|three|four|five)\s+games?\s+remaining|has\s+\d+(?:\.\d+)?\s+(?:sacks?|tds?|touchdowns?|catches|receptions|yards|interceptions|tackles)\s+in\b|have\s+been\s+huge|under\s+contract\s+through\s+(?:the\s+)?20\d\d)\b/i;
+
 export function classifyBreakingItem(item = {}, nowMs = Date.now(), gameContext = null) {
   const ctx =
     gameContext && typeof gameContext === 'object' && gameContext.appData
@@ -1509,7 +1513,86 @@ export function classifyBreakingItem(item = {}, nowMs = Date.now(), gameContext 
   const pubMs = resolveEffectivePublishTimestampMs(item, nowMs);
   const ageHours = Number.isFinite(pubMs) ? Math.max(0, (nowMs - pubMs) / 3_600_000) : 999;
 
-  const isSpeculative = SPECULATIVE_OR_RETROSPECTIVE_EXCLUSION_REGEX.test(combined);
+  // Option A — Pre-Promotion Gate: hold red BREAKING badge on brand-new live candidates while Flash-Lite
+  // verifies (~1-1.5s), while keeping the item immediately visible in the normal chronological stream!
+  if (item?._triagePending === true) {
+    return {
+      isBreaking: false,
+      isUrgentBreaking: false,
+      isInGameInjury: false,
+      isTriagePending: true,
+      storyTier: 'standard',
+      breakingPriority: 0,
+      breakingBadge: null,
+      ageHours
+    };
+  }
+
+  // Option A — Authoritative Semantic Triage Verdict (Flash-Lite closed-book classification):
+  // Immediately suppresses retrospective trade recaps, prior-season flashbacks, promos, and routine tweets,
+  // while cleanly promoting genuine live breaking news within standard freshness windows.
+  if (item?.aiTriage && Number(item.aiTriage.schemaVersion || 0) >= SEMANTIC_TRIAGE_SCHEMA_VERSION) {
+    const tri = item.aiTriage;
+    if (tri.isPromoOrOffTopic) {
+      return {
+        isBreaking: false,
+        isUrgentBreaking: false,
+        isInGameInjury: false,
+        isPromoOrOffTopic: true,
+        storyTier: 'side_note',
+        breakingPriority: -2.0,
+        breakingBadge: null,
+        ageHours
+      };
+    }
+    if (tri.isRetrospective || !tri.isBreaking) {
+      return {
+        isBreaking: false,
+        isUrgentBreaking: false,
+        isInGameInjury: false,
+        storyTier: tri.isRetrospective ? 'side_note' : 'standard',
+        breakingPriority: 0,
+        breakingBadge: null,
+        ageHours
+      };
+    }
+    const isLiveInGame = tri.eventType === 'in_game_injury' && Boolean(ctx?.inGame);
+    const maxHours =
+      tri.eventType === 'new_trade' || tri.eventType === 'major_diagnosis' || tri.eventType === 'new_signing_or_cut'
+        ? 8
+        : 4.5;
+    if (ageHours <= maxHours) {
+      return {
+        isBreaking: true,
+        isUrgentBreaking: true,
+        isInGameInjury: isLiveInGame,
+        storyTier:
+          isLiveInGame
+            ? 'live_injury'
+            : tri.eventType === 'ir_or_window_move'
+              ? 'tier2_roster_move'
+              : 'tier1_major',
+        breakingPriority: decayPriority(isLiveInGame ? 3.2 : 2.95, ageHours, maxHours),
+        breakingBadge: isLiveInGame ? 'LIVE INJURY UPDATE' : 'BREAKING',
+        ageHours
+      };
+    }
+    return {
+      isBreaking: false,
+      isUrgentBreaking: false,
+      isInGameInjury: false,
+      storyTier: 'standard',
+      breakingPriority: 0.4,
+      breakingBadge:
+        tri.eventType === 'in_game_injury' || tri.eventType === 'major_diagnosis'
+          ? 'INJURY UPDATE'
+          : 'ROSTER MOVE',
+      ageHours
+    };
+  }
+
+  const isRetrospectiveAcquisitionRecap = RETROSPECTIVE_ACQUISITION_RECAP_RE.test(combined);
+  const isSpeculative = SPECULATIVE_OR_RETROSPECTIVE_EXCLUSION_REGEX.test(combined) || isRetrospectiveAcquisitionRecap;
   const isEditorialFeature = isEditorialFeatureOrAnalysisArticle(item);
   const isSecondaryOrCommentary =
     isVideo ||

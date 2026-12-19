@@ -2689,6 +2689,7 @@ await testAsync('Free-tier model discovery & Worker /api/model-status automatica
       );
     }
     if (u.includes('models/gemini-helium:generateContent') || u.includes('models/gemini-4-hydrogen:generateContent')) {
+      // Simulate quota exhaustion / 429 on helium & hydrogen to verify automatic failover to 3.8-flash
       return new Response(JSON.stringify({ error: { message: 'Quota exceeded' } }), { status: 429 });
     }
     return new Response(
@@ -21810,14 +21811,21 @@ await testAsync('Wave 1 & Wave 2 Deep-Dive Engines (Game Logs, Players, Snap Mat
   assert.ok(recAsc.rows[0].yards <= recAsc.rows[recAsc.rows.length - 1].yards, 'Team Players Rec table must support ascending sort');
   assert.ok(snapMatrix.weeks.length >= 9 && snapMatrix.weeks[0] === 1 && snapMatrix.rows.length >= 10, `Offense Weekly Snap Matrix must span back to Week 1, got weeks=${JSON.stringify(snapMatrix.weeks)}`);
 
-  // 3b. Defensive Impact Score visible in table + dotted jargon tooltip + selectable Game Log sparkline metrics
+  // 3b. Position-specific Game Log roles aligned 1:1 with 2026 stats (`lb`, `db`, `front`, `qb`) & unified Rank/%ile table
   const warner = rosterData.players.find(p => /fred warner/i.test(p.name));
   assert.ok(warner, 'Fred Warner present on roster');
   const warnerLog = buildPlayerWeeklyGameLogModel(warner, { schedule: schedData.schedule, teamAbbr: 'SF', seasonYear: 2026 });
-  assert.ok(warnerLog.headers.includes('Impact'), 'Defense Game Log table must include visible Impact column');
+  assert.equal(warnerLog.role, 'lb', `Fred Warner Game Log role must be lb, got ${warnerLog.role}`);
   assert.ok(
-    warnerLog.trendMetrics.some(m => m.key === 'def_impact') && warnerLog.trendMetrics.some(m => m.key === 'tackles') && warnerLog.trendMetrics.some(m => m.key === 'snap_pct'),
-    'Defense Game Log must allow switching sparkline across Impact, Tackles, Snap %, etc.'
+    warnerLog.headers.includes('Tkl') && warnerLog.headers.includes('TFL') && warnerLog.headers.includes('Prss') && !warnerLog.headers.includes('Impact'),
+    `LB Game Log headers must mirror 2026 stats without synthetic Impact: ${JSON.stringify(warnerLog.headers)}`
+  );
+  assert.ok(
+    warnerLog.activeTrendMetric?.key === 'tackles' &&
+      !warnerLog.trendMetrics.some(m => m.key === 'def_impact') &&
+      warnerLog.trendMetrics.some(m => m.key === 'tfl') &&
+      warnerLog.trendMetrics.some(m => m.key === 'snap_pct'),
+    `LB Game Log must default to Tackles and omit synthetic def_impact: ${JSON.stringify(warnerLog.trendMetrics)}`
   );
   const warnerGlHtml = renderPlayerDossierSheetHtml({
     player: warner,
@@ -21826,12 +21834,66 @@ await testAsync('Wave 1 & Wave 2 Deep-Dive Engines (Game Logs, Players, Snap Mat
     appData: { meta: { seasonYear: 2026 }, scheduleMatchup: schedData, roster: rosterData }
   });
   assert.ok(
-    warnerGlHtml.includes('data-jargon="defensive_impact_score"') && warnerGlHtml.includes('data-action="toggle-gamelog-metric-picker"'),
-    'Defense Game Log must include dotted defensive_impact_score jargon tooltip and tappable metric picker'
+    warnerGlHtml.includes('data-gamelog-role="lb"') && warnerGlHtml.includes('data-action="toggle-gamelog-metric-picker"'),
+    'LB Game Log must render lb role table and tappable metric picker'
   );
+
+  // 3c. Cornerback (`db`) Game Log alignment + 0-target / PFR-pending separation + unified 2026 Rank/%ile without duplicate Savant card
+  const lenoir = rosterData.players.find(p => /lenoir/i.test(p.name)) || rosterData.players.find(p => p.position === 'CB' && (p.weeklyLog2026 || []).length >= 3);
+  assert.ok(lenoir, 'Starting CB present on roster');
+  const syntheticDbLog = buildPlayerWeeklyGameLogModel(
+    {
+      ...lenoir,
+      position: 'CB',
+      weeklyLog2026: [
+        { wk: 1, opp: 'LAR', ha: 'home', res: 'W', pf: 27, pa: 7, dSn: 60, dPct: 100, tkl: 5, pd: 1, pfrD: 1, cTgt: 6, cCmp: 3, cYds: 30, cRat: 64.6 },
+        { wk: 2, opp: 'MIA', ha: 'away', res: 'W', pf: 24, pa: 17, dSn: 58, dPct: 95, tkl: 3, pfrD: 1 }, // 0 targets faced (charted!)
+        { wk: 3, opp: 'SEA', ha: 'home', res: 'W', pf: 31, pa: 14, dSn: 62, dPct: 100, tkl: 4, pd: 2 } // newest week: PFR pending
+      ]
+    },
+    { schedule: [], teamAbbr: 'SF', seasonYear: 2026 }
+  );
+  assert.equal(syntheticDbLog.role, 'db', 'CB must resolve to db Game Log role');
+  assert.ok(
+    syntheticDbLog.headers.includes('C/T') && syntheticDbLog.headers.includes('Rtg') && !syntheticDbLog.headers.includes('Sck') && !syntheticDbLog.headers.includes('Impact'),
+    `DB Game Log headers must show coverage stats (C/T, Yds, PD/I, Tkl, Rtg) and omit Sck/Impact: ${JSON.stringify(syntheticDbLog.headers)}`
+  );
+  assert.equal(syntheticDbLog.activeTrendMetric?.key, 'yds_tgt', 'Charted DB must default sparkline to Yds/Tgt');
+  assert.equal(syntheticDbLog.trendSeries[0].val, 5, 'W1 DB Yds/Tgt must compute 30/6 = 5');
+  assert.equal(syntheticDbLog.trendSeries[1].isNoSample, true, 'W2 0-target charted DB game must mark isNoSample=true (never 0.0)');
+  assert.equal(syntheticDbLog.trendSeries[2].isPending, true, 'W3 un-charted DB game must mark isPending=true');
+
+  // EDGE/IDL (`front`) Game Log alignment
+  const frontPlayer = rosterData.players.find(p => ['DE', 'EDGE', 'DT', 'IDL'].includes(p.position) && (p.weeklyLog2026 || []).length >= 3);
+  if (frontPlayer) {
+    const frontLog = buildPlayerWeeklyGameLogModel(frontPlayer, { schedule: schedData.schedule, teamAbbr: 'SF', seasonYear: 2026 });
+    assert.equal(frontLog.role, 'front', `Front-7 rusher (${frontPlayer.name}/${frontPlayer.position}) must resolve to front role`);
+    assert.ok(
+      frontLog.headers.includes('Prss') && frontLog.headers.includes('Sck') && frontLog.headers.includes('QBH') && !frontLog.headers.includes('PD/I') && !frontLog.headers.includes('Impact'),
+      `Front Game Log headers must mirror EDGE/IDL 2026 stats: ${JSON.stringify(frontLog.headers)}`
+    );
+  }
+
+  // 2026 Stats Tab: NO redundant Savant percentile card; unified Rank/%ile column + neutral profile metrics
+  const lenoir2026Html = renderPlayerDossierSheetHtml({
+    player: lenoir,
+    activeTab: 'stats',
+    statsMode: '2026',
+    appData: { meta: { seasonYear: 2026 }, scheduleMatchup: schedData, roster: rosterData }
+  });
+  assert.ok(!lenoir2026Html.includes('data-savant-percentiles="true"'), 'Redundant Positional Percentiles card must not render on 2026 stats tab');
+  assert.ok(lenoir2026Html.includes('Rank / %ile') && lenoir2026Html.includes('data-stat-percentile='), '2026 stats table must show unified Rank / %ile column with percentile pills');
+  if (lenoir2026Html.includes('Targets Faced in Coverage')) {
+    assert.ok(lenoir2026Html.includes('data-profile-metric="true"'), 'Contextual profile metrics (Targets Faced / dADOT) must render neutrally with data-profile-metric="true"');
+  }
+
   const purdyPassYdsLog = buildPlayerWeeklyGameLogModel(purdy, { schedule: schedData.schedule, teamAbbr: 'SF', seasonYear: 2026, trendMetric: 'pass_yds' });
   assert.equal(purdyPassYdsLog.activeTrendMetric?.key, 'pass_yds', 'Switching QB sparkline metric to pass_yds must update activeTrendMetric');
   assert.ok(purdyPassYdsLog.trendSeries.some(pt => pt.val >= 150), 'Pass Yds sparkline must plot real passing yard totals');
+  assert.ok(
+    purdyPassYdsLog.headers.includes('Rtg') && purdyPassYdsLog.trendMetrics.some(m => m.key === 'passer_rating'),
+    'QB Game Log must include Passer Rtg column & sparkline metric matching 2026 QB stats'
+  );
 
   // 4. Compound ESPN Transaction Sentence Splitting, Multi-Player PS Elevation Counting & Dedup
   const parsedTx = parseEspnTransactionsToLedger(
@@ -39240,6 +39302,7 @@ await testAsync(
       parseGeminiQuotaErrorDetails,
       normalizeGeminiQuotaState,
       resolveModelLimits,
+      selectBestAvailableModel,
       recordGeminiCallOutcome,
       refreshGeminiModelCatalogIfDue
     } = await import('../src/engine/geminiQuotaManager.js');
@@ -39257,6 +39320,7 @@ await testAsync(
 
     const baseMs = Date.parse('2026-12-19T20:00:00Z');
 
+    // 1. Sanity check: Gemini Helium is recognized without numeric prefix and promoted as #1 premier model
     assert.equal(PRIMARY_GEMINI_REASONING_MODEL, 'gemini-helium');
     assert.equal(DEFAULT_PREMIER_FALLBACK_MODELS[0], 'gemini-helium');
     assert.equal(getActivePremierModel(), 'gemini-helium');
@@ -39267,12 +39331,14 @@ await testAsync(
     assert.equal(isModelAllowedForOverflow('gemini-4-neon'), false);
     assert.equal(isModelAllowedForOverflow('gemini-carbon'), false);
 
+    // Thinking config for Gemini Helium supports XHIGH / HIGH / MEDIUM / LOW / MINIMAL (never thinkingBudget!)
     assert.deepEqual(buildGeminiThinkingConfig('gemini-helium'), { thinkingLevel: 'XHIGH' });
     assert.deepEqual(buildGeminiThinkingConfig('gemini-helium', null, { preferredThinkingLevel: 'HIGH' }), { thinkingLevel: 'HIGH' });
     assert.deepEqual(buildGeminiThinkingConfig('gemini-helium', null, { preferredThinkingLevel: 'MINIMAL' }), { thinkingLevel: 'MINIMAL' });
     assert.equal(resolveGeminiThinkingLevelLabel('gemini-helium'), 'XHIGH');
     assert.equal(resolveGeminiThinkingLevelLabel('gemini-helium', 'MINIMAL'), 'MINIMAL');
 
+    // Live catalog with Helium + Hydrogen + paid-only Carbon/Argon/Neon + Flash/Lite
     const liveCatalogWithHelium = [
       { name: 'models/gemini-helium', displayName: 'Gemini Helium', inputTokenLimit: 1048576, outputTokenLimit: 65536, thinking: true, supportedGenerationMethods: ['generateContent'] },
       { name: 'models/gemini-4-hydrogen', displayName: 'Gemini 4 Hydrogen', inputTokenLimit: 1048576, outputTokenLimit: 65536, thinking: true, supportedGenerationMethods: ['generateContent'] },
@@ -39293,6 +39359,7 @@ await testAsync(
     assert.equal(rankSecondTierGeminiFlashModels(liveCatalogWithHelium)[0], 'gemini-4-hydrogen');
     assert.equal(rankGeminiTtsModels(liveCatalogWithHelium)[0], 'gemini-helium-tts');
 
+    // 2. Zero-hardcoding future models: periodic successor (`gemini-lithium`) AND completely unknown versionless codename (`gemini-aurora`) auto-discover!
     const futureCls = classifyAndScoreCatalogModel({
       name: 'models/gemini-lithium',
       supportedGenerationMethods: ['generateContent']
@@ -39309,6 +39376,7 @@ await testAsync(
     });
     assert.ok(unknownCodenameCls && unknownCodenameCls.pool === 'premier' && unknownCodenameCls.score > classifyAndScoreCatalogModel('gemini-helium').score);
 
+    // 3. Structured QuotaFailure + header parsing accurately distinguishes RPM vs RPD vs limit:0
     const rpmErrJson = JSON.stringify({
       error: {
         code: 429,
@@ -39331,9 +39399,10 @@ await testAsync(
     const st = normalizeGeminiQuotaState({ pools: { premier: ['gemini-helium', 'gemini-4-hydrogen'], lite: ['gemini-3.5-flash-lite'] } }, baseMs);
     recordGeminiCallOutcome(st, { modelId: 'gemini-helium', status: 429, ok: false, errorBody: rpmErrJson, nowMs: baseMs });
     assert.equal(st.dailyUsage['gemini-helium'].exhausted, false, 'Transient RPM 429 must NEVER kill model for the rest of the day');
-    assert.equal(resolveModelLimits('gemini-helium', { state: st, nowMs: baseMs }).rpmLimit, 10);
-    assert.ok(st.rpmCooldownUntilMs['gemini-helium'] >= baseMs + 22_000);
+    assert.equal(resolveModelLimits('gemini-helium', { state: st, nowMs: baseMs }).rpmLimit, 10, 'Discovered RPM limit must update dynamically');
+    assert.ok(st.rpmCooldownUntilMs['gemini-helium'] >= baseMs + 22_000, 'RPM 429 must apply short cooldown timer');
 
+    // Daily RPD 429 captures exact RPD limit and marks exhausted for today
     const rpdErrJson = JSON.stringify({
       error: {
         code: 429,
@@ -39350,21 +39419,26 @@ await testAsync(
     assert.equal(st.dailyUsage['gemini-helium'].exhausted, true);
     assert.equal(resolveModelLimits('gemini-helium', { state: st, nowMs: baseMs + 30_000 }).rpdLimit, 150);
 
+    // 4. Periodic refresh with live probe (`probeLimits: true`): auto-quarantines unknown paid-only `limit: 0` model,
+    //    verifies `gemini-helium` as #1 premier, and adopts live rate-limit headers (RPM/RPD)!
     const staleOldState = normalizeGeminiQuotaState(
       {
         catalogSchemaVersion: 2,
-        catalogUpdatedAtMs: baseMs - 2 * 3_600_000,
+        catalogUpdatedAtMs: baseMs - 2 * 3_600_000, // even if <24h old, schema upgrade v2 -> v3 forces immediate refresh!
         pools: { premier: ['gemini-4-hydrogen'], lite: ['gemini-3.5-flash-lite'] }
       },
       baseMs
     );
+    const probeFetchCalls = [];
     const liveProbeFetch = async (url) => {
+      probeFetchCalls.push(String(url));
       if (String(url).includes('/models?')) {
         return {
           ok: true,
           status: 200,
           json: async () => ({
             models: [
+              // Brand-new unknown paid-only codename (higher metadata version, but returns limit: 0 on free tier!)
               { name: 'models/gemini-quasar', displayName: 'Gemini 4.9 Quasar', inputTokenLimit: 1048576, thinking: true, supportedGenerationMethods: ['generateContent'] },
               ...liveCatalogWithHelium
             ]
@@ -39412,30 +39486,35 @@ await testAsync(
     });
     assert.equal(probedRes.refreshed, true);
     assert.equal(probedRes.state.catalogSchemaVersion, GEMINI_CATALOG_SCHEMA_VERSION);
-    assert.equal(probedRes.state.pools.premier[0], 'gemini-helium');
+    assert.equal(probedRes.state.pools.premier[0], 'gemini-helium', 'Unknown 0-quota codename must auto-quarantine and promote verified gemini-helium to #1');
     assert.ok(!probedRes.state.pools.premier.includes('gemini-quasar'));
     assert.ok(probedRes.state.zeroQuotaModels['gemini-quasar'] > baseMs);
     const heliumLimits = resolveModelLimits('gemini-helium', { state: probedRes.state, nowMs: baseMs });
     assert.equal(heliumLimits.rpmLimit, 10);
     assert.equal(heliumLimits.rpdLimit, 250);
 
+    // 5. Weekly re-validation (+8 days): expired discovered limits & 0-quota quarantines clear cleanly!
     const after8DaysMs = baseMs + 8 * 86_400_000;
     const revalidatedState = normalizeGeminiQuotaState(probedRes.state, after8DaysMs);
-    assert.equal(revalidatedState.zeroQuotaModels['gemini-quasar'], undefined);
-    assert.equal(revalidatedState.discoveredLimits['gemini-helium'], undefined);
+    assert.equal(revalidatedState.zeroQuotaModels['gemini-quasar'], undefined, '7-day zero-quota quarantine must expire on weekly cycle');
+    assert.equal(revalidatedState.discoveredLimits['gemini-helium'], undefined, '7-day discovered limits must expire for weekly re-validation');
     assert.equal(
       resolveModelLimits('gemini-helium', { state: revalidatedState, nowMs: after8DaysMs }).rpdLimit,
       DEFAULT_GEMINI_QUOTA_CONFIG.tierLimits.premier.rpdLimit
     );
 
+    // 6. Zero hardcoded models in Cloudflare wrangler configs + all 32 team meta.json files synced to gemini-helium
     for (const rel of ['worker/wrangler.toml', 'worker/pages-nfl-teams/wrangler.toml', 'worker/pages-nfl-joshal/wrangler.toml']) {
       const toml = fs.readFileSync(path.join(process.cwd(), rel), 'utf8');
-      assert.ok(/GEMINI_DEFAULT_FREE_MODEL\s*=\s*"auto"/.test(toml));
+      assert.ok(
+        /GEMINI_DEFAULT_FREE_MODEL\s*=\s*"auto"/.test(toml),
+        `${rel} must set GEMINI_DEFAULT_FREE_MODEL = "auto" (zero hardcoded model ID)`
+      );
     }
     const sfMeta = JSON.parse(fs.readFileSync(path.join(process.cwd(), 'data/teams/49ers/meta.json'), 'utf8'));
-    assert.equal(sfMeta.aiEngine?.activeModel, 'gemini-helium');
+    assert.equal(sfMeta.aiEngine?.activeModel, 'gemini-helium', '49ers meta.json activeModel must be gemini-helium');
     const kcMeta = JSON.parse(fs.readFileSync(path.join(process.cwd(), 'data/teams/chiefs/meta.json'), 'utf8'));
-    assert.equal(kcMeta.aiEngine?.activeModel, 'gemini-helium');
+    assert.equal(kcMeta.aiEngine?.activeModel, 'gemini-helium', 'Non-SF team meta.json activeModel must also be gemini-helium');
   }
 );
 

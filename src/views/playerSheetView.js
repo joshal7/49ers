@@ -18,7 +18,6 @@ import { renderSpiderChartHtml } from '../components/spiderChart.js';
 import {
   renderPracticePipsHtml,
   renderIrProgressTrackerHtml,
-  renderSavantPercentileSlidersHtml,
   renderCareerTrajectorySparklineSvg,
   renderPlayerContractBarSvg,
   renderPlayerCompareSheetHtml
@@ -784,27 +783,63 @@ function renderOverviewTab(
   `;
 }
 
+const PROFILE_METRIC_KEYS = new Set([
+  'pfr_tgts_allowed',
+  'pfr_dadot',
+  'adot',
+  'ngs_iay',
+  'ngs_8box_pct',
+  'ngs_aggr'
+]);
+
+function formatPercentileOrdinal(pct) {
+  const n = Math.max(1, Math.min(99, Math.round(Number(pct) || 1)));
+  const mod100 = n % 100;
+  if (mod100 >= 11 && mod100 <= 13) return `${n}th`;
+  const mod10 = n % 10;
+  if (mod10 === 1) return `${n}st`;
+  if (mod10 === 2) return `${n}nd`;
+  if (mod10 === 3) return `${n}rd`;
+  return `${n}th`;
+}
+
 function renderPlayerStatRankCellHtml(row, playerId) {
   const rank = Number(row.rank || 1);
   const total = Math.max(1, Number(row.totalPeers || 32));
-  const scaledRank32 = Math.max(1, Math.min(32, Math.round((rank / total) * 32)));
-  const pct = Math.max(6, Math.min(100, Math.round(((total - rank + 1) / total) * 100)));
-  const meterColor = scaledRank32 <= 8 ? 'emerald' : scaledRank32 <= 18 ? 'gold' : 'scarlet';
+  const pct = total > 1 ? Math.max(1, Math.min(99, Math.round(((total - rank + 1) / total) * 100))) : 50;
+  const pctLabel = formatPercentileOrdinal(pct);
+  const isProfile = Boolean(row.isProfileMetric || PROFILE_METRIC_KEYS.has(row.key));
+  const badgeCls = isProfile
+    ? 'badge-neutral'
+    : pct >= 75
+      ? 'badge-positive'
+      : pct >= 44
+        ? 'badge-gold'
+        : 'badge-danger';
+  const meterColor = isProfile ? 'neutral' : pct >= 75 ? 'emerald' : pct >= 44 ? 'gold' : 'scarlet';
+  const meterWidth = Math.max(6, Math.min(100, pct));
   const scope = row.scope || 'player';
+  const aria = isProfile
+    ? `Rank #${rank} of ${total} (${pctLabel} percentile — contextual profile metric)`
+    : `Rank #${rank} of ${total} (${pctLabel} percentile)`;
 
   if (!row.leaderboardKey) {
-    return `<span class="badge ${rankBadgeClass(scaledRank32)} mono">#${rank}</span>`;
+    return `<span class="rank-cell-inline" data-stat-percentile="${pct}"${isProfile ? ' data-profile-metric="true"' : ''} title="${esc(aria)}"><span class="badge ${badgeCls} mono">#${rank}</span><span class="rank-pct-pill mono">${pctLabel}</span></span>`;
   }
 
   return `
-    <button type="button" class="rank-badge-trigger"
+    <button type="button" class="rank-badge-trigger player-rank-trigger${isProfile ? ' is-profile-metric' : ''}"
             data-action="open-stat-rank-modal"
             data-rank-scope="${esc(scope)}"
             data-rank-key="${esc(row.leaderboardKey)}"
             data-player-id="${esc(playerId || '')}"
-            aria-label="Rank #${rank} of ${total} — tap to view leaderboard">
-      <span class="badge ${rankBadgeClass(scaledRank32)} mono">#${rank}${!row.qualified ? '*' : ''}</span>
-      ${renderMiniMeterHtml(pct, meterColor)}
+            data-stat-percentile="${pct}"
+            ${isProfile ? 'data-profile-metric="true"' : ''}
+            title="${esc(`${aria} — tap to view leaderboard`)}"
+            aria-label="${esc(`${aria} — tap to view leaderboard`)}">
+      <span class="badge ${badgeCls} mono">#${rank}${!row.qualified ? '*' : ''}</span>
+      <span class="rank-pct-pill mono">${pctLabel}</span>
+      ${renderMiniMeterHtml(meterWidth, meterColor)}
     </button>
   `;
 }
@@ -862,12 +897,13 @@ function renderGameLogSparklineSvg(series = [], activeMetric = null, selectedWk 
     const numVal = hasVal ? Number(item.val) : null;
     const isInactive = Boolean(item?.isInactive);
     const isPending = Boolean(item?.isPending);
+    const isNoSample = Boolean(item?.isNoSample);
     let y;
     if (hasVal) {
       y = yFor(numVal);
-      if (!isInactive && !isPending) lastKnownPlayedY = y;
-    } else if (isPending) {
-      // Keep pending post-game snap dots at the last known played y-level (never falsely dropping to 0%!)
+      if (!isInactive && !isPending && !isNoSample) lastKnownPlayedY = y;
+    } else if (isPending || isNoSample) {
+      // Keep pending / 0-target played dots at the last known played y-level (never falsely dropping to 0!)
       y = lastKnownPlayedY;
     } else {
       y = hasZeroLine ? zeroY : baseY;
@@ -881,6 +917,7 @@ function renderGameLogSparklineSvg(series = [], activeMetric = null, selectedWk 
       disp: item?.disp ?? (hasVal ? fmtVal(numVal) : isPending ? 'Pend' : '—'),
       isInactive,
       isPending,
+      isNoSample,
       tooltip: item?.tooltip || `W${item?.wk}: ${item?.disp ?? (hasVal ? fmtVal(numVal) : isPending ? 'Pending' : '—')}`
     };
   });
@@ -913,7 +950,7 @@ function renderGameLogSparklineSvg(series = [], activeMetric = null, selectedWk 
   for (let i = 0; i < nodes.length; i += 1) {
     const cur = nodes[i];
     if (!cur.hasVal) {
-      if (cur.isPending && prevValNode && i === nodes.length - 1) {
+      if ((cur.isPending || cur.isNoSample) && prevValNode && i === nodes.length - 1) {
         dashedSegments.push(`${prevValNode.x.toFixed(1)},${prevValNode.y.toFixed(1)} ${cur.x.toFixed(1)},${cur.y.toFixed(1)}`);
       }
       continue;
@@ -940,10 +977,12 @@ function renderGameLogSparklineSvg(series = [], activeMetric = null, selectedWk 
     ? lastNode.disp || 'DNP'
     : lastNode.isPending
       ? 'Pend'
-      : lastNode.disp;
+      : lastNode.isNoSample
+        ? lastNode.disp || '0 tgt'
+        : lastNode.disp;
   const lastDotCls = lastNode.isInactive
     ? 'gamelog-spark-latest-inactive'
-    : lastNode.isPending
+    : lastNode.isPending || lastNode.isNoSample
       ? 'gamelog-spark-latest-pending'
       : isSigned
         ? (lastNode.val || 0) >= 0.12
@@ -964,10 +1003,10 @@ function renderGameLogSparklineSvg(series = [], activeMetric = null, selectedWk 
     .map((n, idx) => {
       const isLast = idx === nodes.length - 1;
       const isSelected = selNode && Number(selNode.wk) === Number(n.wk);
-      const r = isSelected ? 4.8 : isLast ? 3.8 : n.isInactive ? 3.1 : n.isPending ? 2.8 : 2.5;
+      const r = isSelected ? 4.8 : isLast ? 3.8 : n.isInactive ? 3.1 : n.isPending || n.isNoSample ? 2.8 : 2.5;
       const cls = n.isInactive
         ? 'gamelog-spark-dot-inactive'
-        : n.isPending
+        : n.isPending || n.isNoSample
           ? 'gamelog-spark-dot-pending'
           : isSelected
             ? 'gamelog-spark-dot-selected'
@@ -1371,7 +1410,7 @@ function renderStatsTab(
                 <tr>
                   <th>Metric</th>
                   <th class="mono num-col">${esc(p.shortName || 'Player')}</th>
-                  <th class="mono rank-col">Rank</th>
+                  <th class="mono rank-col">Rank / %ile</th>
                   <th class="mono num-col">NFL Avg</th>
                 </tr>
               </thead>
@@ -1415,17 +1454,11 @@ function renderStatsTab(
     })
     .join('');
 
-  const savantProfile = {
-    standardRows: (profile.sections || []).flatMap(s => s.coreRows || []),
-    advancedRows: (profile.sections || []).flatMap(s => s.expandedRows || [])
-  };
-  const savantSlidersHtml = renderSavantPercentileSlidersHtml(savantProfile, p.id);
-
   const footnoteHtml = hasAnyUnqualified
     ? `<div style="font-size:11px;color:var(--text-muted)">* Below full-starter per-game volume threshold; effective placement shown against qualified NFL ${esc(profile.peerGroupLabel || p.position)}.</div>`
     : '';
 
-  return `${modeToggle}${snapBannerHtml}${savantSlidersHtml}${sectionsHtml}${footnoteHtml}`;
+  return `${modeToggle}${snapBannerHtml}${sectionsHtml}${footnoteHtml}`;
 }
 
 function renderContractTab(p, txScenario, teamContext = null) {

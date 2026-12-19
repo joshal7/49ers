@@ -97,8 +97,19 @@ import {
 import {
   discoverBestFreeGeminiModel,
   parseTankathonTeamPicksHtml,
+  runFlashLiteStructuredJsonCall,
   runSinglePassDailyGeminiSynthesis
 } from './lib/aiSynthesisEngine.mjs';
+import {
+  MAX_TRIAGE_BATCH_SIZE,
+  SEMANTIC_TRIAGE_SCHEMA_VERSION,
+  TRIAGE_RESPONSE_SCHEMA,
+  buildSemanticTriageSystemPrompt,
+  buildSemanticTriageUserPrompt,
+  computeTriageItemHash,
+  needsSemanticTriage,
+  validateAndNormalizeTriageBatch
+} from '../src/engine/semanticTriageEngine.js';
 import {
   fetchLive2027ConsensusBigBoardAndMocks,
   fetchYouTubeVideoDuration,
@@ -5617,6 +5628,72 @@ async function buildTeamBundle(team, leagueCtx, { geminiApiKey = '', overflowApi
       rawStream
     }
   };
+
+  // Option A — Pipeline Lane (30-min GitHub Actions batch triage on Pool 2 `lite`, 3.1-flash-lite first):
+  // 1. Carry forward previously classified `aiTriage` verdicts from prior `news.json` by content hash (0 extra RPD!)
+  // 2. Batch only brand-new unseen candidate items (up to 15/call, max 2 batches/team/run) so static `news.json`
+  //    ships pre-verified across all 32 teams with zero cold-start Worker calls!
+  const prevTriageByHash = new Map();
+  for (const prevIt of Array.isArray(prevNewsSnapshot?.rawStream) ? prevNewsSnapshot.rawStream : []) {
+    if (prevIt?.aiTriage && Number(prevIt.aiTriage.schemaVersion || 0) >= SEMANTIC_TRIAGE_SCHEMA_VERSION) {
+      const h = prevIt.aiTriage.hash || computeTriageItemHash(team.abbr, prevIt);
+      if (h) prevTriageByHash.set(h, prevIt.aiTriage);
+    }
+  }
+  const unseenTriageCandidates = [];
+  const unseenSeenHashes = new Set();
+  for (const it of rawStream) {
+    const h = computeTriageItemHash(team.abbr, it);
+    it.triageHash = h;
+    if (!it.aiTriage && prevTriageByHash.has(h)) {
+      it.aiTriage = prevTriageByHash.get(h);
+      continue;
+    }
+    if (!it.aiTriage && needsSemanticTriage(it, { nowMs: Date.now(), maxAgeHours: 72 }) && !unseenSeenHashes.has(h)) {
+      unseenSeenHashes.add(h);
+      unseenTriageCandidates.push(it);
+    }
+  }
+  if (unseenTriageCandidates.length > 0 && leagueCtx.freeGeminiApiKey) {
+    const rosterForTriage = [...(players || []), ...(irReservePlayers || [])];
+    const maxBatches = team.abbr === 'SF' ? 2 : 1;
+    for (let b = 0; b < maxBatches; b += 1) {
+      const slice = unseenTriageCandidates.slice(b * MAX_TRIAGE_BATCH_SIZE, (b + 1) * MAX_TRIAGE_BATCH_SIZE);
+      if (slice.length === 0) break;
+      const triCall = await runFlashLiteStructuredJsonCall({
+        apiKey: leagueCtx.freeGeminiApiKey,
+        systemPrompt: buildSemanticTriageSystemPrompt(),
+        userPrompt: buildSemanticTriageUserPrompt({
+          teamAbbr: team.abbr,
+          teamName: team.fullName,
+          currentDateIso: nowIso.slice(0, 10),
+          week: upcomingMatchup?.week || meta.currentWeek || null,
+          gameState: upcomingMatchup?.status?.isLive ? 'in_game' : 'off_day',
+          opponentName: upcomingMatchup?.opponentName || '',
+          rosterPlayers: rosterForTriage,
+          candidates: slice
+        }),
+        responseSchema: TRIAGE_RESPONSE_SCHEMA,
+        quotaState: leagueCtx.geminiQuotaState,
+        isPriorityTeam: team.abbr === 'SF',
+        maxOutputTokens: 2048,
+        temperature: 0.05
+      });
+      if (triCall.ok && triCall.rawText) {
+        const verdictsMap = validateAndNormalizeTriageBatch(triCall.rawText, {
+          teamAbbr: team.abbr,
+          rosterPlayers: rosterForTriage,
+          expectedHashes: slice.map(i => i.triageHash),
+          modelUsed: triCall.modelUsed || ''
+        });
+        for (const it of rawStream) {
+          if (!it.aiTriage && it.triageHash && verdictsMap[it.triageHash]) {
+            it.aiTriage = verdictsMap[it.triageHash];
+          }
+        }
+      }
+    }
+  }
 
   tempAppData.news.rawStream = sortNewsWithBreakingPriority(rawStream, Date.now(), { appData: tempAppData });
 

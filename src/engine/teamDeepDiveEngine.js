@@ -11,6 +11,7 @@
  */
 
 import { getTeamByAbbr, normalizeAnyTeamAbbr } from '../config/teamRegistry.js';
+import { computeNflPasserRating } from './statsLeaderboardEngine.js';
 
 const CANONICAL_ABBR_OVERRIDES = {
   LA: 'LAR',
@@ -95,37 +96,48 @@ export function resolvePlayerGameLogRole(position = '', weeklyLog = []) {
   if (p === 'QB') return 'qb';
   if (p === 'RB' || p === 'FB') return 'rb';
   if (p === 'WR' || p === 'TE') return 'rec';
-  if (['OT', 'OG', 'G', 'C', 'OL', 'T'].includes(p)) return 'ol';
+  if (['OT', 'OG', 'G', 'C', 'OL', 'T', 'IOL'].includes(p)) return 'ol';
   if (p === 'K' || p === 'P' || p === 'LS') return 'st';
-  // Check if a player has defensive stats/snaps
+  if (['CB', 'S', 'SS', 'FS', 'DB', 'SAF'].includes(p)) return 'db';
+  if (['DE', 'DT', 'NT', 'DL', 'EDGE', 'IDL'].includes(p)) return 'front';
+  if (['LB', 'ILB', 'OLB', 'MLB'].includes(p)) return 'lb';
+  // Check if a player with an unmapped position has defensive stats/snaps
   const hasDef = (weeklyLog || []).some(w => (w.dPct || 0) > 0 || (w.tkl || 0) > 0 || (w.sck || 0) > 0);
-  if (hasDef || ['DE', 'DT', 'NT', 'DL', 'EDGE', 'LB', 'ILB', 'OLB', 'MLB', 'CB', 'S', 'SS', 'FS', 'DB', 'SAF'].includes(p)) {
-    return 'def';
-  }
+  if (hasDef) return 'lb';
   return 'rec';
 }
 
-function getTrendMetricCatalogForRole(role, isPunter = false) {
+function getTrendMetricCatalogForRole(role, isPunter = false, playedRows = []) {
+  const hasPfrDef = (playedRows || []).some(w => Boolean(w?.pfrD));
+  const hasCpoe = (playedRows || []).some(w => w?.cpoe != null && Number.isFinite(Number(w.cpoe)));
+  const hasTgtShare = (playedRows || []).some(w => Number(w?.tShr || 0) > 0);
+
   if (role === 'qb') {
-    return [
+    const list = [
       { key: 'epa_play', label: 'EPA/Play', jargonKey: 'epa', signed: true, isRate: true, fmt: v => fmtSigned(v, 2), extract: w => {
         const plays = Number(w.pAtt || 0) + Number(w.pSck || 0) + Number(w.rAtt || 0);
-        return plays > 0 ? round2((Number(w.pEpa || 0) + Number(w.rEpa || 0)) / plays) : 0;
+        return plays > 0 ? round2((Number(w.pEpa || 0) + Number(w.rEpa || 0)) / plays) : null;
       } },
       { key: 'pass_yds', label: 'Pass Yds', jargonKey: null, signed: false, fmt: v => String(Math.round(v)), extract: w => Number(w.pYds || 0) },
-      { key: 'cmp_pct', label: 'Comp %', jargonKey: null, signed: false, isRate: true, fmt: v => `${round1(v)}%`, extract: w => Number(w.pAtt || 0) > 0 ? round1((Number(w.pCmp || 0) / Number(w.pAtt || 0)) * 100) : 0 },
+      { key: 'comp_pct', label: 'Comp %', jargonKey: null, signed: false, isRate: true, fmt: v => `${round1(v)}%`, extract: w => Number(w.pAtt || 0) > 0 ? round1((Number(w.pCmp || 0) / Number(w.pAtt || 0)) * 100) : null },
+      ...(hasCpoe
+        ? [{ key: 'cpoe', label: 'CPOE', jargonKey: 'cpoe', signed: true, isRate: true, fmt: v => `${fmtSigned(v, 1)}%`, extract: w => (w.cpoe != null && Number.isFinite(Number(w.cpoe)) ? round1(w.cpoe) : null) }]
+        : []),
+      { key: 'passer_rating', label: 'Passer Rtg', jargonKey: null, signed: false, isRate: true, fmt: v => round1(v).toFixed(1), extract: w => (Number(w.pAtt || 0) > 0 ? computeNflPasserRating(Number(w.pCmp || 0), Number(w.pAtt || 0), Number(w.pYds || 0), Number(w.pTd || 0), Number(w.pInt || 0)) : null) },
       { key: 'pass_td', label: 'Pass TDs', jargonKey: null, signed: false, fmt: v => String(Math.round(v)), extract: w => Number(w.pTd || 0) },
       { key: 'snap_pct', label: 'Snap %', jargonKey: null, signed: false, isSnapMetric: true, fmt: v => `${Math.round(v)}%`, extract: w => Math.round(Number(w.oPct || 0)) }
     ];
+    return list;
   }
   if (role === 'rb') {
     return [
       { key: 'rush_yds', label: 'Rush Yds', jargonKey: null, signed: false, fmt: v => String(Math.round(v)), extract: w => Number(w.rYds || 0) },
-      { key: 'rec_yds', label: 'Rec Yds', jargonKey: null, signed: false, fmt: v => String(Math.round(v)), extract: w => Number(w.recYds || 0) },
+      { key: 'ypc', label: 'Yds/Carry', jargonKey: null, signed: false, isRate: true, fmt: v => round1(v).toFixed(1), extract: w => (Number(w.rAtt || 0) > 0 ? round2(Number(w.rYds || 0) / Number(w.rAtt || 0)) : null) },
       { key: 'epa_touch', label: 'EPA/Touch', jargonKey: 'epa', signed: true, isRate: true, fmt: v => fmtSigned(v, 2), extract: w => {
         const touches = Number(w.rAtt || 0) + Number(w.rec || 0);
-        return touches > 0 ? round2((Number(w.rEpa || 0) + Number(w.recEpa || 0)) / touches) : 0;
+        return touches > 0 ? round2((Number(w.rEpa || 0) + Number(w.recEpa || 0)) / touches) : null;
       } },
+      { key: 'rec_yds', label: 'Rec Yds', jargonKey: null, signed: false, fmt: v => String(Math.round(v)), extract: w => Number(w.recYds || 0) },
       { key: 'td', label: 'TDs', jargonKey: null, signed: false, fmt: v => String(Math.round(v)), extract: w => Number(w.rTd || 0) + Number(w.recTd || 0) },
       { key: 'snap_pct', label: 'Snap %', jargonKey: null, signed: false, isSnapMetric: true, fmt: v => `${Math.round(v)}%`, extract: w => Math.round(Number(w.oPct || 0)) }
     ];
@@ -134,8 +146,11 @@ function getTrendMetricCatalogForRole(role, isPunter = false) {
     return [
       { key: 'rec_yds', label: 'Rec Yds', jargonKey: null, signed: false, fmt: v => String(Math.round(v)), extract: w => Number(w.recYds || 0) },
       { key: 'receptions', label: 'Receptions', jargonKey: null, signed: false, fmt: v => String(Math.round(v)), extract: w => Number(w.rec || 0) },
-      { key: 'targets', label: 'Targets', jargonKey: null, signed: false, fmt: v => String(Math.round(v)), extract: w => Number(w.tgt || 0) },
-      { key: 'epa_tgt', label: 'EPA/Tgt', jargonKey: 'epa', signed: true, isRate: true, fmt: v => fmtSigned(v, 2), extract: w => Number(w.tgt || 0) > 0 ? round2(Number(w.recEpa || 0) / Number(w.tgt || 0)) : 0 },
+      { key: 'yds_tgt', label: 'Yds/Tgt', jargonKey: null, signed: false, isRate: true, noSampleLabel: '0 tgt', fmt: v => round1(v).toFixed(1), extract: w => (Number(w.tgt || 0) > 0 ? round2(Number(w.recYds || 0) / Number(w.tgt || 0)) : null) },
+      ...(hasTgtShare
+        ? [{ key: 'tgt_share', label: 'Tgt Share %', jargonKey: null, signed: false, isRate: true, fmt: v => `${round1(v)}%`, extract: w => (Number(w.tShr || 0) > 0 ? round1(w.tShr) : null) }]
+        : [{ key: 'targets', label: 'Targets', jargonKey: null, signed: false, fmt: v => String(Math.round(v)), extract: w => Number(w.tgt || 0) }]),
+      { key: 'epa_tgt', label: 'EPA/Tgt', jargonKey: 'epa', signed: true, isRate: true, noSampleLabel: '0 tgt', fmt: v => fmtSigned(v, 2), extract: w => Number(w.tgt || 0) > 0 ? round2(Number(w.recEpa || 0) / Number(w.tgt || 0)) : null },
       { key: 'td', label: 'TDs', jargonKey: null, signed: false, fmt: v => String(Math.round(v)), extract: w => Number(w.recTd || 0) + Number(w.rTd || 0) },
       { key: 'snap_pct', label: 'Snap %', jargonKey: null, signed: false, isSnapMetric: true, fmt: v => `${Math.round(v)}%`, extract: w => Math.round(Number(w.oPct || 0)) }
     ];
@@ -150,7 +165,7 @@ function getTrendMetricCatalogForRole(role, isPunter = false) {
   if (role === 'st') {
     if (isPunter) {
       return [
-        { key: 'punt_avg', label: 'Punt Avg', jargonKey: null, signed: false, isRate: true, fmt: v => round1(v).toFixed(1), extract: w => Number(w.ptA || 0) > 0 ? round1(Number(w.ptY || 0) / Number(w.ptA || 0)) : 0 },
+        { key: 'punt_avg', label: 'Punt Avg', jargonKey: null, signed: false, isRate: true, fmt: v => round1(v).toFixed(1), extract: w => Number(w.ptA || 0) > 0 ? round1(Number(w.ptY || 0) / Number(w.ptA || 0)) : null },
         { key: 'punts', label: 'Punts', jargonKey: null, signed: false, fmt: v => String(Math.round(v)), extract: w => Number(w.ptA || 0) },
         { key: 'in20', label: 'In-20', jargonKey: null, signed: false, fmt: v => String(Math.round(v)), extract: w => Number(w.pt20 || 0) },
         { key: 'snap_pct', label: 'ST Snap %', jargonKey: null, signed: false, isSnapMetric: true, fmt: v => `${Math.round(v)}%`, extract: w => Math.round(Number(w.sPct || 0)) }
@@ -163,21 +178,80 @@ function getTrendMetricCatalogForRole(role, isPunter = false) {
       { key: 'snap_pct', label: 'ST Snap %', jargonKey: null, signed: false, isSnapMetric: true, fmt: v => `${Math.round(v)}%`, extract: w => Math.round(Number(w.sPct || 0)) }
     ];
   }
-  // Defense
+  if (role === 'db') {
+    return [
+      ...(hasPfrDef
+        ? [
+            {
+              key: 'yds_tgt',
+              label: 'Yds/Tgt',
+              jargonKey: null,
+              signed: false,
+              isRate: true,
+              isPfrMetric: true,
+              lowerIsBetter: true,
+              noSampleLabel: '0 tgt',
+              fmt: v => `${round1(v).toFixed(1)}y`,
+              extract: w => (w.pfrD && Number(w.cTgt || 0) > 0 ? round2(Number(w.cYds || 0) / Number(w.cTgt)) : null)
+            },
+            {
+              key: 'rat_allowed',
+              label: 'Passer Rtg',
+              jargonKey: null,
+              signed: false,
+              isRate: true,
+              isPfrMetric: true,
+              lowerIsBetter: true,
+              noSampleLabel: '0 tgt',
+              fmt: v => round1(v).toFixed(1),
+              extract: w => (w.pfrD && Number(w.cTgt || 0) > 0 && w.cRat != null ? round1(w.cRat) : null)
+            },
+            {
+              key: 'cov_yds',
+              label: 'Yds Allowed',
+              jargonKey: null,
+              signed: false,
+              isPfrMetric: true,
+              lowerIsBetter: true,
+              fmt: v => `${Math.round(v)}y`,
+              extract: w => (w.pfrD ? Number(w.cYds || 0) : null)
+            }
+          ]
+        : []),
+      { key: 'pd_int', label: 'PD + INT', jargonKey: null, signed: false, fmt: v => String(Math.round(v)), extract: w => Number(w.pd || 0) + Number(w.dInt || 0) },
+      { key: 'tackles', label: 'Tackles', jargonKey: null, signed: false, fmt: v => String(Math.round(v)), extract: w => Number(w.tkl || 0) },
+      { key: 'snap_pct', label: 'Snap %', jargonKey: null, signed: false, isSnapMetric: true, fmt: v => `${Math.round(v)}%`, extract: w => Math.round(Number(w.dPct || 0)) }
+    ];
+  }
+  if (role === 'front') {
+    return [
+      ...(hasPfrDef
+        ? [{ key: 'pressures', label: 'Pressures', jargonKey: null, signed: false, isPfrMetric: true, fmt: v => String(Math.round(v)), extract: w => (w.pfrD ? Number(w.prss || 0) : null) }]
+        : []),
+      { key: 'sacks', label: 'Sacks', jargonKey: null, signed: false, fmt: v => round1(v).toFixed(1).replace(/\.0$/, ''), extract: w => round1(w.sck || 0) },
+      { key: 'qbh', label: 'QB Hits', jargonKey: null, signed: false, fmt: v => String(Math.round(v)), extract: w => Number(w.qbh || 0) },
+      { key: 'tfl', label: 'TFL', jargonKey: null, signed: false, fmt: v => String(Math.round(v)), extract: w => Number(w.tfl || 0) },
+      { key: 'tackles', label: 'Tackles', jargonKey: null, signed: false, fmt: v => String(Math.round(v)), extract: w => Number(w.tkl || 0) },
+      { key: 'snap_pct', label: 'Snap %', jargonKey: null, signed: false, isSnapMetric: true, fmt: v => `${Math.round(v)}%`, extract: w => Math.round(Number(w.dPct || 0)) }
+    ];
+  }
+  // Linebackers (`lb`)
   return [
-    { key: 'def_impact', label: 'Impact', jargonKey: 'defensive_impact_score', signed: false, fmt: v => round1(v).toFixed(1).replace(/\.0$/, ''), extract: w => computeDefensiveImpactScore(w) },
     { key: 'tackles', label: 'Tackles', jargonKey: null, signed: false, fmt: v => String(Math.round(v)), extract: w => Number(w.tkl || 0) },
-    { key: 'sacks', label: 'Sacks', jargonKey: null, signed: false, fmt: v => round1(v).toFixed(1).replace(/\.0$/, ''), extract: w => round1(w.sck || 0) },
     { key: 'tfl', label: 'TFL', jargonKey: null, signed: false, fmt: v => String(Math.round(v)), extract: w => Number(w.tfl || 0) },
-    { key: 'qbh', label: 'QB Hits', jargonKey: null, signed: false, fmt: v => String(Math.round(v)), extract: w => Number(w.qbh || 0) },
+    ...(hasPfrDef
+      ? [{ key: 'pressures', label: 'Pressures', jargonKey: null, signed: false, isPfrMetric: true, fmt: v => String(Math.round(v)), extract: w => (w.pfrD ? Number(w.prss || 0) : null) }]
+      : []),
+    { key: 'sacks', label: 'Sacks', jargonKey: null, signed: false, fmt: v => round1(v).toFixed(1).replace(/\.0$/, ''), extract: w => round1(w.sck || 0) },
     { key: 'pd_int', label: 'PD + INT', jargonKey: null, signed: false, fmt: v => String(Math.round(v)), extract: w => Number(w.pd || 0) + Number(w.dInt || 0) },
     { key: 'snap_pct', label: 'Snap %', jargonKey: null, signed: false, isSnapMetric: true, fmt: v => `${Math.round(v)}%`, extract: w => Math.round(Number(w.dPct || 0)) }
   ];
 }
 
 function formatGameLogRowByRole(w, role) {
+  const isDefRole = role === 'db' || role === 'front' || role === 'lb';
   const snapPct =
-    role === 'def'
+    isDefRole
       ? Number(w.dPct || 0)
       : role === 'st'
         ? Number(w.sPct || 0)
@@ -193,12 +267,14 @@ function formatGameLogRowByRole(w, role) {
     const plays = att + Number(w.pSck || 0) + Number(w.rAtt || 0);
     const totEpa = Number(w.pEpa || 0) + Number(w.rEpa || 0);
     const epaPlay = plays > 0 ? totEpa / plays : null;
+    const rtg = att > 0 ? computeNflPasserRating(cmp, att, yds, td, ints).toFixed(1) : '—';
     return {
       cells: [
         snapStr,
         att > 0 ? `${cmp}/${att}` : '0/0',
         String(yds),
         `${td}/${ints}`,
+        rtg,
         epaPlay !== null ? fmtSigned(epaPlay, 2) : '—'
       ],
       highlightTone: epaPlay === null ? 'neutral' : epaPlay >= 0.15 ? 'pos' : epaPlay <= -0.15 ? 'neg' : 'neutral'
@@ -282,25 +358,60 @@ function formatGameLogRowByRole(w, role) {
     };
   }
 
-  // Defense (now includes visible Impact column matching the sparkline!)
+  // Defensive roles aligned 1:1 with 2026 positional stats (`db`, `front`, `lb`)
   const tkl = Number(w.tkl || 0);
   const sck = Number(w.sck || 0);
   const tfl = Number(w.tfl || 0);
   const qbh = Number(w.qbh || 0);
   const pd = Number(w.pd || 0);
   const ints = Number(w.dInt || 0);
-  const impact = computeDefensiveImpactScore(w);
-  const impactStr = impact.toFixed(1).replace(/\.0$/, '');
+  const prssStr = w.pfrD ? String(Number(w.prss || 0)) : '—';
+
+  if (role === 'db') {
+    const hasPfr = Boolean(w.pfrD);
+    const cTgt = Number(w.cTgt || 0);
+    const cCmp = Number(w.cCmp || 0);
+    const cYds = Number(w.cYds || 0);
+    const cRat = hasPfr && cTgt > 0 && w.cRat != null ? round1(w.cRat) : null;
+    return {
+      cells: [
+        snapStr,
+        hasPfr ? `${cCmp}/${cTgt}` : '—',
+        hasPfr ? String(cYds) : '—',
+        ints > 0 ? `${ints}I/${pd}` : String(pd),
+        String(tkl),
+        cRat !== null ? cRat.toFixed(1) : '—'
+      ],
+      highlightTone: cRat === null ? 'neutral' : cRat <= 70 ? 'pos' : cRat >= 115 ? 'neg' : 'neutral'
+    };
+  }
+
+  if (role === 'front') {
+    const prssNum = w.pfrD ? Number(w.prss || 0) : null;
+    return {
+      cells: [
+        snapStr,
+        String(tkl),
+        String(tfl),
+        String(qbh),
+        sck > 0 ? String(round1(sck)) : '0',
+        prssStr
+      ],
+      highlightTone: (prssNum !== null && prssNum >= 4) || sck >= 1 ? 'pos' : 'neutral'
+    };
+  }
+
+  // Linebacker (`lb`)
   return {
     cells: [
       snapStr,
       String(tkl),
+      String(tfl),
       sck > 0 ? String(round1(sck)) : '0',
-      qbh > 0 || tfl > 0 ? `${tfl}/${qbh}` : '0/0',
-      ints > 0 ? `${ints}I/${pd}` : String(pd),
-      impactStr
+      prssStr,
+      ints > 0 ? `${ints}I/${pd}` : String(pd)
     ],
-    highlightTone: impact >= 8 ? 'pos' : 'neutral'
+    highlightTone: ints > 0 || pd >= 2 ? 'pos' : 'neutral'
   };
 }
 
@@ -411,19 +522,57 @@ function summarizeSplitBucket(rows, role) {
     };
   }
 
-  // Defense
+  // Defensive splits (`db`, `front`, `lb`)
   const tkl = rows.reduce((s, r) => s + Number(r.tkl || 0), 0);
   const sck = round1(rows.reduce((s, r) => s + Number(r.sck || 0), 0));
+  const tfl = rows.reduce((s, r) => s + Number(r.tfl || 0), 0);
   const qbh = rows.reduce((s, r) => s + Number(r.qbh || 0), 0);
   const ints = rows.reduce((s, r) => s + Number(r.dInt || 0), 0);
   const pd = rows.reduce((s, r) => s + Number(r.pd || 0), 0);
+  const pfrRows = rows.filter(r => Boolean(r.pfrD));
   const defSnapRows = rows.filter(r => !r.snapsPending);
   const avgSnap = defSnapRows.length > 0
     ? Math.round(defSnapRows.reduce((s, r) => s + Number(r.dPct || 0), 0) / defSnapRows.length)
     : null;
+
+  if (role === 'db') {
+    const cTgt = pfrRows.reduce((s, r) => s + Number(r.cTgt || 0), 0);
+    const cCmp = pfrRows.reduce((s, r) => s + Number(r.cCmp || 0), 0);
+    const cYds = pfrRows.reduce((s, r) => s + Number(r.cYds || 0), 0);
+    const cTd = pfrRows.reduce((s, r) => s + Number(r.cTd || 0), 0);
+    const cInt = pfrRows.reduce((s, r) => s + Number(r.cInt || 0), 0);
+    if (cTgt > 0) {
+      const ypt = (cYds / cTgt).toFixed(1);
+      const rat = computeNflPasserRating(cCmp, cTgt, cYds, cTd, cInt);
+      return {
+        sample,
+        primary: `${cCmp}/${cTgt} · ${ypt} Y/T · ${pd} PD${ints ? ` · ${ints} INT` : ''}`,
+        badge: `${rat.toFixed(1)} Rtg`,
+        tone: rat <= 78 ? 'emerald' : rat >= 105 ? 'crimson' : 'gold'
+      };
+    }
+    return {
+      sample,
+      primary: `${tkl} Tkl · ${pd} PD${ints ? ` · ${ints} INT` : ''}`,
+      badge: avgSnap !== null ? `${avgSnap}% snaps` : 'Pending',
+      tone: ints >= 1 || pd >= 3 ? 'emerald' : 'gold'
+    };
+  }
+
+  if (role === 'front') {
+    const prss = pfrRows.reduce((s, r) => s + Number(r.prss || 0), 0);
+    return {
+      sample,
+      primary: `${pfrRows.length > 0 ? `${prss} Prss · ` : ''}${sck} Sck · ${qbh} QBH · ${tfl} TFL`,
+      badge: avgSnap !== null ? `${avgSnap}% snaps` : 'Pending',
+      tone: sck >= 2 || prss >= 10 ? 'emerald' : 'gold'
+    };
+  }
+
+  // Linebacker (`lb`)
   return {
     sample,
-    primary: `${tkl} Tkl · ${sck} Sck · ${qbh} QBH${ints ? ` · ${ints} INT` : pd ? ` · ${pd} PD` : ''}`,
+    primary: `${round1(tkl / gCount)} Tkl/G · ${tfl} TFL · ${sck} Sck${ints || pd ? ` · ${pd} PD${ints ? `/${ints} I` : ''}` : ''}`,
     badge: avgSnap !== null ? `${avgSnap}% snaps` : 'Pending',
     tone: sck >= 2 || ints >= 1 ? 'emerald' : 'gold'
   };
@@ -686,7 +835,7 @@ export function buildPlayerWeeklyGameLogModel(
   const headerDefsByRole = {
     qb: [
       { label: 'Game' }, { label: 'Res' }, { label: 'Snap' }, { label: 'C/A' },
-      { label: 'Yds' }, { label: 'TD/I' }, { label: 'EPA/p', jargonKey: 'epa' }
+      { label: 'Yds' }, { label: 'TD/I' }, { label: 'Rtg' }, { label: 'EPA/p', jargonKey: 'epa' }
     ],
     rb: [
       { label: 'Game' }, { label: 'Res' }, { label: 'Snap' }, { label: 'Rush' },
@@ -700,23 +849,40 @@ export function buildPlayerWeeklyGameLogModel(
     st: isPunter
       ? [{ label: 'Game' }, { label: 'Res' }, { label: 'Snap' }, { label: 'Punts' }, { label: 'Avg' }, { label: 'In20' }]
       : [{ label: 'Game' }, { label: 'Res' }, { label: 'Snap' }, { label: 'FG' }, { label: 'XP' }, { label: 'Lng' }],
-    def: [
+    db: [
+      { label: 'Game' }, { label: 'Res' }, { label: 'Snap' }, { label: 'C/T' },
+      { label: 'Yds' }, { label: 'PD/I' }, { label: 'Tkl' }, { label: 'Rtg' }
+    ],
+    front: [
       { label: 'Game' }, { label: 'Res' }, { label: 'Snap' }, { label: 'Tkl' },
-      { label: 'Sck' }, { label: 'TFL/QBH' }, { label: 'PD/I' },
-      { label: 'Impact', jargonKey: 'defensive_impact_score' }
+      { label: 'TFL' }, { label: 'QBH' }, { label: 'Sck' }, { label: 'Prss' }
+    ],
+    lb: [
+      { label: 'Game' }, { label: 'Res' }, { label: 'Snap' }, { label: 'Tkl' },
+      { label: 'TFL' }, { label: 'Sck' }, { label: 'Prss' }, { label: 'PD/I' }
     ]
   };
   const headerDefs = headerDefsByRole[role] || headerDefsByRole.rec;
   const statColCount = Math.max(1, headerDefs.length - 2);
-  const trendCatalog = getTrendMetricCatalogForRole(role, isPunter);
+  const trendCatalog = getTrendMetricCatalogForRole(role, isPunter, playedEnriched);
+  // Default to the first metric in catalog that actually has >=1 numeric played point (prevents blank sparklines on 0-target backups!)
+  const defaultMetric =
+    trendCatalog.find(m =>
+      playedEnriched.some(w => {
+        if (m.isSnapMetric && w.snapsPending) return false;
+        if (m.isPfrMetric && !w.pfrD) return false;
+        const v = m.extract(w);
+        return v !== null && v !== undefined && Number.isFinite(Number(v));
+      })
+    ) || trendCatalog[0];
   const activeMetric =
-    trendCatalog.find(m => m.key === trendMetric) || trendCatalog[0];
+    trendCatalog.find(m => m.key === trendMetric) || defaultMetric;
 
   const rows = enriched.map(w => {
     const locPrefix = w.ha === 'away' ? '@' : 'vs';
     const scoreStr = w.res && w.pf != null && w.pa != null ? `${w.res} ${w.pf}-${w.pa}` : w.res || '—';
     if (w.isInactive) {
-      const inactiveVal = activeMetric && (activeMetric.signed || activeMetric.isRate) ? null : 0;
+      const inactiveVal = activeMetric && (activeMetric.signed || activeMetric.isRate || activeMetric.lowerIsBetter) ? null : 0;
       const fillerCells = Array.from({ length: statColCount }, (_, idx) => (idx === 0 ? w.inactiveShort || 'DNP' : '—'));
       return {
         wk: w.wk,
@@ -760,7 +926,11 @@ export function buildPlayerWeeklyGameLogModel(
 
     const formatted = formatGameLogRowByRole(w, role);
     const isSnapMetricPending = Boolean(w.snapsPending && activeMetric?.isSnapMetric);
+    const isPfrMetricPending = Boolean(activeMetric?.isPfrMetric && !w.pfrD);
+    const isMetricPending = isSnapMetricPending || isPfrMetricPending;
     const isAllSnapsOlPending = Boolean(role === 'ol' && w.snapsPending);
+    const extractedVal = isMetricPending ? null : activeMetric ? activeMetric.extract(w) : 0;
+    const isNoSample = !isMetricPending && extractedVal === null;
     return {
       wk: w.wk,
       opp: w.opp,
@@ -771,13 +941,14 @@ export function buildPlayerWeeklyGameLogModel(
       isInactive: false,
       isPendingRow: isAllSnapsOlPending,
       snapsPending: Boolean(w.snapsPending),
-      pendingLabel: isAllSnapsOlPending ? 'Snaps Pending' : '',
+      pendingLabel: isAllSnapsOlPending ? 'Snaps Pending' : isPfrMetricPending ? 'PFR charting pending' : '',
       inactiveShort: '',
       inactiveLabel: '',
       cells: formatted.cells,
       highlightTone: formatted.highlightTone,
-      trendValue: isSnapMetricPending ? null : activeMetric ? activeMetric.extract(w) : 0,
-      trendPending: isSnapMetricPending
+      trendValue: extractedVal,
+      trendPending: isMetricPending,
+      trendNoSample: isNoSample
     };
   });
 
@@ -791,6 +962,7 @@ export function buildPlayerWeeklyGameLogModel(
         disp: r.inactiveShort || 'DNP',
         isInactive: true,
         isPending: false,
+        isNoSample: false,
         tooltip: `W${r.wk} ${r.opp}: ${r.inactiveLabel || 'Inactive'}`
       };
     }
@@ -801,7 +973,21 @@ export function buildPlayerWeeklyGameLogModel(
         disp: 'Pend',
         isInactive: false,
         isPending: true,
-        tooltip: `W${r.wk} ${r.opp}: ${r.pendingLabel || 'Snaps pending'}`
+        isNoSample: false,
+        tooltip: `W${r.wk} ${r.opp}: ${r.pendingLabel || 'Pending'}`
+      };
+    }
+    if (r.trendNoSample || r.trendValue === null) {
+      const nsDisp = activeMetric?.noSampleLabel || '—';
+      const nsDesc = nsDisp === '0 tgt' ? '0 targets faced' : 'No attempts';
+      return {
+        wk: r.wk,
+        val: null,
+        disp: nsDisp,
+        isInactive: false,
+        isPending: false,
+        isNoSample: true,
+        tooltip: `W${r.wk} ${r.opp}: ${nsDesc}`
       };
     }
     const dispVal = activeMetric ? activeMetric.fmt(r.trendValue) : String(r.trendValue);
@@ -811,6 +997,7 @@ export function buildPlayerWeeklyGameLogModel(
       disp: dispVal,
       isInactive: false,
       isPending: false,
+      isNoSample: false,
       tooltip: `W${r.wk} ${r.opp}: ${dispVal}`
     };
   });
@@ -843,6 +1030,7 @@ export function buildPlayerWeeklyGameLogModel(
           jargonKey: activeMetric.jargonKey || null,
           signed: Boolean(activeMetric.signed),
           isRate: Boolean(activeMetric.isRate),
+          lowerIsBetter: Boolean(activeMetric.lowerIsBetter),
           isSnapMetric: Boolean(activeMetric.isSnapMetric),
           fmt: activeMetric.fmt
         }

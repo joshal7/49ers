@@ -58,6 +58,12 @@ import {
   ROOTING_SELECTION_VERSION
 } from '../engine/playoffMonteCarlo.js';
 import {
+  MAX_TRIAGE_BATCH_SIZE,
+  SEMANTIC_TRIAGE_SCHEMA_VERSION,
+  computeTriageItemHash,
+  needsSemanticTriage
+} from '../engine/semanticTriageEngine.js';
+import {
   SHORT_TWEET_FULL_TEXT_LIMIT,
   WIRE_ARTICLE_EXCERPT_MAX_CHARS,
   WIRE_BLURB_SUMMARY_MAX_CHARS,
@@ -7027,6 +7033,180 @@ export async function hydrateLiveWorkerEdgeWire(appData, { workerBaseUrl = '', i
  * 7. Optional Edge Worker `/api/live-wire` (60s KV-cached X embeds, native X clips & YouTube Atom XML)
  * Then atomically deduplicates & cross-corroborates stories across reporters.
  */
+const TRIAGE_LOCAL_STORAGE_PREFIX = 'nfl_ai_triage_v1:';
+const TRIAGE_FAILED_COOLDOWN_MS = 3 * 60_000;
+const triageFailedCooldownByHash = new Map();
+
+function loadLocalTriageVerdictCache(teamAbbr = 'SF') {
+  if (typeof localStorage === 'undefined') return {};
+  try {
+    const raw = localStorage.getItem(`${TRIAGE_LOCAL_STORAGE_PREFIX}${String(teamAbbr || 'SF').toUpperCase()}`);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object') return {};
+    const cutoff = Date.now() - 72 * 3_600_000;
+    const clean = {};
+    for (const [k, v] of Object.entries(parsed)) {
+      if (!v || Number(v.schemaVersion || 0) < SEMANTIC_TRIAGE_SCHEMA_VERSION) continue;
+      const ts = Date.parse(v.classifiedAt || '');
+      if (Number.isFinite(ts) && ts < cutoff) continue;
+      clean[k] = v;
+    }
+    return clean;
+  } catch {
+    return {};
+  }
+}
+
+function saveLocalTriageVerdictCache(teamAbbr = 'SF', map = {}) {
+  if (typeof localStorage === 'undefined') return;
+  try {
+    const entries = Object.entries(map || {})
+      .filter(([, v]) => v && Number(v.schemaVersion || 0) >= SEMANTIC_TRIAGE_SCHEMA_VERSION)
+      .sort((a, b) => Date.parse(b[1]?.classifiedAt || 0) - Date.parse(a[1]?.classifiedAt || 0))
+      .slice(0, 160);
+    localStorage.setItem(
+      `${TRIAGE_LOCAL_STORAGE_PREFIX}${String(teamAbbr || 'SF').toUpperCase()}`,
+      JSON.stringify(Object.fromEntries(entries))
+    );
+  } catch {}
+}
+
+/**
+ * Option A Live Edge Semantic Gatekeeper Client:
+ * 1. Hydrates cached `aiTriage` verdicts from per-team `localStorage` (`0ms`).
+ * 2. Sends ONLY unseen candidate items passing `needsSemanticTriage` (<=15/batch) to `POST /api/triage-wire`
+ *    under a crisp timeout (`3200ms`), holding `_triagePending = true` during flight and always clearing on
+ *    completion or fallback so offline / local dev modes degrade seamlessly to hardened deterministic logic.
+ */
+export async function hydrateSemanticTriageVerdicts(
+  appData,
+  { workerBaseUrl = '', isGameLive = false, timeoutMs = 3200 } = {}
+) {
+  if (!appData?.news || !Array.isArray(appData.news.rawStream) || appData.news.rawStream.length === 0) {
+    return { hydratedFromCache: 0, classifiedLive: 0, promoFiltered: 0 };
+  }
+  const activeTeam = resolveTeamConfig(appData?.meta?.teamAbbr || getActiveTeamConfig());
+  const localCache = loadLocalTriageVerdictCache(activeTeam.abbr);
+  const nowMs = Date.now();
+  let hydratedFromCache = 0;
+
+  const pendingBatch = [];
+  const seenBatchHashes = new Set();
+  for (const item of appData.news.rawStream) {
+    if (!item || typeof item !== 'object') continue;
+    const h = item.triageHash || computeTriageItemHash(activeTeam.abbr, item);
+    item.triageHash = h;
+    if (item.aiTriage && Number(item.aiTriage.schemaVersion || 0) >= SEMANTIC_TRIAGE_SCHEMA_VERSION) {
+      item._triagePending = false;
+      if (!localCache[h]) localCache[h] = item.aiTriage;
+      continue;
+    }
+    if (localCache[h]) {
+      item.aiTriage = localCache[h];
+      item._triagePending = false;
+      hydratedFromCache += 1;
+      continue;
+    }
+    if (!needsSemanticTriage(item, { nowMs, maxAgeHours: 72 })) {
+      item._triagePending = false;
+      continue;
+    }
+    const failTs = triageFailedCooldownByHash.get(h) || 0;
+    if (failTs && nowMs - failTs < TRIAGE_FAILED_COOLDOWN_MS) {
+      item._triagePending = false;
+      continue;
+    }
+    if (!seenBatchHashes.has(h) && pendingBatch.length < MAX_TRIAGE_BATCH_SIZE) {
+      seenBatchHashes.add(h);
+      item._triagePending = true;
+      pendingBatch.push(item);
+    }
+  }
+
+  let classifiedLive = 0;
+  if (pendingBatch.length > 0) {
+    let effectiveWorkerBase = String(workerBaseUrl || '').trim();
+    if (!effectiveWorkerBase && typeof window !== 'undefined') {
+      try {
+        effectiveWorkerBase = resolveReadOnlyPlatformApiBase(loadUserPrefs());
+      } catch {}
+    }
+    const canCallWorker =
+      Boolean(effectiveWorkerBase && /^https?:\/\//i.test(effectiveWorkerBase)) &&
+      !(activeTeam.abbr !== 'SF' && /49ers-api\.joshal\.com|49ers-faithful/i.test(effectiveWorkerBase));
+
+    if (canCallWorker) {
+      const cleanBase = effectiveWorkerBase.replace(/\/+$/, '');
+      const qs = activeTeam.abbr !== 'SF' || isNflHubMode() ? `?team=${encodeURIComponent(activeTeam.slug)}` : '';
+      const um = appData?.scheduleMatchup?.upcomingMatchup || {};
+      const pgWin = evaluatePostGameInjuryWindow(appData, nowMs);
+      const gameState = isGameLive ? 'in_game' : pgWin?.isActive ? 'post_game' : 'off_day';
+      const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+      const timer = controller ? setTimeout(() => controller.abort(), timeoutMs) : null;
+      try {
+        const res = await fetch(`${cleanBase}/api/triage-wire${qs}`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          signal: controller?.signal,
+          body: JSON.stringify({
+            teamAbbr: activeTeam.abbr,
+            week: um.week || appData?.meta?.currentWeek || null,
+            gameState,
+            opponentName: um.opponentName || pgWin?.oppName || '',
+            currentDateIso: new Date(nowMs).toISOString().slice(0, 10),
+            items: pendingBatch.map(it => ({
+              title: it.title || it.headline || '',
+              fullText: it.fullText || '',
+              summary: it.summary || '',
+              source: it.author || it.source || it.outletName || '',
+              publishedAt: it.publishedAt || ''
+            }))
+          })
+        });
+        if (res.ok) {
+          const json = await res.json();
+          const verdicts = json?.verdicts && typeof json.verdicts === 'object' ? json.verdicts : {};
+          let cacheDirty = false;
+          for (const item of appData.news.rawStream) {
+            const h = item?.triageHash;
+            if (h && verdicts[h] && Number(verdicts[h].schemaVersion || 0) >= SEMANTIC_TRIAGE_SCHEMA_VERSION) {
+              item.aiTriage = verdicts[h];
+              item._triagePending = false;
+              localCache[h] = verdicts[h];
+              cacheDirty = true;
+              classifiedLive += 1;
+            }
+          }
+          if (cacheDirty) {
+            saveLocalTriageVerdictCache(activeTeam.abbr, localCache);
+          }
+        }
+      } catch {
+        for (const it of pendingBatch) {
+          if (!it.aiTriage && it.triageHash) triageFailedCooldownByHash.set(it.triageHash, nowMs);
+        }
+      } finally {
+        if (timer) clearTimeout(timer);
+      }
+    }
+    for (const it of pendingBatch) {
+      it._triagePending = false;
+      if (!it.aiTriage && it.triageHash && !triageFailedCooldownByHash.has(it.triageHash)) {
+        triageFailedCooldownByHash.set(it.triageHash, nowMs);
+      }
+    }
+  }
+
+  const beforeLen = appData.news.rawStream.length;
+  appData.news.rawStream = appData.news.rawStream.filter(
+    it => !(it?.aiTriage && it.aiTriage.isPromoOrOffTopic === true && Number(it.aiTriage.confidence || 0) >= 0.8)
+  );
+  const promoFiltered = beforeLen - appData.news.rawStream.length;
+
+  return { hydratedFromCache, classifiedLive, promoFiltered };
+}
+
 export async function hydrateLiveMultiSourceBeatWire(
   appData,
   { isGameLive = false, workerBaseUrl = '', focusPlayerId = null, manual = false, bypassCooldowns = false } = {}
@@ -7144,10 +7324,15 @@ export async function hydrateLiveMultiSourceBeatWire(
     bySource.workerEdge +
     bySource.liveGameHighlights;
 
-  // Atomic link-drop promotion/reconciliation + deduplication + cross-source corroboration + StoryRank sort
-  const atomicallyDeduped = dedupeRawStreamAtomically(
+  // Atomic link-drop promotion/reconciliation + deduplication + Option A Semantic Triage Gate + StoryRank sort
+  appData.news.rawStream = dedupeRawStreamAtomically(
     reconcileLinkDropTweetsWithArticles(appData.news.rawStream)
   );
+  const triageStats = await hydrateSemanticTriageVerdicts(appData, {
+    workerBaseUrl,
+    isGameLive
+  }).catch(() => ({ hydratedFromCache: 0, classifiedLive: 0, promoFiltered: 0 }));
+  const atomicallyDeduped = appData.news.rawStream;
   appData.news.rawStream = sortNewsWithBreakingPriority(
     filterOutOpposingTeamInjuryItems(
       filterOutCompletedGameAvailabilityItems(atomicallyDeduped, appData),
@@ -7185,11 +7370,18 @@ export async function hydrateLiveMultiSourceBeatWire(
   return {
     totalAdded:
       totalAdded +
-      ((healthAligned || gameDayChanged || postGameInjuryChanged || liveParticipationChanged || rosterLedgerChanged) &&
+      ((healthAligned ||
+        gameDayChanged ||
+        postGameInjuryChanged ||
+        liveParticipationChanged ||
+        rosterLedgerChanged ||
+        triageStats.classifiedLive > 0 ||
+        triageStats.promoFiltered > 0) &&
       totalAdded === 0
         ? 1
         : 0),
     bySource,
+    triageStats,
     healthAligned,
     rosterLedgerChanged,
     liveParticipationChanged,

@@ -1669,8 +1669,8 @@ export const POSITIONAL_METRIC_TEMPLATES = {
       { key: 'sack_rate', label: 'Sack Rate Taken', group: 'Volume & Dropback Efficiency', higherIsBetter: false, qual: 'qb_att', format: v => fmtPlain(v, 1, '%'), extract: u => (u.passAtt + u.sacksTaken > 0 ? (u.sacksTaken / (u.passAtt + u.sacksTaken)) * 100 : null) },
       { key: 'pfr_pressure_pct', label: 'Pressure % Faced (PFR)', group: 'Pocket & Pressure', higherIsBetter: false, qual: 'qb_att', format: v => fmtPlain(v, 1, '%'), extract: u => u.pfrPressurePct },
       { key: 'ngs_time_to_throw', label: 'Avg Time to Throw (NGS)', group: 'Pocket & Pressure', higherIsBetter: false, qual: 'qb_att', format: v => fmtPlain(v, 2, 's'), extract: u => u.ngsTimeToThrow },
-      { key: 'ngs_iay', label: 'Avg Intended Air Yards (aDOT)', group: 'Downfield Throw Profile & Accuracy', higherIsBetter: true, qual: 'qb_att', format: v => fmtPlain(v, 2, ' yds'), extract: u => u.ngsIay },
-      { key: 'ngs_aggr', label: 'Tight-Window Aggressiveness %', group: 'Downfield Throw Profile & Accuracy', higherIsBetter: false, qual: 'qb_att', format: v => fmtPlain(v, 1, '%'), extract: u => u.ngsAggr },
+      { key: 'ngs_iay', label: 'Avg Intended Air Yards (aDOT)', group: 'Downfield Throw Profile & Accuracy', higherIsBetter: true, isProfileMetric: true, qual: 'qb_att', format: v => fmtPlain(v, 2, ' yds'), extract: u => u.ngsIay },
+      { key: 'ngs_aggr', label: 'Tight-Window Aggressiveness %', group: 'Downfield Throw Profile & Accuracy', higherIsBetter: false, isProfileMetric: true, qual: 'qb_att', format: v => fmtPlain(v, 1, '%'), extract: u => u.ngsAggr },
       { key: 'pfr_bad_throw_pct', label: 'Bad Throw % (PFR)', group: 'Downfield Throw Profile & Accuracy', higherIsBetter: false, qual: 'qb_att', format: v => fmtPlain(v, 1, '%'), extract: u => u.pfrBadThrowPct }
     ]
   },
@@ -1693,7 +1693,7 @@ export const POSITIONAL_METRIC_TEMPLATES = {
       { key: 'pfr_yac_att', label: 'Yards After Contact / Carry', group: 'Contact Balance & Box Fronts', higherIsBetter: true, qual: 'rb_car', format: v => fmtPlain(v, 2, ' yds'), extract: u => u.pfrRushYacPerAtt },
       { key: 'pfr_brk_tkl', label: 'Broken Tackles Forced (Rush)', group: 'Contact Balance & Box Fronts', higherIsBetter: true, qual: 'any_rush', format: v => String(Math.round(v)), extract: u => u.pfrRushBrkTkl },
       { key: 'ngs_ryoe_total', label: 'Total RYOE (NGS)', group: 'Contact Balance & Box Fronts', higherIsBetter: true, qual: 'rb_car', format: v => fmtSigned(v, 1, ' yds'), extract: u => u.ngsRyoeTotal },
-      { key: 'ngs_8box_pct', label: '8+ Defenders in Box %', group: 'Contact Balance & Box Fronts', higherIsBetter: true, qual: 'rb_car', format: v => fmtPlain(v, 1, '%'), extract: u => u.ngsStackedBoxPct }
+      { key: 'ngs_8box_pct', label: '8+ Defenders in Box %', group: 'Contact Balance & Box Fronts', higherIsBetter: true, isProfileMetric: true, qual: 'rb_car', format: v => fmtPlain(v, 1, '%'), extract: u => u.ngsStackedBoxPct }
     ]
   },
 
@@ -1712,7 +1712,7 @@ export const POSITIONAL_METRIC_TEMPLATES = {
       { key: 'catch_pct', label: 'Catch %', group: 'Hands, Chains & Catch Reliability', higherIsBetter: true, qual: 'wr_tgt', format: v => fmtPlain(v, 1, '%'), extract: u => (u.targets > 0 ? (u.receptions / u.targets) * 100 : null) },
       { key: 'pfr_drop_pct', label: 'Drop % (PFR)', group: 'Hands, Chains & Catch Reliability', higherIsBetter: false, qual: 'wr_tgt', format: v => fmtPlain(v, 1, '%'), extract: u => u.pfrDropPct },
       { key: 'rec_1d', label: 'Receiving 1st Downs', group: 'Hands, Chains & Catch Reliability', higherIsBetter: true, qual: 'any_rec', format: v => String(Math.round(v)), extract: u => u.recFirstDowns },
-      { key: 'adot', label: 'Avg Depth of Target (aDOT)', group: 'Route Depth, Opportunity & Separation', higherIsBetter: true, qual: 'wr_tgt', format: v => fmtPlain(v, 1, ' yds'), extract: u => u.adot },
+      { key: 'adot', label: 'Avg Depth of Target (aDOT)', group: 'Route Depth, Opportunity & Separation', higherIsBetter: true, isProfileMetric: true, qual: 'wr_tgt', format: v => fmtPlain(v, 1, ' yds'), extract: u => u.adot },
       { key: 'wopr', label: 'WOPR (Weighted Opportunity)', group: 'Route Depth, Opportunity & Separation', higherIsBetter: true, qual: 'wr_tgt', format: v => fmtPlain(v, 2), extract: u => u.wopr },
       { key: 'ngs_sep', label: 'Avg Route Separation (NGS)', group: 'Route Depth, Opportunity & Separation', higherIsBetter: true, qual: 'wr_tgt', format: v => fmtPlain(v, 2, ' yds'), extract: u => u.ngsSeparation },
       { key: 'yac_per_rec', label: 'Yards After Catch / Rec', group: 'After-the-Catch Creation', higherIsBetter: true, qual: 'wr_tgt', format: v => fmtPlain(v, 2, ' yds'), extract: u => (u.receptions > 0 ? u.recYac / u.receptions : null) },
@@ -1732,11 +1732,10 @@ export const POSITIONAL_METRIC_TEMPLATES = {
       { key: 'rec_epa', label: 'Receiving EPA', higherIsBetter: true, qual: 'any_rec', format: v => fmtSigned(v, 1), extract: u => u.recEpa }
     ],
     expanded: [
-      { key: 'catch_pct', label: 'Catch %', group: 'Hands, Chains & Snap Share', higherIsBetter: true, qual: 'te_tgt', format: v => fmtPlain(v, 1, '%'), extract: u => (u.targets > 0 ? (u.receptions / u.targets) * 100 : null) },
-      { key: 'tgt_share', label: 'Target Share %', group: 'Hands, Chains & Snap Share', higherIsBetter: true, qual: 'te_tgt', format: v => fmtPlain(v, 1, '%'), extract: u => u.targetSharePct },
-      { key: 'rec_1d', label: 'Receiving 1st Downs', group: 'Hands, Chains & Snap Share', higherIsBetter: true, qual: 'any_rec', format: v => String(Math.round(v)), extract: u => u.recFirstDowns },
-      { key: 'off_snap_pct', label: 'Offensive Snap Share %', group: 'Hands, Chains & Snap Share', higherIsBetter: true, qual: 'any_snap', format: v => fmtPlain(v, 1, '%'), extract: u => u.offSnapPct },
-      { key: 'adot', label: 'Avg Depth of Target (aDOT)', group: 'Route Profile & After-the-Catch', higherIsBetter: true, qual: 'te_tgt', format: v => fmtPlain(v, 1, ' yds'), extract: u => u.adot },
+      { key: 'catch_pct', label: 'Catch %', group: 'Hands & Chains', higherIsBetter: true, qual: 'te_tgt', format: v => fmtPlain(v, 1, '%'), extract: u => (u.targets > 0 ? (u.receptions / u.targets) * 100 : null) },
+      { key: 'tgt_share', label: 'Target Share %', group: 'Hands & Chains', higherIsBetter: true, qual: 'te_tgt', format: v => fmtPlain(v, 1, '%'), extract: u => u.targetSharePct },
+      { key: 'rec_1d', label: 'Receiving 1st Downs', group: 'Hands & Chains', higherIsBetter: true, qual: 'any_rec', format: v => String(Math.round(v)), extract: u => u.recFirstDowns },
+      { key: 'adot', label: 'Avg Depth of Target (aDOT)', group: 'Route Profile & After-the-Catch', higherIsBetter: true, isProfileMetric: true, qual: 'te_tgt', format: v => fmtPlain(v, 1, ' yds'), extract: u => u.adot },
       { key: 'ngs_sep', label: 'Avg Route Separation (NGS)', group: 'Route Profile & After-the-Catch', higherIsBetter: true, qual: 'te_tgt', format: v => fmtPlain(v, 2, ' yds'), extract: u => u.ngsSeparation },
       { key: 'ngs_yac_oe', label: 'YAC Above Expectation (NGS)', group: 'Route Profile & After-the-Catch', higherIsBetter: true, qual: 'te_tgt', format: v => fmtSigned(v, 2, ' yds'), extract: u => u.ngsYacAboveExp }
     ]
@@ -1755,10 +1754,9 @@ export const POSITIONAL_METRIC_TEMPLATES = {
     expanded: [
       { key: 'pressure_per_game', label: 'Pressures / Game', group: 'Pass Rush Rate & Hurries', higherIsBetter: true, qual: 'front_snaps', format: v => fmtPlain(v, 2), extract: u => ((u.pfrDefGames || u.games) > 0 && u.pfrPressures != null ? u.pfrPressures / (u.pfrDefGames || u.games) : null) },
       { key: 'pfr_hurries', label: 'QB Hurries (PFR)', group: 'Pass Rush Rate & Hurries', higherIsBetter: true, qual: 'any_def', format: v => String(Math.round(v)), extract: u => u.pfrHurries },
-      { key: 'def_solo', label: 'Solo Tackles', group: 'Tackling Precision, Disruption & Snaps', higherIsBetter: true, qual: 'any_def', format: v => String(Math.round(v)), extract: u => u.soloTackles },
-      { key: 'pfr_mtkl_pct', label: 'Missed Tackle % (PFR)', group: 'Tackling Precision, Disruption & Snaps', higherIsBetter: false, qual: 'front_snaps', format: v => fmtPlain(v, 1, '%'), extract: u => u.pfrMissedTacklePct },
-      { key: 'def_pd', label: 'Passes Defended / Bats', group: 'Tackling Precision, Disruption & Snaps', higherIsBetter: true, qual: 'any_def', format: v => String(Math.round(v)), extract: u => u.passDefended },
-      { key: 'def_snap_pct', label: 'Defensive Snap Share %', group: 'Tackling Precision, Disruption & Snaps', higherIsBetter: true, qual: 'any_def', format: v => fmtPlain(v, 1, '%'), extract: u => u.defSnapPct }
+      { key: 'def_solo', label: 'Solo Tackles', group: 'Tackling Precision & Disruption', higherIsBetter: true, qual: 'any_def', format: v => String(Math.round(v)), extract: u => u.soloTackles },
+      { key: 'pfr_mtkl_pct', label: 'Missed Tackle % (PFR)', group: 'Tackling Precision & Disruption', higherIsBetter: false, qual: 'front_snaps', format: v => fmtPlain(v, 1, '%'), extract: u => u.pfrMissedTacklePct },
+      { key: 'def_pd', label: 'Passes Defended / Bats', group: 'Tackling Precision & Disruption', higherIsBetter: true, qual: 'any_def', format: v => String(Math.round(v)), extract: u => u.passDefended }
     ]
   },
 
@@ -1775,10 +1773,9 @@ export const POSITIONAL_METRIC_TEMPLATES = {
     expanded: [
       { key: 'pressure_per_game', label: 'Pressures / Game', group: 'Pass Rush Rate & Hurries', higherIsBetter: true, qual: 'front_snaps', format: v => fmtPlain(v, 2), extract: u => ((u.pfrDefGames || u.games) > 0 && u.pfrPressures != null ? u.pfrPressures / (u.pfrDefGames || u.games) : null) },
       { key: 'pfr_hurries', label: 'QB Hurries (PFR)', group: 'Pass Rush Rate & Hurries', higherIsBetter: true, qual: 'any_def', format: v => String(Math.round(v)), extract: u => u.pfrHurries },
-      { key: 'def_ff', label: 'Forced Fumbles', group: 'Havoc, Tackling Precision & Snaps', higherIsBetter: true, qual: 'any_def', format: v => String(Math.round(v)), extract: u => u.forcedFumbles },
-      { key: 'def_pd', label: 'Batted Passes / PD', group: 'Havoc, Tackling Precision & Snaps', higherIsBetter: true, qual: 'any_def', format: v => String(Math.round(v)), extract: u => u.passDefended },
-      { key: 'pfr_mtkl_pct', label: 'Missed Tackle % (PFR)', group: 'Havoc, Tackling Precision & Snaps', higherIsBetter: false, qual: 'front_snaps', format: v => fmtPlain(v, 1, '%'), extract: u => u.pfrMissedTacklePct },
-      { key: 'def_snap_pct', label: 'Defensive Snap Share %', group: 'Havoc, Tackling Precision & Snaps', higherIsBetter: true, qual: 'any_def', format: v => fmtPlain(v, 1, '%'), extract: u => u.defSnapPct }
+      { key: 'def_ff', label: 'Forced Fumbles', group: 'Havoc & Tackling Precision', higherIsBetter: true, qual: 'any_def', format: v => String(Math.round(v)), extract: u => u.forcedFumbles },
+      { key: 'def_pd', label: 'Batted Passes / PD', group: 'Havoc & Tackling Precision', higherIsBetter: true, qual: 'any_def', format: v => String(Math.round(v)), extract: u => u.passDefended },
+      { key: 'pfr_mtkl_pct', label: 'Missed Tackle % (PFR)', group: 'Havoc & Tackling Precision', higherIsBetter: false, qual: 'front_snaps', format: v => fmtPlain(v, 1, '%'), extract: u => u.pfrMissedTacklePct }
     ]
   },
 
@@ -1796,10 +1793,9 @@ export const POSITIONAL_METRIC_TEMPLATES = {
     expanded: [
       { key: 'pfr_cmp_pct_allowed', label: 'Completion % Allowed', group: 'Zone & Man Coverage Efficiency', higherIsBetter: false, qual: 'cov_tgt', format: v => fmtPlain(v, 1, '%'), extract: u => u.pfrCmpPctAllowed },
       { key: 'pfr_yds_tgt_allowed', label: 'Yards / Target Allowed', group: 'Zone & Man Coverage Efficiency', higherIsBetter: false, qual: 'cov_tgt', format: v => fmtPlain(v, 2, ' yds'), extract: u => u.pfrYdsPerTgtAllowed },
-      { key: 'pfr_mtkl_pct', label: 'Missed Tackle % (PFR)', group: 'Tackling Reliability, Blitz & Snaps', higherIsBetter: false, qual: 'front_snaps', format: v => fmtPlain(v, 1, '%'), extract: u => u.pfrMissedTacklePct },
-      { key: 'def_ff', label: 'Forced Fumbles', group: 'Tackling Reliability, Blitz & Snaps', higherIsBetter: true, qual: 'any_def', format: v => String(Math.round(v)), extract: u => u.forcedFumbles },
-      { key: 'pfr_pressures', label: 'Blitz Pressures (PFR)', group: 'Tackling Reliability, Blitz & Snaps', higherIsBetter: true, qual: 'any_def', format: v => String(Math.round(v)), extract: u => u.pfrPressures },
-      { key: 'def_snap_pct', label: 'Defensive Snap Share %', group: 'Tackling Reliability, Blitz & Snaps', higherIsBetter: true, qual: 'any_def', format: v => fmtPlain(v, 1, '%'), extract: u => u.defSnapPct }
+      { key: 'pfr_mtkl_pct', label: 'Missed Tackle % (PFR)', group: 'Tackling Reliability & Blitz', higherIsBetter: false, qual: 'front_snaps', format: v => fmtPlain(v, 1, '%'), extract: u => u.pfrMissedTacklePct },
+      { key: 'def_ff', label: 'Forced Fumbles', group: 'Tackling Reliability & Blitz', higherIsBetter: true, qual: 'any_def', format: v => String(Math.round(v)), extract: u => u.forcedFumbles },
+      { key: 'pfr_pressures', label: 'Blitz Pressures (PFR)', group: 'Tackling Reliability & Blitz', higherIsBetter: true, qual: 'any_def', format: v => String(Math.round(v)), extract: u => u.pfrPressures }
     ]
   },
 
@@ -1814,12 +1810,11 @@ export const POSITIONAL_METRIC_TEMPLATES = {
       { key: 'def_tackles_total', label: 'Total Tackles', higherIsBetter: true, qual: 'any_def', format: v => String(Math.round(v)), extract: u => u.totalTackles }
     ],
     expanded: [
-      { key: 'pfr_tgts_allowed', label: 'Targets Faced in Coverage', group: 'Coverage Target Profile', higherIsBetter: false, qual: 'cov_tgt', format: v => String(Math.round(v)), extract: u => u.pfrTargetsAllowed },
-      { key: 'pfr_dadot', label: 'Avg Depth of Target (dADOT)', group: 'Coverage Target Profile', higherIsBetter: true, qual: 'cov_tgt', format: v => fmtPlain(v, 1, ' yds'), extract: u => u.pfrDadot },
-      { key: 'def_solo', label: 'Solo Tackles', group: 'Run Support, Tackling & Snaps', higherIsBetter: true, qual: 'any_def', format: v => String(Math.round(v)), extract: u => u.soloTackles },
-      { key: 'def_tfl', label: 'Tackles For Loss (TFL)', group: 'Run Support, Tackling & Snaps', higherIsBetter: true, qual: 'any_def', format: v => String(Math.round(v)), extract: u => u.tfl },
-      { key: 'pfr_mtkl_pct', label: 'Missed Tackle % (PFR)', group: 'Run Support, Tackling & Snaps', higherIsBetter: false, qual: 'cov_tgt', format: v => fmtPlain(v, 1, '%'), extract: u => u.pfrMissedTacklePct },
-      { key: 'def_snap_pct', label: 'Defensive Snap Share %', group: 'Run Support, Tackling & Snaps', higherIsBetter: true, qual: 'any_def', format: v => fmtPlain(v, 1, '%'), extract: u => u.defSnapPct }
+      { key: 'pfr_tgts_allowed', label: 'Targets Faced in Coverage', group: 'Coverage Target Profile', higherIsBetter: false, isProfileMetric: true, qual: 'cov_tgt', format: v => String(Math.round(v)), extract: u => u.pfrTargetsAllowed },
+      { key: 'pfr_dadot', label: 'Avg Depth of Target (dADOT)', group: 'Coverage Target Profile', higherIsBetter: true, isProfileMetric: true, qual: 'cov_tgt', format: v => fmtPlain(v, 1, ' yds'), extract: u => u.pfrDadot },
+      { key: 'def_solo', label: 'Solo Tackles', group: 'Run Support & Tackling', higherIsBetter: true, qual: 'any_def', format: v => String(Math.round(v)), extract: u => u.soloTackles },
+      { key: 'def_tfl', label: 'Tackles For Loss (TFL)', group: 'Run Support & Tackling', higherIsBetter: true, qual: 'any_def', format: v => String(Math.round(v)), extract: u => u.tfl },
+      { key: 'pfr_mtkl_pct', label: 'Missed Tackle % (PFR)', group: 'Run Support & Tackling', higherIsBetter: false, qual: 'cov_tgt', format: v => fmtPlain(v, 1, '%'), extract: u => u.pfrMissedTacklePct }
     ]
   },
 
@@ -1835,11 +1830,10 @@ export const POSITIONAL_METRIC_TEMPLATES = {
     ],
     expanded: [
       { key: 'pfr_yds_tgt_allowed', label: 'Yards / Target Allowed', group: 'Coverage Target Profile', higherIsBetter: false, qual: 'cov_tgt', format: v => fmtPlain(v, 2, ' yds'), extract: u => u.pfrYdsPerTgtAllowed },
-      { key: 'pfr_dadot', label: 'Avg Depth of Target (dADOT)', group: 'Coverage Target Profile', higherIsBetter: true, qual: 'cov_tgt', format: v => fmtPlain(v, 1, ' yds'), extract: u => u.pfrDadot },
-      { key: 'def_tfl', label: 'Tackles For Loss (TFL)', group: 'Box Disruption, Tackling & Snaps', higherIsBetter: true, qual: 'any_def', format: v => String(Math.round(v)), extract: u => u.tfl },
-      { key: 'pfr_mtkl_pct', label: 'Missed Tackle % (PFR)', group: 'Box Disruption, Tackling & Snaps', higherIsBetter: false, qual: 'front_snaps', format: v => fmtPlain(v, 1, '%'), extract: u => u.pfrMissedTacklePct },
-      { key: 'pfr_pressures', label: 'Box / Blitz Pressures', group: 'Box Disruption, Tackling & Snaps', higherIsBetter: true, qual: 'any_def', format: v => String(Math.round(v)), extract: u => u.pfrPressures },
-      { key: 'def_snap_pct', label: 'Defensive Snap Share %', group: 'Box Disruption, Tackling & Snaps', higherIsBetter: true, qual: 'any_def', format: v => fmtPlain(v, 1, '%'), extract: u => u.defSnapPct }
+      { key: 'pfr_dadot', label: 'Avg Depth of Target (dADOT)', group: 'Coverage Target Profile', higherIsBetter: true, isProfileMetric: true, qual: 'cov_tgt', format: v => fmtPlain(v, 1, ' yds'), extract: u => u.pfrDadot },
+      { key: 'def_tfl', label: 'Tackles For Loss (TFL)', group: 'Box Disruption & Tackling', higherIsBetter: true, qual: 'any_def', format: v => String(Math.round(v)), extract: u => u.tfl },
+      { key: 'pfr_mtkl_pct', label: 'Missed Tackle % (PFR)', group: 'Box Disruption & Tackling', higherIsBetter: false, qual: 'front_snaps', format: v => fmtPlain(v, 1, '%'), extract: u => u.pfrMissedTacklePct },
+      { key: 'pfr_pressures', label: 'Box / Blitz Pressures', group: 'Box Disruption & Tackling', higherIsBetter: true, qual: 'any_def', format: v => String(Math.round(v)), extract: u => u.pfrPressures }
     ]
   },
 
@@ -2476,6 +2470,7 @@ export function computeLeaguePositionalLeaderboards({
       totalPeers: fullRanked.length,
       qualified,
       higherIsBetter: metricDef.higherIsBetter,
+      ...(metricDef.isProfileMetric ? { isProfileMetric: true } : {}),
       posAvgDisplay: lbPayload.posAvgDisplay,
       scope: 'player',
       leaderboardKey: lbPayload.key
