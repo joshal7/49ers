@@ -36120,6 +36120,11 @@ await testAsync(
     assert.ok(quadSvg.includes('/500/sf.png') && quadSvg.includes('/500/wsh.png') && quadSvg.includes('/500/lar.png'), 'EPA Quadrant must resolve canonical ESPN team logo slugs for all clubs including WAS/LAR/SF');
     assert.ok(quadSvg.includes('data-fallback-src="https://a.espncdn.com/i/teamlogos/nfl/500/kc.png"'), 'EPA Quadrant logos must include full-res fallback URLs');
     assert.ok(quadSvg.includes('epa-quad-fallback-abbr') && quadSvg.includes('epa-quad-readout-left'), 'EPA Quadrant must include offline abbr fallback and readout team logo');
+    assert.ok(
+      quadSvg.includes('data-quad-axis="offense">Better Offense (Off EPA/Gm) →</text>') &&
+        quadSvg.includes('data-quad-axis="defense">Better Defense (Def EPA/Gm) →</text>'),
+      'EPA Quadrant must display units on both Offense and Defense axes with trailing arrows'
+    );
 
     // 4. Matchup Mirrored Split-Bars (no "(Composite)" suffix, clickable overall jargon popover links across all 4 units)
     const matchupHtml = renderSeasonMatchupViewHtml({ seasonSub: 'matchup', appData: sfData });
@@ -37323,6 +37328,11 @@ await testAsync(
     assert.equal(xCoords.length, 32, 'PPG quadrant must render all 32 team logos');
     assert.ok(new Set(xCoords).size >= 20 && new Set(yCoords).size >= 20, `PPG logos must spread across plot (unique x=${new Set(xCoords).size}, y=${new Set(yCoords).size})`);
     assert.ok(!ppgSvg.includes('(0.0)'), 'PPG quadrant readout must never show 0.0 during active season');
+    assert.ok(
+      ppgSvg.includes('data-quad-axis="offense">Better Offense (Pts/Gm) →</text>') &&
+        ppgSvg.includes('data-quad-axis="defense">Better Defense (Pts Allowed/Gm) →</text>'),
+      'PPG Quadrant must display units on both Offense and Defense axes with trailing arrows'
+    );
 
     // View-layer rescue if flatByKey PPG is zeroed while simulatorInputs has standings
     const sfPoisonViewApp = structuredClone(sfApp);

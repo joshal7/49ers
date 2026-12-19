@@ -651,8 +651,8 @@ export function renderLeagueEpaQuadrantSvg(
                 .join('')
         }
 
-        <text x="${(padL + plotW / 2).toFixed(1)}" y="${svgH - 4}" text-anchor="middle" class="ux-chart-axis">Better Offense → (${usePpg ? 'Pts/Gm' : 'Off EPA/Gm'})</text>
-        <text x="9" y="${(padT + plotH / 2).toFixed(1)}" text-anchor="middle" transform="rotate(-90 9 ${(padT + plotH / 2).toFixed(1)})" class="ux-chart-axis">Better Defense →</text>
+        <text x="${(padL + plotW / 2).toFixed(1)}" y="${svgH - 4}" text-anchor="middle" class="ux-chart-axis" data-quad-axis="offense">Better Offense (${usePpg || !flat.total_off_epa_game ? 'Pts/Gm' : 'Off EPA/Gm'}) →</text>
+        <text x="9" y="${(padT + plotH / 2).toFixed(1)}" text-anchor="middle" transform="rotate(-90 9 ${(padT + plotH / 2).toFixed(1)})" class="ux-chart-axis" data-quad-axis="defense">Better Defense (${usePpg || !flat.def_epa_allowed_game ? 'Pts Allowed/Gm' : 'Def EPA/Gm'}) →</text>
       </svg>
 
       ${

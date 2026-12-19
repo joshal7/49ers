@@ -9333,8 +9333,34 @@ async function main() {
         const hasEpaQuad = Boolean(document.querySelector('[data-epa-quadrant="true"]'));
         const quadLogoCount = document.querySelectorAll('[data-epa-quadrant="true"] image.epa-quad-logo[href*="espncdn.com"]').length;
         const quadLegacyDotCount = document.querySelectorAll('[data-epa-quadrant="true"] .epa-quad-dot').length;
+        const readQuadAxes = () => {
+          const svgEl = document.querySelector('[data-epa-quadrant="true"] .epa-quadrant-svg');
+          const offEl = document.querySelector('[data-epa-quadrant="true"] [data-quad-axis="offense"]');
+          const defEl = document.querySelector('[data-epa-quadrant="true"] [data-quad-axis="defense"]');
+          const svgRect = svgEl?.getBoundingClientRect();
+          const offRect = offEl?.getBoundingClientRect();
+          const defRect = defEl?.getBoundingClientRect();
+          const fitsInside = Boolean(
+            svgRect &&
+              offRect &&
+              defRect &&
+              offRect.left >= svgRect.left - 1 &&
+              offRect.right <= svgRect.right + 1 &&
+              offRect.bottom <= svgRect.bottom + 1 &&
+              defRect.top >= svgRect.top - 1 &&
+              defRect.bottom <= svgRect.bottom + 1 &&
+              defRect.left >= svgRect.left - 1
+          );
+          return {
+            offText: offEl?.textContent?.trim() || '',
+            defText: defEl?.textContent?.trim() || '',
+            fitsInside
+          };
+        };
+        const epaAxes = readQuadAxes();
         document.querySelector('[data-action="set-stats-quadrant-mode"][data-quad-mode="ppg"]')?.click();
         await sleep(30);
+        const ppgAxes = readQuadAxes();
         const ppgLogoNodes = [...document.querySelectorAll('[data-epa-quadrant="true"] image.epa-quad-logo')];
         const ppgUniqueX = new Set(ppgLogoNodes.map(n => n.getAttribute('x'))).size;
         const ppgUniqueY = new Set(ppgLogoNodes.map(n => n.getAttribute('y'))).size;
@@ -9502,6 +9528,8 @@ async function main() {
           hasEpaQuad,
           quadLogoCount,
           quadLegacyDotCount,
+          epaAxes,
+          ppgAxes,
           ppgUniqueX,
           ppgUniqueY,
           ppgHasZeroBug,
@@ -9537,12 +9565,18 @@ async function main() {
         uxAudit.hasEpaQuad &&
           uxAudit.quadLogoCount === 32 &&
           uxAudit.quadLegacyDotCount === 0 &&
+          uxAudit.epaAxes?.offText === 'Better Offense (Off EPA/Gm) →' &&
+          uxAudit.epaAxes?.defText === 'Better Defense (Def EPA/Gm) →' &&
+          uxAudit.epaAxes?.fitsInside &&
+          uxAudit.ppgAxes?.offText === 'Better Offense (Pts/Gm) →' &&
+          uxAudit.ppgAxes?.defText === 'Better Defense (Pts Allowed/Gm) →' &&
+          uxAudit.ppgAxes?.fitsInside &&
           uxAudit.ppgUniqueX >= 20 &&
           uxAudit.ppgUniqueY >= 20 &&
           !uxAudit.ppgHasZeroBug &&
           uxAudit.quadReadoutVisible &&
           uxAudit.quadReadoutHasLogo,
-        `Stats EPA/PPG Quadrant team-logo interaction failed: ${JSON.stringify(uxAudit)}`
+        `Stats EPA/PPG Quadrant team-logo interaction or axis units/fit failed: ${JSON.stringify(uxAudit)}`
       );
       assert(uxAudit.hasSchedMomentum && uxAudit.schedTargetRowFound && uxAudit.divFilteredCount >= 1, `Schedule Momentum/Division filter failed: ${JSON.stringify(uxAudit)}`);
       assert(uxAudit.bracketSeedsExact, `Playoff Wild Card bracket seeds must match standings (#7@#2, #6@#3, #5@#4): ${JSON.stringify(uxAudit.wcCards)}`);
