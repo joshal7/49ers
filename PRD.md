@@ -9,7 +9,7 @@
 | **Target Audience** | Analytically minded NFL & 49ers fans seeking verified facts, All-22 film mechanics, and CBA cap math |
 | **Operating Budget** | **Strictly \$0/month** (GitHub Pages + GitHub Actions + Cloudflare Pages/Workers/KV Free Tier + Google AI Studio BYOK/Free Tier) |
 | **Design Philosophy** | High-signal football intelligence, zero clickbait/fluff, All-22 X's & O's, CBA salary cap math, instant first-tap responsiveness, sub-minute live wire & 2s live Gamecast, and **Accuracy-Over-Latency** generative synthesis |
-| **Technical Reference** | See [`ARCHITECTURE.md`](./ARCHITECTURE.md) for complete module architecture, multi-tenant edge routing, caching/polling budgets, and 6-suite QA matrix |
+| **Technical Reference** | See [`ARCHITECTURE.md`](./ARCHITECTURE.md) for complete 54-file module architecture, multi-tenant edge routing, two-pool Gemini quota & semantic triage, caching/polling budgets, dead-code boundaries, and 11-suite QA matrix |
 
 ---
 
@@ -18,9 +18,9 @@
 **49ers Faithful (`49ers.joshal.com`)** and its multi-tenant **All-32 NFL Team Platform (`<team>.joshal.com` & `nfl.joshal.com`)** deliver a mobile-first Progressive Web App for deeply knowledgeable football fans who want **verified facts, All-22 film/scheme mechanics, quantitative modeling, live Gamecast telemetry, and NFL CBA salary cap math**—stripped of clickbait, rage-bait, and engagement-farming hot takes.
 
 The platform combines four pillars at **\$0/month**:
-1. **22 Deterministic Quantitative & Guardrail Engines (`<50 ms` Synchronous Execution)**: Powers 5-year OverTheCap salary cap simulations (`2026–2030`), player-specific play-likelihood & 21-day IR activation modeling, `[T-90m, Final)` NFL 47/48 game-day rosters & healthy scratches, live/historical Gamecast visualizers, 10,000-iteration Empirical-Bayes playoff Monte Carlo, 32-team Power Rankings & Wave 1/2 Deep-Dive analytics, a 3-Lens 250+ Prospect NFL Draft Big Board (`Consensus`, `Likely`, `PFF`), 4-unit 32-team statistical leaderboards, Universal Search, X-first beat attribution, and StoryRank news clustering.
-2. **Sub-Minute Live Telemetry & 2-Second Gamecast**: Polls 7 bounded live beat/official channels (`20s` in-game / `45s` standard, pausing cleanly in background tabs), refreshes per-team `~275 KB` ESPN injury/score/standings overlays (`24s` live / `60s` standard), and streams live play-by-play Gamecast (`2s` live / `6s` replay).
-3. **Two-Tier Gemini 4 Hydrogen (`gemini-4-hydrogen`) Synthesis & Studio Audio**: Uses maximum `XHIGH` thinking on non-time-sensitive daily syntheses (`1/day 5:00 PM PT` / `8:00 PM ET` Top-News Brief and `1/day` Matchup Intel) and fast `HIGH` thinking on live user-waiting requests (`On-Demand Deep Analysis` and `Auto Pod` multi-speaker studio podcasts), with BYOK Gemini keys seamlessly synced across all 33 origins via `nfl.joshal.com/key-sync` and zero-knowledge 1-tap WebAuthn Passkey PRF sync.
+1. **28 Deterministic Quantitative, Triage, Live-Stats & Guardrail Engines (`<50 ms` Synchronous Execution)**: Powers 5-year OverTheCap salary cap simulations (`2026–2030`), player-specific play-likelihood & 21-day IR activation modeling, impact-weighted 32-team health trends, `[T-90m, Final)` NFL 47/48 game-day rosters & healthy scratches, live/historical Gamecast visualizers, 10,000-iteration Empirical-Bayes playoff Monte Carlo & Section 16 tiebreakers, 32-team Power Rankings & Wave 1/2 Deep-Dive analytics, a 3-Lens 250+ Prospect NFL Draft Big Board (`Consensus`, `Likely`, `PFF`), 4-unit 32-team statistical leaderboards & post-game stat-correction syncing, Option A Hybrid Two-Lane Semantic Triage, Universal Search, X-first beat attribution, and StoryRank news clustering.
+2. **Sub-Minute Live Telemetry, 2-Second Gamecast & Post-Game Stats Sync**: Polls 7 bounded live beat/official channels (`20s` in-game / `45s` standard, pausing cleanly in background tabs), refreshes per-team `~275 KB` ESPN injury/score/standings overlays (`24s` live / `60s` standard), streams live play-by-play Gamecast (`2s` live / `6s` replay), and syncs ESPN boxscore deltas → nflverse upgrades + 6-day NFL stat corrections (`15m`/`45m`).
+3. **Adaptive Two-Pool Gemini Synthesis (`Pool 1 Premier` + `Pool 2 Lite`) & Studio Audio**: Uses Pool 1 frontier reasoning models (`gemini-helium` → `gemini-4-hydrogen` → `gemini-3.8-flash` via live `/v1beta/models` catalog discovery) at `XHIGH` on scheduled daily syntheses (`5:00 PM PT` / post-game Top-News Brief & daily Matchup Intel) and `HIGH` on live user-waiting requests (`On-Demand Deep Analysis` & `Auto Pod`), while routing high-volume semantic triage (`/api/triage-wire`) and fallback structured extraction to Pool 2 Flash-Lite (`3.5-flash-lite` / `3.1-flash-lite`). BYOK Gemini keys sync across all 33 origins via `nfl.joshal.com/key-sync` and zero-knowledge 1-tap WebAuthn Passkey PRF sync.
 4. **Instant Startup & First-Tap Responsiveness**: Single-instance ES module graph, Cache-First versioned SW assets, `touch-action: manipulation`, and pointer-safe coalesced background renders guarantee that taps register cleanly on the first touch even while live telemetry hydrates in the background.
 
 ---
@@ -86,12 +86,17 @@ The platform combines four pillars at **\$0/month**:
 
 ---
 
-## 5. Automated 6-Suite Quality Assurance
+## 5. Automated 11-Suite Quality Assurance
 
-Every change must pass all applicable automated QA suites with **0 failures, 0px horizontal overflow across all viewports, and 0 console/page/network errors**:
-1. [`tests/unit-engines-qa.mjs`](file:///Users/joshal/workspace/49ers/tests/unit-engines-qa.mjs) — All 22 engines, data integrity (`5,400+` HTTPS URLs), single-instance module graph, Worker KV TTL / `404 JSON` / HTTP `Range` & AI cascades, and `<50 ms` latency budgets.
-2. [`tests/holistic-qa-regressions.mjs`](file:///Users/joshal/workspace/49ers/tests/holistic-qa-regressions.mjs) — Multi-year `2027–2030+` rollovers, X-first link priority, Daily Brief citations, and 21-day IR lifecycles.
-3. [`tests/timeliness-simulation-qa.mjs`](file:///Users/joshal/workspace/49ers/tests/timeliness-simulation-qa.mjs) — Live Q3 in-game, `0m` post-whistle, Monday rollover, mid-week film, and race-condition simulations.
-4. [`tests/e2e-mobile-qa.mjs`](file:///Users/joshal/workspace/49ers/tests/e2e-mobile-qa.mjs) — Headless Chrome CDP E2E across 8 mobile/tablet/desktop viewports (`320x640`–`1280x900`), including pointer-safe first-tap responsiveness and Gamecast/Search/Dossier flows.
-5. [`tests/nfl-portal-qa.mjs`](file:///Users/joshal/workspace/49ers/tests/nfl-portal-qa.mjs) — `nfl.joshal.com` 32-team portal, standalone hub mode, and `/key-sync` vault verification.
-6. [`tests/all-32-teams-qa.mjs`](file:///Users/joshal/workspace/49ers/tests/all-32-teams-qa.mjs) — All 32 team data bundles, themes, icons, and zero cross-team leak verification.
+Every change must pass `npm run test:all` (10 suites) plus `playoff-model-calibration-qa.mjs` when playoff code/data changes, with **0 failures, 0px horizontal overflow across all viewports, 0 cross-team leaks, and 0 console/page/network errors** (see [`ARCHITECTURE.md` Section 9](./ARCHITECTURE.md#9-automated-11-suite-qa-matrix--subsystem-routing) for full subsystem-to-suite routing):
+1. [`tests/unit-engines-qa.mjs`](./tests/unit-engines-qa.mjs) — All 28 engines, data integrity (`5,400+` HTTPS URLs), single-instance module graph, SW `CORE_ASSETS` parity, Worker KV TTL / `404 JSON` / HTTP `Range` & AI quota/cascade invariants, and `<50 ms` latency budgets.
+2. [`tests/holistic-qa-regressions.mjs`](./tests/holistic-qa-regressions.mjs) — Multi-year `2027–2030+` rollovers, X-first link priority, Daily Brief citations, and 21-day IR lifecycles.
+3. [`tests/timeliness-simulation-qa.mjs`](./tests/timeliness-simulation-qa.mjs) — Live Q3 in-game & return-to-game flows, `0m` post-whistle, Monday rollover, mid-week film, and race-condition simulations.
+4. [`tests/text-parsing-hardening-qa.mjs`](./tests/text-parsing-hardening-qa.mjs) — Red-team 32-team text-parsing hardening & static regex safety invariants across injury, news, gamecast, scripts, Worker, and AI/TTS.
+5. [`tests/semantic-triage-qa.mjs`](./tests/semantic-triage-qa.mjs) — Option A Hybrid Two-Lane Semantic Triage pre-filter, closed-book roster `playerId` validation, and historical regression corpus across all 32 teams.
+6. [`tests/e2e-mobile-qa.mjs`](./tests/e2e-mobile-qa.mjs) — Headless Chrome CDP E2E across 8 mobile/tablet/desktop viewports (`320x640`–`1280x900`), including pointer-safe first-tap responsiveness, SVG visuals, and Gamecast/Search/Dossier flows.
+7. [`tests/nfl-portal-qa.mjs`](./tests/nfl-portal-qa.mjs) — `nfl.joshal.com` 32-team portal, standalone hub mode, and `/key-sync` vault verification.
+8. [`tests/all-32-teams-qa.mjs`](./tests/all-32-teams-qa.mjs) — All 32 team data bundles, themes, icons, coaching staffs, and zero cross-team leak verification.
+9. [`tests/cross-linking-qa.mjs`](./tests/cross-linking-qa.mjs) — Cross-team & player native deep-link E2E (`#nflHubBackBtn` return navigation & clean URL stripping).
+10. [`tests/wrangler-security-qa.mjs`](./tests/wrangler-security-qa.mjs) — Ephemeral zero-residue `wranglerRunner.mjs` semver & `~/.npm/_npx` security hygiene.
+11. [`tests/playoff-model-calibration-qa.mjs`](./tests/playoff-model-calibration-qa.mjs) — Offline 12-season (`384` team-seasons) Monte Carlo calibration & Brier-score verification.

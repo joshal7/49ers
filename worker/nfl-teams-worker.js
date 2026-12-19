@@ -3228,6 +3228,9 @@ export default {
             teamAbbr: targetTeam.abbr,
             rosterPlayers,
             expectedHashes: stillMissing.map(i => i.triageHash),
+            candidateTextByHash: Object.fromEntries(
+              stillMissing.map(i => [i.triageHash, `${i.title || ''} ${i.fullText || ''} ${i.summary || ''}`.trim()])
+            ),
             modelUsed
           });
           const freshKeys = Object.keys(freshVerdicts);

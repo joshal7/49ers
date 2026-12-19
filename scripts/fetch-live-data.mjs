@@ -5684,6 +5684,9 @@ async function buildTeamBundle(team, leagueCtx, { geminiApiKey = '', overflowApi
           teamAbbr: team.abbr,
           rosterPlayers: rosterForTriage,
           expectedHashes: slice.map(i => i.triageHash),
+          candidateTextByHash: Object.fromEntries(
+            slice.map(i => [i.triageHash, `${i.title || ''} ${i.fullText || ''} ${i.summary || ''}`.trim()])
+          ),
           modelUsed: triCall.modelUsed || ''
         });
         for (const it of rawStream) {

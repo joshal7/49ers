@@ -7081,7 +7081,7 @@ function saveLocalTriageVerdictCache(teamAbbr = 'SF', map = {}) {
  */
 export async function hydrateSemanticTriageVerdicts(
   appData,
-  { workerBaseUrl = '', isGameLive = false, timeoutMs = 3200 } = {}
+  { workerBaseUrl = '', isGameLive = false, timeoutMs = 6500 } = {}
 ) {
   if (!appData?.news || !Array.isArray(appData.news.rawStream) || appData.news.rawStream.length === 0) {
     return { hydratedFromCache: 0, classifiedLive: 0, promoFiltered: 0 };

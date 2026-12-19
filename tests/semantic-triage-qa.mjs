@@ -547,6 +547,39 @@ await test('Closed-Roster Hallucination Rejection & Deterministic Badge Policy C
   );
   assert.equal(verdicts[h1].isBreaking, false, 'Retrospective item must ALWAYS be clamped to isBreaking=false');
   assert.equal(verdicts[h1].injuryEvents.length, 0, 'Ghost player not on 53-man roster must be rejected');
+
+  // Post-deadline / season-stat trade recap deterministic post-check clamp (Osa Odighizuwa live finding)
+  const hOsa = 'sf_osa_recap_clamp';
+  const osaVerdicts = validateAndNormalizeTriageBatch(
+    {
+      items: [
+        {
+          hash: hOsa,
+          eventType: 'new_trade',
+          isBreaking: true,
+          isRetrospective: false,
+          isPromoOrOffTopic: false,
+          feedCategory: 'roster_trade',
+          storyKey: 'sf_osa_trade',
+          confidence: 0.99,
+          injuryEvents: [],
+          rosterMoves: []
+        }
+      ]
+    },
+    {
+      teamAbbr: 'SF',
+      rosterPlayers: SF_ROSTER,
+      expectedHashes: [hOsa],
+      candidateTextByHash: {
+        [hOsa]:
+          'The 49ers acquired DT Osa Odighizuwa from the Cowboys for a third-round draft pick. He leads the team with a career-best 7.5 sacks with three games remaining. Odighizuwa is under contract through the 2028 season.'
+      }
+    }
+  );
+  assert.equal(osaVerdicts[hOsa].eventType, 'retrospective_recap');
+  assert.equal(osaVerdicts[hOsa].isRetrospective, true);
+  assert.equal(osaVerdicts[hOsa].isBreaking, false, 'Season-stat trade recap must be clamped to isBreaking=false');
 });
 
 await test('Pre-Promotion Gating (`_triagePending: true`): Holds BREAKING badge & injury card until verdict resolves', () => {

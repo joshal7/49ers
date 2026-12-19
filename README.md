@@ -5,9 +5,9 @@ A zero-cost, mobile-first Progressive Web App (PWA) engineered for iPhone 16 / 1
 - **Live Custom Domain**: `https://49ers.joshal.com`
 - **GitHub Repository**: `https://github.com/Joshal7/49ers`
 - **Internal Documentation**:
-  - [`ARCHITECTURE.md`](./ARCHITECTURE.md) — Holistic Technical Architecture, Quality vs. Speed Philosophy, Time-Based Lifecycle Rules, 15-Engine Map & 4-Suite QA Playbook
+  - [`ARCHITECTURE.md`](./ARCHITECTURE.md) — Canonical Technical Architecture, Two-Pool Gemini & Quality-vs-Speed Matrix, Time-Based Lifecycle Rules, 54-File Module Map (28 Engines / 8 Services / 10 Views), Dead-Code Assessment Playbook & 11-Suite QA Matrix
   - [`PRD.md`](./PRD.md) — Product Requirements & Functional Specifications
-  - [`AGENTS.md`](./AGENTS.md) & [`GEMINI.md`](./GEMINI.md) — Agent Rules, Layout Invariants & Quick-Reference Map
+  - [`AGENTS.md`](./AGENTS.md) & [`GEMINI.md`](./GEMINI.md) — Agent Rules, Layout Invariants & Execution Workflow (see also `.agents/rules/keep-docs-fresh.md`)
 
 ---
 
@@ -31,9 +31,9 @@ Every module across the app is permanently live year-round (zero Seasonal Archiv
 
 ## Engineering Philosophy: Quality vs. Speed
 
-- **Two-Tier Gemini 4 Hydrogen Reasoning (`XHIGH` Scheduled vs. `HIGH` Live)**: Non-time-sensitive daily syntheses (`5:00 PM PT Top-News Brief`, `1/day Matchup Intel`, `aiSynthesisEngine.mjs`) run `gemini-4-hydrogen` at `thinkingLevel: "XHIGH"`, while live user-waiting jobs (`On-Demand Analysis`, `Auto Pod`) run `thinkingLevel: "HIGH"` over pre-compiled Stage-1 OverTheCap/EPA dossiers + Google Search Grounding for ~35–50% faster turnaround with Cloudflare KV/R2 caching (`<50 ms` shared reads).
-- **Consistent Sub-Second UI & Low-Bandwidth Polling**: Service Worker (`49ers-faithful-v89`) warm-cache `2.2s` fast fallback (`<300 ms` boot), `<35 ms` `reconcileRosterAndHealthWithNews` (`87 players × 352 items`), `<5 ms` Cap Simulator, `<150 ms` 10,000-trial Playoff Monte Carlo, and per-team `~275 KB` ESPN injury polling (`94%` smaller than the `8.76 MB` league payload).
-- **Strict Anti-Hallucination & Link Hygiene**: `groundingValidator.js` blocks departed former 49ers from active-roster claims, and `linkIntegrity.js` enforces 100% `https://` (`5,400+` verified links), blocks paywalls/shorteners/wrappers, and resolves `nflverse` homonyms.
+- **Adaptive Two-Pool Gemini Reasoning (`Pool 1 Premier` vs. `Pool 2 Lite`)**: Scheduled daily syntheses (`5:00 PM PT` / post-game Top-News Brief, Daily Matchup Intel, `aiSynthesisEngine.mjs`) run the highest-ranked Pool 1 model (`gemini-helium` → `gemini-4-hydrogen` → `gemini-3.8-flash` via live catalog discovery) at `thinkingLevel: "XHIGH"`, live user-waiting jobs (`On-Demand Analysis`, `Auto Pod`) run `HIGH` over pre-compiled Stage-1 OverTheCap/EPA/Playoff Tiebreaker dossiers + Google Search Grounding, and high-volume semantic triage (`/api/triage-wire`) routes to Pool 2 Flash-Lite (`3.5-flash-lite` / `3.1-flash-lite`) with zero Pool 1 impact.
+- **Consistent Sub-Second UI & Low-Bandwidth Polling**: Versioned Service Worker (`sw.js`, 54/54 `CORE_ASSETS` parity) with `2.2s` warm-cache fast fallback (`<300 ms` boot), `<35 ms` `reconcileRosterAndHealthWithNews`, `<5 ms` Cap Simulator, `<150 ms` 10,000-trial Playoff Monte Carlo, `2s` live Gamecast, `15m`/`45m` post-game ESPN-boxscore → nflverse stat-correction sync, and per-team `~275 KB` ESPN injury polling (`94%` smaller than the `8.76 MB` league payload).
+- **Strict Anti-Hallucination & Link Hygiene**: `groundingValidator.js` blocks departed former 49ers and cross-team leaks, `semanticTriageEngine.js` enforces closed-book roster `playerId` validation, and `linkIntegrity.js` enforces 100% `https://` (`5,400+` verified links), blocks paywalls/shorteners/wrappers, and resolves `nflverse` homonyms.
 
 ---
 
@@ -45,23 +45,29 @@ Zero external runtime dependencies are required (`Node.js >= 20`, `Python 3` for
 # Start local server at http://localhost:8080
 npm start
 
-# Refresh live 49ers roster, OverTheCap 5-yr contracts, nflverse EPA, 49ers.com health & beat news JSON
+# Refresh live all-32-team NFL roster, OverTheCap 5-yr contracts, nflverse EPA, health, seasonal & beat news JSON
 npm run refresh-data
 
-# Rebuild the 3 studio-mastered 44.1kHz neural AAC (.m4a) podcast episodes
+# Fast (~5-8s) all-32-team synchronized playoff Monte Carlo & standings resync
+npm run refresh-data:seasonal
+
+# Build & deploy the unified all-32-team + nfl.joshal.com Cloudflare Pages bundle (ephemeral zero-residue Wrangler)
+npm run deploy:nfl-teams -- --skip-fetch
+
+# Rebuild the studio-mastered 44.1kHz neural AAC (.m4a) podcast episodes
 npm run build-podcasts
 
-# Auto-review & re-rank the 49-voice reporter registry
+# Auto-review & re-rank the beat reporter registry
 npm run update-reporters
 
-# Run Unit + Holistic Regressions + Timeliness/Race-Condition Simulation Suites
-npm run test:unit && node tests/timeliness-simulation-qa.mjs
+# Run fast unit, holistic, timeliness, parsing & semantic-triage suites
+npm run test:unit
 
 # Run Headless Chrome Mobile & 8-Viewport Responsive E2E QA Suite
 npm run test:e2e
 
-# Run ALL 4 Mandatory QA Suites (unit + holistic + timeliness + mobile E2E — must pass 100% before every commit)
-npm test
+# Run ALL 10 Mandatory QA Suites (unit + holistic + timeliness + parsing + triage + e2e + nfl-portal + 32-teams + cross-linking + security)
+npm run test:all
 ```
 
 ---

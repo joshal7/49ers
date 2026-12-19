@@ -25,7 +25,7 @@
  *    eliminate CI-vs-Edge RPM collisions across all 32 NFL clubs.
  */
 
-export const SEMANTIC_TRIAGE_SCHEMA_VERSION = 1;
+export const SEMANTIC_TRIAGE_SCHEMA_VERSION = 2;
 export const MAX_TRIAGE_BATCH_SIZE = 15;
 export const MAX_TRIAGE_TEXT_CHARS = 1200;
 
@@ -299,7 +299,7 @@ STRICT CLASSIFICATION RULES:
 
 2. RETROSPECTIVE vs. LIVE BREAKING NEWS:
    - Set isRetrospective=true and isBreaking=false for:
-     * Midseason/past trade recaps ("The 49ers acquired DT DeForest Buckner midseason... He has 3.5 sacks in seven games")
+     * Midseason or past trade recaps — IMPORTANT: The NFL Trade Deadline is early November (Week 9). Any tweet saying "The <Team> acquired <Player> from <OtherTeam> for a draft pick" that ALSO cites stats the player has ALREADY accumulated for the team ("leads the team with a career-best 7.5 sacks", "has 3.5 sacks in seven games", "with three games remaining", "under contract through 2028", "midseason") is ALWAYS a past trade recap (eventType="retrospective_recap", isRetrospective=true, isBreaking=false), NEVER eventType="new_trade"!
      * Prior-season or prior-week injury flashbacks ("suffered an Achilles injury last season in the playoffs")
      * Season stat milestones, rankings, podcasts, opinion pieces, mailbags, or game previews.
    - Set isBreaking=true ONLY for genuinely NEW, confirmed, high-salience events happening now/today:
@@ -348,13 +348,16 @@ CLASSIFY THESE ${candidateLines.length} ITEMS:
 ${candidateLines.join('\n\n')}`;
 }
 
+const RETROSPECTIVE_TRADE_POSTCHECK_RE =
+  /\b(?:acquir(?:ed|ing)|traded\s+for)\b[\s\S]{0,180}\b(?:midseason|earlier\s+this\s+season|at\s+the\s+(?:nfl\s+)?trade\s+deadline|in\s+(?:\d+|two|three|four|five|six|seven|eight|nine|ten)\s+games|giving\s+(?:him|them)\s+\d|leads?\s+the\s+team\s+with|with\s+(?:\d+|one|two|three|four|five)\s+games?\s+remaining|has\s+\d+(?:\.\d+)?\s+(?:sacks?|tds?|touchdowns?|catches|receptions|yards|interceptions|tackles)\s+in\b|have\s+been\s+huge|under\s+contract\s+through\s+(?:the\s+)?20\d\d)\b/i;
+
 /**
  * Deterministically validates & sanitizes Flash-Lite's JSON response against the closed 53-man
  * roster and hard editorial badge rules (eliminating hallucinated player IDs or retrospective BREAKING).
  */
 export function validateAndNormalizeTriageBatch(
   rawJson,
-  { teamAbbr = 'NFL', rosterPlayers = [], expectedHashes = [], modelUsed = '' } = {}
+  { teamAbbr = 'NFL', rosterPlayers = [], expectedHashes = [], candidateTextByHash = null, modelUsed = '' } = {}
 ) {
   const verdictsByHash = {};
   const parsed = typeof rawJson === 'string' ? safeParseFirstJson(rawJson) : rawJson;
@@ -394,8 +397,13 @@ export function validateAndNormalizeTriageBatch(
     if (!hash) continue;
     if (expectedSet && !expectedSet.has(hash)) continue;
 
-    const eventType = ALLOWED_TRIAGE_EVENT_TYPES.includes(row.eventType) ? row.eventType : 'routine';
-    const isRetrospective = Boolean(row.isRetrospective) || eventType === 'retrospective_recap';
+    let eventType = ALLOWED_TRIAGE_EVENT_TYPES.includes(row.eventType) ? row.eventType : 'routine';
+    const rawCandText = candidateTextByHash && typeof candidateTextByHash === 'object' ? String(candidateTextByHash[hash] || '') : '';
+    const isRetroTradePostcheck = eventType === 'new_trade' && Boolean(rawCandText) && RETROSPECTIVE_TRADE_POSTCHECK_RE.test(rawCandText);
+    if (isRetroTradePostcheck) {
+      eventType = 'retrospective_recap';
+    }
+    const isRetrospective = Boolean(row.isRetrospective) || eventType === 'retrospective_recap' || isRetroTradePostcheck;
     const isPromoOrOffTopic = Boolean(row.isPromoOrOffTopic) || eventType === 'promo_or_offtopic';
     const feedCategory = ALLOWED_FEED_CATEGORIES.includes(row.feedCategory) ? row.feedCategory : 'news';
     const confidence = Math.max(0, Math.min(1, Number(row.confidence ?? 0.8) || 0));
