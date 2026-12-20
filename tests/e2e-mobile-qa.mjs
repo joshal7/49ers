@@ -977,7 +977,7 @@ async function main() {
 
     // Wait for live JSON feeds & dashboard cards to render
     await cdp.waitFor(
-      () => document.querySelectorAll('[data-dashboard-block]').length >= 6,
+      () => document.querySelectorAll('[data-dashboard-block]').length >= 5,
       undefined,
       20000
     );
@@ -1023,7 +1023,7 @@ async function main() {
 
     console.log('\n=== [2/9] Home Dashboard, Subtle Contextual Header & Zero-Truncation Verification ===');
 
-    await runStep('Home Dashboard renders curated 6-card layout with zero Customize Order/reorder bar clutter, zero redundant header badges, and subtle contextual top header', async () => {
+    await runStep('Home Dashboard renders curated 5-card layout (unified Upcoming Matchup & Health) with zero Customize Order/reorder bar clutter, zero redundant header badges, and subtle contextual top header', async () => {
       await cdp.assertNoOverflow('Home Dashboard (iPhone 16 393x852)');
       const homeInfo = await cdp.eval(() => {
         const archiveBtnPresent = Boolean(document.getElementById('openArchiveBtn'));
@@ -1066,12 +1066,21 @@ async function main() {
           : 0;
         const externalLinksCount = document.querySelectorAll('#mainView a[href^="https://"]').length;
         const matchupCard = document.querySelector('[data-dashboard-block="upcoming_matchup"]');
+        const matchupTitle = matchupCard?.querySelector('.card-title')?.textContent?.trim() || '';
         const matchupText = matchupCard?.textContent || '';
+        const ownHealthSec = matchupCard?.querySelector('[data-home-own-health-section]') || null;
+        const ownHealthRows = ownHealthSec ? ownHealthSec.querySelectorAll('[data-home-health-row].home-health-row').length : 0;
+        const ownHealthAvatars = ownHealthSec ? ownHealthSec.querySelectorAll('[data-home-health-row] .player-avatar').length : 0;
         const oppHealthSec = matchupCard?.querySelector('[data-home-opp-health-section]') || null;
         const oppHealthRows = oppHealthSec ? oppHealthSec.querySelectorAll('[data-home-opp-health-row].home-health-row').length : 0;
         const oppHealthAvatars = oppHealthSec ? oppHealthSec.querySelectorAll('[data-home-opp-health-row] .player-avatar').length : 0;
+        const ownHealthAboveOppHealth = Boolean(
+          ownHealthSec && oppHealthSec && ownHealthSec.getBoundingClientRect().top < oppHealthSec.getBoundingClientRect().top
+        );
         const matchupNonHealthPlayerAvatars = matchupCard
-          ? Array.from(matchupCard.querySelectorAll('.player-avatar')).filter(el => !el.closest('[data-home-opp-health-section]')).length
+          ? Array.from(matchupCard.querySelectorAll('.player-avatar')).filter(
+              el => !el.closest('[data-home-own-health-section]') && !el.closest('[data-home-opp-health-section]')
+            ).length
           : 0;
         return {
           archiveBtnPresent,
@@ -1098,6 +1107,10 @@ async function main() {
           tweetLinks,
           articleLinks,
           externalLinksCount,
+          matchupTitle,
+          ownHealthRows,
+          ownHealthAvatars,
+          ownHealthAboveOppHealth,
           oppHealthRows,
           oppHealthAvatars,
           matchupNonHealthPlayerAvatars,
@@ -1122,14 +1135,16 @@ async function main() {
       assert(homeInfo.bannerPresent === false, 'Phase banner must be removed from DOM');
       assert(homeInfo.hasCustomize === false && homeInfo.hasReorderBar === false, 'Reorder bar & Customize Order must be removed from Home');
       assert(homeInfo.homeHeaderNeutralBadges === 0, `Expected 0 redundant neutral badges in Home card headers, got ${homeInfo.homeHeaderNeutralBadges}`);
-      assert(homeInfo.matchupNonHealthPlayerAvatars === 0, `Expected 0 player avatars in Home Upcoming Matchup header/scoreboard outside Opponent Health, got ${homeInfo.matchupNonHealthPlayerAvatars}`);
+      assert(homeInfo.matchupTitle === 'Upcoming Matchup & Health', `Expected unified Home card title "Upcoming Matchup & Health", got "${homeInfo.matchupTitle}"`);
+      assert(homeInfo.ownHealthAboveOppHealth, `Own team health must appear ABOVE opposing team health inside Upcoming Matchup & Health: ${JSON.stringify(homeInfo)}`);
+      assert(homeInfo.ownHealthAvatars === homeInfo.ownHealthRows, `Expected 1 player avatar per Home Own Health row (${homeInfo.ownHealthRows}), got ${homeInfo.ownHealthAvatars}`);
+      assert(homeInfo.matchupNonHealthPlayerAvatars === 0, `Expected 0 player avatars in Home Upcoming Matchup header/scoreboard outside Health sections, got ${homeInfo.matchupNonHealthPlayerAvatars}`);
       assert(homeInfo.oppHealthAvatars === homeInfo.oppHealthRows, `Expected 1 player avatar per Home Opponent Health row (${homeInfo.oppHealthRows}), got ${homeInfo.oppHealthAvatars}`);
       assert(homeInfo.navSvgCount === 5, `Expected 5 SVG icons in bottom nav, got ${homeInfo.navSvgCount}`);
-      assert(homeInfo.cardBadgeSvgCount === 6, `Expected tighter 6 SVG card icon badges on Home Dashboard, got ${homeInfo.cardBadgeSvgCount}`);
+      assert(homeInfo.cardBadgeSvgCount === 5, `Expected tighter 5 SVG card icon badges on Home Dashboard, got ${homeInfo.cardBadgeSvgCount}`);
       const expectedDefaultHomeBlocks = [
         'news_briefs',
         'upcoming_matchup',
-        'team_health',
         'team_stats',
         'salary_cap',
         'autopodcast_ai'
@@ -1197,7 +1212,7 @@ async function main() {
         );
       }
 
-      // 3. Return to Home and verify stale localStorage hiddenHomeBlockIds/dashboardOrder never hide curated 6 modules
+      // 3. Return to Home and verify stale localStorage hiddenHomeBlockIds/dashboardOrder never hide curated 5 modules
       await cdp.eval(() => {
         const raw = JSON.parse(window.localStorage.getItem('joshal_49ers_hq_prefs_v1') || '{}');
         raw.hiddenHomeBlockIds = ['salary_cap', 'autopodcast_ai'];
@@ -1206,9 +1221,9 @@ async function main() {
         document.querySelector('[data-nav-tab="home"]')?.click();
       });
       await cdp.send('Page.reload');
-      await cdp.waitFor(() => document.querySelectorAll('[data-dashboard-block]').length >= 6);
+      await cdp.waitFor(() => document.querySelectorAll('[data-dashboard-block]').length >= 5);
       const healedCount = await cdp.eval(() => document.querySelectorAll('[data-dashboard-block]').length);
-      assert(healedCount === 6, `Expected self-healed 6 curated Home modules despite stale prefs, got ${healedCount}`);
+      assert(healedCount === 5, `Expected self-healed 5 curated Home modules despite stale prefs, got ${healedCount}`);
     });
 
     console.log('\n=== [3/9] Team News, Source Links, Verified Video Embeds & Deep Dive AI Jump ===');
@@ -4462,7 +4477,7 @@ async function main() {
         window.localStorage.setItem('joshal_49ers_hq_prefs_v1', '{corrupted_json_payload!!!');
       });
       await cdp.send('Page.reload');
-      await cdp.waitFor(() => document.querySelectorAll('[data-dashboard-block]').length >= 6);
+      await cdp.waitFor(() => document.querySelectorAll('[data-dashboard-block]').length >= 5);
       const healthyAfterCorrupt = await cdp.eval(portNum => {
         const rec = document.getElementById('headerRecordPill')?.textContent?.trim();
         // Restore mock v1beta connection so subsequent Deep Analysis XSS test exercises real LLM Markdown rendering

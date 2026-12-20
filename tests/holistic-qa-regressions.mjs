@@ -217,7 +217,7 @@ test('Year-round state machine supports 2027+ automatic calendar rollover, zero 
     teamStatus: { currentWeek: 7, mathematicallyEliminated: false }
   });
   assert.equal(oct2027.archivedBlocks.length, 0, 'Zero archived blocks in year-round model');
-  assert.equal(oct2027.activeBlocks.length, 6, 'Tighter 6-card default Home count');
+  assert.equal(oct2027.activeBlocks.length, 5, 'Tighter 5-card default Home count (unified Upcoming Matchup & Health)');
   assert.equal(oct2027.tradeDeadlineStatus.seasonYear, 2027);
   assert.equal(oct2027.tradeDeadlineStatus.isPreDeadline, true);
   assert.ok(oct2027.tradeDeadlineStatus.countdownText?.includes('Deadline:'));

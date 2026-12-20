@@ -41,7 +41,7 @@ The platform combines four pillars at **\$0/month**:
 
 1. **Zero Calendar Content Locks / Zero Archive Vault (`seasonStateMachine.js`)**:
    - All views and sub-tabs remain permanently accessible 365 days/year with zero `.off-cycle` dimming, zero `#phaseBanner` strips, and zero Seasonal Archive Vaults.
-   - **6-Card Default `Home` Dashboard**: `news_briefs` (1) → `upcoming_matchup` (2) → `team_health` (3) → `team_stats` (4) → `salary_cap` (5) → `autopodcast_ai` (6), with 6 optional pinnable cards and drag/tap reordering in `Customize Order`.
+   - **5-Card Default `Home` Dashboard**: `news_briefs` (1) → `upcoming_matchup` (`Upcoming Matchup & Health`: Matchup info, then own-team health first, then opposing team health second) (2) → `team_stats` (3) → `salary_cap` (4) → `autopodcast_ai` (5), with 6 optional pinnable cards.
 2. **5-Tab Bottom Navigation (`index.html`) + Universal Search**:
    - `Home` (`home`) → `News & Film` (`news`) → `Game & Season` (`season`) → `Roster & Cap` (`roster`) → `Audio & AI` (`audio`), plus header Universal Search (`/`) and `NFL Team Hub` back navigation in hub mode.
 3. **Unified Two-Row 6-Filter `News & Film` Bar (`newsView.js`)**:

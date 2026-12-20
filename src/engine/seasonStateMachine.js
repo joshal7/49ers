@@ -26,23 +26,13 @@ export const ALL_DASHBOARD_BLOCKS = [
   },
   {
     id: 'upcoming_matchup',
-    title: 'Upcoming Matchup',
-    shortTitle: 'Matchup',
+    title: 'Upcoming Matchup & Health',
+    shortTitle: 'Matchup & Health',
     phase: 'YEAR_ROUND',
     defaultOnHome: true,
     navTab: 'season',
     defaultPriority: 20,
-    badgeLabel: 'Matchup'
-  },
-  {
-    id: 'team_health',
-    title: 'Team Health',
-    shortTitle: 'Team Health',
-    phase: 'YEAR_ROUND',
-    defaultOnHome: true,
-    navTab: 'season',
-    defaultPriority: 30,
-    badgeLabel: 'Availability'
+    badgeLabel: 'Matchup & Health'
   },
   {
     id: 'schedule_overview',

@@ -399,11 +399,10 @@ function test(name, fn) {
 
 console.log('\n=== [1/6] Year-Round Dashboard & League-Cycle Engine QA ===');
 
-test('All calendar dates emit tighter 6-card Home default with 0 archived blocks and zero calendar content gates', () => {
+test('All calendar dates emit tighter 5-card Home default (unified Upcoming Matchup & Health) with 0 archived blocks and zero calendar content gates', () => {
   const expectedTightHome = [
     'news_briefs',
     'upcoming_matchup',
-    'team_health',
     'team_stats',
     'salary_cap',
     'autopodcast_ai'
@@ -447,12 +446,12 @@ test('evaluateTradeDeadlineStatus provides factual pre-deadline countdown vs pos
 
 test('resolveHomeDashboardState supports pinning optional modules, hiding default modules, and enforcing >=1 visible floor', () => {
   const base = resolveHomeDashboardState();
-  assert.equal(base.orderedBlocks.length, 6);
+  assert.equal(base.orderedBlocks.length, 5);
   assert.equal(base.optionalBlocks.length, 6);
 
   const customized = resolveHomeDashboardState({
     savedOrderIds: ['playoff_picture', 'news_briefs', 'upcoming_matchup', 'salary_cap', 'autopodcast_ai'],
-    hiddenBlockIds: ['team_health', 'team_stats'],
+    hiddenBlockIds: ['team_stats'],
     pinnedBlockIds: ['playoff_picture', 'draft_prep']
   });
   assert.deepEqual(customized.orderedBlocks.map(b => b.id), [
@@ -479,7 +478,6 @@ test('Default ALL_DASHBOARD_BLOCKS priority order matches exact user specificati
   assert.deepEqual(sortedIds, [
     'news_briefs',
     'upcoming_matchup',
-    'team_health',
     'schedule_overview',
     'trade_deadline',
     'playoff_picture',
@@ -12115,11 +12113,11 @@ test('Salient Visual Media Engine: CDN resize transforms, 4-tier visual resoluti
   assert.ok(renderedHome.includes('home-pod-art-stack'), 'Home Audio & AI card must render overlapping Beat Podcast show artwork');
   const homeMatchupMatch = renderedHome.match(/data-dashboard-block="upcoming_matchup"[\s\S]*?<\/article>/);
   const homeMatchupHeaderOnly = homeMatchupMatch
-    ? homeMatchupMatch[0].split('data-home-opp-health-section')[0]
+    ? homeMatchupMatch[0].split('data-home-own-health-section')[0]
     : '';
   assert.ok(
     homeMatchupMatch && !homeMatchupHeaderOnly.includes('player-avatar'),
-    'Home Upcoming Matchup header/scoreboard must preserve 0 player avatars outside Opponent Health rows'
+    'Home Upcoming Matchup & Health header/scoreboard must preserve 0 player avatars outside Health sections'
   );
 });
 
@@ -36519,15 +36517,17 @@ await testAsync(
       }
     };
     const homeHtml7 = renderHomeDashboardHtml({
-      orderedBlocks: [
-        { id: 'team_health', title: 'Team Health', category: 'core' },
-        { id: 'upcoming_matchup', title: 'Upcoming Matchup', category: 'core' }
-      ],
+      orderedBlocks: [{ id: 'upcoming_matchup', title: 'Upcoming Matchup & Health', category: 'core' }],
       appData: homeDataWith7,
       nowMs: tueNowMs
     });
     const renderedHomeHealthRows = (homeHtml7.match(/data-home-health-row/g) || []).length;
-    assert.equal(renderedHomeHealthRows, 7, `Home Team Health card must render all 7 players < 85%, got ${renderedHomeHealthRows}`);
+    assert.equal(renderedHomeHealthRows, 7, `Unified Home Matchup & Health card must render all 7 own-team players < 85%, got ${renderedHomeHealthRows}`);
+    assert.ok(homeHtml7.includes('data-home-own-health-section'), 'Unified Home Matchup & Health card must render own-team health section');
+    assert.ok(
+      homeHtml7.indexOf('data-home-own-health-section') < homeHtml7.indexOf('data-home-opp-health-section'),
+      'Own-team health section must render ABOVE opposing team health section inside Upcoming Matchup & Health'
+    );
     assert.ok(homeHtml7.includes('Deommodore Lenoir') && homeHtml7.includes('Dre Greenlaw'), 'Home Team Health must render both 1st and 7th players < 85%');
     assert.ok(!homeHtml7.includes('Trent Williams'), 'Home Team Health must omit 98% Full Go players');
     assert.ok(homeHtml7.includes('Mac Jones'), 'Home Opponent Health must include all 5 opponent players < 85% (not sliced to 3)');
@@ -36544,11 +36544,11 @@ await testAsync(
       }
     };
     const homeHtmlClear = renderHomeDashboardHtml({
-      orderedBlocks: [{ id: 'team_health', title: 'Team Health', category: 'core' }],
+      orderedBlocks: [{ id: 'upcoming_matchup', title: 'Upcoming Matchup & Health', category: 'core' }],
       appData: homeDataAllClear,
       nowMs: tueNowMs
     });
-    assert.ok(homeHtmlClear.includes('data-home-health-all-clear'), 'Home Team Health must render clean all-clear state when 0 players < 85%');
+    assert.ok(homeHtmlClear.includes('data-home-health-all-clear'), 'Home Team Health inside Upcoming Matchup & Health must render clean all-clear state when 0 players < 85%');
 
     // Home Opponent Health visual & functional parity with Home Team Health rows
     const renderedHomeOppHealthRows = (homeHtml7.match(/data-home-opp-health-row/g) || []).length;
@@ -36598,18 +36598,24 @@ await testAsync(
       }
     };
     const homeOppParityHtml = renderHomeDashboardHtml({
-      orderedBlocks: [{ id: 'upcoming_matchup', title: 'Upcoming Matchup', category: 'core' }],
+      orderedBlocks: [{ id: 'upcoming_matchup', title: 'Upcoming Matchup & Health', category: 'core' }],
       appData: homeOppParityData,
       nowMs: tueNowMs
     });
-    assert.ok(homeOppParityHtml.includes('data-home-opp-health-section'), 'Home Upcoming Matchup must render unified opponent health section');
-    assert.ok(homeOppParityHtml.includes('class="home-health-list" data-home-opp-health-list'), 'Home Opponent Health must use shared .home-health-list');
-    assert.equal((homeOppParityHtml.match(/class="home-health-row is-clickable"/g) || []).length, 2, 'Home Opponent Health rows must use shared clickable .home-health-row cards');
-    assert.ok(!homeOppParityHtml.includes('opp-inline-player-btn'), 'Home Opponent Health rows must use whole-row click triggers rather than dotted inline buttons');
-    assert.equal((homeOppParityHtml.match(/class="player-avatar(?:\s|")/g) || []).length, 2, 'Home Opponent Health rows must render 28px player avatars matching Team Health');
-    assert.ok(homeOppParityHtml.includes('4430027.png') && homeOppParityHtml.includes('4361529.png'), 'Home Opponent Health avatars must resolve headshots directly and from activeRoster fallback');
-    assert.ok(homeOppParityHtml.includes('data-opp-health-delta') && homeOppParityHtml.includes('DNP→LP'), 'Home Opponent Health rows must render practice trajectory delta chips matching Team Health');
-    assert.ok(homeOppParityHtml.includes('data-ir-name-tag'), 'Home Opponent Health rows must render inline IR badge for IR return-window players');
+    assert.ok(homeOppParityHtml.includes('data-home-own-health-section'), 'Home Upcoming Matchup & Health must render own-team health section');
+    assert.ok(homeOppParityHtml.includes('data-home-opp-health-section'), 'Home Upcoming Matchup & Health must render unified opponent health section');
+    assert.ok(
+      homeOppParityHtml.indexOf('data-home-own-health-section') < homeOppParityHtml.indexOf('data-home-opp-health-section'),
+      'Own-team health section must render before opponent health section'
+    );
+    const oppSectionHtml = homeOppParityHtml.slice(homeOppParityHtml.indexOf('data-home-opp-health-section'));
+    assert.ok(oppSectionHtml.includes('class="home-health-list" data-home-opp-health-list'), 'Home Opponent Health must use shared .home-health-list');
+    assert.equal((oppSectionHtml.match(/class="home-health-row is-clickable"/g) || []).length, 2, 'Home Opponent Health rows must use shared clickable .home-health-row cards');
+    assert.ok(!oppSectionHtml.includes('opp-inline-player-btn'), 'Home Opponent Health rows must use whole-row click triggers rather than dotted inline buttons');
+    assert.equal((oppSectionHtml.match(/class="player-avatar(?:\s|")/g) || []).length, 2, 'Home Opponent Health rows must render 28px player avatars matching Team Health');
+    assert.ok(oppSectionHtml.includes('4430027.png') && oppSectionHtml.includes('4361529.png'), 'Home Opponent Health avatars must resolve headshots directly and from activeRoster fallback');
+    assert.ok(oppSectionHtml.includes('data-opp-health-delta') && oppSectionHtml.includes('DNP→LP'), 'Home Opponent Health rows must render practice trajectory delta chips matching Team Health');
+    assert.ok(oppSectionHtml.includes('data-ir-name-tag'), 'Home Opponent Health rows must render inline IR badge for IR return-window players');
 
     const homeOppClearHtml = renderHomeDashboardHtml({
       orderedBlocks: [{ id: 'upcoming_matchup', title: 'Upcoming Matchup', category: 'core' }],

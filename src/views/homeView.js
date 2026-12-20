@@ -214,6 +214,81 @@ function renderHomeHealthRowHtml({
   `;
 }
 
+function renderOwnTeamHealthSectionHtml({
+  appData,
+  userPrefs = null,
+  activeTeam = getActiveTeamConfig(),
+  nowMs = Date.now(),
+  showHeader = true
+}) {
+  const sfGameDay = resolveTeamGameDayModel(appData, { is49ers: true, nowMs });
+  const rawPr = sfGameDay?.isActive
+    ? appData?.health?._preGamePracticeReport || appData?.health?.practiceReport || []
+    : appData?.health?.practiceReport || [];
+  const sfActive53 = (appData?.roster?.players || []).filter(p => !p.rosterBucket || p.rosterBucket === 'active');
+  const resolvedPr = sfGameDay?.isActive
+    ? resolveGameDayInjuryRows(rawPr, sfGameDay, { activeRosterPlayers: sfActive53 })
+    : rawPr;
+  const pr = selectHomeHealthConcernRows(resolvedPr, {
+    thresholdPct: HOME_HEALTH_CONCERN_THRESHOLD_PCT
+  });
+  const snapWeek = Number(userPrefs?.deltaSnapshots?.healthWeek || 0);
+  const curHealthWeek = Number(appData?.health?.week || 0);
+  const snapMatchesWeek = !curHealthWeek || !snapWeek || snapWeek === curHealthWeek;
+  const healthSnapMap =
+    snapMatchesWeek && !sfGameDay?.isActive ? userPrefs?.deltaSnapshots?.healthByPlayer || {} : {};
+  const irTracker = Array.isArray(appData?.health?.irAndReserveTracker)
+    ? appData.health.irAndReserveTracker
+    : [];
+  const irTrackerCount = irTracker.length;
+  const ownHealthSummary = computeTeamHealthSummary({
+    injuryReport: resolvedPr,
+    irReserve: irTracker,
+    totalStarters: appData?.health?.summary?.totalStarters || 22
+  });
+  const listOrStatusHtml = pr.length > 0
+    ? `
+        <div class="home-health-list" data-home-health-list data-health-threshold-pct="${HOME_HEALTH_CONCERN_THRESHOLD_PCT}">
+          ${pr
+            .map(p => {
+              const delta = computePracticeTrajectoryDelta(p, healthSnapMap[String(p.playerId)] || null);
+              return renderHomeHealthRowHtml({
+                player: p,
+                rowAttrs: `data-action="open-player-sheet" data-player-id="${esc(p.playerId)}"`,
+                delta,
+                rowDataAttr: 'data-home-health-row'
+              });
+            })
+            .join('')}
+        </div>
+      `
+    : `
+        <div class="home-status-note" data-home-health-all-clear>
+          ${
+            resolvedPr.length > 0
+              ? `All ${resolvedPr.length} listed active players cleared (${HOME_HEALTH_CONCERN_THRESHOLD_PCT}%+)${irTrackerCount > 0 ? ` • ${irTrackerCount} on IR` : ''}`
+              : `No active-roster injury concerns below ${HOME_HEALTH_CONCERN_THRESHOLD_PCT}%${irTrackerCount > 0 ? ` • ${irTrackerCount} on IR` : ''}`
+          }
+        </div>
+      `;
+  if (!showHeader) return listOrStatusHtml;
+  const ownTeamLabel = activeTeam?.nickname || 'Team';
+  const ownAbbr = activeTeam?.abbr || 'TEAM';
+  return `
+        <div class="home-opp-health-section home-own-health-section" data-home-own-health-section>
+          <div class="home-opp-health-head">
+            <button type="button" class="home-health-title-btn" data-action="jump-season-sub" data-season-sub="health">
+              <strong style="color:var(--text-primary)">${esc(ownTeamLabel)} Health <span class="mono" style="color:var(--gold-bright);font-size:11px">(${ownHealthSummary.overallAvailabilityScore}/100 Avail.)</span></strong>
+            </button>
+            <button type="button" class="source-chip-link" data-action="jump-season-sub" data-season-sub="health">
+              <span>${esc(ownAbbr)} Health</span>${iconSvg('arrowRight', 10)}
+            </button>
+          </div>
+          ${listOrStatusHtml}
+        </div>
+      `;
+}
+
 const HOME_CARD_CTA_LABELS = {
   news_briefs: 'All News',
   upcoming_matchup: 'Full Matchup',
@@ -595,6 +670,7 @@ function renderSingleDashboardCard({
                </div>`
             : ''
         }
+        ${renderOwnTeamHealthSectionHtml({ appData, userPrefs, activeTeam, nowMs, showHeader: true })}
         <div class="home-opp-health-section" data-home-opp-health-section>
           <div class="home-opp-health-head">
             ${(() => {
@@ -704,50 +780,7 @@ function renderSingleDashboardCard({
     }
 
     case 'team_health': {
-      const sfGameDay = resolveTeamGameDayModel(appData, { is49ers: true, nowMs });
-      const rawPr = sfGameDay?.isActive
-        ? appData?.health?._preGamePracticeReport || appData?.health?.practiceReport || []
-        : appData?.health?.practiceReport || [];
-      const sfActive53 = (appData?.roster?.players || []).filter(p => !p.rosterBucket || p.rosterBucket === 'active');
-      const resolvedPr = sfGameDay?.isActive
-        ? resolveGameDayInjuryRows(rawPr, sfGameDay, { activeRosterPlayers: sfActive53 })
-        : rawPr;
-      const pr = selectHomeHealthConcernRows(resolvedPr, {
-        thresholdPct: HOME_HEALTH_CONCERN_THRESHOLD_PCT
-      });
-      const snapWeek = Number(userPrefs?.deltaSnapshots?.healthWeek || 0);
-      const curHealthWeek = Number(appData?.health?.week || 0);
-      const snapMatchesWeek = !curHealthWeek || !snapWeek || snapWeek === curHealthWeek;
-      const healthSnapMap =
-        snapMatchesWeek && !sfGameDay?.isActive ? userPrefs?.deltaSnapshots?.healthByPlayer || {} : {};
-      const irTrackerCount = Array.isArray(appData?.health?.irAndReserveTracker)
-        ? appData.health.irAndReserveTracker.length
-        : 0;
-      bodyHtml = pr.length > 0
-        ? `
-        <div class="home-health-list" data-home-health-list data-health-threshold-pct="${HOME_HEALTH_CONCERN_THRESHOLD_PCT}">
-          ${pr
-            .map(p => {
-              const delta = computePracticeTrajectoryDelta(p, healthSnapMap[String(p.playerId)] || null);
-              return renderHomeHealthRowHtml({
-                player: p,
-                rowAttrs: `data-action="open-player-sheet" data-player-id="${esc(p.playerId)}"`,
-                delta,
-                rowDataAttr: 'data-home-health-row'
-              });
-            })
-            .join('')}
-        </div>
-      `
-        : `
-        <div class="home-status-note" data-home-health-all-clear>
-          ${
-            resolvedPr.length > 0
-              ? `All ${resolvedPr.length} listed active players cleared (${HOME_HEALTH_CONCERN_THRESHOLD_PCT}%+)${irTrackerCount > 0 ? ` • ${irTrackerCount} on IR` : ''}`
-              : `No active-roster injury concerns below ${HOME_HEALTH_CONCERN_THRESHOLD_PCT}%${irTrackerCount > 0 ? ` • ${irTrackerCount} on IR` : ''}`
-          }
-        </div>
-      `;
+      bodyHtml = renderOwnTeamHealthSectionHtml({ appData, userPrefs, activeTeam, nowMs, showHeader: false });
       deepDiveAttr = `data-action="jump-season-sub" data-season-sub="health"`;
       break;
     }
