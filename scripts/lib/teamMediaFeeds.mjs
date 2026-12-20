@@ -240,12 +240,15 @@ export const NATIONAL_YOUTUBE_FEEDS = Object.freeze([
   { id: 'bootleg_football', channelId: 'UCWSxLqyVmZ2b8LDNMucX3uw', name: 'Bootleg Football', handle: '@BootlegFootball', category: 'film', embeddable: true, trustTier: 2, feedMode: 'uulf' },
   { id: 'check_the_mic', channelId: 'UCD7ft3cvhVZmkED0FwwqADg', name: 'Check the Mic', handle: '@CheckTheMic', category: 'film', embeddable: true, trustTier: 2, feedMode: 'uulf' },
   { id: 'brett_kollmann', channelId: 'UCYzfVBuCfGz-oF3aOCGgOmw', name: 'Brett Kollmann', handle: '@BrettKollmann', category: 'film', embeddable: true, trustTier: 2, feedMode: 'all' },
-  { id: 'alex_rollins', channelId: 'UCSnTko7TBHGlGlA7yvzQVpA', name: 'Alex Rollins', handle: '@AlexRollinsNFL', category: 'film', embeddable: true, trustTier: 2, feedMode: 'uulf' }
+  { id: 'alex_rollins', channelId: 'UCSnTko7TBHGlGlA7yvzQVpA', name: 'Alex Rollins', handle: '@AlexRollinsNFL', category: 'film', embeddable: true, trustTier: 2, feedMode: 'uulf' },
+  { id: 'thinking_football', channelId: 'UCQOWfCDu3u1qdpjbautPKfA', name: 'Thinking Football', handle: '@ThinkingFootball', category: 'film', embeddable: true, trustTier: 2, feedMode: 'uulf' },
+  { id: 'baldys_breakdowns', channelId: 'UCHdXqjAWwGqEGfC1a9319Mw', name: "Baldy's Breakdowns", handle: '@BaldysBreakdowns', category: 'film', embeddable: true, trustTier: 1, feedMode: 'uulf' }
 ]);
 
 /**
- * Shared Stage-1 National Free Scheme, PFF Grade & EPA Analytics RSS Feeds.
- * Polled ONCE per multi-team run and strictly filtered for zero paywalls & zero betting/fantasy spam.
+ * Shared Stage-1 & Edge `/api/film-wire` National Free Scheme, Trench, PFF Grade & EPA Analytics RSS Feeds.
+ * Polled ONCE per multi-team run (and 15-min edge-cached on the Worker) and strictly filtered for
+ * zero paywalls, zero betting/fantasy spam, and zero cross-team leaks across all 32 NFL clubs.
  */
 export const NATIONAL_FILM_ANALYTICS_RSS_FEEDS = Object.freeze([
   {
@@ -258,7 +261,8 @@ export const NATIONAL_FILM_ANALYTICS_RSS_FEEDS = Object.freeze([
     category: 'film',
     trustTier: 1,
     checkSubstackPaywall: false,
-    allowLeagueWideFilmOnly: false,
+    allowLeagueWideFilmOnly: true,
+    allowDeepBodyTeamMatch: true,
     maxAgeDays: 14
   },
   {
@@ -272,6 +276,7 @@ export const NATIONAL_FILM_ANALYTICS_RSS_FEEDS = Object.freeze([
     trustTier: 1,
     checkSubstackPaywall: false,
     allowLeagueWideFilmOnly: false,
+    allowDeepBodyTeamMatch: true,
     maxAgeDays: 10
   },
   {
@@ -285,6 +290,7 @@ export const NATIONAL_FILM_ANALYTICS_RSS_FEEDS = Object.freeze([
     trustTier: 1,
     checkSubstackPaywall: true,
     allowLeagueWideFilmOnly: false,
+    allowDeepBodyTeamMatch: true,
     maxAgeDays: 14
   },
   {
@@ -298,7 +304,23 @@ export const NATIONAL_FILM_ANALYTICS_RSS_FEEDS = Object.freeze([
     trustTier: 2,
     checkSubstackPaywall: true,
     allowLeagueWideFilmOnly: false,
+    allowDeepBodyTeamMatch: true,
     maxAgeDays: 14
+  },
+  {
+    id: 'sharp_football',
+    name: 'Sharp Football Analysis',
+    author: 'Sharp Football Analysis',
+    handle: '@SharpFBAnalysis',
+    profileUrl: 'https://www.sharpfootballanalysis.com',
+    url: 'https://www.sharpfootballanalysis.com/feed/',
+    category: 'film',
+    trustTier: 2,
+    checkSubstackPaywall: false,
+    allowLeagueWideFilmOnly: false,
+    allowDeepBodyTeamMatch: true,
+    strictAnalyticalOnly: true,
+    maxAgeDays: 10
   }
 ]);
 

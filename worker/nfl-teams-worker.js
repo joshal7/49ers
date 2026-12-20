@@ -36,6 +36,10 @@ import {
   resolveExplicitQueryTeam
 } from '../src/config/teamRegistry.js';
 import {
+  NATIONAL_FILM_ANALYTICS_RSS_FEEDS,
+  NATIONAL_YOUTUBE_FEEDS,
+  TEAM_CURATED_YOUTUBE_CHANNELS_BY_ABBR,
+  buildYouTubeFeedUrl,
   extractRssCanonicalLink,
   extractRssChannelTzOffset,
   extractRssHeroImageUrl,
@@ -91,12 +95,17 @@ import {
   isAllowedInlineVideoStreamUrl,
   isCommercialFantasyOrBettingFiller,
   isLeagueWideFilmAnalyticsTweet,
+  isPaywalledSubstackOrNewsletterEntry,
   isPromotionalAdvertisement,
   isStaleSeasonHeadline,
   normalizeMultilineSocialText,
   stripHtmlAndDecodeEntities
 } from '../src/engine/linkIntegrity.js';
-import { extractXEntityInlineLinks } from '../src/engine/breakingClassifier.js';
+import {
+  extractXEntityInlineLinks,
+  isOpposingTeamOnlyInjuryOrRosterStory,
+  isOpposingTeamSubjectLead
+} from '../src/engine/breakingClassifier.js';
 import { runConditionalFlashLiteGroundingGate } from '../src/engine/groundingValidator.js';
 import { formatVideoDurationDisplay } from '../src/engine/digestExperienceEngine.js';
 import {
@@ -1695,6 +1704,268 @@ export function resolveAllowedNflverseFeedUrl(dataset = '', seasonInput = 2026) 
   }
 }
 
+const EDGE_STRICT_FILM_ANALYTICS_CUE_RE =
+  /\b(all[- ]?22|film|tape|scheme|epa|cpoe|dvoa|pff|grade[sd]?|trench|o[- ]?line|d[- ]?line|offensive\s+line|defensive\s+line|pass[- ]rush|pass[- ]block|run[- ]block|pressure\s+rate|win\s+rate|coverage|blitz|stunt|motion|personnel|play[- ]action|success\s+rate|dropbacks?|time\s+to\s+throw|advanced\s+review)\b/i;
+
+/**
+ * Pure, deterministic filter/parser for `/api/film-wire` across ALL 32 NFL clubs.
+ * Transforms raw national + club YouTube `UULF` Atom feeds and free national film/trench/EPA
+ * RSS/Substack feeds into strictly team-scoped, zero-paywall, zero-betting Film & Trench items.
+ */
+export function parseAndFilterEdgeFilmWireFeeds({
+  youtubeFeeds = [],
+  rssFeeds = [],
+  team = null,
+  rosterPlayers = [],
+  nowMs = Date.now()
+} = {}) {
+  if (!team || !team.abbr) return [];
+  const SHARED_CITIES = new Set(['new york', 'los angeles']);
+  const allowCity =
+    Boolean(team.city) &&
+    !team.keywordRules?.excludeGenericCity &&
+    !SHARED_CITIES.has(String(team.city).toLowerCase());
+  const escapeRe = s => String(s || '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+  const strictTeamTerms = [
+    team.fullName,
+    team.nickname,
+    ...(team.keywordRules?.requiredNicknames || []),
+    ...(allowCity ? [team.city] : [])
+  ]
+    .filter(Boolean)
+    .map(escapeRe);
+  const strictTeamNicknameRe = strictTeamTerms.length
+    ? new RegExp(`\\b(?:${[...new Set(strictTeamTerms)].join('|')})\\b`, 'i')
+    : null;
+
+  const starNames = [];
+  const hcName = String(team.coachesSeed?.hc || '').trim();
+  if (hcName.length >= 6) starNames.push(hcName);
+  const sortedRoster = (Array.isArray(rosterPlayers) ? rosterPlayers : [])
+    .filter(p => p && p.name && String(p.name).trim().includes(' '))
+    .sort((a, b) => Number(b.capHit2026 || 0) - Number(a.capHit2026 || 0) || Number(b.primarySnapPct || 0) - Number(a.primarySnapPct || 0));
+  for (const p of sortedRoster.slice(0, 18)) {
+    const clean = String(p.name).replace(/\s+(?:Jr\.?|Sr\.?|II|III|IV|V)$/i, '').trim();
+    if (clean.length >= 6) starNames.push(clean);
+  }
+  const teamOrStarTerms = [
+    ...strictTeamTerms,
+    ...(team.aliases || []).filter(a => String(a || '').length >= 4).map(escapeRe),
+    ...starNames.map(escapeRe)
+  ];
+  const teamOrStarRe = teamOrStarTerms.length
+    ? new RegExp(`\\b(?:${[...new Set(teamOrStarTerms)].join('|')})\\b`, 'i')
+    : strictTeamNicknameRe;
+
+  const items = [];
+  const seenUrls = new Set();
+  const seenVidIds = new Set();
+  let leagueWideArticlesAdded = 0;
+
+  // 1. Free National & Curated Local Film/Analytics RSS & Substack Feeds
+  for (const feed of Array.isArray(rssFeeds) ? rssFeeds : []) {
+    if (!feed?.xml || typeof feed.xml !== 'string') continue;
+    const maxAgeDays = Number(feed.maxAgeDays) || 14;
+    for (const m of feed.xml.matchAll(/<item\b[\s\S]*?<\/item>/gi)) {
+      const b = m[0];
+      const title = stripHtmlAndDecodeEntities((b.match(/<title[^>]*>([\s\S]*?)<\/title>/i) || [])[1] || '').trim();
+      const contentEncoded = (b.match(/<content:encoded[^>]*>([\s\S]*?)<\/content:encoded>/i) || [])[1] || '';
+      const rawDesc = stripHtmlAndDecodeEntities(
+        (b.match(/<description[^>]*>([\s\S]*?)<\/description>/i) || [])[1] || contentEncoded
+      )
+        .replace(/\s+/g, ' ')
+        .trim();
+      const plainBody = contentEncoded
+        ? stripHtmlAndDecodeEntities(contentEncoded).replace(/\s+/g, ' ').trim()
+        : rawDesc;
+      const link = extractRssCanonicalLink(b, { allowBingUnwrap: false });
+      const pubRaw = extractRssPubDateRaw(b);
+      if (!title || !link || !link.startsWith('https://')) continue;
+      const normUrl = link.toLowerCase();
+      if (seenUrls.has(normUrl)) continue;
+      if (isCommercialFantasyOrBettingFiller(title, rawDesc, link)) continue;
+      if (isStaleSeasonHeadline(title)) continue;
+      if (
+        feed.strictAnalyticalOnly &&
+        (/\b(worksheet|best\s+bets?|against\s+the\s+spread|game\s+total|prop\s+bets?|fantasy|start\/sit|waiver|dfs|mock\s+draft|power\s+rankings?)\b/i.test(
+          `${title} ${rawDesc.slice(0, 260)}`
+        ) ||
+          !EDGE_STRICT_FILM_ANALYTICS_CUE_RE.test(`${title} ${rawDesc.slice(0, 400)}`))
+      ) {
+        continue;
+      }
+      if (feed.checkSubstackPaywall && isPaywalledSubstackOrNewsletterEntry(b, contentEncoded)) continue;
+      const pubMs = parseRssPubDateMs(pubRaw, 0, nowMs);
+      if (!Number.isFinite(pubMs) || nowMs - pubMs > maxAgeDays * 86_400_000) continue;
+
+      const isTitleOrLeadMatch = Boolean(teamOrStarRe && teamOrStarRe.test(`${title} ${rawDesc.slice(0, 480)}`));
+      const isOpposingLead = !isTitleOrLeadMatch && isOpposingTeamSubjectLead(`${title} ${rawDesc.slice(0, 220)}`, {}, team);
+      if (isOpposingLead) continue;
+      const isDeepBodyMatch =
+        !isTitleOrLeadMatch &&
+        Boolean(feed.allowDeepBodyTeamMatch) &&
+        Boolean(strictTeamNicknameRe) &&
+        plainBody.length > 0 &&
+        strictTeamNicknameRe.test(plainBody.slice(0, 4500));
+      const isDirectTeamMatch = isTitleOrLeadMatch || isDeepBodyMatch;
+      let filmOnlyScope = false;
+      if (!isDirectTeamMatch) {
+        if (!feed.allowLeagueWideFilmOnly || leagueWideArticlesAdded >= 2) continue;
+        if (isOpposingTeamOnlyInjuryOrRosterStory({ title, summary: rawDesc }, team)) continue;
+        filmOnlyScope = true;
+        leagueWideArticlesAdded += 1;
+      }
+
+      const img = extractRssHeroImageUrl(b) || '';
+      seenUrls.add(normUrl);
+      items.push({
+        id: `edge_film_rss_${team.abbr.toLowerCase()}_${feed.id}_${items.length}`,
+        type: 'article',
+        category: 'film',
+        ...(filmOnlyScope ? { filmOnlyScope: true, isLeagueWideFilmChart: true } : {}),
+        title,
+        summary: rawDesc.slice(0, 240),
+        imageUrl: img.startsWith('https://') ? img : '',
+        publishedAt: new Date(Math.min(nowMs, pubMs)).toISOString(),
+        url: link,
+        outletId: feed.id,
+        outletName: feed.name,
+        reporterId: feed.id,
+        reporterName: feed.author || feed.name,
+        author: feed.author || feed.name,
+        authorHandle: feed.handle || '',
+        authorProfileUrl: feed.profileUrl || link,
+        trustTier: Number(feed.trustTier) || 1,
+        wireSource: 'edge_film_wire'
+      });
+    }
+  }
+
+  // 2. National + Team-Curated All-22 YouTube `UULF` Long-Form Film Feeds
+  for (const ytFeed of Array.isArray(youtubeFeeds) ? youtubeFeeds : []) {
+    if (!ytFeed?.xml || typeof ytFeed.xml !== 'string') continue;
+    const isClubDedicatedFilmChannel = Boolean(ytFeed.isTeamDedicatedChannel);
+    const maxAgeDays = isClubDedicatedFilmChannel ? 45 : 30;
+    for (const m of ytFeed.xml.matchAll(/<entry\b[\s\S]*?<\/entry>/gi)) {
+      const b = m[0];
+      const videoId = (b.match(/<yt:videoId>([^<]+)<\/yt:videoId>/i) || [])[1]?.trim() || '';
+      const title = stripHtmlAndDecodeEntities((b.match(/<title>([\s\S]*?)<\/title>/i) || [])[1] || '').trim();
+      const desc = stripHtmlAndDecodeEntities((b.match(/<media:description>([\s\S]*?)<\/media:description>/i) || [])[1] || '')
+        .replace(/\s+/g, ' ')
+        .trim();
+      const pubRaw = (b.match(/<published>([^<]+)<\/published>/i) || [])[1]?.trim() || '';
+      if (!videoId || !title || seenVidIds.has(videoId)) continue;
+      if (/#shorts\b/i.test(title) || /youtube\.com\/shorts\//i.test(b)) continue;
+      if (isCommercialFantasyOrBettingFiller(title, desc)) continue;
+      if (isStaleSeasonHeadline(title)) continue;
+      const pubMs = pubRaw ? Date.parse(pubRaw) : NaN;
+      if (!Number.isFinite(pubMs) || nowMs - pubMs > maxAgeDays * 86_400_000) continue;
+
+      if (!isClubDedicatedFilmChannel) {
+        const isDirectInTitle = Boolean(teamOrStarRe && teamOrStarRe.test(title));
+        const isDirectInDesc = !isDirectInTitle && Boolean(teamOrStarRe && teamOrStarRe.test(desc.slice(0, 320)));
+        if (!isDirectInTitle && !isDirectInDesc) continue;
+        if (!isDirectInTitle && isOpposingTeamSubjectLead(title, {}, team)) continue;
+      }
+
+      const watchUrl = `https://www.youtube.com/watch?v=${encodeURIComponent(videoId)}`;
+      seenVidIds.add(videoId);
+      seenUrls.add(watchUrl.toLowerCase());
+      const creatorName = ytFeed.name || 'YouTube Film';
+      items.push({
+        id: `edge_film_yt_${team.abbr.toLowerCase()}_${videoId}`,
+        type: 'video',
+        category: 'film',
+        videoId,
+        embeddable: ytFeed.embeddable !== false,
+        title,
+        summary: desc.slice(0, 220),
+        imageUrl: `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`,
+        publishedAt: new Date(Math.min(nowMs, pubMs)).toISOString(),
+        url: watchUrl,
+        externalVideoUrl: watchUrl,
+        channel: creatorName,
+        outletId: ytFeed.id || 'youtube_film',
+        outletName: creatorName,
+        reporterId: ytFeed.id || null,
+        reporterName: creatorName,
+        author: creatorName,
+        authorHandle: ytFeed.handle || '',
+        authorProfileUrl: ytFeed.handle ? `https://www.youtube.com/${ytFeed.handle}` : watchUrl,
+        trustTier: Number(ytFeed.trustTier) || 2,
+        wireSource: 'edge_film_wire'
+      });
+    }
+  }
+
+  return items.sort((a, b) => (Date.parse(b.publishedAt || '') || 0) - (Date.parse(a.publishedAt || '') || 0)).slice(0, 40);
+}
+
+async function fetchSharedLeagueFilmWireRawPayload() {
+  const cache = typeof caches !== 'undefined' ? caches.default : null;
+  const cacheKey = new Request('https://cache.internal/v1/film-wire-upstream-raw', { method: 'GET' });
+  if (cache) {
+    try {
+      const hit = await cache.match(cacheKey);
+      if (hit) {
+        const cached = await hit.json().catch(() => null);
+        if (cached && Array.isArray(cached.youtubeFeeds) && Array.isArray(cached.rssFeeds)) {
+          return cached;
+        }
+      }
+    } catch {}
+  }
+
+  const filmYtSpecs = NATIONAL_YOUTUBE_FEEDS.filter(s => s.category === 'film');
+  const rssHeaders = {
+    'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
+    Accept: 'application/rss+xml, application/atom+xml, application/xml, text/xml;q=0.9, */*;q=0.8'
+  };
+
+  const [ytXmls, rssXmls] = await Promise.all([
+    Promise.all(
+      filmYtSpecs.map(async spec => {
+        const primaryUrl = buildYouTubeFeedUrl(spec.channelId, spec.feedMode || 'uulf');
+        let xml = await fetch(primaryUrl, { headers: rssHeaders, signal: AbortSignal.timeout(3500) })
+          .then(r => (r.ok ? r.text() : ''))
+          .catch(() => '');
+        if ((!xml || !/<entry\b/i.test(xml)) && spec.feedMode === 'uulf') {
+          xml = await fetch(buildYouTubeFeedUrl(spec.channelId, 'all'), { headers: rssHeaders, signal: AbortSignal.timeout(3000) })
+            .then(r => (r.ok ? r.text() : ''))
+            .catch(() => '');
+        }
+        return xml || '';
+      })
+    ),
+    Promise.all(
+      NATIONAL_FILM_ANALYTICS_RSS_FEEDS.map(spec =>
+        fetch(spec.url, { headers: rssHeaders, signal: AbortSignal.timeout(3800) })
+          .then(r => (r.ok ? r.text() : ''))
+          .catch(() => '')
+      )
+    )
+  ]);
+
+  const payload = {
+    fetchedAt: new Date().toISOString(),
+    youtubeFeeds: filmYtSpecs.map((spec, i) => ({ ...spec, xml: ytXmls[i] || '' })),
+    rssFeeds: NATIONAL_FILM_ANALYTICS_RSS_FEEDS.map((spec, i) => ({ ...spec, xml: rssXmls[i] || '' }))
+  };
+
+  if (cache && (ytXmls.some(Boolean) || rssXmls.some(Boolean))) {
+    try {
+      await cache.put(
+        cacheKey,
+        new Response(JSON.stringify(payload), {
+          headers: { 'Content-Type': 'application/json', 'Cache-Control': 'public, max-age=900' }
+        })
+      );
+    } catch {}
+  }
+  return payload;
+}
+
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
@@ -3193,6 +3464,80 @@ export default {
               teamXStatus,
               nflXStatus,
               espnSummaryVideos: Array.isArray(liveSummaryJson?.videos) ? liveSummaryJson.videos.length : 0
+            },
+            items
+          },
+          200,
+          cors
+        );
+      }, cors);
+    }
+
+    // 4a-2. Dedicated 10-min Edge-Cached All-32-Team Live Film & Trench Wire (`GET /api/film-wire`)
+    //       Shares ONE 15-min league-wide upstream fetch of National All-22 YouTube (`UULF`) + free
+    //       Film/Trench/EPA RSS/Substack feeds across all 32 teams (0 KV writes, 0 X rate-limit risk).
+    if (request.method === 'GET' && url.pathname === '/api/film-wire') {
+      const filmEdgeTtlSec = 600;
+      return handleCachedEdgeGet(request, team.abbr, filmEdgeTtlSec, async () => {
+        const teamDataBasePath = `/data/teams/${team.slug}`;
+        const readLocalTeamRoster = async () => {
+          if (!env?.ASSETS) return null;
+          try {
+            const res = await env.ASSETS.fetch(new Request(`${url.origin}${teamDataBasePath}/roster.json`));
+            return res.ok ? await res.json() : null;
+          } catch {
+            return null;
+          }
+        };
+        const clubFilmYtSpecs = (TEAM_CURATED_YOUTUBE_CHANNELS_BY_ABBR[team.abbr] || []).filter(
+          c => c && c.category === 'film'
+        );
+        const rssHeaders = {
+          'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
+          Accept: 'application/atom+xml, application/xml, text/xml;q=0.9, */*;q=0.8'
+        };
+        const [leagueRaw, teamRosterJson, clubFilmYtXmls] = await Promise.all([
+          fetchSharedLeagueFilmWireRawPayload(),
+          readLocalTeamRoster(),
+          Promise.all(
+            clubFilmYtSpecs.map(spec =>
+              fetch(buildYouTubeFeedUrl(spec.id, 'uulf'), { headers: rssHeaders, signal: AbortSignal.timeout(3500) })
+                .then(r => (r.ok ? r.text() : ''))
+                .catch(() => '')
+            )
+          )
+        ]);
+        const combinedYtFeeds = [
+          ...clubFilmYtSpecs.map((spec, idx) => ({
+            id: `club_film_${spec.id}`,
+            channelId: spec.id,
+            name: spec.name,
+            handle: spec.handle,
+            category: 'film',
+            embeddable: spec.embeddable !== false,
+            trustTier: spec.trustTier || 2,
+            isTeamDedicatedChannel: true,
+            xml: clubFilmYtXmls[idx] || ''
+          })),
+          ...(leagueRaw.youtubeFeeds || [])
+        ];
+        const items = parseAndFilterEdgeFilmWireFeeds({
+          youtubeFeeds: combinedYtFeeds,
+          rssFeeds: leagueRaw.rssFeeds || [],
+          team,
+          rosterPlayers: teamRosterJson?.players || [],
+          nowMs: Date.now()
+        });
+        return jsonResp(
+          {
+            ok: true,
+            teamAbbr: team.abbr,
+            cacheTtlSec: filmEdgeTtlSec,
+            fetchedAt: new Date().toISOString(),
+            upstreamFetchedAt: leagueRaw.fetchedAt || null,
+            sourceCounts: {
+              youtubeFeeds: combinedYtFeeds.filter(f => Boolean(f.xml)).length,
+              rssFeeds: (leagueRaw.rssFeeds || []).filter(f => Boolean(f.xml)).length
             },
             items
           },

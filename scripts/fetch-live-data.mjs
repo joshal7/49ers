@@ -4124,8 +4124,18 @@ async function buildTeamBundle(team, leagueCtx, { geminiApiKey = '', overflowApi
     }
   }
 
-  // 9e-3. Stage-1 Shared National Free Scheme, PFF & EPA Analytics RSS Feeds (MatchQuarters, PFF, Unexpected Points, Coach Dan Casey)
+  // 9e-3. Stage-1 Shared National Free Scheme, Trench, PFF & EPA Analytics RSS Feeds
+  // (MatchQuarters, Trench Warfare, PFF, Unexpected Points, Coach Dan Casey, Sharp Football)
   let leagueWideFilmArticlesAdded = 0;
+  const strictTeamNicknameRe = new RegExp(
+    `\\b(${[team.fullName, team.nickname, ...(team.keywordRules?.requiredNicknames || [])]
+      .filter(Boolean)
+      .map(s => String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
+      .join('|')})\\b`,
+    'i'
+  );
+  const STRICT_FILM_ANALYTICS_CUE_RE =
+    /\b(all[- ]?22|film|tape|scheme|epa|cpoe|dvoa|pff|grade[sd]?|trench|o[- ]?line|d[- ]?line|offensive\s+line|defensive\s+line|pass[- ]rush|pass[- ]block|run[- ]block|pressure\s+rate|win\s+rate|coverage|blitz|stunt|motion|personnel|play[- ]action|success\s+rate|dropbacks?|time\s+to\s+throw|advanced\s+review)\b/i;
   for (const aFeed of leagueCtx.nationalFilmAnalyticsFeeds || []) {
     if (!aFeed?.xml) continue;
     for (const m of aFeed.xml.matchAll(/<item\b[\s\S]*?<\/item>/gi)) {
@@ -4138,20 +4148,41 @@ async function buildTeamBundle(team, leagueCtx, { geminiApiKey = '', overflowApi
         .replace(/<[^>]+>/g, ' ')
         .replace(/\s+/g, ' ')
         .trim();
+      const plainBody = contentEncoded
+        ? decodeXmlEntities(contentEncoded)
+            .replace(/<[^>]+>/g, ' ')
+            .replace(/\s+/g, ' ')
+            .trim()
+        : rawDesc;
       const link = decodeXmlEntities((b.match(/<link>([\s\S]*?)<\/link>/i) || [])[1] || '').trim();
       const pubRaw = decodeXmlEntities((b.match(/<pubDate>([\s\S]*?)<\/pubDate>/i) || [])[1] || '').trim();
       if (!title || !/^https?:\/\//i.test(link)) continue;
       // 1. Strict betting / parlay / fantasy / SaaS promo strip even when team name appears in headline
       if (isCommercialFantasyOrBettingFiller(title, rawDesc, link)) continue;
+      if (
+        aFeed.strictAnalyticalOnly &&
+        (/\b(worksheet|best\s+bets?|against\s+the\s+spread|game\s+total|prop\s+bets?|fantasy|start\/sit|waiver|dfs|mock\s+draft|power\s+rankings?)\b/i.test(
+          `${title} ${rawDesc.slice(0, 260)}`
+        ) ||
+          !STRICT_FILM_ANALYTICS_CUE_RE.test(`${title} ${rawDesc.slice(0, 400)}`))
+      ) {
+        continue;
+      }
       // 2. Per-entry Substack paywall gate (rejects paid-only stubs so users never click into paywalls)
       if (aFeed.checkSubstackPaywall && isPaywalledSubstackOrNewsletterEntry(b, contentEncoded)) continue;
       const pubMs = pubRaw ? Date.parse(pubRaw) : NaN;
       const maxAgeDays = Number(aFeed.maxAgeDays) || 14;
       if (!Number.isFinite(pubMs) || Date.now() - pubMs > maxAgeDays * 86_400_000) continue;
 
-      const isDirectTeamMatch = teamOrStarRe.test(`${title} ${rawDesc.slice(0, 320)}`);
-      const isOpposingLead = !isDirectTeamMatch && isOpposingTeamSubjectLead(`${title} ${rawDesc.slice(0, 220)}`, {}, team);
+      const isTitleOrLeadMatch = teamOrStarRe.test(`${title} ${rawDesc.slice(0, 480)}`);
+      const isOpposingLead = !isTitleOrLeadMatch && isOpposingTeamSubjectLead(`${title} ${rawDesc.slice(0, 220)}`, {}, team);
       if (isOpposingLead) continue;
+      const isDeepBodyMatch =
+        !isTitleOrLeadMatch &&
+        Boolean(aFeed.allowDeepBodyTeamMatch) &&
+        plainBody.length > 0 &&
+        strictTeamNicknameRe.test(plainBody.slice(0, 4500));
+      const isDirectTeamMatch = isTitleOrLeadMatch || isDeepBodyMatch;
       let filmOnlyScope = false;
       if (!isDirectTeamMatch) {
         if (!aFeed.allowLeagueWideFilmOnly || leagueWideFilmArticlesAdded >= 2) continue;

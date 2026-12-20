@@ -241,7 +241,7 @@
       "baseScore": 91,
       "trustTier": 2,
       "xUrl": "https://x.com/QBKlass",
-      "bskyHandle": "derrikklassen.bsky.social",
+      "bskyHandle": null,
       "defaultEnabled": true
     },
     {
@@ -414,7 +414,7 @@
       "baseScore": 91,
       "trustTier": 2,
       "xUrl": "https://x.com/throwthedamball",
-      "bskyHandle": "throwthedamball.bsky.social",
+      "bskyHandle": null,
       "defaultEnabled": true
     },
     {
@@ -487,6 +487,36 @@
       "trustTier": 2,
       "xUrl": "https://x.com/SethWalder",
       "bskyHandle": "sethwalder.bsky.social",
+      "defaultEnabled": true
+    },
+    {
+      "id": "bill_barnwell",
+      "name": "Bill Barnwell",
+      "handle": "@billbarnwell",
+      "outletId": "espn_national",
+      "role": "ESPN • NFL Efficiency, Scheme & Trench Analytics",
+      "category": "film_analyst",
+      "scope": "national",
+      "styleTag": "analytics-scheme",
+      "baseScore": 92,
+      "trustTier": 1,
+      "xUrl": "https://x.com/billbarnwell",
+      "bskyHandle": "billbarnwell.com",
+      "defaultEnabled": true
+    },
+    {
+      "id": "sheil_kapadia",
+      "name": "Sheil Kapadia",
+      "handle": "@SheilKapadia",
+      "outletId": "national_film",
+      "role": "The Ringer • EPA Percentile & Trench Analytics",
+      "category": "film_analyst",
+      "scope": "national",
+      "styleTag": "analytics-scheme",
+      "baseScore": 90,
+      "trustTier": 2,
+      "xUrl": "https://x.com/SheilKapadia",
+      "bskyHandle": "sheilkapadia.bsky.social",
       "defaultEnabled": true
     },
     {

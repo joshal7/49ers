@@ -375,10 +375,10 @@ const SALIENT_CAP_AND_CONTRACT_SIGNAL_REGEX =
   /\b(salary cap|cap space|cap hit|cap charge|cap number|cap savings|cap relief|cap room|cap table|cap ledger|dead cap|dead money|void years?|option bonus|signing bonus|roster bonus|workout bonus|per-game roster bonus|base salary|prorat(?:ed|ion)|restructure[sd]?|pay cut|contract extension|contract details|contract breakdown|contract terms|multi-year deal|new deal|agreed to terms|franchise tag|transition tag|fifth-year option|5th-year option|bonus forfeiture|bonus repayment|cba (?:article|rollover)|cap rollover|overthecap|over the cap|spotrac)\b/i;
 
 const DEDICATED_PURE_FILM_CHANNEL_REGEX =
-  /\b(the qb school|qb school|jt o['’]?sullivan|jonnydel|sulligenthub|football academy|alex rollins|qb confidential|kurt warner|study\s*ball|baldy|baldynfl|trench warfare|brandon thorn|brandonthornnfl|ted nguyen|fb_filmanalysis|brett kollmann|bootleg football|film room|qbklass|derrik klassen|dan orlovsky|danorlovsky7|throwthedamball|judah fortgang|jrfortgang|ghatz_28|george hatzadony|collinsworthpff|nate_tice|nate tice|benjaminsolak|ben solak|fball_insights|football insights|benbbaldwin|ben baldwin|sethwalder|seth walder|sumersports|tejfbanalytics|pff_moo|all[_ -]?22[_ -]?films|jackson krueger|matchquarters|cody alexander|unexpected points|kevin cole|coach dan casey|dan casey|check the mic|pro football focus|pff nfl show)\b/i;
+  /\b(the qb school|qb school|jt o['’]?sullivan|jonnydel|sulligenthub|football academy|alex rollins|qb confidential|kurt warner|study\s*ball|baldy|baldynfl|trench warfare|brandon thorn|brandonthornnfl|ted nguyen|fb_filmanalysis|brett kollmann|bootleg football|film room|qbklass|derrik klassen|dan orlovsky|danorlovsky7|throwthedamball|judah fortgang|jrfortgang|ghatz_28|george hatzadony|collinsworthpff|nate_tice|nate tice|benjaminsolak|ben solak|fball_insights|football insights|benbbaldwin|ben baldwin|sethwalder|seth walder|sumersports|tejfbanalytics|pff_moo|all[_ -]?22[_ -]?films|jackson krueger|matchquarters|cody alexander|unexpected points|kevin cole|coach dan casey|dan casey|check the mic|pro football focus|pff nfl show|dan pizzuta|danpizzuta|bill barnwell|sheil kapadia|robert mays|sharp football)\b/i;
 
 const TRUE_FILM_VIDEO_CHANNEL_REGEX =
-  /\b(jonnydel|sulligenthub|football academy|the qb school|qb school|jt o['’]?sullivan|chase daniel|alex rollins|film room|brett kollmann|bootleg football|baldy|baldynfl|trench warfare|brandon thorn|ted nguyen|fb_filmanalysis|kurt warner|qb confidential|study\s*ball|qbklass|dan orlovsky|all[ _-]?22|all[_ -]?22[_ -]?films|jackson krueger|matchquarters|unexpected points|coach dan casey|check the mic|pro football focus|pff nfl show|nate_tice|nate tice|benjaminsolak|ben solak|throwthedamball|ghatz_28|collinsworthpff|fball_insights|benbbaldwin|sethwalder|sumersports|tejfbanalytics|pff_moo)\b/i;
+  /\b(jonnydel|sulligenthub|football academy|the qb school|qb school|jt o['’]?sullivan|chase daniel|alex rollins|film room|brett kollmann|bootleg football|baldy|baldynfl|trench warfare|brandon thorn|ted nguyen|fb_filmanalysis|kurt warner|qb confidential|study\s*ball|qbklass|dan orlovsky|all[ _-]?22|all[_ -]?22[_ -]?films|jackson krueger|matchquarters|unexpected points|coach dan casey|check the mic|pro football focus|pff nfl show|nate_tice|nate tice|benjaminsolak|ben solak|throwthedamball|ghatz_28|collinsworthpff|fball_insights|benbbaldwin|sethwalder|sumersports|tejfbanalytics|pff_moo|dan pizzuta|bill barnwell|sheil kapadia|robert mays)\b/i;
 
 const TRUE_FILM_VIDEO_TITLE_REGEX =
   /\b(all-22|all 22|quick cut|film breakdown|film review|film study|film room|tape breakdown|tape study|film analysis|playbook|qb film|qb school|study\s*ball|scheme breakdown|x['’]?s (?:and|&) o['’]?s|pass[- ]rush(?:er|ing)? breakdown|coverage breakdown|coaching tape|coaches['’]? film|baldy['’]?s?\s*breakdowns?|play[- ]design|review video|endzone angle|end[- ]zone angle|coverage efficiency|separation prevented|on[- ]ball grade|sim pressure|creeper|bayesian)\b/i;
@@ -445,7 +445,10 @@ const POST_GAME_RECAP_OR_PRESSER_SIGNAL_REGEX =
   /\b(\d+-\d+\s+(?:win|loss|victory|thriller|shootout|comeback)|outlast(?:s|ed)?|beat(?:s)?\s+(?:the\s+)?[a-z]+|defeat(?:s|ed)?\s+(?:the\s+)?[a-z]+|postgame|post-game|locker room|victory speech|shanahan\s+(?:on|after|said|explains|addresses|recaps)|purdy\s+(?:on|after)|mccaffrey\s+(?:on|after)|final score|instant analysis|takeaways\s+from|grades\s+from|snap counts?\s+from|touchdowns?|pick[- ]?6|\btd\b|end zone)\b/i;
 
 const WRITTEN_FILM_AND_TRENCH_SIGNAL_REGEX =
-  /\b(all-22|all 22|film breakdown|film study|tape breakdown|coaching tape|coaches['’]? film|baldy['’]?s?\s*breakdowns?|play[- ]design|review video|snap count|snap share|pass[- ]block(?:ing)?|run[- ]block(?:ing)?|pass[- ]set|kick[- ]slide|\bpbwr\b|\bprwr\b|\brswr\b|pressure rate|pass[- ]rush(?:er|ing)?|qb sack|pff\s+grad|pff\s+gard|via\s+@?pff\b|offensive\s+grade|defensive\s+grade|rushing\s+grade|coverage\s+grade|blocking\s+grade|on[- ]ball\s+grade|coverage\s+efficiency|separation(?:\s+prevented)?|passer\s+rating(?:\s+allowed)?|yards\s*(?:\/|per)\s*(?:target|att|attempt|route)|comp\s+pct|dropbacks?|epa\/play|passing epa|rushing epa|yards per play|\bcpoe\b|\bdvoa\b|\byprr\b|\badot\b|\bryoe\b|success rate|wide-9|stunt|twist\b|sim pressure|simulated pressure|blitz rate|11 personnel|12 personnel|21 personnel|22 personnel|two-high|single-high|quarters coverage|cover [12346]|man coverage|zone coverage|match coverage|split-safety|motion rate|pre-snap motion|play-action|red-zone|third-down|trench(?:es)?|pass protection|o-linem[ae]n|offensive line|defensive line|run defense|run fits?|blocking scheme|route concept|route running|route stem|route tree|all\s+routes|swat\b|hand fighting|hand placement|long[- ]arm|swim move|rip move|bull rush|spin move|ghost move|speed[- ]to[- ]power|pad level|leverage|pulling|pull block|lead block|combo block|reach block|base block|seal block|down block|ball placement|layered throw|layering|anticipation|progression|check\s*down|pocket presence|pocket movement|eye discipline|footwork|spacing|stressing a (?:specific )?defense|stats and facts|what he brings to the offense|questions at corner|five turnovers|2nd-half takeaways|\d+\s+catches,\s+\d+\s+yards|min\.?\s+\d+\s+(?:snaps|targets|dropbacks|routes))\b/i;
+  /\b(all-22|all 22|film breakdown|film study|tape breakdown|coaching tape|coaches['’]? film|baldy['’]?s?\s*breakdowns?|play[- ]design|review video|advanced\s+reviews?|snap counts?|snap share|pass[- ]block(?:ing|er)?|run[- ]block(?:ing|er)?|pass[- ]set|kick[- ]slide|\bpbwr\b|\bprwr\b|\brswr\b|pressure rate|sack rate|win rate|time to throw|air yards|pass[- ]rush(?:er|ing)?|pff\s+grad(?:e[sd]?|ing)|pff\s+gard(?:e[sd]?|ing)|via\s+@?pff\b|offensive\s+grad(?:e[sd]?|ing)|defensive\s+grad(?:e[sd]?|ing)|rushing\s+grad(?:e[sd]?|ing)|coverage\s+grad(?:e[sd]?|ing)|blocking\s+grad(?:e[sd]?|ing)|on[- ]ball\s+grad(?:e[sd]?|ing)|report\s+card|what\s+the\s+numbers\s+say|by\s+the\s+numbers|coverage\s+efficiency|separation(?:\s+prevented)?|passer\s+rating(?:\s+allowed)?|yards\s*(?:\/|per)\s*(?:target|att|attempt|route)|comp\s+pct|dropbacks?|epa\/play|passing epa|rushing epa|yards per play|\bcpoe\b|\bdvoa\b|\byprr\b|\badot\b|\bryoe\b|success rate|wide-9|stunts?|twist\b|sim pressure|simulated pressure|interior pressure|blitz rate|11 personnel|12 personnel|21 personnel|22 personnel|two-high|single-high|quarters coverage|cover [12346]|man coverage|zone coverage|match coverage|split-safety|motion rate|pre-snap motion|play[- ]action|red[- ]zone\s+(?:offense|defense|efficiency|rate|epa|td)|third[- ]down\s+(?:offense|defense|efficiency|rate|conversion|epa)|trench(?:es)?|pass protection|o[- ]?linem[ae]n|o[- ]?line|d[- ]?line|offensive line|defensive line|run defense|run fits?|blocking scheme|route concept|route running|route stem|route tree|all\s+routes|swat\b|hand fighting|hand placement|long[- ]arm|swim move|rip move|bull rush|spin move|ghost move|speed[- ]to[- ]power|pad level|leverage|pulling|pull block|lead block|combo block|reach block|base block|seal block|down block|ball placement|layered throw|layering|anticipation|progression|check\s*down|pocket presence|pocket movement|eye discipline|footwork|spacing|stressing a (?:specific )?defense|stats and facts|what he brings to the offense|questions at corner|five turnovers|2nd-half takeaways|min\.?\s+\d+\s+(?:snaps|targets|dropbacks|routes))\b/i;
+
+const SINGLE_PLAY_LIVE_UPDATE_NOISE_REGEX =
+  /\b(first\s+#?[a-z0-9]+\s+(?:qb\s+)?sack\s+of\s+the\s+(?:night|day|game)|with\s+the\s+first\s+[\s\S]{0,20}\bsack\b|fail\s+to\s+score\s+on\s+a\s+red[- ]zone\s+trip|came\s+unblocked\s+off\s+the\s+(?:left|right)\s+side\s+and\s+recorded\s+a\s+strip[- ]sack|\d+\s+catch(?:es)?,\s+\d+\s+yards?)\b/i;
 
 const TRENCH_POSITION_SET = new Set(['OL', 'OT', 'OG', 'C', 'G', 'T', 'LT', 'LG', 'RG', 'RT', 'DL', 'DE', 'DT', 'NT', 'EDGE']);
 const FILM_CRAFT_CLIP_COMMENTARY_REGEX =
@@ -611,8 +614,10 @@ export function classifyNewsItemCategory(item = {}) {
   const isDedicatedFilmAnalyticsArticle =
     item.type === 'article' &&
     (DEDICATED_PURE_FILM_CHANNEL_REGEX.test(channelOrAuthor) ||
-      ['matchquarters', 'unexpected_points', 'coach_dan_casey', 'pff_news'].includes(String(item.outletId || '')));
-  if (isDedicatedFilmAnalyticsArticle && !/\b(power rankings)\b/i.test(title)) {
+      ['matchquarters', 'unexpected_points', 'coach_dan_casey', 'pff_news', 'trench_warfare', 'sharp_football'].includes(
+        String(item.outletId || '')
+      ));
+  if (isDedicatedFilmAnalyticsArticle && !/\b(power rankings|mock draft)\b/i.test(title)) {
     return 'film';
   }
   const isMockOrOffseasonDraft = /\b(mock draft|draft simulator|7-round|3-round|draft profile|(?:nfl|scouting)\s+combine|combine\s+(?:results?|drills?|testing|measurements?|workouts?|40-yard))\b/i.test(
@@ -624,13 +629,25 @@ export function classifyNewsItemCategory(item = {}) {
   );
   const isTvOrBroadcastMap = /\b(?:tv\s+coverage|coverage\s+map|broadcast\s+map|viewing\s+map|how\s+to\s+watch)\b/i.test(title);
   const isBoxScoreRoundup = /\b(?:stats\s+and\s+facts|box\s+score\s+notes|game\s+notes)\b/i.test(title);
+  const isShortPlayByPlayLiveTweet =
+    (item.type === 'tweet' || item.type === 'social') &&
+    !isRegisteredFilmOrAnalyticsCreator &&
+    !item.hasInlineChartImage &&
+    !item.imageUrl &&
+    !item.externalUrl &&
+    combined.length < 220 &&
+    SINGLE_PLAY_LIVE_UPDATE_NOISE_REGEX.test(combined) &&
+    !/\b(all[- ]?22|film|tape|epa|cpoe|dvoa|pff|snap\s+count|yards\s+per\s+play|success\s+rate|pressure\s+rate|pass[- ]rush\s+win\s+rate|pass[- ]block\s+win\s+rate)\b/i.test(
+      combined
+    );
   const headlineHasFilmCue =
     !isMockOrOffseasonDraft &&
     !isTvOrBroadcastMap &&
     !isBoxScoreRoundup &&
     !isPureInjuryLead &&
+    !isShortPlayByPlayLiveTweet &&
     (TRUE_FILM_VIDEO_TITLE_REGEX.test(title) ||
-      /\b(snap count|film|all-22|tape|playbook|scheme|trench|pass[- ]rush(?:er|ing)?|pff\s+grad|pff\s+gard|via\s+@?pff\b|offensive\s+grade|defensive\s+grade|rushing\s+grade|coverage\s+grade|blocking\s+grade|on[- ]ball\s+grade|coverage\s+efficiency|separation(?:\s+prevented)?|yards\/att|yards\/target|dropbacks?|epa|cpoe|dvoa|yprr|adot|ryoe|pbwr|prwr|wide-9|(?:man|zone|press|split[- ]safety|single[- ]high|cover\s*[0-6]|shell)\s+coverage|play[- ]design|baldy['’]?s?\s*breakdowns?|hand fighting|all\s+routes|play-action)\b/i.test(
+      /\b(snap counts?|film|all-22|tape|playbook|scheme|trench(?:es)?|pass[- ]rush(?:er|ing)?|pass[- ]block(?:ing|er)?|run[- ]block(?:ing|er)?|pff\s+grad(?:e[sd]?|ing)|pff\s+gard(?:e[sd]?|ing)|via\s+@?pff\b|offensive\s+grad(?:e[sd]?|ing)|defensive\s+grad(?:e[sd]?|ing)|rushing\s+grad(?:e[sd]?|ing)|coverage\s+grad(?:e[sd]?|ing)|blocking\s+grad(?:e[sd]?|ing)|on[- ]ball\s+grad(?:e[sd]?|ing)|report\s+card|grades?\s+(?:for|from)|what\s+the\s+numbers\s+say|by\s+the\s+numbers|advanced\s+reviews?|coverage\s+efficiency|separation(?:\s+prevented)?|yards\/att|yards\/target|dropbacks?|epa|cpoe|dvoa|yprr|adot|ryoe|pbwr|prwr|pressure\s+rate|sack\s+rate|win\s+rate|time\s+to\s+throw|wide-9|(?:man|zone|press|split[- ]safety|single[- ]high|cover\s*[0-6]|shell)\s+coverage|play[- ]design|baldy['’]?s?\s*breakdowns?|hand fighting|all\s+routes|play[- ]action|red[- ]zone\s+(?:offense|defense|efficiency))\b/i.test(
         title
       ));
 
@@ -645,7 +662,7 @@ export function classifyNewsItemCategory(item = {}) {
       combined
     );
 
-  if (!isMockOrOffseasonDraft && !isBoxScoreRoundup && !isPureInjuryLead && (headlineHasFilmCue || filmMatches.length >= 2 || isFilmCreatorVisualAnalysis)) {
+  if (!isMockOrOffseasonDraft && !isBoxScoreRoundup && !isPureInjuryLead && !isShortPlayByPlayLiveTweet && (headlineHasFilmCue || filmMatches.length >= 2 || isFilmCreatorVisualAnalysis)) {
     return 'film';
   }
 
@@ -4666,6 +4683,18 @@ function buildStorySignatureKey(item = {}, { rosterPlayers = [], teamConfig = nu
     return 'team::weekly_injury_report';
   }
 
+  // 1b. Post-game Offense / Defense / Special Teams Snap Count breakdown threads & summaries
+  // Consolidates separate unit snap-count threads (e.g. "49ers snap count: Offense / Defense / Special teams")
+  // into a single scannable card instead of letting 3 snap-count threads occupy the top of Film & Trench.
+  if (
+    /\bsnap\s+counts?\b/.test(lower) &&
+    ((item?.type === 'tweet' || item?.type === 'social') ||
+      /^\s*(?:[a-z0-9'\s.-]{0,28}\s+)?snap\s+counts?\b/i.test(String(item?.title || lead)) ||
+      /\b(offense|defense|special\s+teams)\b/.test(`${lower} ${String(item?.fullText || '').slice(0, 140).toLowerCase()}`))
+  ) {
+    return 'team::game_snap_counts';
+  }
+
   // 2. Beef / Feud squashed angle (e.g. Keenan Allen + Mike Evans past beef)
   if (/\b(beef|feud)\b/.test(lower) || (/\ball good now\b/.test(lower) && pKey)) {
     const sortedIds = collectPlayerSlugs();
@@ -6499,8 +6528,17 @@ export function deduplicateAndGroupWireItems(
       existingSubStage > candSubStage &&
       (!existingIsLowQualitySaga || candIsLowQualitySaga);
 
+    const isSnapCountCluster = matchedCluster.sigKey === 'team::game_snap_counts';
+    const isSpecialTeamsSnapCard = it =>
+      /\bspecial\s+teams\b/i.test(`${it?.title || ''} ${String(it?.fullText || '').slice(0, 140)}`) &&
+      !/\b(offense|defense)\b/i.test(`${it?.title || ''} ${String(it?.fullText || '').slice(0, 140)}`);
+
     let candidateIsBetterLead = false;
-    if (candAdvancesInjuryStage) {
+    if (isSnapCountCluster && isSpecialTeamsSnapCard(matchedCluster.lead) && !isSpecialTeamsSnapCard(item)) {
+      candidateIsBetterLead = true;
+    } else if (isSnapCountCluster && !isSpecialTeamsSnapCard(matchedCluster.lead) && isSpecialTeamsSnapCard(item)) {
+      candidateIsBetterLead = false;
+    } else if (candAdvancesInjuryStage) {
       candidateIsBetterLead = true;
     } else if (!existingHasHigherInjuryStage) {
       if (isInjuryCluster) {

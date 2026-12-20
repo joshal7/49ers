@@ -6,6 +6,10 @@ import { scoreContentSignal, cleanSensationalistText } from '../engine/antiFluff
 import { formatVideoDurationDisplay } from '../engine/digestExperienceEngine.js';
 import { syncLiveDraftPickSlotsFromStandings } from '../engine/liveStatsSyncEngine.js';
 import { hydrateCachedLiveStatsOnBoot } from './liveStatsService.js';
+import {
+  buildWeeklyImpactHealthModel,
+  computeOpponentImpactWeightedHealthScore
+} from '../engine/rosterHealthTrendEngine.js';
 import { normalizeScheduleGameItem, resolveCompleteScheduleModel } from '../engine/seasonStateMachine.js';
 import {
   extractLiveScoreboardMap,
@@ -202,6 +206,104 @@ export const LIVE_WIRE_SOURCE_LABELS = [
   'Edge Live Beat & X Wire'
 ];
 
+export const LIVE_BLUESKY_NATIONAL_FILM_ACCOUNTS = [
+  {
+    actor: 'tednguyen.bsky.social',
+    reporterId: 'ted_nguyen',
+    reporterName: 'Ted Nguyen',
+    authorHandle: '@FB_FilmAnalysis',
+    outletId: 'national_film',
+    outletName: 'The Athletic Film',
+    isNationalInsider: true,
+    allowLeagueWideFilmCharts: true
+  },
+  {
+    actor: 'sethwalder.bsky.social',
+    reporterId: 'seth_walder',
+    reporterName: 'Seth Walder',
+    authorHandle: '@SethWalder',
+    outletId: 'espn_national',
+    outletName: 'ESPN Analytics',
+    isNationalInsider: true,
+    allowLeagueWideFilmCharts: true
+  },
+  {
+    actor: 'danpizzuta.bsky.social',
+    reporterId: 'dan_pizzuta',
+    reporterName: 'Dan Pizzuta',
+    authorHandle: '@DanPizzuta',
+    outletId: 'national_film',
+    outletName: 'The 33rd Team',
+    isNationalInsider: true,
+    allowLeagueWideFilmCharts: true
+  },
+  {
+    actor: 'rbsdm.com',
+    reporterId: 'ben_baldwin',
+    reporterName: 'Ben Baldwin',
+    authorHandle: '@benbbaldwin',
+    outletId: 'national_film',
+    outletName: 'rbsdm / NFL Analytics',
+    isNationalInsider: true,
+    allowLeagueWideFilmCharts: true
+  },
+  {
+    actor: 'sheilkapadia.bsky.social',
+    reporterId: 'sheil_kapadia',
+    reporterName: 'Sheil Kapadia',
+    authorHandle: '@SheilKapadia',
+    outletId: 'national_film',
+    outletName: 'The Ringer NFL',
+    isNationalInsider: true,
+    allowLeagueWideFilmCharts: true
+  },
+  {
+    actor: 'billbarnwell.com',
+    reporterId: 'bill_barnwell',
+    reporterName: 'Bill Barnwell',
+    authorHandle: '@billbarnwell',
+    outletId: 'espn_national',
+    outletName: 'ESPN NFL Analytics',
+    isNationalInsider: true
+  },
+  {
+    actor: 'minakimes.bsky.social',
+    reporterId: 'mina_kimes',
+    reporterName: 'Mina Kimes',
+    authorHandle: '@minakimes',
+    outletId: 'espn',
+    outletName: 'ESPN NFL',
+    isNationalInsider: true
+  },
+  {
+    actor: 'natetice.bsky.social',
+    reporterId: 'nate_tice',
+    reporterName: 'Nate Tice',
+    authorHandle: '@Nate_Tice',
+    outletId: 'national_film',
+    outletName: 'Yahoo Sports NFL',
+    isNationalInsider: true
+  },
+  {
+    actor: 'benjaminsolak.bsky.social',
+    reporterId: 'ben_solak',
+    reporterName: 'Ben Solak',
+    authorHandle: '@BenjaminSolak',
+    outletId: 'espn',
+    outletName: 'ESPN NFL',
+    isNationalInsider: true
+  },
+  {
+    actor: 'robertmays.bsky.social',
+    reporterId: 'robert_mays',
+    reporterName: 'Robert Mays',
+    authorHandle: '@robertmays',
+    outletId: 'national_film',
+    outletName: 'The Athletic Football Show',
+    isNationalInsider: true
+  }
+];
+
 export const LIVE_BLUESKY_BEAT_ACCOUNTS = [
   {
     actor: 'mattmaiocco.bsky.social',
@@ -293,62 +395,7 @@ export const LIVE_BLUESKY_BEAT_ACCOUNTS = [
     outletName: 'The Athletic Bay Area',
     isNationalInsider: true
   },
-  {
-    actor: 'minakimes.bsky.social',
-    reporterId: 'mina_kimes',
-    reporterName: 'Mina Kimes',
-    authorHandle: '@minakimes',
-    outletId: 'espn',
-    outletName: 'ESPN NFL',
-    isNationalInsider: true
-  },
-  {
-    actor: 'throwthedamball.bsky.social',
-    reporterId: 'judah_fortgang',
-    reporterName: 'Judah Fortgang',
-    authorHandle: '@throwthedamball',
-    outletId: 'national_film',
-    outletName: 'PFF Analytics',
-    isNationalInsider: true,
-    allowLeagueWideFilmCharts: true
-  },
-  {
-    actor: 'rbsdm.com',
-    reporterId: 'ben_baldwin',
-    reporterName: 'Ben Baldwin',
-    authorHandle: '@benbbaldwin',
-    outletId: 'national_film',
-    outletName: 'rbsdm / NFL Analytics',
-    isNationalInsider: true,
-    allowLeagueWideFilmCharts: true
-  },
-  {
-    actor: 'natetice.bsky.social',
-    reporterId: 'nate_tice',
-    reporterName: 'Nate Tice',
-    authorHandle: '@Nate_Tice',
-    outletId: 'national_film',
-    outletName: 'Yahoo Sports NFL',
-    isNationalInsider: true
-  },
-  {
-    actor: 'benjaminsolak.bsky.social',
-    reporterId: 'ben_solak',
-    reporterName: 'Ben Solak',
-    authorHandle: '@BenjaminSolak',
-    outletId: 'espn',
-    outletName: 'ESPN NFL',
-    isNationalInsider: true
-  },
-  {
-    actor: 'brettkollmann.bsky.social',
-    reporterId: 'brett_kollmann',
-    reporterName: 'Brett Kollmann',
-    authorHandle: '@BrettKollmann',
-    outletId: 'youtube_film',
-    outletName: 'The Film Room',
-    isNationalInsider: true
-  },
+  ...LIVE_BLUESKY_NATIONAL_FILM_ACCOUNTS,
   {
     actor: 'adamscheftermirror.bsky.social',
     reporterId: 'adam_schefter',
@@ -749,7 +796,79 @@ function structuredCloneFallback(obj) {
 
 const LIVE_BOOT_SNAPSHOT_TTL_MS = 48 * 3_600_000;
 const LIVE_BOOT_SNAPSHOT_MAX_ITEMS = 42;
-const LIVE_BOOT_SNAPSHOT_VERSION = 2;
+const LIVE_BOOT_SNAPSHOT_VERSION = 3;
+
+function compactHealthRowForBootSnapshot(r) {
+  if (!r || !r.name) return null;
+  const out = {
+    playerId: r.playerId ?? r.id ?? null,
+    name: String(r.name),
+    position: r.position || '',
+    jersey: r.jersey ?? null,
+    headshotUrl: r.headshotUrl || '',
+    injuryType: r.injuryType || '',
+    gameStatus: r.gameStatus || r.status || '',
+    status: r.status || r.gameStatus || '',
+    wed: r.wed || '-',
+    thu: r.thu || '-',
+    fri: r.fri || '-',
+    playProbabilityPct: Number.isFinite(Number(r.playProbabilityPct)) ? Number(r.playProbabilityPct) : null,
+    priorDayPlayProbabilityPct:
+      r.priorDayPlayProbabilityPct != null && Number.isFinite(Number(r.priorDayPlayProbabilityPct))
+        ? Number(r.priorDayPlayProbabilityPct)
+        : null,
+    playBadgeLabel: r.playBadgeLabel || '',
+    isStarter: Boolean(r.isStarter),
+    isIrReturnWindow: Boolean(r.isIrReturnWindow),
+    isRecentIrPlacement: Boolean(r.isRecentIrPlacement),
+    rosterBucket: r.rosterBucket || 'active'
+  };
+  if (r.snapPct != null) out.snapPct = Number(r.snapPct);
+  if (r.depthSlot) out.depthSlot = r.depthSlot;
+  if (r.espnUrl) out.espnUrl = r.espnUrl;
+  if (r.estimatedSlots && Object.keys(r.estimatedSlots).length > 0) out.estimatedSlots = r.estimatedSlots;
+  if (r._officialSlots && Object.keys(r._officialSlots).length > 0) out._officialSlots = r._officialSlots;
+  if (r.sustainedInLastGame) out.sustainedInLastGame = true;
+  if (r.sustainedInWeek) out.sustainedInWeek = Number(r.sustainedInWeek);
+  const note = String(r.beatComment || r.shortComment || '').trim();
+  if (note) out.beatComment = note.slice(0, 180);
+  if (Array.isArray(r.factors) && r.factors.length > 0) out.factors = r.factors.slice(0, 4);
+  return out;
+}
+
+function compactIrRowForBootSnapshot(r) {
+  if (!r || !r.name) return null;
+  const out = {
+    playerId: r.playerId ?? r.id ?? null,
+    name: String(r.name),
+    position: r.position || '',
+    jersey: r.jersey ?? null,
+    headshotUrl: r.headshotUrl || '',
+    injuryType: r.injuryType || '',
+    status: r.status || r.gameStatus || 'IR',
+    rosterBucket: r.rosterBucket || 'ir',
+    isSeasonEnding: Boolean(r.isSeasonEnding),
+    isIrReturnWindow: Boolean(r.isIrReturnWindow),
+    isPracticeWindowOpen: Boolean(r.isPracticeWindowOpen),
+    isPracticeWindowExpected: Boolean(r.isPracticeWindowExpected),
+    wed: r.wed || '-',
+    thu: r.thu || '-',
+    fri: r.fri || '-',
+    placedBeforeWeek: r.placedBeforeWeek ?? null,
+    earliestEligibleWeek: r.earliestEligibleWeek ?? null,
+    projectedReturnWeek: r.projectedReturnWeek ?? null,
+    byeWeekNote: String(r.byeWeekNote || '').slice(0, 140),
+    eligibleReturnWeek: r.eligibleReturnWeek ?? null,
+    placedWeek: r.placedWeek ?? null,
+    placedDate: r.placedDate || null,
+    gamesMissed: r.gamesMissed ?? null,
+    playProbabilityPct: Number.isFinite(Number(r.playProbabilityPct)) ? Number(r.playProbabilityPct) : 0,
+    playBadgeLabel: r.playBadgeLabel || (r.isSeasonEnding ? '0% • Out for Season' : '0% • IR'),
+    statusNote: String(r.statusNote || '').slice(0, 140)
+  };
+  if (r.beatNote) out.beatNote = String(r.beatNote).slice(0, 220);
+  return out;
+}
 
 function getLiveBootSnapshotStorageKey(teamInput = null) {
   const team = resolveTeamConfig(teamInput || getActiveTeamConfig());
@@ -905,6 +1024,117 @@ export function persistLiveBootSnapshot(appData, nowMs = Date.now()) {
   const latestCompForSnap = (appData.scheduleMatchup?.schedule || [])
     .filter(g => g && g.completed && !g.isByeWeek)
     .sort((a, b) => (Date.parse(b.dateIso || '') || 0) - (Date.parse(a.dateIso || '') || 0))[0] || null;
+  const impactScoresByAbbr = {};
+  const benchCurMap = appData.health?.leagueHealthBenchmark?.teamScoresCurrent;
+  if (benchCurMap && typeof benchCurMap === 'object') {
+    const ownScoreVal = Number(benchCurMap[activeTeam.abbr]);
+    if (Number.isFinite(ownScoreVal) && ownScoreVal > 0) {
+      impactScoresByAbbr[activeTeam.abbr] = Math.round(ownScoreVal * 10) / 10;
+    }
+    const oppAbbrSnap = normalizeTeamAbbrClient(um?.oppAbbr || '');
+    if (oppAbbrSnap && Number.isFinite(Number(benchCurMap[oppAbbrSnap])) && Number(benchCurMap[oppAbbrSnap]) > 0) {
+      impactScoresByAbbr[oppAbbrSnap] = Math.round(Number(benchCurMap[oppAbbrSnap]) * 10) / 10;
+    }
+  }
+  if (um?.opponentHealth?.impactWeightedHealthScore != null && Number.isFinite(Number(um.opponentHealth.impactWeightedHealthScore))) {
+    const oppAbbrSnap = normalizeTeamAbbrClient(um.oppAbbr || um.opponentHealth.teamAbbr || '');
+    if (oppAbbrSnap) {
+      impactScoresByAbbr[oppAbbrSnap] = Math.round(Number(um.opponentHealth.impactWeightedHealthScore) * 10) / 10;
+    }
+  }
+
+  const ownHealthSnapshot = appData.health && !appData.health.gameDayRoster?.isActive
+    ? {
+        week: Number(appData.health.week || 0) || null,
+        practiceReport: (Array.isArray(appData.health.practiceReport) ? appData.health.practiceReport : [])
+          .slice(0, 28)
+          .map(compactHealthRowForBootSnapshot)
+          .filter(Boolean),
+        irAndReserveTracker: (Array.isArray(appData.health.irAndReserveTracker) ? appData.health.irAndReserveTracker : [])
+          .slice(0, 24)
+          .map(compactIrRowForBootSnapshot)
+          .filter(Boolean),
+        impactScoresByAbbr
+      }
+    : null;
+
+  const ohForSnap = um?.opponentHealth || null;
+  const opponentHealthSnapshot =
+    ohForSnap &&
+    !ohForSnap._needsHydrationForOpp &&
+    !ohForSnap.gameDayRoster?.isActive &&
+    (ohForSnap._liveHealthOverlayApplied ||
+      (Array.isArray(ohForSnap.injuryReport) && ohForSnap.injuryReport.length > 0) ||
+      (Array.isArray(ohForSnap.irReserve) && ohForSnap.irReserve.length > 0) ||
+      ohForSnap.impactWeightedHealthScore != null)
+      ? {
+          teamAbbr: normalizeTeamAbbrClient(um?.oppAbbr || ohForSnap.teamAbbr || ''),
+          teamName: um?.oppName || ohForSnap.teamName || '',
+          week: Number(um?.week || 0) || null,
+          injuryReport: (Array.isArray(ohForSnap.injuryReport) ? ohForSnap.injuryReport : [])
+            .slice(0, 24)
+            .map(compactHealthRowForBootSnapshot)
+            .filter(Boolean),
+          irReserve: (Array.isArray(ohForSnap.irReserve) ? ohForSnap.irReserve : [])
+            .slice(0, 20)
+            .map(compactIrRowForBootSnapshot)
+            .filter(Boolean),
+          summary: ohForSnap.summary ? { ...ohForSnap.summary } : null,
+          impactWeightedHealthScore:
+            ohForSnap.impactWeightedHealthScore != null && Number.isFinite(Number(ohForSnap.impactWeightedHealthScore))
+              ? Math.round(Number(ohForSnap.impactWeightedHealthScore) * 10) / 10
+              : null
+        }
+      : null;
+
+  const ppForSnap = appData.seasonal?.playoffPicture || null;
+  const baseSimSnap = ppForSnap?.baselineSimulation || null;
+  const playoffSnapshot =
+    baseSimSnap?.sfOdds && ppForSnap?.lastSimulatedAt
+      ? {
+          lastSimulatedAt: ppForSnap.lastSimulatedAt,
+          sfOdds: { ...baseSimSnap.sfOdds },
+          seedProbabilities: baseSimSnap.seedProbabilities ? { ...baseSimSnap.seedProbabilities } : null
+        }
+      : null;
+
+  const pwrForSnap = appData.scheduleMatchup?.powerRankings || null;
+  const tsForSnap = appData.scheduleMatchup?.teamStats || null;
+  const statsSnapshot =
+    pwrForSnap || tsForSnap
+      ? {
+          updatedAt: tsForSnap?.updatedAt || pwrForSnap?.updatedAt || new Date(nowMs).toISOString(),
+          powerRankings: pwrForSnap
+            ? {
+                consensusRank: pwrForSnap.consensusRank ?? null,
+                previousRank: pwrForSnap.previousRank ?? null,
+                rangeShort: pwrForSnap.rangeShort || '',
+                latestCompletedWeek: pwrForSnap.latestCompletedWeek ?? null
+              }
+            : null,
+          unitsOverall: Array.isArray(tsForSnap?.units)
+            ? tsForSnap.units.map(u => ({
+                id: u.id,
+                rank: u.overall?.rank ?? null,
+                displayValue: u.overall?.displayValue || ''
+              }))
+            : null,
+          keyStats: tsForSnap?.flatByKey
+            ? {
+                off_pts_game: tsForSnap.flatByKey.off_pts_game
+                  ? { rank: tsForSnap.flatByKey.off_pts_game.rank, displayValue: tsForSnap.flatByKey.off_pts_game.displayValue }
+                  : null,
+                def_pts_allowed_game: tsForSnap.flatByKey.def_pts_allowed_game
+                  ? { rank: tsForSnap.flatByKey.def_pts_allowed_game.rank, displayValue: tsForSnap.flatByKey.def_pts_allowed_game.displayValue }
+                  : null,
+                margin_turnover_diff: tsForSnap.flatByKey.margin_turnover_diff
+                  ? { rank: tsForSnap.flatByKey.margin_turnover_diff.rank, displayValue: tsForSnap.flatByKey.margin_turnover_diff.displayValue }
+                  : null
+              }
+            : null
+        }
+      : null;
+
   const payload = {
     snapshotVersion: LIVE_BOOT_SNAPSHOT_VERSION,
     savedAt: new Date(nowMs).toISOString(),
@@ -951,6 +1181,10 @@ export function persistLiveBootSnapshot(appData, nowMs = Date.now()) {
           betting: um.betting ? { ...um.betting } : null
         }
       : null,
+    ownHealthSnapshot,
+    opponentHealthSnapshot,
+    playoffSnapshot,
+    statsSnapshot,
     freshWireItems
   };
 
@@ -1400,6 +1634,183 @@ export function hydrateLiveBootSnapshotOnBoot(appData, nowMs = Date.now()) {
       if (umPatch.completed && !um.completed) {
         um.completed = true;
         um.statusDetail = umPatch.statusDetail || 'Final';
+        mutated = true;
+      }
+    }
+
+    // Restore live own-team health snapshot synchronously at T=0ms (prevents 92% -> 90% jump!)
+    const ownHSnap = snap.ownHealthSnapshot;
+    const activeHealthWk = Number(appData.health?.week || appData.meta?.currentWeek || 0);
+    if (
+      ownHSnap &&
+      appData.health &&
+      (!ownHSnap.week || !activeHealthWk || Number(ownHSnap.week) >= activeHealthWk)
+    ) {
+      if (ownHSnap.week && Number(ownHSnap.week) > Number(appData.health.week || 0)) {
+        appData.health.week = Number(ownHSnap.week);
+      }
+      if (Array.isArray(ownHSnap.practiceReport)) {
+        appData.health.practiceReport = ownHSnap.practiceReport.map(r => ({ ...r }));
+        mutated = true;
+      }
+      if (Array.isArray(ownHSnap.irAndReserveTracker) && ownHSnap.irAndReserveTracker.length > 0) {
+        appData.health.irAndReserveTracker = ownHSnap.irAndReserveTracker.map(r => ({ ...r }));
+        mutated = true;
+      }
+      if (ownHSnap.impactScoresByAbbr && typeof ownHSnap.impactScoresByAbbr === 'object') {
+        if (!appData.health.leagueHealthBenchmark) appData.health.leagueHealthBenchmark = {};
+        if (!appData.health.leagueHealthBenchmark.teamScoresCurrent) {
+          appData.health.leagueHealthBenchmark.teamScoresCurrent = {};
+        }
+        for (const [ab, val] of Object.entries(ownHSnap.impactScoresByAbbr)) {
+          if (Number.isFinite(Number(val)) && Number(val) > 0) {
+            appData.health.leagueHealthBenchmark.teamScoresCurrent[normalizeTeamAbbrClient(ab)] = Number(val);
+          }
+        }
+        mutated = true;
+      }
+      // Sync restored live probabilities onto roster players so buildWeeklyImpactHealthModel matches at T=0ms
+      const prById = new Map();
+      const prByKey = new Map();
+      for (const r of appData.health.practiceReport || []) {
+        if (r?.playerId) prById.set(String(r.playerId), r);
+        const ck = canonicalInjuryPlayerKey(r?.name || '');
+        if (ck) prByKey.set(ck, r);
+      }
+      const irById = new Map();
+      const irByKey = new Map();
+      for (const r of appData.health.irAndReserveTracker || []) {
+        if (r?.playerId) irById.set(String(r.playerId), r);
+        const ck = canonicalInjuryPlayerKey(r?.name || '');
+        if (ck) irByKey.set(ck, r);
+      }
+      for (const p of appData.roster?.players || []) {
+        if (!p) continue;
+        const pid = String(p.id || '');
+        const ck = canonicalInjuryPlayerKey(p.name || '');
+        const prHit = (pid && prById.get(pid)) || (ck && prByKey.get(ck)) || null;
+        const irHit = (pid && irById.get(pid)) || (ck && irByKey.get(ck)) || null;
+        if (prHit) {
+          p.health = {
+            ...(p.health || {}),
+            status: prHit.gameStatus || prHit.status || p.health?.status || 'Questionable',
+            playProbabilityPct: prHit.playProbabilityPct ?? p.health?.playProbabilityPct ?? 75,
+            playBadgeLabel: prHit.playBadgeLabel || p.health?.playBadgeLabel || '',
+            wed: prHit.wed || '-',
+            thu: prHit.thu || '-',
+            fri: prHit.fri || '-'
+          };
+          if (prHit.isIrReturnWindow) p.rosterBucket = 'ir';
+          else if (p.rosterBucket === 'ir' && prHit.rosterBucket === 'active') p.rosterBucket = 'active';
+        } else if (irHit) {
+          p.rosterBucket = 'ir';
+          const preservedStatus =
+            irHit.status ||
+            (irHit.isSeasonEnding || p.health?.isSeasonEnding ? 'Season-Ending IR' : p.health?.status || 'IR');
+          const preservedBadge =
+            irHit.playBadgeLabel ||
+            (irHit.isSeasonEnding || p.health?.isSeasonEnding ? '0% • Out for Season' : p.health?.playBadgeLabel || '0% • IR');
+          p.health = {
+            ...(p.health || {}),
+            status: preservedStatus,
+            isSeasonEnding: Boolean(irHit.isSeasonEnding || p.health?.isSeasonEnding),
+            playProbabilityPct: Number.isFinite(Number(irHit.playProbabilityPct)) ? Number(irHit.playProbabilityPct) : 0,
+            playBadgeLabel: preservedBadge
+          };
+        } else if (p.rosterBucket === 'active' && p.health) {
+          p.health.status = 'Active';
+          p.health.playProbabilityPct = 98;
+          p.health.playBadgeLabel = '98% • Full Go';
+          p.health.wed = '-';
+          p.health.thu = '-';
+          p.health.fri = '-';
+        }
+      }
+    }
+
+    // Restore live opponent health snapshot synchronously at T=0ms (prevents 5s blank Chiefs health on Home & Matchup!)
+    const oppHSnap = snap.opponentHealthSnapshot;
+    const curOppAbbrBoot = normalizeTeamAbbrClient(um?.oppAbbr || um?.opponentHealth?.teamAbbr || '');
+    if (
+      oppHSnap &&
+      um?.opponentHealth &&
+      curOppAbbrBoot &&
+      normalizeTeamAbbrClient(oppHSnap.teamAbbr || '') === curOppAbbrBoot &&
+      (!oppHSnap.week || !um.week || Number(oppHSnap.week) === Number(um.week))
+    ) {
+      um.opponentHealth.teamAbbr = curOppAbbrBoot;
+      if (oppHSnap.teamName) um.opponentHealth.teamName = oppHSnap.teamName;
+      um.opponentHealth.injuryReport = Array.isArray(oppHSnap.injuryReport)
+        ? oppHSnap.injuryReport.map(r => ({ ...r }))
+        : [];
+      um.opponentHealth.irReserve = Array.isArray(oppHSnap.irReserve)
+        ? oppHSnap.irReserve.map(r => ({ ...r }))
+        : [];
+      um.opponentHealth.summary = oppHSnap.summary
+        ? { ...oppHSnap.summary }
+        : computeTeamHealthSummary({
+            injuryReport: um.opponentHealth.injuryReport,
+            irReserve: um.opponentHealth.irReserve,
+            totalStarters: 22
+          });
+      if (oppHSnap.impactWeightedHealthScore != null && Number.isFinite(Number(oppHSnap.impactWeightedHealthScore))) {
+        um.opponentHealth.impactWeightedHealthScore = Number(oppHSnap.impactWeightedHealthScore);
+        if (appData.health?.leagueHealthBenchmark?.teamScoresCurrent) {
+          appData.health.leagueHealthBenchmark.teamScoresCurrent[curOppAbbrBoot] = Number(oppHSnap.impactWeightedHealthScore);
+        }
+      }
+      um.opponentHealth._liveHealthOverlayApplied = true;
+      delete um.opponentHealth._needsHydrationForOpp;
+      mutated = true;
+    }
+
+    // Restore live Playoff Odds baseline snapshot synchronously at T=0ms
+    const pSnap = snap.playoffSnapshot;
+    const ppBoot = appData.seasonal?.playoffPicture;
+    if (pSnap?.sfOdds && ppBoot?.baselineSimulation) {
+      const snapSimMs = Date.parse(pSnap.lastSimulatedAt || '') || 0;
+      const staticSimMs = Date.parse(ppBoot.lastSimulatedAt || '') || 0;
+      if (!staticSimMs || snapSimMs >= staticSimMs) {
+        ppBoot.baselineSimulation.sfOdds = { ...ppBoot.baselineSimulation.sfOdds, ...pSnap.sfOdds };
+        if (pSnap.seedProbabilities) {
+          ppBoot.baselineSimulation.seedProbabilities = { ...pSnap.seedProbabilities };
+        }
+        if (pSnap.lastSimulatedAt) ppBoot.lastSimulatedAt = pSnap.lastSimulatedAt;
+        mutated = true;
+      }
+    }
+
+    // Restore compact live Power Rankings & Team Stats summary synchronously at T=0ms
+    const stSnap = snap.statsSnapshot;
+    if (stSnap && appData.scheduleMatchup) {
+      const snapStMs = Date.parse(stSnap.updatedAt || '') || 0;
+      const staticStMs = Date.parse(appData.scheduleMatchup.teamStats?.updatedAt || appData.meta?.updatedAt || '') || 0;
+      if (snapStMs > staticStMs) {
+        if (stSnap.powerRankings && appData.scheduleMatchup.powerRankings) {
+          const pr = appData.scheduleMatchup.powerRankings;
+          if (stSnap.powerRankings.consensusRank != null) pr.consensusRank = stSnap.powerRankings.consensusRank;
+          if (stSnap.powerRankings.previousRank != null) pr.previousRank = stSnap.powerRankings.previousRank;
+          if (stSnap.powerRankings.rangeShort) pr.rangeShort = stSnap.powerRankings.rangeShort;
+          if (stSnap.powerRankings.latestCompletedWeek != null) pr.latestCompletedWeek = stSnap.powerRankings.latestCompletedWeek;
+        }
+        if (Array.isArray(stSnap.unitsOverall) && Array.isArray(appData.scheduleMatchup.teamStats?.units)) {
+          const uMap = new Map(stSnap.unitsOverall.map(u => [u.id, u]));
+          for (const u of appData.scheduleMatchup.teamStats.units) {
+            const hit = uMap.get(u.id);
+            if (hit && u.overall) {
+              if (hit.rank != null) u.overall.rank = hit.rank;
+              if (hit.displayValue) u.overall.displayValue = hit.displayValue;
+            }
+          }
+        }
+        if (stSnap.keyStats && appData.scheduleMatchup.teamStats?.flatByKey) {
+          for (const [k, v] of Object.entries(stSnap.keyStats)) {
+            if (v && appData.scheduleMatchup.teamStats.flatByKey[k]) {
+              if (v.rank != null) appData.scheduleMatchup.teamStats.flatByKey[k].rank = v.rank;
+              if (v.displayValue) appData.scheduleMatchup.teamStats.flatByKey[k].displayValue = v.displayValue;
+            }
+          }
+        }
         mutated = true;
       }
     }
@@ -3839,7 +4250,7 @@ export async function loadAll49ersData(basePrefix = null, { forceNoStore = false
     if (typeof indexedDB !== 'undefined' && indexedDB) {
       await Promise.race([
         hydrateCachedLiveStatsOnBoot(hydrated).catch(() => false),
-        new Promise(resolve => setTimeout(resolve, 140))
+        new Promise(resolve => setTimeout(resolve, 320))
       ]);
     }
     if (pristineRawClone) {
@@ -4225,10 +4636,16 @@ function getLiveBlueskyBeatAccountsForTeam(appData = null) {
       seen.add(String(acct.actor || '').toLowerCase());
       out.push(acct);
     }
+  } else {
+    for (const acct of LIVE_BLUESKY_NATIONAL_FILM_ACCOUNTS) {
+      seen.add(String(acct.actor || '').toLowerCase());
+      out.push(acct);
+    }
   }
+  const DEAD_BSKY_ACTORS = new Set(['throwthedamball.bsky.social', 'derrikklassen.bsky.social']);
   for (const rep of reporters) {
     const actor = String(rep?.bskyHandle || '').trim();
-    if (!actor || seen.has(actor.toLowerCase())) continue;
+    if (!actor || DEAD_BSKY_ACTORS.has(actor.toLowerCase()) || seen.has(actor.toLowerCase())) continue;
     seen.add(actor.toLowerCase());
     const repHandleLow = String(rep.handle || '').replace(/^@/, '').trim().toLowerCase();
     const isGenuineLeagueChartPublisher = new Set([
@@ -4236,7 +4653,11 @@ function getLiveBlueskyBeatAccountsForTeam(appData = null) {
       'ghatz_28',
       'benbbaldwin',
       'fball_insights',
-      'tejfbanalytics'
+      'tejfbanalytics',
+      'sethwalder',
+      'danpizzuta',
+      'fb_filmanalysis',
+      'sheilkapadia'
     ]).has(repHandleLow);
     out.push({
       actor,
@@ -7084,6 +7505,101 @@ function saveLocalTriageVerdictCache(teamAbbr = 'SF', map = {}) {
 }
 
 /**
+ * Dedicated 10-min Edge-Cached All-32-Team Live Film & Trench Wire (`/api/film-wire`):
+ * Polls free national + club All-22 YouTube `UULF` feeds and national film/trench/EPA RSS/Substack
+ * feeds via the Edge Worker without slowing down `/api/live-wire` or hitting X rate limits.
+ */
+export async function hydrateLiveWorkerFilmWire(appData, { workerBaseUrl = '' } = {}) {
+  if (!appData?.news || !Array.isArray(appData.news.rawStream)) return 0;
+  const activeTeam = resolveTeamConfig(appData?.meta?.teamAbbr || getActiveTeamConfig());
+  const effectiveWorkerBase = resolveAutoEdgeWorkerBaseUrl(workerBaseUrl);
+  if (!effectiveWorkerBase) return 0;
+  try {
+    const cleanBase = String(effectiveWorkerBase).trim().replace(/\/+$/, '');
+    const params = new URLSearchParams();
+    if (activeTeam.abbr !== 'SF' || isNflHubMode()) {
+      params.set('team', activeTeam.slug);
+    }
+    const qs = params.toString();
+    const filmUrl = `${cleanBase}/api/film-wire${qs ? `?${qs}` : ''}`;
+    const res = await fetchSingleWithTimeout(filmUrl, { cache: 'no-store' }, 5500);
+    if (!res.ok) return 0;
+    const payload = await res.json();
+    const rawItems = Array.isArray(payload?.items) ? payload.items : [];
+    if (rawItems.length === 0) return 0;
+
+    const rosterPlayers = appData.roster?.players || [];
+    const existingUrls = new Set(appData.news.rawStream.map(it => String(it.url || '').toLowerCase()).filter(Boolean));
+    const existingVidIds = new Set(appData.news.rawStream.map(it => it.videoId).filter(Boolean));
+    const nowMs = Date.now();
+    const discovered = [];
+
+    for (const raw of rawItems) {
+      if (!raw || typeof raw !== 'object') continue;
+      const type = raw.type === 'video' ? 'video' : 'article';
+      const url = sanitizeExternalUrl(raw.url, null);
+      const urlLow = url ? url.toLowerCase() : '';
+      if (!url || existingUrls.has(urlLow)) continue;
+      if (raw.videoId && existingVidIds.has(raw.videoId)) continue;
+
+      const title = stripAggregatorBoilerplate(cleanSensationalistText(raw.title || ''));
+      const summary = raw.summary ? stripAggregatorBoilerplate(cleanSensationalistText(raw.summary)) : '';
+      if (!title) continue;
+      if (isCommercialFantasyOrBettingFiller(title, summary, url)) continue;
+
+      const pubMs = raw.publishedAt ? Date.parse(raw.publishedAt) : nowMs;
+      const pubIso = Number.isFinite(pubMs) ? new Date(Math.min(nowMs, pubMs)).toISOString() : new Date().toISOString();
+      const mentioned = matchPlayersClient(`${title} ${summary}`, rosterPlayers, 8, {
+        allowUniqueSurnames: hasExplicit49ersEntity(`${title} ${summary}`)
+      });
+
+      existingUrls.add(urlLow);
+      if (raw.videoId) existingVidIds.add(raw.videoId);
+      discovered.push({
+        id: raw.id || `edge_film_${hashWireKey(url || raw.videoId || title)}`,
+        type,
+        category: 'film',
+        title,
+        summary: summary.slice(0, 240),
+        videoId: raw.videoId || undefined,
+        embeddable: typeof raw.embeddable === 'boolean' ? raw.embeddable : true,
+        externalVideoUrl: raw.externalVideoUrl && /^https:\/\//i.test(raw.externalVideoUrl) ? raw.externalVideoUrl : undefined,
+        imageUrl: raw.imageUrl && /^https:\/\//i.test(raw.imageUrl) ? raw.imageUrl : '',
+        imageAlt: title,
+        channel: raw.channel || raw.outletName || undefined,
+        mentionedPlayers: mentioned,
+        publishedAt: pubIso,
+        url,
+        outletId: raw.outletId || 'national_film',
+        outletName: decodeHtmlEntities(raw.outletName || 'Film & Trench'),
+        reporterId: raw.reporterId || null,
+        reporterName: decodeHtmlEntities(raw.author || raw.outletName || 'Film Analyst'),
+        author: decodeHtmlEntities(raw.author || raw.outletName || 'Film Analyst'),
+        authorHandle: raw.authorHandle || '',
+        authorProfileUrl: sanitizeExternalUrl(raw.authorProfileUrl, url),
+        trustTier: Number(raw.trustTier) || 1,
+        wireSource: 'worker_edge_film_wire',
+        ...(raw.filmOnlyScope ? { filmOnlyScope: true, isLeagueWideFilmChart: true } : {}),
+        isBreaking: false,
+        isInGameInjury: false,
+        breakingBadge: null,
+        breakingPriority: 0,
+        signalScore: 84,
+        fluffScore: 0,
+        isClickbait: false
+      });
+    }
+
+    if (discovered.length > 0) {
+      appData.news.rawStream = [...discovered, ...appData.news.rawStream];
+    }
+    return discovered.length;
+  } catch {
+    return 0;
+  }
+}
+
+/**
  * Option A Live Edge Semantic Gatekeeper Client:
  * 1. Hydrates cached `aiTriage` verdicts from per-team `localStorage` (`0ms`).
  * 2. Sends ONLY unseen candidate items passing `needsSemanticTriage` (<=15/batch) to `POST /api/triage-wire`
@@ -7233,7 +7749,8 @@ export async function hydrateLiveMultiSourceBeatWire(
         espnRapidDesk: 0,
         officialRss: 0,
         officialVideosRss: 0,
-        workerEdge: 0
+        workerEdge: 0,
+        workerFilmEdge: 0
       }
     };
   }
@@ -7267,10 +7784,14 @@ export async function hydrateLiveMultiSourceBeatWire(
   const officialRssDue = isDue('officialRss', isGameLive ? 45_000 : 90_000);
   const officialVidDue = isDue('officialVideosRss', isGameLive ? 45_000 : 90_000);
   const workerEdgeDue = isDue('workerEdge', hasActiveInGameInjury ? 12_000 : isGameLive ? 15_000 : 40_000);
+  const workerFilmDue = isDue('workerFilmEdge', 300_000);
   const liveHighlightsDue = isDue('liveGameHighlights', hasActiveInGameInjury ? 12_000 : isGameLive ? 18_000 : 60_000);
 
   const workerEdgePromise = workerEdgeDue
     ? hydrateLiveWorkerEdgeWire(appData, { workerBaseUrl, isGameLive }).catch(() => 0)
+    : Promise.resolve(0);
+  const workerFilmPromise = workerFilmDue
+    ? hydrateLiveWorkerFilmWire(appData, { workerBaseUrl }).catch(() => 0)
     : Promise.resolve(0);
 
   // Avoid duplicate CORS club RSS XML fetches when Edge Worker `/api/live-wire` already covered them on this cycle
@@ -7305,7 +7826,8 @@ export async function hydrateLiveMultiSourceBeatWire(
     rapidDeskDue ? hydrateLiveEspnRapidBreakingDesk(appData, { skipSort: true }) : Promise.resolve(0),
     clubRssFallbackPromise,
     workerEdgePromise,
-    liveHighlightsDue ? hydrateLiveEspnGameHighlightsAndPlays(appData, { isGameLive }) : Promise.resolve(0)
+    liveHighlightsDue ? hydrateLiveEspnGameHighlightsAndPlays(appData, { isGameLive }) : Promise.resolve(0),
+    workerFilmPromise
   ]);
 
   const val = idx => (results[idx]?.status === 'fulfilled' ? Number(results[idx].value || 0) : 0);
@@ -7322,7 +7844,8 @@ export async function hydrateLiveMultiSourceBeatWire(
     officialRss: clubFallback.newsAdded,
     officialVideosRss: clubFallback.vidAdded,
     workerEdge: val(6),
-    liveGameHighlights: val(7)
+    liveGameHighlights: val(7),
+    workerFilmEdge: val(8)
   };
   const totalAdded =
     bySource.espnPlayerWire +
@@ -7333,7 +7856,8 @@ export async function hydrateLiveMultiSourceBeatWire(
     bySource.officialRss +
     bySource.officialVideosRss +
     bySource.workerEdge +
-    bySource.liveGameHighlights;
+    bySource.liveGameHighlights +
+    bySource.workerFilmEdge;
 
   // Atomic link-drop promotion/reconciliation + deduplication + Option A Semantic Triage Gate + StoryRank sort
   appData.news.rawStream = dedupeRawStreamAtomically(
@@ -9579,17 +10103,22 @@ export async function hydrateLiveEspnOverlay(
     return null;
   };
 
-  // Same-origin static `/data/teams/{slug}/depth-chart.json` (~8 KB gzipped): provides both
-  // 100% parity with each team's own Depth Chart UI and per-player `primarySnapPct` enrichment.
-  const fetchSiteTeamDepthChartJson = async (teamAbbrInput, timeoutMs = 5500) => {
+  // Same-origin static `/data/teams/{slug}/{file}.json`: provides 100% parity with each team's
+  // own Depth Chart, Roster, and Health UI (zero CORS, CDN-cached).
+  const fetchSiteTeamJson = async (teamAbbrInput, filename, timeoutMs = 5500) => {
     const cleanAbbr = normalizeTeamAbbrClient(teamAbbrInput || '');
     if (!cleanAbbr || cleanAbbr === 'TBD' || cleanAbbr === 'BYE') return null;
     const teamCfg = resolveTeamConfig(cleanAbbr);
     if (!teamCfg?.slug) return null;
     const basePath = resolveTeamDataBasePath(teamCfg);
-    const json = await fetchCorsJson(`${basePath}/depth-chart.json`, timeoutMs).catch(() => null);
+    return fetchCorsJson(`${basePath}/${filename}`, timeoutMs).catch(() => null);
+  };
+
+  const fetchSiteTeamDepthChartJson = async (teamAbbrInput, timeoutMs = 5500) => {
+    const json = await fetchSiteTeamJson(teamAbbrInput, 'depth-chart.json', timeoutMs);
     return Array.isArray(json?.units) && json.units.length > 0 ? json : null;
   };
+  let oppSiteBundleCache = null;
 
   const initialOppAbbr = normalizeTeamAbbrClient(appData.scheduleMatchup?.upcomingMatchup?.oppAbbr || '');
   const initialOppSlug =
@@ -10288,16 +10817,24 @@ export async function hydrateLiveEspnOverlay(
 
           if (!isTbdOpponent) {
             const oppSlug = toEspnTeamSlugClient(oppAbbr);
-            const [oppRosterRaw, oppDepthRaw, oppSiteDepthJson, nextOppInjRaw] = await Promise.all([
+            const [oppRosterRaw, oppDepthRaw, oppSiteDepthJson, oppSiteRosterJson, oppSiteHealthJson, nextOppInjRaw] = await Promise.all([
               fetchCorsJson(`https://site.web.api.espn.com/apis/site/v2/sports/football/nfl/teams/${oppSlug}/roster`).catch(() => null),
               fetchLiveEspnDepthChart(oppSlug).catch(() => null),
               fetchSiteTeamDepthChartJson(oppAbbr).catch(() => null),
+              fetchSiteTeamJson(oppAbbr, 'roster.json').catch(() => null),
+              fetchSiteTeamJson(oppAbbr, 'health.json').catch(() => null),
               oppAbbr !== initialOppAbbr || !oppInjuriesRaw
                 ? fetchCorsJson(
                     `https://site.web.api.espn.com/apis/site/v2/sports/football/nfl/injuries?team=${encodeURIComponent(oppSlug)}`
                   ).catch(() => null)
                 : Promise.resolve(oppInjuriesRaw)
             ]);
+            oppSiteBundleCache = {
+              abbr: oppAbbr,
+              roster: oppSiteRosterJson,
+              depthChart: oppSiteDepthJson,
+              health: oppSiteHealthJson
+            };
             if (nextOppInjRaw) oppInjuriesRaw = nextOppInjRaw;
 
             const oppSnapByKey = extractDepthChartSnapPctMap(oppSiteDepthJson, normPlayerNameKey);
@@ -12785,6 +13322,54 @@ export async function hydrateLiveEspnOverlay(
     const gdMutated = await hydrateLiveGameDayRosters(appData).catch(() => false);
     const pgMutated = syncPostGameInjuryReport(appData);
     if (gdMutated || pgMutated) mutated = true;
+  }
+
+  // 7a. Sync Live Impact-Weighted Health (%) for BOTH own team and upcoming opponent so
+  //     Home, Matchup, Health tab & cross-team sites (`chiefs.joshal.com` vs `49ers.joshal.com`) match identically.
+  try {
+    const activeAbbrLive = normalizeTeamAbbrClient(activeTeam.abbr || 'SF');
+    const ownLiveModel = buildWeeklyImpactHealthModel(appData, { teamAbbr: activeAbbrLive });
+    if (ownLiveModel?.latest && Number.isFinite(ownLiveModel.latest.score) && ownLiveModel.poolSize > 0) {
+      if (!appData.health.leagueHealthBenchmark) appData.health.leagueHealthBenchmark = {};
+      if (!appData.health.leagueHealthBenchmark.teamScoresCurrent) {
+        appData.health.leagueHealthBenchmark.teamScoresCurrent = {};
+      }
+      appData.health.leagueHealthBenchmark.teamScoresCurrent[activeAbbrLive] =
+        Math.round(ownLiveModel.latest.score * 10) / 10;
+    }
+    const umLive = appData.scheduleMatchup?.upcomingMatchup || null;
+    const oppAbbrLive = normalizeTeamAbbrClient(umLive?.oppAbbr || umLive?.opponentHealth?.teamAbbr || '');
+    if (umLive?.opponentHealth && oppAbbrLive && oppAbbrLive !== 'TBD' && oppAbbrLive !== 'BYE') {
+      if (!oppSiteBundleCache || oppSiteBundleCache.abbr !== oppAbbrLive) {
+        const [rJson, dJson, hJson] = await Promise.all([
+          fetchSiteTeamJson(oppAbbrLive, 'roster.json').catch(() => null),
+          fetchSiteTeamDepthChartJson(oppAbbrLive).catch(() => null),
+          fetchSiteTeamJson(oppAbbrLive, 'health.json').catch(() => null)
+        ]);
+        oppSiteBundleCache = { abbr: oppAbbrLive, roster: rJson, depthChart: dJson, health: hJson };
+      }
+      if (oppSiteBundleCache?.roster) {
+        const oppImpact = computeOpponentImpactWeightedHealthScore({
+          oppAbbr: oppAbbrLive,
+          oppHealth: umLive.opponentHealth,
+          oppRoster: oppSiteBundleCache.roster,
+          oppDepthChart: oppSiteBundleCache.depthChart,
+          oppHealthBundle: oppSiteBundleCache.health,
+          currentWeek: Number(umLive.week || appData.meta?.currentWeek || 0) || null
+        });
+        if (oppImpact && Number.isFinite(oppImpact.exact)) {
+          umLive.opponentHealth.impactWeightedHealthScore = oppImpact.exact;
+          if (!appData.health.leagueHealthBenchmark) appData.health.leagueHealthBenchmark = {};
+          if (!appData.health.leagueHealthBenchmark.teamScoresCurrent) {
+            appData.health.leagueHealthBenchmark.teamScoresCurrent = {};
+          }
+          appData.health.leagueHealthBenchmark.teamScoresCurrent[oppAbbrLive] = oppImpact.exact;
+          mutated = true;
+        }
+      }
+    }
+  } catch {
+    // Non-fatal; retain existing benchmark score
   }
 
   // 7b. Live Injury-Triggered Monte Carlo Recalculation (e.g. starting QB ruled Out/IR mid-week or game-day!)

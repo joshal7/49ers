@@ -40410,6 +40410,161 @@ await testAsync(
         );
       }
     }
+
+    // 3. Live opponent Impact-Weighted Health beats stale static benchmark (e.g. KC 90% live vs 89% static)
+    const { computeOpponentImpactWeightedHealthScore } = await import('../src/engine/rosterHealthTrendEngine.js');
+    const kcBundle = byAbbr.get('KC').appData;
+    const sfBundleClone = JSON.parse(JSON.stringify(byAbbr.get('SF').appData));
+    const liveKcOppHealth = {
+      teamAbbr: 'KC',
+      teamName: 'Kansas City Chiefs',
+      _liveHealthOverlayApplied: true,
+      injuryReport: (kcBundle.health.practiceReport || []).slice(0, 5),
+      irReserve: kcBundle.health.irAndReserveTracker || []
+    };
+    const liveKcComputed = computeOpponentImpactWeightedHealthScore({
+      oppAbbr: 'KC',
+      oppHealth: liveKcOppHealth,
+      oppRoster: kcBundle.roster,
+      oppDepthChart: kcBundle.depthChart,
+      oppHealthBundle: kcBundle.health,
+      currentWeek: kcBundle.health.week
+    });
+    assert.ok(liveKcComputed && Number.isFinite(liveKcComputed.exact), 'computeOpponentImpactWeightedHealthScore must compute live KC score');
+    sfBundleClone.scheduleMatchup.upcomingMatchup.oppAbbr = 'KC';
+    sfBundleClone.scheduleMatchup.upcomingMatchup.opponentHealth = {
+      ...liveKcOppHealth,
+      impactWeightedHealthScore: 90.1
+    };
+    sfBundleClone.health.leagueHealthBenchmark.teamScoresCurrent.KC = 89.2; // stale static benchmark
+    const resolvedLiveOpp = resolveTeamImpactWeightedHealth(sfBundleClone, {
+      teamAbbr: 'KC',
+      isOwnTeam: false
+    });
+    assert.equal(resolvedLiveOpp.pct, 90, 'Live opponent Impact-Weighted Health (90%) must supersede stale static benchmark (89%)');
+    assert.equal(resolvedLiveOpp.source, 'live_opponent_impact_model');
+
+    // 4. T=0ms Live Boot Snapshot v3 restores own health, opponent health (no 5s blank), playoff odds & stats synchronously
+    const { persistLiveBootSnapshot, hydrateLiveBootSnapshotOnBoot } = await import('../src/services/dataService.js');
+    const prevWin = globalThis.window;
+    const memStore = new Map();
+    globalThis.window = {
+      localStorage: {
+        getItem: k => (memStore.has(k) ? memStore.get(k) : null),
+        setItem: (k, v) => memStore.set(k, String(v)),
+        removeItem: k => memStore.delete(k)
+      }
+    };
+    try {
+      setActiveTeamConfig('SF');
+      const liveNowMs = Date.parse('2026-12-20T22:00:00Z');
+      const liveSfState = JSON.parse(JSON.stringify(byAbbr.get('SF').appData));
+      liveSfState.meta.teamAbbr = 'SF';
+      liveSfState.meta.currentWeek = 16;
+      liveSfState.meta.teamRecord = '13-1';
+      liveSfState.health.week = 16;
+      liveSfState.health.practiceReport = [
+        {
+          playerId: '4361741',
+          name: 'Brock Purdy',
+          position: 'QB',
+          injuryType: 'Toe',
+          gameStatus: 'Questionable',
+          wed: 'LP',
+          thu: 'LP',
+          fri: 'FP',
+          playProbabilityPct: 84,
+          playBadgeLabel: '84% • GTD'
+        }
+      ];
+      liveSfState.health.leagueHealthBenchmark.teamScoresCurrent.SF = 87.2;
+      liveSfState.health.leagueHealthBenchmark.teamScoresCurrent.KC = 90.1;
+      liveSfState.scheduleMatchup.upcomingMatchup.week = 16;
+      liveSfState.scheduleMatchup.upcomingMatchup.gameId = '401810999';
+      liveSfState.scheduleMatchup.upcomingMatchup.oppAbbr = 'KC';
+      liveSfState.scheduleMatchup.upcomingMatchup.oppName = 'Kansas City Chiefs';
+      liveSfState.scheduleMatchup.upcomingMatchup.opponentHealth = {
+        teamAbbr: 'KC',
+        teamName: 'Kansas City Chiefs',
+        _liveHealthOverlayApplied: true,
+        injuryReport: [
+          {
+            playerId: '999001',
+            name: 'Jaylon Moore',
+            position: 'OT',
+            injuryType: 'Ankle',
+            gameStatus: 'Questionable',
+            wed: 'FP',
+            thu: 'LP',
+            fri: 'LP',
+            playProbabilityPct: 68,
+            playBadgeLabel: '68% • GTD',
+            isStarter: true
+          }
+        ],
+        irReserve: [{ playerId: '999002', name: 'Josh Simmons', position: 'OT', injuryType: 'Knee', playProbabilityPct: 0, playBadgeLabel: '0% • IR' }],
+        summary: { totalStarters: 22, activeStartersHealthy: 21, irCount: 1, overallAvailabilityScore: 90 },
+        impactWeightedHealthScore: 90.1
+      };
+      liveSfState.seasonal = {
+        playoffPicture: {
+          lastSimulatedAt: '2026-12-20T21:55:00Z',
+          baselineSimulation: {
+            sfOdds: { makePlayoffsPct: 100, winDivisionPct: 98.4, seed1ByePct: 86.2 }
+          }
+        }
+      };
+
+      assert.equal(persistLiveBootSnapshot(liveSfState, liveNowMs), true, 'persistLiveBootSnapshot must save v3 snapshot');
+
+      // Boot from an older static Week 14 bundle -> T=0ms hydration must immediately restore KC opponent health & 90% without blank flash
+      const coldSfStatic = JSON.parse(JSON.stringify(byAbbr.get('SF').appData));
+      coldSfStatic.meta.teamAbbr = 'SF';
+      coldSfStatic.meta.updatedAt = '2026-12-08T17:14:39.103Z';
+      coldSfStatic.seasonal = {
+        playoffPicture: {
+          lastSimulatedAt: '2026-12-08T17:14:39.103Z',
+          baselineSimulation: {
+            sfOdds: { makePlayoffsPct: 96, winDivisionPct: 72.1, seed1ByePct: 41.0 }
+          }
+        }
+      };
+      const restored = hydrateLiveBootSnapshotOnBoot(coldSfStatic, liveNowMs + 30_000);
+      assert.equal(restored, true, 'hydrateLiveBootSnapshotOnBoot must restore v3 snapshot synchronously');
+      assert.equal(coldSfStatic.scheduleMatchup.upcomingMatchup.oppAbbr, 'KC');
+      assert.equal(
+        coldSfStatic.scheduleMatchup.upcomingMatchup.opponentHealth.injuryReport.length,
+        1,
+        'T=0ms boot must immediately restore KC opponent injury report (zero 5s blank flash)'
+      );
+      assert.equal(coldSfStatic.scheduleMatchup.upcomingMatchup.opponentHealth.injuryReport[0].name, 'Jaylon Moore');
+      assert.ok(
+        !coldSfStatic.scheduleMatchup.upcomingMatchup.opponentHealth._needsHydrationForOpp,
+        'Restored opponent health snapshot must clear _needsHydrationForOpp'
+      );
+      assert.equal(
+        resolveTeamImpactWeightedHealth(coldSfStatic, { teamAbbr: 'KC', isOwnTeam: false }).pct,
+        90,
+        'T=0ms boot must immediately resolve KC Impact-Weighted Health to 90%'
+      );
+      assert.equal(coldSfStatic.health.practiceReport[0].name, 'Brock Purdy');
+      assert.equal(coldSfStatic.seasonal.playoffPicture.baselineSimulation.sfOdds.seed1ByePct, 86.2);
+    } finally {
+      globalThis.window = prevWin;
+    }
+
+    // 5. Verify parallel Wave 1 boot architecture in app.js (ESPN overlay & live stats never blocked behind podcasts or 7-channel wire)
+    const appSrc = fs.readFileSync(path.join(rootDir, 'src', 'app.js'), 'utf8');
+    const refreshFnSlice = appSrc.slice(
+      appSrc.indexOf('async function refreshLiveFeedsInBackground'),
+      appSrc.indexOf('async function handleIncomingSharedLink')
+    );
+    assert.ok(
+      refreshFnSlice.includes('const espnPromise = hydrateLiveEspnOverlay(') &&
+        refreshFnSlice.includes('const statsPromise = hydrateLiveStatsAndRankingsOverlay(') &&
+        refreshFnSlice.indexOf('const espnMutated = await espnPromise') < refreshFnSlice.indexOf('upstreamPromise,\n      podsPromise,\n      wirePromise'),
+      'refreshLiveFeedsInBackground must run ESPN overlay & live stats in parallel and paint Wave 1A before waiting for podcasts/wire'
+    );
     setActiveTeamConfig('SF');
   }
 );
@@ -40822,6 +40977,285 @@ await testAsync(
           stylesSrc.includes(requiredRule),
           `src/styles.css must define site-wide editorial surface rule: ${requiredRule}`
         );
+      }
+    } finally {
+      setActiveTeamConfig('SF');
+    }
+  }
+);
+
+await testAsync(
+  'Film & Trench upgrade (all 32 teams): PFF grades fix, play-by-play noise rejection, snap-count grouping, /api/film-wire filtering, Bluesky film graph & collapsible Trench Snapshot',
+  async () => {
+    const { parseAndFilterEdgeFilmWireFeeds } = await import('../worker/nfl-teams-worker.js');
+    const { LIVE_BLUESKY_NATIONAL_FILM_ACCOUNTS, LIVE_BLUESKY_BEAT_ACCOUNTS } = await import('../src/services/dataService.js');
+    const { renderNewsViewHtml, renderTrenchSnapshotCardHtml } = await import('../src/views/newsView.js');
+    const { NATIONAL_FILM_ANALYTICS_RSS_FEEDS, NATIONAL_YOUTUBE_FEEDS } = await import('../scripts/lib/teamMediaFeeds.mjs');
+    const { getTeamByAbbr, setActiveTeamConfig } = await import('../src/config/teamRegistry.js');
+
+    const nowMs = Date.parse('2026-12-20T22:00:00.000Z');
+
+    // 1. PFF grades & analytical headlines MUST classify as 'film' (regression guard for `pff\\s+grad\\b` bug)
+    for (const art of [
+      {
+        type: 'article',
+        outletId: 'niners_wire',
+        outletName: 'Niners Wire',
+        title: "49ers' best and worst PFF grades from Week 15 win vs. Chargers",
+        summary: 'Brock Purdy and Dominick Puni led San Francisco in Week 15 grading.'
+      },
+      {
+        type: 'article',
+        outletId: 'nbcsba',
+        outletName: 'NBC Sports Bay Area',
+        title: "49ers' PFF grades highlight tale of two halves from Week 15 win vs. Chargers",
+        summary: 'Offensive line pass-blocking and defensive front pressure drove the second-half surge.'
+      },
+      {
+        type: 'article',
+        outletId: 'espn',
+        outletName: 'ESPN',
+        title: "Do the 49ers have the best red zone offense ever? Here's what the numbers say",
+        summary: 'Breaking down Shanahan red zone efficiency and play-action tendencies.'
+      },
+      {
+        type: 'article',
+        outletId: 'trench_warfare',
+        outletName: 'Trench Warfare',
+        author: 'Brandon Thorn',
+        title: 'Evaluating OL/DL Trench Leverage Across Contenders',
+        summary: 'Pass-set footwork and interior stunt pickup study.'
+      }
+    ]) {
+      assert.equal(
+        classifyNewsItemCategory(art),
+        'film',
+        `Expected Film & Trench classification for: ${art.title}`
+      );
+    }
+
+    // 2. Single-play live game tweets & 1-line box-score blurbs MUST stay out of 'film'
+    for (const noisy of [
+      {
+        type: 'tweet',
+        author: 'Jennifer Lee Chan',
+        outletName: 'NBC Sports Bay Area',
+        title: 'Osa Odighizuwa with the first #49ers QB sack of the night',
+        fullText: 'Osa Odighizuwa with the first #49ers QB sack of the night'
+      },
+      {
+        type: 'tweet',
+        author: 'Matt Barrows',
+        outletName: 'The Athletic',
+        title: 'Mike Evans on Sunday: 1 catch, 19 yards\nMike Evans tonight: 5 catches, 196 yards',
+        fullText: 'Mike Evans on Sunday: 1 catch, 19 yards\nMike Evans tonight: 5 catches, 196 yards'
+      },
+      {
+        type: 'tweet',
+        author: 'Matt Maiocco',
+        outletName: 'NBC Sports Bay Area',
+        title: 'The 49ers fail to score on a red-zone trip for the first time this season. Khalil Mack came unblocked off the left side and recorded a strip-sack of Brock Purdy.',
+        fullText: 'The 49ers fail to score on a red-zone trip for the first time this season. Khalil Mack came unblocked off the left side and recorded a strip-sack of Brock Purdy.'
+      }
+    ]) {
+      assert.notEqual(
+        classifyNewsItemCategory(noisy),
+        'film',
+        `Single-play/box-score tweet must NOT pollute Film & Trench: ${noisy.title}`
+      );
+    }
+
+    // 3. Same-game Snap Count threads (Offense / Defense / Special Teams) group into 1 card & Offense/Defense beats Special Teams as lead
+    const snapGrouped = deduplicateAndGroupWireItems(
+      [
+        {
+          id: 'snap_st',
+          type: 'tweet',
+          category: 'film',
+          author: 'Matt Maiocco',
+          outletName: 'NBC Sports Bay Area',
+          trustTier: 1,
+          publishedAt: new Date(nowMs - 60_000).toISOString(),
+          url: 'https://bsky.app/profile/mattmaiocco.bsky.social/post/snap_st',
+          title: '49ers snap count Special teams (27 plays): Brayden Willis 23, Luke Farrell 20',
+          fullText: '49ers snap count Special teams (27 plays): Brayden Willis 23, Luke Farrell 20'
+        },
+        {
+          id: 'snap_def',
+          type: 'tweet',
+          category: 'film',
+          author: 'Matt Maiocco',
+          outletName: 'NBC Sports Bay Area',
+          trustTier: 1,
+          publishedAt: new Date(nowMs - 180_000).toISOString(),
+          url: 'https://bsky.app/profile/mattmaiocco.bsky.social/post/snap_def',
+          title: '49ers snap count Defense (71 plays): DL-DeForest Buckner 58, Nick Bosa 52',
+          fullText: '49ers snap count Defense (71 plays): DL-DeForest Buckner 58, Nick Bosa 52'
+        },
+        {
+          id: 'snap_off',
+          type: 'tweet',
+          category: 'film',
+          author: 'Matt Maiocco',
+          outletName: 'NBC Sports Bay Area',
+          trustTier: 1,
+          publishedAt: new Date(nowMs - 300_000).toISOString(),
+          url: 'https://bsky.app/profile/mattmaiocco.bsky.social/post/snap_off',
+          title: '49ers snap count Offense (72 plays): QB-Brock Purdy 66, OL-Connor Colby 72',
+          fullText: '49ers snap count Offense (72 plays): QB-Brock Purdy 66, OL-Connor Colby 72'
+        }
+      ],
+      { nowMs, groupSimilarStories: true }
+    );
+    assert.equal(snapGrouped.length, 1, `Expected 3 snap-count threads to group into 1 card, got ${snapGrouped.length}`);
+    assert.equal(snapGrouped[0].confirmingReports.length, 2, 'Grouped snap-count lead must carry the other 2 units in confirmingReports');
+    assert.ok(
+      !/special teams/i.test(snapGrouped[0].title),
+      `Snap-count cluster lead should prefer Offense/Defense over Special Teams, got: ${snapGrouped[0].title}`
+    );
+
+    // 4. Edge `/api/film-wire` parser: deep body match, Sharp Football betting strip, Substack paywall rejection, YouTube Shorts filter, and 0 cross-team leaks across SF & DET
+    const pubRecent = new Date(nowMs - 24 * 3_600_000).toISOString();
+    const rssFixtures = [
+      {
+        id: 'unexpected_points',
+        name: 'Unexpected Points',
+        author: 'Kevin Cole',
+        handle: '@KevinCole___',
+        profileUrl: 'https://www.unexpectedpoints.com',
+        checkSubstackPaywall: true,
+        allowDeepBodyTeamMatch: true,
+        maxAgeDays: 14,
+        xml: `<rss><channel>
+          <item>
+            <title>Week 15 Advanced Reviews</title>
+            <link>https://www.unexpectedpoints.com/p/week-15-advanced-reviews</link>
+            <pubDate>${pubRecent}</pubDate>
+            <description>Full EPA/play and success rate breakdown from Week 15.</description>
+            <content:encoded><![CDATA[<p>${'Detailed EPA efficiency study. '.repeat(90)} The 49ers passing offense posted +0.41 EPA/play with elite protection from Trent Williams and Dominick Puni.</p>]]></content:encoded>
+          </item>
+          <item>
+            <title>Paid Only 49ers Film Teaser</title>
+            <link>https://www.unexpectedpoints.com/p/paid-49ers-stub</link>
+            <pubDate>${pubRecent}</pubDate>
+            <description>This post is for paid subscribers only.</description>
+            <content:encoded><![CDATA[<p>This post is for paid subscribers only. Subscribe to continue reading about the 49ers.</p>]]></content:encoded>
+          </item>
+        </channel></rss>`
+      },
+      {
+        id: 'sharp_football',
+        name: 'Sharp Football Analysis',
+        author: 'Sharp Football Analysis',
+        handle: '@SharpFBAnalysis',
+        profileUrl: 'https://www.sharpfootballanalysis.com',
+        strictAnalyticalOnly: true,
+        allowDeepBodyTeamMatch: true,
+        maxAgeDays: 10,
+        xml: `<rss><channel>
+          <item>
+            <title>Lions vs. Vikings Fantasy Football Worksheet, Week 15</title>
+            <link>https://www.sharpfootballanalysis.com/fantasy/lions-vikings-worksheet/</link>
+            <pubDate>${pubRecent}</pubDate>
+            <description>Best bets, against the spread, and fantasy start/sit advice for Lions.</description>
+          </item>
+          <item>
+            <title>How the Lions Offensive Line Dominates With Pre-Snap Motion and EPA/Play</title>
+            <link>https://www.sharpfootballanalysis.com/analysis/lions-ol-motion-epa/</link>
+            <pubDate>${pubRecent}</pubDate>
+            <description>Breaking down Detroit pass-block win rate, play-action scheme, and rushing EPA.</description>
+          </item>
+        </channel></rss>`
+      }
+    ];
+    const ytFixtures = [
+      {
+        id: 'alex_rollins',
+        name: 'Alex Rollins',
+        handle: '@AlexRollinsNFL',
+        category: 'film',
+        embeddable: true,
+        trustTier: 2,
+        xml: `<feed>
+          <entry>
+            <yt:videoId>vidPurdyFilm1</yt:videoId>
+            <title>Brock Purdy 49ers All-22 QB Film Breakdown</title>
+            <published>${pubRecent}</published>
+            <media:description>Full All-22 tape study of Purdy against two-high coverage.</media:description>
+          </entry>
+          <entry>
+            <yt:videoId>vidPurdyShort</yt:videoId>
+            <title>Brock Purdy quick clip #shorts</title>
+            <published>${pubRecent}</published>
+            <media:description>Short clip</media:description>
+          </entry>
+        </feed>`
+      }
+    ];
+
+    const sfTeam = getTeamByAbbr('SF');
+    const detTeam = getTeamByAbbr('DET');
+    const sfFilmWire = parseAndFilterEdgeFilmWireFeeds({
+      youtubeFeeds: ytFixtures,
+      rssFeeds: rssFixtures,
+      team: sfTeam,
+      rosterPlayers: [{ name: 'Brock Purdy', capHit2026: 40, primarySnapPct: 98 }],
+      nowMs
+    });
+    assert.ok(sfFilmWire.some(x => x.url.includes('week-15-advanced-reviews')), 'Deep body match must route Unexpected Points Week 15 Advanced Reviews to SF');
+    assert.ok(!sfFilmWire.some(x => x.url.includes('paid-49ers-stub')), 'Substack paywall gate must drop paid-only stubs');
+    assert.ok(sfFilmWire.some(x => x.videoId === 'vidPurdyFilm1'), 'SF must receive Purdy All-22 YouTube breakdown');
+    assert.ok(!sfFilmWire.some(x => x.videoId === 'vidPurdyShort'), 'Edge /api/film-wire must reject #shorts videos');
+    assert.ok(!sfFilmWire.some(x => x.url.includes('lions-ol-motion-epa')), 'SF must NEVER receive Lions-only Sharp Football article');
+
+    const detFilmWire = parseAndFilterEdgeFilmWireFeeds({
+      youtubeFeeds: ytFixtures,
+      rssFeeds: rssFixtures,
+      team: detTeam,
+      rosterPlayers: [{ name: 'Jared Goff', capHit2026: 45, primarySnapPct: 99 }],
+      nowMs
+    });
+    assert.ok(detFilmWire.some(x => x.url.includes('lions-ol-motion-epa')), 'DET must receive genuine analytical Sharp Football Lions OL/EPA piece');
+    assert.ok(!detFilmWire.some(x => x.url.includes('lions-vikings-worksheet')), 'Sharp Football betting/fantasy worksheet must be strictly blocked');
+    assert.ok(!detFilmWire.some(x => x.videoId === 'vidPurdyFilm1'), 'DET must NEVER receive 49ers Purdy All-22 video (0 cross-team leaks)');
+
+    // 5. Verified Bluesky National Film accounts & Expanded National Feed Registry
+    const natBskyActors = new Set(LIVE_BLUESKY_NATIONAL_FILM_ACCOUNTS.map(a => a.actor));
+    const allBskyActors = new Set(LIVE_BLUESKY_BEAT_ACCOUNTS.map(a => a.actor));
+    for (const expectedActor of ['tednguyen.bsky.social', 'sethwalder.bsky.social', 'danpizzuta.bsky.social', 'rbsdm.com', 'sheilkapadia.bsky.social', 'billbarnwell.com']) {
+      assert.ok(natBskyActors.has(expectedActor), `LIVE_BLUESKY_NATIONAL_FILM_ACCOUNTS must include active analyst ${expectedActor}`);
+    }
+    assert.ok(!allBskyActors.has('throwthedamball.bsky.social'), 'Dead HTTP 400 handle throwthedamball.bsky.social must be removed');
+    assert.ok(NATIONAL_FILM_ANALYTICS_RSS_FEEDS.some(f => f.id === 'sharp_football'), 'Sharp Football (strictly analytical-gated) must be registered in NATIONAL_FILM_ANALYTICS_RSS_FEEDS');
+    assert.ok(NATIONAL_YOUTUBE_FEEDS.some(f => f.id === 'baldys_breakdowns'), "Baldy's Breakdowns YouTube must be registered in NATIONAL_YOUTUBE_FEEDS");
+
+    // 6. Collapsible Trench & Efficiency Snapshot renders cleanly in Film & Trench across SF & DET (and stays hidden in All)
+    try {
+      for (const [abbr, slug, expectedPlayer] of [
+        ['SF', '49ers', 'Trent Williams'],
+        ['DET', 'lions', 'Penei Sewell']
+      ]) {
+        setActiveTeamConfig(abbr);
+        const dir = path.join(rootDir, 'data', 'teams', slug);
+        const appData = {
+          meta: JSON.parse(fs.readFileSync(path.join(dir, 'meta.json'), 'utf8')),
+          roster: JSON.parse(fs.readFileSync(path.join(dir, 'roster.json'), 'utf8')),
+          scheduleMatchup: JSON.parse(fs.readFileSync(path.join(dir, 'schedule-matchup.json'), 'utf8')),
+          news: JSON.parse(fs.readFileSync(path.join(dir, 'news.json'), 'utf8')),
+          reporters: JSON.parse(fs.readFileSync(path.join(dir, 'reporters.json'), 'utf8'))
+        };
+        const snapHtml = renderTrenchSnapshotCardHtml(appData);
+        assert.ok(snapHtml.includes('data-trench-snapshot="true"'), `${abbr}: Trench Snapshot card must render`);
+        assert.ok(snapHtml.includes('OL Sack Allow') && snapHtml.includes('DL Sack Rate'), `${abbr}: Trench Snapshot must include OL/DL sack-rate KPIs`);
+        assert.ok(snapHtml.includes(expectedPlayer), `${abbr}: Trench Snapshot OL core must include ${expectedPlayer}`);
+        if (abbr !== 'SF') {
+          assert.ok(!/\b49ers\b|Trent Williams/i.test(snapHtml), `${abbr}: Trench Snapshot must have 0 cross-team 49ers leaks`);
+        }
+
+        const filmViewHtml = renderNewsViewHtml({ appData, newsCategoryFilter: 'film', nowMs });
+        assert.ok(filmViewHtml.includes('data-trench-snapshot="true"'), `${abbr}: Film & Trench tab must include collapsible Trench Snapshot`);
+        const allViewHtml = renderNewsViewHtml({ appData, newsCategoryFilter: 'all', nowMs });
+        assert.ok(!allViewHtml.includes('data-trench-snapshot="true"'), `${abbr}: All tab must NOT show Trench Snapshot (keep All uncluttered)`);
       }
     } finally {
       setActiveTeamConfig('SF');

@@ -190,7 +190,8 @@ Compiled into `dist-nfl-teams/_worker.js` (rewriting `../src/` → `./src/`, whi
 | `/api/espn-depthchart` | `GET` | `caches.default` | Live ESPN depth-chart proxy for client reconciliation. |
 | `/api/nflverse-feed` | `GET` | `caches.default` | CORS-safe edge proxy & cache for nflverse weekly CSV/gzip feeds (`liveStatsService.js`). |
 | `/api/live-power-rankings` | `GET` | `caches.default` + KV `pr:ai:v1:*` | Aggregates live verified power rankings across 6 sources with Pool 2 self-healing extraction fallback. |
-| `/api/live-wire` | `GET` | `caches.default` (`60s`, 0 KV writes) | Team beat RSS, X embeds, and official feed aggregation. |
+| `/api/live-wire` | `GET` | `caches.default` (`10s/25s`, 0 KV writes) | Team beat RSS, X embeds, and official feed aggregation. |
+| `/api/film-wire` | `GET` | `caches.default` (`15m` shared league raw + `10m` per-team, 0 KV writes) | Shared all-32-team All-22 YouTube `UULF` & free National Film/Trench/EPA RSS/Substack aggregator (zero paywalls, zero betting spam, zero X rate-limit risk). |
 | `/api/expand-urls` | `POST` | `caches.default` | Safe `HEAD -> GET` unwrapping on 13-host allowlist + `utm_*` stripping. |
 | `/api/triage-wire` | `POST` | KV `triage:v1:<abbr>` + `caches.default` | Option A Hybrid Two-Lane Semantic Triage batch classifier (`Pool 2` Flash-Lite, content-hash deduplicated, roster-validated). |
 | `/api/gameday-inactives` | `GET` | `caches.default` (`120s`) + KV `inactives:ai:v1:<gameKey>` | `[T-90m, Final)` canonical Club RSS + RotoWire + ESPN Core Roster parser with Pool 2 AI fallback when `< 3` scratches. |

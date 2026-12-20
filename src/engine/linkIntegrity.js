@@ -999,11 +999,15 @@ export const LEAGUE_WIDE_FILM_ANALYTICS_HANDLES = new Set([
   'benjaminsolak',
   'minakimes',
   'brettkollmann',
-  'theqbschool'
+  'theqbschool',
+  'danpizzuta',
+  'billbarnwell',
+  'sheilkapadia',
+  'robertmays'
 ]);
 
 const LEAGUE_WIDE_ANALYTICS_CHART_METRIC_RE =
-  /\b(epa(?:\/play| per play)?|cpoe|dvoa|separation(?:\s+prevented)?|on[- ]ball\s+grade|coverage\s+efficiency|passer\s+rating(?:\s+allowed)?|yards\s*(?:\/|per)\s*(?:target|att|attempt|route|play)|yprr|adot|ryoe|pbwr|prwr|rswr|pressure\s+rate|pass[- ]rush\s+win\s+rate|pass[- ]block\s+win\s+rate|run[- ]block\s+win\s+rate|pff\s+grade|offensive\s+grade|defensive\s+grade|coverage\s+grade|rushing\s+grade|blocking\s+grade|success\s+rate|blitz\s+rate|man\s+vs\.?\s+zone|motion\s+rate|play[- ]action|explosive\s+play|dropbacks?|all\s+routes|min\.?\s+\d+\s+(?:snaps|targets|dropbacks|routes)|snap\s+share|percentile)\b/i;
+  /\b(epa(?:\/play| per play)?|cpoe|dvoa|separation(?:\s+prevented)?|on[- ]ball\s+grade|coverage\s+efficiency|passer\s+rating(?:\s+allowed)?|yards\s*(?:\/|per)\s*(?:target|att|attempt|route|play)|yprr|adot|ryoe|pbwr|prwr|rswr|pressure\s+rate|sack\s+rate|time\s+to\s+throw|air\s+yards|pass[- ]rush\s+win\s+rate|pass[- ]block\s+win\s+rate|run[- ]block\s+win\s+rate|pff\s+grad(?:e[sd]?|ing)|offensive\s+grade|defensive\s+grade|coverage\s+grade|rushing\s+grade|blocking\s+grade|success\s+rate|blitz\s+rate|man\s+vs\.?\s+zone|motion\s+rate|play[- ]action|explosive\s+play|dropbacks?|all\s+routes|trench(?:es)?|o[- ]?line|d[- ]?line|offensive\s+line|defensive\s+line|min\.?\s+\d+\s+(?:snaps|targets|dropbacks|routes)|snap\s+share|percentile)\b/i;
 
 const ANALYTICS_CHART_IMAGE_HOST_RE =
   /^https:\/\/(?:pbs\.twimg\.com\/media\/|cdn\.bsky\.app\/img\/)/i;

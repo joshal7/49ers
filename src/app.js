@@ -20,7 +20,7 @@ import {
   setCurrentNavigationContext
 } from './services/crossTeamLinkService.js';
 
-const RUNNING_APP_ASSET_VERSION = '272';
+const RUNNING_APP_ASSET_VERSION = '274';
 
 const ACTIVE_TEAM =
   typeof window !== 'undefined' && window.location
@@ -8384,32 +8384,104 @@ async function refreshLiveFeedsInBackground(forceFull = false, { forceFresh = fa
     let hasNewUpstreamData = false;
     const upstreamAnchorIso =
       state.appData.meta?._upstreamUpdatedAt || state.appData.meta?.updatedAt || '';
-    const fresherBundle = forceFull
-      ? await loadAll49ersData()
-      : await fetchFresherUpstreamData(upstreamAnchorIso);
+
+    const triggerQuietPaint = () => {
+      renderHeader();
+      const curTag = document.activeElement?.tagName;
+      const curTyping = curTag === 'INPUT' || curTag === 'TEXTAREA';
+      if (!curTyping && !hasActivelyPlayingInlineMedia() && !state.jobStatus?.active) {
+        requestBackgroundRender({
+          main: true,
+          sheet: Boolean(state.sheetMode),
+          preserveSheetScroll: true
+        });
+      }
+    };
+
+    // Wave 1 (Parallel Fast Core): Kick off ESPN live scores/health/opponent-health, Live Stats/Power Rankings,
+    // upstream JSON freshness check, and podcasts SIMULTANEOUSLY instead of serially blocking health/scores
+    // behind 6 slow podcast RSS feeds, GitHub Raw checks, and 7 news wire channels!
+    const bgGameCtx = resolveGameNewsContext(state.appData, Date.now());
+    const espnPromise = hydrateLiveEspnOverlay(state.appData, {
+      skipPostReconcile: false,
+      forceOfficialRefresh: Boolean(forceFull || forceFresh)
+    }).catch(() => false);
+    const upstreamPromise = (forceFull
+      ? loadAll49ersData()
+      : fetchFresherUpstreamData(upstreamAnchorIso)
+    ).catch(() => null);
+    const podsPromise = hydrateLive49ersPodcasts(state.appData).catch(() => false);
+    const wirePromise = hydrateLiveMultiSourceBeatWire(state.appData, {
+      isGameLive: is49ersGameLiveWindow(state.appData) || Boolean(bgGameCtx.postGameImmediate),
+      workerBaseUrl: state.prefs?.workerBaseUrl || '',
+      bypassCooldowns: Boolean(forceFull || forceFresh)
+    }).catch(() => ({ totalAdded: 0, gameDayChanged: false, bySource: null }));
+
+    const liveStatsAppDataRef = state.appData;
+    const statsPromise = hydrateLiveStatsAndRankingsOverlay(liveStatsAppDataRef, {
+      force: Boolean(forceFull),
+      workerBaseUrl: state.prefs?.workerBaseUrl || '',
+      standingsByAbbr: liveStatsAppDataRef?._liveStandingsMap || null,
+      prefs: state.prefs
+    })
+      .then(statsRes => {
+        if (!statsRes?.changed || state.appData !== liveStatsAppDataRef) return;
+        invalidateMonteCarloCaches();
+        persistLiveBootSnapshot(state.appData);
+        triggerQuietPaint();
+      })
+      .catch(() => {});
+
+    // Flush Wave 1A (Health, Opponent Health, Matchup, Records, Playoffs) IMMEDIATELY (~0.8-1.5s)
+    // without waiting 4-8s for podcasts, GitHub Raw, or all 7 beat wire channels!
+    const espnMutated = await espnPromise;
+    lastEspnOverlayPollMs = Date.now();
+    if (espnMutated) {
+      syncHealthDeltaSnapshots(state.appData);
+      pruneStalePlayoffOverrides(state.appData);
+      invalidateMonteCarloCaches();
+      persistLiveBootSnapshot(state.appData);
+      state.seasonState = evaluateSeasonState({
+        now: new Date(),
+        calendar: state.appData.meta?.calendar,
+        teamStatus: state.appData.meta?.teamStatus
+      });
+      triggerQuietPaint();
+
+      // If live ESPN overlay just detected kickoff while the user is on Gamecast, immediately upgrade Gamecast from `pre` -> `in`
+      if (
+        state.activeNavTab === 'season' &&
+        state.seasonSubTab === 'gamecast' &&
+        isActiveLiveGamePresent(state.appData)
+      ) {
+        const { gameId: liveGcId } = getActiveGamecastTarget();
+        const curGcModel = liveGcId ? state.gamecastModelsById.get(liveGcId) || getCachedGamecastModel(liveGcId) : null;
+        if (!curGcModel || curGcModel.isPre || !gamecastPollTimerId) {
+          ensureGamecastHydratedAndPolling({ forceRefresh: true });
+        }
+      }
+    }
+
+    // Wave 2: Settle upstream check, podcasts, and 7-channel beat wire
+    const [fresherBundle, podsMutated, wireResult] = await Promise.all([
+      upstreamPromise,
+      podsPromise,
+      wirePromise
+    ]);
 
     if (fresherBundle) {
       state.appData = mergeRuntimeStateIntoUpstreamBundle(state.appData, fresherBundle);
       hydrateCachedDailyMatchupIntel(state.appData);
       hydrateCachedDailyTopNewsBrief(state.appData);
       invalidateMonteCarloCaches();
+      // Re-apply live ESPN overlay onto the newly merged upstream bundle so fresher static files never regress live health/scores
+      await hydrateLiveEspnOverlay(state.appData, {
+        skipPostReconcile: false,
+        forceOfficialRefresh: false
+      }).catch(() => false);
       hasNewUpstreamData = true;
     }
 
-    const bgGameCtx = resolveGameNewsContext(state.appData, Date.now());
-    const [espnMutated, podsMutated] = await Promise.all([
-      hydrateLiveEspnOverlay(state.appData, {
-        skipPostReconcile: true,
-        forceOfficialRefresh: Boolean(forceFull || forceFresh)
-      }),
-      hydrateLive49ersPodcasts(state.appData)
-    ]);
-    lastEspnOverlayPollMs = Date.now();
-    const wireResult = await hydrateLiveMultiSourceBeatWire(state.appData, {
-      isGameLive: is49ersGameLiveWindow(state.appData) || Boolean(bgGameCtx.postGameImmediate),
-      workerBaseUrl: state.prefs?.workerBaseUrl || '',
-      bypassCooldowns: Boolean(forceFull || forceFresh)
-    });
     const addedLivePosts = Number(wireResult?.totalAdded || 0);
     const gameDayChanged = Boolean(wireResult?.gameDayChanged);
     state.lastWireSourceCounts = wireResult?.bySource || null;
@@ -8417,17 +8489,12 @@ async function refreshLiveFeedsInBackground(forceFull = false, { forceFresh = fa
     lastWirePollMs = Date.now();
     state.appData._awaitingInitialLiveWireSync = false;
     syncHealthDeltaSnapshots(state.appData);
-    if (espnMutated || addedLivePosts > 0 || hasNewUpstreamData) {
+    if (espnMutated || addedLivePosts > 0 || hasNewUpstreamData || gameDayChanged) {
       persistLiveBootSnapshot(state.appData);
     }
 
     const briefHydratedChanged = hydrateCachedDailyTopNewsBrief(state.appData);
-
-    if (espnMutated) {
-      pruneStalePlayoffOverrides(state.appData);
-      invalidateMonteCarloCaches();
-    }
-    if (addedLivePosts > 0 || espnMutated || podsMutated || briefHydratedChanged || gameDayChanged) {
+    if (addedLivePosts > 0 || podsMutated || briefHydratedChanged || gameDayChanged) {
       hasNewUpstreamData = true;
     }
 
@@ -8437,60 +8504,18 @@ async function refreshLiveFeedsInBackground(forceFull = false, { forceFresh = fa
       teamStatus: state.appData.meta?.teamStatus
     });
 
-    renderHeader();
-
-    const activeTag = document.activeElement?.tagName;
-    const isTyping = activeTag === 'INPUT' || activeTag === 'TEXTAREA';
-    const hasPlayingIframe = hasActivelyPlayingInlineMedia();
-
-    if (hasNewUpstreamData && !isTyping && !hasPlayingIframe && !state.jobStatus?.active) {
-      requestBackgroundRender({
-        main: true,
-        sheet: Boolean(state.sheetMode),
-        preserveSheetScroll: true
-      });
-    }
-    // If live ESPN overlay just detected kickoff while the user is on Gamecast, immediately upgrade Gamecast from `pre` -> `in`
-    if (
-      espnMutated &&
-      state.activeNavTab === 'season' &&
-      state.seasonSubTab === 'gamecast' &&
-      isActiveLiveGamePresent(state.appData)
-    ) {
-      const { gameId: liveGcId } = getActiveGamecastTarget();
-      const curGcModel = liveGcId ? state.gamecastModelsById.get(liveGcId) || getCachedGamecastModel(liveGcId) : null;
-      if (!curGcModel || curGcModel.isPre || !gamecastPollTimerId) {
-        ensureGamecastHydratedAndPolling({ forceRefresh: true });
-      }
+    if (hasNewUpstreamData) {
+      triggerQuietPaint();
+    } else {
+      renderHeader();
     }
 
     if (shouldTriggerDailyTopNewsBriefRefresh(state.appData, state.prefs)) {
       triggerDailyTopNewsBriefSync();
     }
 
-    // Non-blocking hourly + post-game (<1h) Live Stats, Snap Matrix, 32-Team Stats,
-    // Power Rankings & Official Stat-Correction recheck across all 32 NFL teams.
-    const liveStatsAppDataRef = state.appData;
-    hydrateLiveStatsAndRankingsOverlay(liveStatsAppDataRef, {
-      force: Boolean(forceFull),
-      workerBaseUrl: state.prefs?.workerBaseUrl || '',
-      standingsByAbbr: liveStatsAppDataRef?._liveStandingsMap || null,
-      prefs: state.prefs
-    })
-      .then(statsRes => {
-        if (!statsRes?.changed || state.appData !== liveStatsAppDataRef) return;
-        invalidateMonteCarloCaches();
-        const curActiveTag = document.activeElement?.tagName;
-        const curTyping = curActiveTag === 'INPUT' || curActiveTag === 'TEXTAREA';
-        if (!curTyping && !hasActivelyPlayingInlineMedia() && !state.jobStatus?.active) {
-          requestBackgroundRender({
-            main: true,
-            sheet: Boolean(state.sheetMode),
-            preserveSheetScroll: true
-          });
-        }
-      })
-      .catch(() => {});
+    // Ensure parallel live stats promise settles cleanly without blocking Wave 1/2 paints
+    void statsPromise;
 
     lastLiveCheckMs = Date.now();
   } catch {
