@@ -27,6 +27,7 @@ import {
   buildBalancedLeagueComparisonBlock,
   describeSpreadCalibration,
   getDisallowedFormerPlayers,
+  runConditionalFlashLiteGroundingGate,
   sanitizeHallucinatedRosterText
 } from '../engine/groundingValidator.js';
 import {
@@ -3776,6 +3777,64 @@ function collectOpponentRosterContext(umInput = null, appData = null) {
   return { opponentPlayers: names, opponentAbbr: oppAbbr };
 }
 
+function buildCompactGroundingContextPayload(appData = null, umInput = null) {
+  const rosterPlayers = Array.isArray(appData?.roster?.players) ? appData.roster.players : [];
+  const activeRosterNames = rosterPlayers
+    .filter(p => p?.name && (!p.rosterBucket || p.rosterBucket === 'active' || p.rosterBucket === 'ir'))
+    .slice(0, 85)
+    .map(p => (p.position ? { name: p.name, position: p.position } : p.name));
+  const departedPlayers = (Array.isArray(appData?.roster?.departedPlayers) ? appData.roster.departedPlayers : [])
+    .slice(0, 50)
+    .map(dp => (typeof dp === 'string' ? dp : dp?.name ? { name: dp.name, position: dp.position || '' } : null))
+    .filter(Boolean);
+  const oppCtx = collectOpponentRosterContext(umInput || appData?.scheduleMatchup?.upcomingMatchup, appData);
+  return {
+    activeRosterNames,
+    departedPlayers,
+    opponentRosterNames: oppCtx.opponentPlayers.slice(0, 70)
+  };
+}
+
+const DIRECT_FLASH_LITE_CASCADE = Object.freeze(['gemini-3.5-flash-lite', 'gemini-3.1-flash-lite']);
+
+async function invokeDirectFlashLiteJson({
+  apiBase,
+  key,
+  systemPrompt,
+  userPrompt,
+  responseSchema = null,
+  timeoutMs = 9000
+}) {
+  if (!apiBase || !key) return null;
+  for (const model of DIRECT_FLASH_LITE_CASCADE) {
+    const url = `${apiBase}/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(key)}`;
+    const payload = {
+      systemInstruction: { parts: [{ text: systemPrompt }] },
+      generationConfig: {
+        temperature: 0.05,
+        maxOutputTokens: 4096,
+        responseMimeType: 'application/json',
+        ...(responseSchema ? { responseSchema } : {})
+      },
+      contents: [{ role: 'user', parts: [{ text: userPrompt }] }]
+    };
+    try {
+      const res = await fetchPostJsonWithTimeout(url, payload, timeoutMs);
+      if (!res.ok) continue;
+      const data = await res.json().catch(() => null);
+      const rawText = (data?.candidates?.[0]?.content?.parts || [])
+        .filter(p => !p?.thought && typeof p?.text === 'string')
+        .map(p => p.text)
+        .join('')
+        .trim();
+      if (rawText) return { rawText, modelUsed: model };
+    } catch {
+      continue;
+    }
+  }
+  return null;
+}
+
 export function getPacificDateKey(nowMs = Date.now()) {
   try {
     return new Intl.DateTimeFormat('en-CA', {
@@ -4161,7 +4220,8 @@ export function parseAndSanitizeDailyMatchupIntel(rawTextOrObj, um = {}, rosterP
         team: activeTeam,
         departedPlayers: options?.departedPlayers || [],
         opponentPlayers: effectiveOppPlayers,
-        opponentAbbr: oppAbbr || oppCtx.opponentAbbr
+        opponentAbbr: oppAbbr || oppCtx.opponentAbbr,
+        approvedExternalNames: options?.approvedExternalNames || []
       }),
       options?.appData || null
     );
@@ -4378,7 +4438,8 @@ export async function refreshDailyMatchupIntelIfDue({
               datePt: todayPt,
               forceRefresh: Boolean(force),
               prompt: promptText,
-              systemPrompt
+              systemPrompt,
+              groundingContext: buildCompactGroundingContextPayload(appData, um)
             })
           },
           90000
@@ -4395,7 +4456,8 @@ export async function refreshDailyMatchupIntelIfDue({
             team: activeTeam,
             oppAbbr,
             departedPlayers,
-            appData
+            appData,
+            approvedExternalNames: json?.groundingAudit?.approvedExternalNames || []
           });
         } else {
           safeDeleteLocalKey(matchupAttemptKey);
@@ -4415,12 +4477,35 @@ export async function refreshDailyMatchupIntelIfDue({
           preferredThinkingLevel: 'XHIGH'
         });
         modelUsed = gen.modelUsed || modelUsed;
-        normalized = parseAndSanitizeDailyMatchupIntel(gen.text, um, rosterPlayers, {
+        const oppCtxDirectMatchup = collectOpponentRosterContext(um, appData);
+        const gateRes = await runConditionalFlashLiteGroundingGate({
+          kind: 'matchup_intel',
+          rawText: gen.text,
+          rosterPlayers,
           team: activeTeam,
-          oppAbbr,
           departedPlayers,
-          appData
+          opponentPlayers: oppCtxDirectMatchup.opponentPlayers,
+          opponentAbbr: oppAbbr || oppCtxDirectMatchup.opponentAbbr,
+          coaches: appData?.meta?.coaches,
+          invokeLiteModel: args =>
+            invokeDirectFlashLiteJson({
+              apiBase: conn.apiBase,
+              key: conn.key,
+              ...args
+            })
         });
+        normalized = parseAndSanitizeDailyMatchupIntel(
+          gateRes.ok && gateRes.rawText ? gateRes.rawText : gen.text,
+          um,
+          rosterPlayers,
+          {
+            team: activeTeam,
+            oppAbbr,
+            departedPlayers,
+            appData,
+            approvedExternalNames: gateRes.approvedExternalNames || []
+          }
+        );
       }
 
       if (!normalized) {
@@ -5626,7 +5711,8 @@ export function parseAndSanitizeDailyTopNewsBrief(
     team: activeTeamBrief,
     departedPlayers: appData?.roster?.departedPlayers || [],
     opponentPlayers: oppCtxBrief.opponentPlayers,
-    opponentAbbr: oppCtxBrief.opponentAbbr
+    opponentAbbr: oppCtxBrief.opponentAbbr,
+    approvedExternalNames: Array.isArray(meta?.approvedExternalNames) ? meta.approvedExternalNames : []
   };
   const isPostGameBrief = Boolean(
     meta?.isPostGame || /@postgame-wk\d+/i.test(String(meta?.cycleKey || ''))
@@ -7415,7 +7501,8 @@ export async function hydrateDailyTopNewsBriefFromSharedKv({
               : undefined,
           generatedAt: kvJson.generatedAt || kvJson.data?.generatedAt || new Date(nowMs).toISOString(),
           modelUsed: kvJson.modelUsed || kvJson.data?.modelUsed || PRIMARY_GEMINI_REASONING_MODEL,
-          source: 'live-gemini-daily'
+          source: 'live-gemini-daily',
+          approvedExternalNames: kvJson.groundingAudit?.approvedExternalNames || []
         }
       );
 
@@ -7677,7 +7764,8 @@ export async function refreshDailyTopNewsBriefIfDue({
                 gameWeek: cycleState.targetGame ? Number(cycleState.targetGame.week) : undefined,
                 generatedAt: kvJson.generatedAt || new Date(nowMs).toISOString(),
                 modelUsed: kvJson.modelUsed || PRIMARY_GEMINI_REASONING_MODEL,
-                source: 'live-gemini-daily'
+                source: 'live-gemini-daily',
+                approvedExternalNames: kvJson.groundingAudit?.approvedExternalNames || []
               }
             );
             if (fromKv && !isDailyBriefStaleForLiveState(fromKv, appData, nowMs)) {
@@ -7754,7 +7842,8 @@ export async function refreshDailyTopNewsBriefIfDue({
                 cycleKey: workerCycleKey,
                 forceRefresh: Boolean(force || staleKvInvalidated),
                 prompt: promptText,
-                systemPrompt
+                systemPrompt,
+                groundingContext: buildCompactGroundingContextPayload(appData)
               })
             },
             55000
@@ -7773,7 +7862,8 @@ export async function refreshDailyTopNewsBriefIfDue({
                 gameWeek: cycleState.targetGame ? Number(cycleState.targetGame.week) : undefined,
                 generatedAt: json?.generatedAt || generatedAt,
                 modelUsed,
-                source: 'live-gemini-daily'
+                source: 'live-gemini-daily',
+                approvedExternalNames: json?.groundingAudit?.approvedExternalNames || []
               }
             );
             // Never persist a Worker `cached: true` brief back into localStorage if it still fails live-state freshness
@@ -7809,14 +7899,32 @@ export async function refreshDailyTopNewsBriefIfDue({
           preferredThinkingLevel: 'XHIGH'
         });
         modelUsed = gen.modelUsed || modelUsed;
-        rawSynthesizedText = String(gen.text || '');
-        normalized = parseAndSanitizeDailyTopNewsBrief(gen.text, sourceCandidates, appData, {
+        const oppCtxBriefDirect = collectOpponentRosterContext(appData?.scheduleMatchup?.upcomingMatchup, appData);
+        const briefGateRes = await runConditionalFlashLiteGroundingGate({
+          kind: 'daily_news_brief',
+          rawText: gen.text,
+          rosterPlayers: appData?.roster?.players || [],
+          team: activeTeam,
+          departedPlayers: appData?.roster?.departedPlayers || [],
+          opponentPlayers: oppCtxBriefDirect.opponentPlayers,
+          opponentAbbr: briefOppAbbr || oppCtxBriefDirect.opponentAbbr,
+          coaches: appData?.meta?.coaches,
+          invokeLiteModel: args =>
+            invokeDirectFlashLiteJson({
+              apiBase: conn.apiBase,
+              key: effectiveKey,
+              ...args
+            })
+        });
+        rawSynthesizedText = String(briefGateRes.ok && briefGateRes.rawText ? briefGateRes.rawText : gen.text || '');
+        normalized = parseAndSanitizeDailyTopNewsBrief(rawSynthesizedText, sourceCandidates, appData, {
           cycleKey: activeCycle,
           isPostGame: cycleState.isPostGameCycle,
           gameWeek: cycleState.targetGame ? Number(cycleState.targetGame.week) : undefined,
           generatedAt,
           modelUsed,
-          source: 'live-gemini-daily'
+          source: 'live-gemini-daily',
+          approvedExternalNames: briefGateRes.approvedExternalNames || []
         });
 
         // Seed Shared Worker KV if `baseUrl` is set so other devices immediately adopt the identical brief

@@ -112,6 +112,11 @@ export function validateNoHallucinatedRosterClaims(text = '', rosterPlayers = []
       .map(p => normPlayerKey(typeof p === 'string' ? p : p?.name || p?.player))
       .filter(Boolean)
   );
+  const approvedExternalSet = new Set(
+    (Array.isArray(options?.approvedExternalNames) ? options.approvedExternalNames : [])
+      .map(n => normPlayerKey(typeof n === 'string' ? n : n?.name))
+      .filter(Boolean)
+  );
   const violations = [];
   const violationSpans = [];
   const seenViolations = new Set();
@@ -197,6 +202,10 @@ export function validateNoHallucinatedRosterClaims(text = '', rosterPlayers = []
     const escaped = formerName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/['’]/g, "['’]?");
     const re = new RegExp(`\\b${escaped}\\b`, 'gi');
     const isConfirmedOpponentPlayer = !formerCoachSet.has(formerName) && opponentSet.has(normPlayerKey(formerName));
+    const isFlashLiteApprovedExternal =
+      !formerCoachSet.has(formerName) &&
+      formerName !== 'Bryce Huff' &&
+      approvedExternalSet.has(normPlayerKey(formerName));
     let match;
     while ((match = re.exec(hay)) !== null) {
       const matchStart = match.index;
@@ -227,13 +236,14 @@ export function validateNoHallucinatedRosterClaims(text = '', rosterPlayers = []
         directExternalAbbrPrefixRe.test(immediatePrefix) || directExternalAbbrParenSuffixRe.test(immediateSuffix);
       const hasActiveOwnAttr =
         activeOwnImmediatePrefixWordRe.test(immediatePrefix) || activeOwnImmediatePrefixAbbrRe.test(immediatePrefix);
-      const isAllowed = isConfirmedOpponentPlayer
-        ? !hasActiveOwnAttr || historicalOrExternalContextRe.test(windowSlice)
-        : formerName === 'Bryce Huff'
-          ? strictDisallowedOnlyRe.test(windowSlice) || hasExternalAbbrAttr
-          : historicalOrExternalContextRe.test(windowSlice) ||
-            directExternalClubAttrRe.test(tightSlice) ||
-            hasExternalAbbrAttr;
+      const isAllowed =
+        isConfirmedOpponentPlayer || isFlashLiteApprovedExternal
+          ? !hasActiveOwnAttr || historicalOrExternalContextRe.test(windowSlice)
+          : formerName === 'Bryce Huff'
+            ? strictDisallowedOnlyRe.test(windowSlice) || hasExternalAbbrAttr
+            : historicalOrExternalContextRe.test(windowSlice) ||
+              directExternalClubAttrRe.test(tightSlice) ||
+              hasExternalAbbrAttr;
       if (!isAllowed) {
         if (!seenViolations.has(formerName)) {
           seenViolations.add(formerName);
@@ -332,7 +342,8 @@ export function sanitizeHallucinatedRosterText(text = '', rosterPlayers = [], op
     team,
     departedPlayers: options?.departedPlayers,
     opponentPlayers: options?.opponentPlayers,
-    opponentAbbr: options?.opponentAbbr
+    opponentAbbr: options?.opponentAbbr,
+    approvedExternalNames: options?.approvedExternalNames
   });
   if (check.valid || !Array.isArray(check.violationSpans) || check.violationSpans.length === 0) {
     return out;
@@ -383,6 +394,440 @@ export function sanitizeHallucinatedRosterText(text = '', rosterPlayers = [], op
     lastStart = span.start;
   }
   return out;
+}
+
+/* ==========================================================================
+   Conditional Flash-Lite Grounding Gate (Option 1 — Zero-Cost on Clean Runs)
+   ========================================================================== */
+
+export const GROUNDING_GATE_RESPONSE_SCHEMA = Object.freeze({
+  type: 'OBJECT',
+  properties: {
+    hasRealHallucination: { type: 'BOOLEAN' },
+    verdicts: {
+      type: 'ARRAY',
+      items: {
+        type: 'OBJECT',
+        properties: {
+          name: { type: 'STRING' },
+          isValidExternalOrHistorical: { type: 'BOOLEAN' },
+          reason: { type: 'STRING' }
+        },
+        required: ['name', 'isValidExternalOrHistorical']
+      }
+    },
+    repairedText: { type: 'STRING' }
+  },
+  required: ['hasRealHallucination', 'verdicts']
+});
+
+function extractFirstJsonObjectSafe(raw = '') {
+  if (raw && typeof raw === 'object' && !Array.isArray(raw)) return raw;
+  const s = String(raw || '').trim();
+  if (!s) return null;
+  const stripped = s
+    .replace(/^```(?:json)?\s*/i, '')
+    .replace(/\s*```$/i, '')
+    .trim();
+  try {
+    const direct = JSON.parse(stripped);
+    if (direct && typeof direct === 'object' && !Array.isArray(direct)) return direct;
+  } catch {}
+  const start = stripped.indexOf('{');
+  if (start < 0) return null;
+  let depth = 0;
+  let inStr = false;
+  let escaped = false;
+  for (let i = start; i < stripped.length; i++) {
+    const ch = stripped[i];
+    if (inStr) {
+      if (escaped) escaped = false;
+      else if (ch === '\\') escaped = true;
+      else if (ch === '"') inStr = false;
+      continue;
+    }
+    if (ch === '"') {
+      inStr = true;
+    } else if (ch === '{') {
+      depth += 1;
+    } else if (ch === '}') {
+      depth -= 1;
+      if (depth === 0) {
+        try {
+          const parsed = JSON.parse(stripped.slice(start, i + 1));
+          if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) return parsed;
+        } catch {
+          return null;
+        }
+      }
+    }
+  }
+  return null;
+}
+
+/**
+ * Fast deterministic trigger (`<0.5ms`, `0` API calls): determines whether a generated
+ * Matchup Intel or Daily Top-News Brief contains any suspected former/departed player or coach
+ * mentions that warrant invoking the Conditional Flash-Lite Grounding Gate.
+ */
+export function evaluateGroundingGateNeed(rawText = '', rosterPlayers = [], options = {}) {
+  const hay = String(rawText || '').trim();
+  if (!hay) return { needed: false, violations: [], check: { valid: true, ok: true, violations: [], violationSpans: [] } };
+  const check = validateNoHallucinatedRosterClaims(hay, rosterPlayers, options);
+  return {
+    needed: !check.valid && check.violations.length > 0,
+    violations: check.violations,
+    check
+  };
+}
+
+/**
+ * Builds the closed-book Flash-Lite prompt to verify whether flagged departed/former names are
+ * legitimate external/opponent/historical mentions or genuine roster hallucinations, and cleanly
+ * repair ONLY genuine hallucinations while preserving exact JSON schema & citations.
+ */
+export function buildFlashLiteGroundingGatePrompt({
+  kind = 'matchup_intel',
+  rawText = '',
+  flaggedNames = [],
+  team = null,
+  rosterPlayers = [],
+  opponentPlayers = [],
+  opponentAbbr = '',
+  coaches = null
+} = {}) {
+  const activeTeam = resolveTeamConfig(team || getActiveTeamConfig());
+  const teamCoaches = getTeamCoaches(activeTeam, coaches);
+  const activeNames = (Array.isArray(rosterPlayers) ? rosterPlayers : [])
+    .filter(p => !p || typeof p === 'string' || !p.rosterBucket || p.rosterBucket === 'active' || p.rosterBucket === 'ir')
+    .map(p => (typeof p === 'string' ? p.trim() : p?.position ? `${p.name} (${p.position})` : String(p?.name || '').trim()))
+    .filter(Boolean)
+    .slice(0, 75);
+  const oppNames = (Array.isArray(opponentPlayers) ? opponentPlayers : [])
+    .map(p => (typeof p === 'string' ? p.trim() : String(p?.name || p?.player || '').trim()))
+    .filter(Boolean)
+    .slice(0, 65);
+  const oppLabel = String(opponentAbbr || '').toUpperCase().trim() || 'Opponent';
+
+  const systemPrompt = [
+    'You are a strict NFL Roster Grounding Verifier & Repair Gate.',
+    'Return ONLY valid JSON matching the required response schema.',
+    'RULES:',
+    `1. Inspect how each FLAGGED NAME is used in the ${kind === 'daily_news_brief' ? 'Daily Top-News Brief' : 'Matchup Intel'} JSON.`,
+    `2. Set isValidExternalOrHistorical=true ONLY if the text accurately treats that person as a player/coach on another NFL team (including ${oppLabel}), a former/departed player, dead-cap/historical context, or an external trade target.`,
+    `3. Set isValidExternalOrHistorical=false if the text falsely presents that person as a current active player or coach of ${activeTeam.fullName}.`,
+    '4. Set hasRealHallucination=true if ANY flagged name has isValidExternalOrHistorical=false; otherwise set hasRealHallucination=false.',
+    '5. When hasRealHallucination=false, set repairedText="" (empty string).',
+    `6. When hasRealHallucination=true, set repairedText to the COMPLETE repaired JSON string preserving the EXACT JSON keys, array structure, markdown [Label](https://...) citations, and valid external/opponent mentions — rewriting ONLY the hallucinated claim(s) to use verified active ${activeTeam.fullName} players/coaches from the provided roster.`
+  ].join('\n');
+
+  const userPrompt = [
+    `ACTIVE TEAM: ${activeTeam.fullName} (${activeTeam.abbr})`,
+    `CURRENT ${activeTeam.abbr} COACHING STAFF: HC ${teamCoaches.hc}, OC ${teamCoaches.oc}, DC ${teamCoaches.dc}`,
+    activeNames.length > 0 ? `VERIFIED ACTIVE/IR ${activeTeam.abbr} ROSTER: ${activeNames.join(', ')}` : '',
+    oppNames.length > 0 ? `VERIFIED ${oppLabel} OPPONENT ROSTER: ${oppNames.join(', ')}` : '',
+    `FLAGGED NAMES (confirmed NOT on ${activeTeam.abbr}'s current roster/staff): ${(flaggedNames || []).join(', ')}`,
+    '',
+    'GENERATED JSON TO AUDIT:',
+    String(rawText || '').slice(0, 14000)
+  ]
+    .filter(Boolean)
+    .join('\n');
+
+  return { systemPrompt, userPrompt };
+}
+
+function validateRepairedStructureParity(kind, originalRawText, repairedText) {
+  const origObj = extractFirstJsonObjectSafe(originalRawText);
+  const repObj = extractFirstJsonObjectSafe(repairedText);
+  if (!repObj) return { valid: false, reason: 'invalid_repaired_json' };
+
+  if (kind === 'matchup_intel') {
+    const cm = repObj.coachingMatchup;
+    const km = repObj.keyMatchupsMatrix;
+    if (
+      !cm ||
+      typeof cm !== 'object' ||
+      typeof cm.headline !== 'string' ||
+      cm.headline.trim().length < 8 ||
+      typeof cm.summary !== 'string' ||
+      cm.summary.trim().length < 50 ||
+      !Array.isArray(cm.bullets) ||
+      cm.bullets.length < 3
+    ) {
+      return { valid: false, reason: 'matchup_coaching_schema_broken' };
+    }
+    if (!Array.isArray(km) || km.length < 4) {
+      return { valid: false, reason: 'matchup_matrix_schema_broken' };
+    }
+    const validCards = km.filter(
+      item =>
+        item &&
+        typeof item === 'object' &&
+        typeof item.unitMatchup === 'string' &&
+        item.unitMatchup.trim().length >= 5 &&
+        typeof item.tacticalDetail === 'string' &&
+        item.tacticalDetail.trim().length >= 35
+    );
+    if (validCards.length < 4) {
+      return { valid: false, reason: 'matchup_cards_incomplete' };
+    }
+    return { valid: true, parsedObj: repObj };
+  }
+
+  if (kind === 'daily_news_brief') {
+    if (
+      typeof repObj.headline !== 'string' ||
+      repObj.headline.trim().length < 8 ||
+      !Array.isArray(repObj.bullets) ||
+      repObj.bullets.length < 3
+    ) {
+      return { valid: false, reason: 'brief_schema_broken' };
+    }
+    // Protect verified citation density: never let a repair strip most links/citations
+    const countCites = s =>
+      (String(s || '').match(/https?:\/\/[^\s)"'\]]+|\[S\d{1,2}\]/gi) || []).length;
+    const origCites = countCites(origObj ? JSON.stringify(origObj) : originalRawText);
+    const repCites = countCites(JSON.stringify(repObj));
+    if (origCites >= 4 && repCites < Math.ceil(origCites * 0.5)) {
+      return { valid: false, reason: 'brief_citations_dropped' };
+    }
+    return { valid: true, parsedObj: repObj };
+  }
+
+  return { valid: true, parsedObj: repObj };
+}
+
+/**
+ * Strictly validates Flash-Lite's Grounding Gate response against deterministic invariants:
+ * - Former 49ers coaches can NEVER be blindly approved via Flash-Lite.
+ * - Explicit active-own-team attributions ("49ers LT Jaylon Moore") remain hard-blocked even if approved.
+ * - Repaired JSON must pass full structural schema & citation parity + zero remaining hallucinations.
+ */
+export function evaluateFlashLiteGroundingGateResponse(
+  rawGateResponse,
+  {
+    originalRawText = '',
+    kind = 'matchup_intel',
+    flaggedNames = [],
+    rosterPlayers = [],
+    team = null,
+    departedPlayers = [],
+    opponentPlayers = [],
+    opponentAbbr = ''
+  } = {}
+) {
+  const parsed = extractFirstJsonObjectSafe(rawGateResponse);
+  if (!parsed || typeof parsed.hasRealHallucination !== 'boolean' || !Array.isArray(parsed.verdicts)) {
+    return { ok: false, action: 'fallback', rawText: originalRawText, approvedExternalNames: [], repaired: false, reason: 'invalid_gate_response' };
+  }
+
+  const activeTeam = resolveTeamConfig(team || getActiveTeamConfig());
+  const coachSet = activeTeam.abbr === 'SF' ? new Set(KNOWN_FORMER_49ERS_COACHES.map(normPlayerKey)) : new Set();
+  const flaggedKeyMap = new Map(
+    (Array.isArray(flaggedNames) ? flaggedNames : []).map(n => [normPlayerKey(n), n])
+  );
+
+  const approvedExternalNames = [];
+  const seenApproved = new Set();
+  for (const v of parsed.verdicts) {
+    if (!v || !v.isValidExternalOrHistorical || !v.name) continue;
+    const nk = normPlayerKey(v.name);
+    if (!nk || seenApproved.has(nk)) continue;
+    if (coachSet.has(nk) || nk === normPlayerKey('Bryce Huff')) continue;
+    const canonical = flaggedKeyMap.get(nk) || String(v.name).trim();
+    seenApproved.add(nk);
+    approvedExternalNames.push(canonical);
+  }
+
+  const recheckOpts = {
+    team: activeTeam,
+    departedPlayers,
+    opponentPlayers,
+    opponentAbbr,
+    approvedExternalNames
+  };
+
+  if (!parsed.hasRealHallucination) {
+    // Re-check with our hard active-own-team guard: if Flash-Lite mistakenly approved "49ers LT Jaylon Moore"
+    // or a former coach, `recheck.valid` will STILL be false and we reject the false approval!
+    const recheck = validateNoHallucinatedRosterClaims(originalRawText, rosterPlayers, recheckOpts);
+    if (recheck.valid) {
+      return {
+        ok: true,
+        action: 'approved',
+        rawText: originalRawText,
+        approvedExternalNames,
+        repaired: false,
+        reason: 'verified_external_or_historical'
+      };
+    }
+    return {
+      ok: false,
+      action: 'fallback',
+      rawText: originalRawText,
+      approvedExternalNames,
+      repaired: false,
+      reason: `hard_guard_blocked_approval:${recheck.violations.join(',')}`
+    };
+  }
+
+  // Case 2: Flash-Lite confirmed a genuine hallucination and supplied `repairedText`
+  const repairedRaw = String(parsed.repairedText || '').trim();
+  if (!repairedRaw) {
+    return {
+      ok: false,
+      action: 'fallback',
+      rawText: originalRawText,
+      approvedExternalNames,
+      repaired: false,
+      reason: 'missing_repaired_text'
+    };
+  }
+
+  const parity = validateRepairedStructureParity(kind, originalRawText, repairedRaw);
+  if (!parity.valid) {
+    return {
+      ok: false,
+      action: 'fallback',
+      rawText: originalRawText,
+      approvedExternalNames,
+      repaired: false,
+      reason: parity.reason
+    };
+  }
+
+  const normalizedRepairedJson = JSON.stringify(parity.parsedObj);
+  const repairedCheck = validateNoHallucinatedRosterClaims(normalizedRepairedJson, rosterPlayers, recheckOpts);
+  if (!repairedCheck.valid) {
+    return {
+      ok: false,
+      action: 'fallback',
+      rawText: originalRawText,
+      approvedExternalNames,
+      repaired: false,
+      reason: `repair_still_has_violations:${repairedCheck.violations.join(',')}`
+    };
+  }
+
+  return {
+    ok: true,
+    action: 'repaired',
+    rawText: normalizedRepairedJson,
+    approvedExternalNames,
+    repaired: true,
+    reason: 'flash_lite_repaired'
+  };
+}
+
+/**
+ * End-to-end Conditional Flash-Lite Grounding Gate (Option 1):
+ *  1. Runs fast deterministic check (`<0.5ms`). If clean -> 0 API calls, returns immediately.
+ *  2. Only when flagged, invokes Pool 2 Flash-Lite via `invokeLiteModel` to distinguish valid
+ *     external/historical mentions from real hallucinations and cleanly repair real hallucinations.
+ *  3. Fails safe back to deterministic sanitization if Flash-Lite is unavailable, times out,
+ *     or fails structural/hard-guard post-checks.
+ */
+export async function runConditionalFlashLiteGroundingGate({
+  kind = 'matchup_intel',
+  rawText = '',
+  rosterPlayers = [],
+  team = null,
+  departedPlayers = [],
+  opponentPlayers = [],
+  opponentAbbr = '',
+  coaches = null,
+  invokeLiteModel = null
+} = {}) {
+  const trigger = evaluateGroundingGateNeed(rawText, rosterPlayers, {
+    team,
+    departedPlayers,
+    opponentPlayers,
+    opponentAbbr
+  });
+  if (!trigger.needed) {
+    return {
+      triggered: false,
+      ok: true,
+      action: 'clean',
+      rawText,
+      approvedExternalNames: [],
+      repaired: false,
+      flaggedNames: []
+    };
+  }
+  if (typeof invokeLiteModel !== 'function') {
+    return {
+      triggered: true,
+      ok: false,
+      action: 'fallback',
+      rawText,
+      approvedExternalNames: [],
+      repaired: false,
+      flaggedNames: trigger.violations,
+      reason: 'no_lite_invoker'
+    };
+  }
+
+  const { systemPrompt, userPrompt } = buildFlashLiteGroundingGatePrompt({
+    kind,
+    rawText,
+    flaggedNames: trigger.violations,
+    team,
+    rosterPlayers,
+    opponentPlayers,
+    opponentAbbr,
+    coaches
+  });
+
+  try {
+    const liteRes = await invokeLiteModel({
+      systemPrompt,
+      userPrompt,
+      responseSchema: GROUNDING_GATE_RESPONSE_SCHEMA
+    });
+    const rawGateOut =
+      typeof liteRes === 'string' ? liteRes : liteRes?.rawText || liteRes?.text || liteRes?.json || '';
+    if (!rawGateOut) {
+      return {
+        triggered: true,
+        ok: false,
+        action: 'fallback',
+        rawText,
+        approvedExternalNames: [],
+        repaired: false,
+        flaggedNames: trigger.violations,
+        reason: 'empty_lite_response'
+      };
+    }
+    const evaluated = evaluateFlashLiteGroundingGateResponse(rawGateOut, {
+      originalRawText: rawText,
+      kind,
+      flaggedNames: trigger.violations,
+      rosterPlayers,
+      team,
+      departedPlayers,
+      opponentPlayers,
+      opponentAbbr
+    });
+    return {
+      triggered: true,
+      flaggedNames: trigger.violations,
+      modelUsed: typeof liteRes === 'object' ? liteRes?.modelUsed || null : null,
+      ...evaluated
+    };
+  } catch (err) {
+    return {
+      triggered: true,
+      ok: false,
+      action: 'fallback',
+      rawText,
+      approvedExternalNames: [],
+      repaired: false,
+      flaggedNames: trigger.violations,
+      reason: `lite_invoke_error:${err?.message || String(err)}`
+    };
+  }
 }
 
 /**

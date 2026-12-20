@@ -95,6 +95,7 @@ import {
   stripHtmlAndDecodeEntities
 } from '../src/engine/linkIntegrity.js';
 import { extractXEntityInlineLinks } from '../src/engine/breakingClassifier.js';
+import { runConditionalFlashLiteGroundingGate } from '../src/engine/groundingValidator.js';
 import { formatVideoDurationDisplay } from '../src/engine/digestExperienceEngine.js';
 import {
   NFL_TEAM_OFFICIAL_RSS_URLS,
@@ -958,6 +959,59 @@ export function shouldAdvanceLatestBriefPointer(existingLatest = null, incoming 
  *   drop (~13:00 local on the final practice day: Fri for Sun games, Wed for Thu games,
  *   Sat for Mon games, Thu for Fri/Sat games, Tue for Wed games, Mon for Tue games).
  */
+async function runWorkerConditionalGroundingGate(env, { kind, rawText, team, oppAbbr, body }) {
+  const ctx = body?.groundingContext && typeof body.groundingContext === 'object' ? body.groundingContext : {};
+  const rosterPlayers = Array.isArray(ctx.activeRosterNames)
+    ? ctx.activeRosterNames.slice(0, 90).map(entry =>
+        typeof entry === 'string'
+          ? { name: entry, rosterBucket: 'active' }
+          : { name: String(entry?.name || ''), position: String(entry?.position || ''), rosterBucket: 'active' }
+      ).filter(p => p.name)
+    : [];
+  const departedPlayers = Array.isArray(ctx.departedPlayers) ? ctx.departedPlayers.slice(0, 60) : [];
+  const opponentPlayers = Array.isArray(ctx.opponentRosterNames) ? ctx.opponentRosterNames.slice(0, 75) : [];
+
+  const gate = await runConditionalFlashLiteGroundingGate({
+    kind,
+    rawText,
+    rosterPlayers,
+    team,
+    departedPlayers,
+    opponentPlayers,
+    opponentAbbr: oppAbbr,
+    invokeLiteModel: async ({ systemPrompt, userPrompt, responseSchema }) => {
+      const res = await callGeminiSinglePass(env, {
+        systemPrompt,
+        userPrompt,
+        thinkingLevel: 'OFF',
+        jsonMode: true,
+        responseSchema,
+        useGoogleSearch: false,
+        pool: 'lite',
+        team,
+        maxOutputTokens: 4096,
+        temperature: 0.05
+      });
+      return res.ok ? { rawText: res.rawText, modelUsed: res.modelUsed } : null;
+    }
+  });
+
+  const groundingAudit = gate.triggered
+    ? {
+        verifiedBy: 'flash-lite',
+        action: gate.action,
+        repaired: Boolean(gate.repaired),
+        approvedExternalNames: Array.isArray(gate.approvedExternalNames) ? gate.approvedExternalNames : [],
+        ...(gate.modelUsed ? { modelUsed: gate.modelUsed } : {})
+      }
+    : { verifiedBy: 'deterministic', action: 'clean', repaired: false, approvedExternalNames: [] };
+
+  return {
+    rawText: gate.ok && gate.rawText ? gate.rawText : rawText,
+    groundingAudit
+  };
+}
+
 export function resolveMatchupIntelSlot(team = null, datePt = '', nowMs = Date.now(), kickoffIso = '') {
   if (String(team?.abbr || '').toUpperCase() === 'SF') {
     return String(datePt || new Date(nowMs).toISOString().slice(0, 10)).replace(/[^0-9-]/g, '');
@@ -3771,6 +3825,13 @@ export default {
             team
           });
           if (!gen.ok) return jsonResp({ error: gen.error }, gen.status || 502, cors, noStoreHeaders);
+          const gatedBrief = await runWorkerConditionalGroundingGate(env, {
+            kind: 'daily_news_brief',
+            rawText: gen.rawText,
+            team,
+            oppAbbr,
+            body
+          });
           const payloadOut = {
             teamAbbr: team.abbr,
             ...(oppAbbr ? { oppAbbr } : {}),
@@ -3779,9 +3840,10 @@ export default {
             thinkingLevel: gen.thinkingLevelUsed,
             grounded: Boolean(gen.grounded),
             generatedAt: new Date().toISOString(),
-            rawText: gen.rawText
+            rawText: gatedBrief.rawText,
+            groundingAudit: gatedBrief.groundingAudit
           };
-          if (isCacheableStructuredIntel(gen.rawText, team, oppAbbr, { checkOpponentCoach: false })) {
+          if (isCacheableStructuredIntel(gatedBrief.rawText, team, oppAbbr, { checkOpponentCoach: false })) {
             const serializedOut = JSON.stringify(payloadOut);
             const existingLatestGen = await env.SHARED_CACHE?.get(latestKvKey, 'json').catch(() => null);
             const shouldPromoteGenLatest = shouldAdvanceLatestBriefPointer(existingLatestGen, payloadOut);
@@ -3850,6 +3912,13 @@ export default {
           team
         });
         if (!gen.ok) return jsonResp({ error: gen.error }, gen.status || 502, cors);
+        const gatedMatchup = await runWorkerConditionalGroundingGate(env, {
+          kind: 'matchup_intel',
+          rawText: gen.rawText,
+          team,
+          oppAbbr,
+          body
+        });
         const out = {
           teamAbbr: team.abbr,
           datePt,
@@ -3861,9 +3930,10 @@ export default {
           thinkingLevel: gen.thinkingLevelUsed,
           grounded: Boolean(gen.grounded),
           generatedAt: new Date().toISOString(),
-          rawText: gen.rawText
+          rawText: gatedMatchup.rawText,
+          groundingAudit: gatedMatchup.groundingAudit
         };
-        if (isCacheableStructuredIntel(gen.rawText, team, oppAbbr)) {
+        if (isCacheableStructuredIntel(gatedMatchup.rawText, team, oppAbbr)) {
           await env.SHARED_CACHE?.put(kvKey, JSON.stringify(out), { expirationTtl: cacheTtlSec });
         }
         return jsonResp({ cached: false, ...out }, 200, cors);
