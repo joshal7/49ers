@@ -20,7 +20,7 @@ import {
   setCurrentNavigationContext
 } from './services/crossTeamLinkService.js';
 
-const RUNNING_APP_ASSET_VERSION = '263';
+const RUNNING_APP_ASSET_VERSION = '264';
 
 const ACTIVE_TEAM =
   typeof window !== 'undefined' && window.location
@@ -619,23 +619,28 @@ const state = {
 
 let audioController = null;
 const inMemorySharedVoiceKeys = new Map();
-let cachedMonteCarloKey = '';
-let cachedMonteCarloResult = null;
+const monteCarloResultCache = new Map(); // 32-entry LRU cache for primary 10k scenario sims
 let cachedOtherConfBaselineKey = '';
-let cachedOtherConfMcKey = '';
-let cachedOtherConfMcResult = null;
 let cachedOtherConfBaselineResult = null;
+const otherConfMcResultCache = new Map(); // 32-entry LRU cache for opposite-conference 10k sims
 const dynamicRootingCache = new Map();
 let activeDynamicRootingJob = null; // { cacheKey, token, rows, pending }
 let dynamicRootingRunSeq = 0;
 
+function setLruCacheEntry(map, key, value, maxSize = 32) {
+  if (map.has(key)) map.delete(key);
+  else if (map.size >= maxSize) {
+    const oldest = map.keys().next().value;
+    if (oldest !== undefined) map.delete(oldest);
+  }
+  map.set(key, value);
+}
+
 function invalidateMonteCarloCaches() {
-  cachedMonteCarloKey = '';
-  cachedMonteCarloResult = null;
+  monteCarloResultCache.clear();
   cachedOtherConfBaselineKey = '';
-  cachedOtherConfMcKey = '';
-  cachedOtherConfMcResult = null;
   cachedOtherConfBaselineResult = null;
+  otherConfMcResultCache.clear();
   dynamicRootingCache.clear();
   dynamicRootingRunSeq++;
   activeDynamicRootingJob = null;
@@ -1548,7 +1553,17 @@ function getPlayoffSimCacheFingerprint() {
   const activeRating = (inputs?.conferenceTeams || inputs?.nfcTeams || []).find(
     t => String(t?.abbr || '').toUpperCase() === String(ACTIVE_TEAM.abbr || '').toUpperCase()
   )?.powerRating ?? '';
-  return `${ACTIVE_TEAM.abbr}|${simStamp}|${activeRating}|${(inputs?.completedGames || []).length}|${(inputs?.remainingGames || []).length}`;
+  const rem = inputs?.remainingGames || [];
+  let liveAndSpreadSig = '';
+  for (let i = 0; i < rem.length; i++) {
+    const g = rem[i];
+    if (g?.liveHomeWinProb != null) {
+      liveAndSpreadSig += `L${g.id}:${Math.round(Number(g.liveHomeWinProb) * 100)}`;
+    } else if (g?.spreadLine != null) {
+      liveAndSpreadSig += `S${g.id}:${g.spreadLine}`;
+    }
+  }
+  return `${ACTIVE_TEAM.abbr}|${simStamp}|${activeRating}|${(inputs?.completedGames || []).length}|${rem.length}|${liveAndSpreadSig}`;
 }
 
 function getMonteCarloResult() {
@@ -1563,11 +1578,12 @@ function getMonteCarloResult() {
   }
   const canonicalOverrides = JSON.stringify(overrideKeys.sort().map(k => [k, overrides[k]]));
   const key = `${getPlayoffSimCacheFingerprint()}|${canonicalOverrides}`;
-  if (key === cachedMonteCarloKey && cachedMonteCarloResult) {
-    return cachedMonteCarloResult;
+  if (monteCarloResultCache.has(key)) {
+    const hit = monteCarloResultCache.get(key);
+    setLruCacheEntry(monteCarloResultCache, key, hit, 32);
+    return hit;
   }
-  cachedMonteCarloKey = key;
-  cachedMonteCarloResult = runPlayoffMonteCarlo({
+  const result = runPlayoffMonteCarlo({
     ...inputs,
     targetTeam: ACTIVE_TEAM.abbr,
     conference: ACTIVE_TEAM.conference,
@@ -1575,53 +1591,89 @@ function getMonteCarloResult() {
     iterations: 10000,
     seed: 492026
   });
-  return cachedMonteCarloResult;
+  setLruCacheEntry(monteCarloResultCache, key, result, 32);
+  return result;
 }
 
 function getOtherConferenceMonteCarloPair() {
   const pp = state.appData?.seasonal?.playoffPicture;
   const inputs = pp?.simulatorInputs;
   if (!inputs) return { baseline: null, active: null };
-  const otherConf = (ACTIVE_TEAM.conference || 'NFC') === 'AFC' ? 'NFC' : 'AFC';
+  const activeConf = ACTIVE_TEAM.conference || 'NFC';
+  const otherConf = activeConf === 'AFC' ? 'NFC' : 'AFC';
+  const overrides = state.prefs.playoffForcedWinners || {};
+  const overrideKeys = Object.keys(overrides);
+
+  // Lazy opposite-conference guard: skip wasted synchronous opposite-conference simulation when
+  // viewing the active team's own conference and no picked game involves an opposite-conference club.
+  const viewingOtherConf =
+    state.playoffStandingsView === 'league' ||
+    (state.playoffStandingsConf === otherConf && state.playoffStandingsView !== 'league');
+  let overrideTouchesOtherConf = false;
+  if (overrideKeys.length > 0 && !viewingOtherConf) {
+    const activeConfSet = new Set(
+      (inputs.conferenceTeams || inputs.nfcTeams || []).map(t => String(t?.abbr || '').toUpperCase())
+    );
+    const overrideSet = new Set(overrideKeys.map(k => String(k)));
+    for (const g of inputs.remainingGames || []) {
+      if (!g || !overrideSet.has(String(g.id))) continue;
+      const h = String(g.home || '').toUpperCase();
+      const a = String(g.away || '').toUpperCase();
+      if ((h && !activeConfSet.has(h)) || (a && !activeConfSet.has(a))) {
+        overrideTouchesOtherConf = true;
+        break;
+      }
+    }
+  }
+
+  const simFp = getPlayoffSimCacheFingerprint();
+  const hasWarmBaseline = cachedOtherConfBaselineKey === simFp && Boolean(cachedOtherConfBaselineResult);
+  if (!viewingOtherConf && !overrideTouchesOtherConf) {
+    return {
+      baseline: hasWarmBaseline ? cachedOtherConfBaselineResult : null,
+      active: hasWarmBaseline ? cachedOtherConfBaselineResult : null
+    };
+  }
+
   const otherCfg = buildOtherConferenceSimulatorConfig(inputs, otherConf);
   if (!otherCfg) return { baseline: null, active: null };
 
-  const simFp = getPlayoffSimCacheFingerprint();
-  if (cachedOtherConfBaselineKey !== simFp || !cachedOtherConfBaselineResult) {
+  if (!hasWarmBaseline) {
     cachedOtherConfBaselineKey = simFp;
     cachedOtherConfBaselineResult = runPlayoffMonteCarlo({
       ...otherCfg,
-      iterations: 2500,
+      iterations: 10000,
       seed: 492026
     });
   }
 
-  const overrides = state.prefs.playoffForcedWinners || {};
-  const overrideKeys = Object.keys(overrides);
-  if (overrideKeys.length === 0) {
+  if (overrideKeys.length === 0 || (!viewingOtherConf && !overrideTouchesOtherConf)) {
     return {
       baseline: cachedOtherConfBaselineResult,
       active: cachedOtherConfBaselineResult
     };
   }
+
   const canonicalOverrides = JSON.stringify(overrideKeys.sort().map(k => [k, overrides[k]]));
   const key = `${simFp}|${canonicalOverrides}`;
-  if (key === cachedOtherConfMcKey && cachedOtherConfMcResult) {
+  if (otherConfMcResultCache.has(key)) {
+    const hit = otherConfMcResultCache.get(key);
+    setLruCacheEntry(otherConfMcResultCache, key, hit, 32);
     return {
       baseline: cachedOtherConfBaselineResult,
-      active: cachedOtherConfMcResult
+      active: hit
     };
   }
-  cachedOtherConfMcKey = key;
-  cachedOtherConfMcResult = runPlayoffMonteCarlo({
+  const activeRes = runPlayoffMonteCarlo({
     ...otherCfg,
     forcedWinners: overrides,
-    iterations: 2500,
+    iterations: 10000,
     seed: 492026
   });
+  setLruCacheEntry(otherConfMcResultCache, key, activeRes, 32);
   return {
     baseline: cachedOtherConfBaselineResult,
-    active: cachedOtherConfMcResult
+    active: activeRes
   };
 }
 
@@ -6671,9 +6723,10 @@ function bindEvents() {
 
       case 'share-playoff-sim': {
         const mcRes = getMonteCarloResult();
-        const poPct = mcRes?.targetSummary?.playoffPct ?? 0;
-        const divPct = mcRes?.targetSummary?.divisionPct ?? 0;
-        const byePct = mcRes?.targetSummary?.oneSeedPct ?? 0;
+        const teamOdds = mcRes?.teamOdds || mcRes?.sfOdds || {};
+        const poPct = teamOdds.makePlayoffsPct ?? 0;
+        const divPct = teamOdds.winDivisionPct ?? 0;
+        const byePct = teamOdds.seed1ByePct ?? 0;
         const cnt = Object.keys(state.prefs.playoffForcedWinners || {}).length;
         const txt = `${ACTIVE_TEAM.fullName} Playoff Sim (${cnt} picks): Make Playoffs ${Number(poPct).toFixed(1)}% · Win Div ${Number(divPct).toFixed(1)}% · #1 Seed ${Number(byePct).toFixed(1)}% on ${ACTIVE_TEAM.domain}`;
         await shareItemNatively({

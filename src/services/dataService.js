@@ -9639,7 +9639,7 @@ export async function hydrateLiveEspnOverlay(
     if (appData.seasonal.playoffPicture.simulatorInputs) {
       const simInSb = appData.seasonal.playoffPicture.simulatorInputs;
       const sbRec = reconcileLiveScoreboardIntoPlayoffGames(simInSb, liveScoreboardRaw);
-      if (sbRec.movedCount > 0) {
+      if (sbRec.movedCount > 0 || sbRec.updatedLiveCount > 0 || sbRec.updatedSpreadCount > 0) {
         standingsOrScoresChanged = true;
         mutated = true;
       }

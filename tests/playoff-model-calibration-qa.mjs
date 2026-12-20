@@ -21,8 +21,13 @@ import {
   computeLeaguePowerRatings,
   computeGameSituationalElo,
   estimateTeamInjurySpreadAdjustments,
+  extractEspnHomeSpreadLine,
+  extractEspnLiveHomeWinProb,
+  reconcileLiveScoreboardIntoPlayoffGames,
   runPlayoffMonteCarlo,
   ELO_PER_SPREAD_POINT,
+  NEXT_WEEK_MARKET_SPREAD_WEIGHT,
+  FINAL_WEEK_LOCKED_SEED_REST_ELO,
   LN10_DIV_400,
   NFC_DIVISIONS,
   AFC_DIVISIONS,
@@ -212,6 +217,214 @@ test('Live 2026 data/seasonal.json uses upgraded PLAYOFF_MODEL_VERSION with 32-t
   assert.ok(ms < 250, `Expected fast 10,000-run simulation, took ${ms}ms`);
   const sumPo = res.allTeamOdds.reduce((s, t) => s + t.makePlayoffsPct, 0);
   assert.ok(Math.abs(sumPo - 700) < 1.5, `Conservation sumPo=${sumPo}`);
+  const rem = simIn.remainingGames || [];
+  assert.equal(
+    rem.filter(g => g.liveHomeWinProb != null).length,
+    0,
+    'Static disk seasonal.json must never persist transient liveHomeWinProb'
+  );
+});
+
+test('Antithetic Variates reduce Monte Carlo variance vs standard PRNG and remain deterministic', () => {
+  const seasonal = JSON.parse(fs.readFileSync(path.join(rootDir, 'data', 'teams', '49ers', 'seasonal.json'), 'utf8'));
+  const simIn = seasonal.playoffPicture?.simulatorInputs;
+  assert.ok(simIn);
+
+  const detA = runPlayoffMonteCarlo({ ...simIn, iterations: 10000, seed: 492026 });
+  const detB = runPlayoffMonteCarlo({ ...simIn, iterations: 10000, seed: 492026 });
+  assert.deepEqual(detA.teamOdds, detB.teamOdds, 'Antithetic 10k simulation must be bit-for-bit deterministic');
+
+  // Compare variance across 24 seeds on active NFC Wild Card / Division races (5% < P < 95%)
+  const seeds = Array.from({ length: 24 }, (_, i) => 1000 + i * 73);
+  const stdByTeam = new Map();
+  const antiByTeam = new Map();
+  for (const sd of seeds) {
+    const rStd = runPlayoffMonteCarlo({ ...simIn, iterations: 2000, seed: sd, antithetic: false });
+    const rAnti = runPlayoffMonteCarlo({ ...simIn, iterations: 2000, seed: sd, antithetic: true });
+    for (const o of rStd.allTeamOdds) {
+      if (o.makePlayoffsPct > 10 && o.makePlayoffsPct < 90) {
+        if (!stdByTeam.has(o.abbr)) stdByTeam.set(o.abbr, []);
+        stdByTeam.get(o.abbr).push(o.makePlayoffsPct);
+      }
+    }
+    for (const o of rAnti.allTeamOdds) {
+      if (stdByTeam.has(o.abbr)) {
+        if (!antiByTeam.has(o.abbr)) antiByTeam.set(o.abbr, []);
+        antiByTeam.get(o.abbr).push(o.makePlayoffsPct);
+      }
+    }
+  }
+  const avgVar = m => {
+    let total = 0;
+    let cnt = 0;
+    for (const arr of m.values()) {
+      if (arr.length < 2) continue;
+      const mean = arr.reduce((a, b) => a + b, 0) / arr.length;
+      total += arr.reduce((a, x) => a + (x - mean) ** 2, 0) / arr.length;
+      cnt++;
+    }
+    return cnt > 0 ? total / cnt : 0;
+  };
+  if (stdByTeam.size > 0) {
+    assert.ok(
+      avgVar(antiByTeam) < avgVar(stdByTeam),
+      `Expected antithetic variance (${avgVar(antiByTeam).toFixed(4)}) < standard variance (${avgVar(stdByTeam).toFixed(4)})`
+    );
+  }
+});
+
+test('Market spread extraction, live in-game WP reconciliation, Week 18 locked-seed rest & app.js 10k/LRU/share invariants', () => {
+  // 1. ESPN odds spread sign conversion (ESPN negative = home favored -> canonical positive = home favored)
+  assert.equal(extractEspnHomeSpreadLine({ odds: [{ spread: -4.5 }] }), 4.5);
+  assert.equal(extractEspnHomeSpreadLine({ odds: [{ spread: 8.5 }] }), -8.5);
+  assert.equal(extractEspnHomeSpreadLine({ odds: [{ spread: 0 }] }), 0);
+  assert.equal(extractEspnHomeSpreadLine({ odds: [] }), null);
+  assert.equal(NEXT_WEEK_MARKET_SPREAD_WEIGHT, 0.5);
+  assert.ok(FINAL_WEEK_LOCKED_SEED_REST_ELO >= 100 && FINAL_WEEK_LOCKED_SEED_REST_ELO <= 125);
+
+  // 2. ESPN live in-game win probability (direct situation probability + Stern Brownian-bridge fallback)
+  const directWp = extractEspnLiveHomeWinProb({
+    status: { type: { state: 'in', completed: false }, period: 4, displayClock: '2:00' },
+    situation: { lastPlay: { probability: { homeWinPercentage: 0.9123 } } }
+  });
+  assert.equal(directWp, 0.9123);
+
+  const fallbackWp = extractEspnLiveHomeWinProb({
+    status: { type: { state: 'in', completed: false }, period: 4, displayClock: '3:00' },
+    competitors: [
+      { homeAway: 'home', score: '28' },
+      { homeAway: 'away', score: '14' }
+    ]
+  });
+  assert.ok(fallbackWp > 0.95 && fallbackWp <= 0.995, `Expected Q4 +14 lead fallback WP > 0.95, got ${fallbackWp}`);
+  assert.equal(
+    extractEspnLiveHomeWinProb({ status: { type: { state: 'pre', completed: false } } }),
+    null,
+    'Pregame event must return null liveHomeWinProb'
+  );
+
+  // 3. Reconcile live scoreboard updates both liveHomeWinProb (flipped on reversed home/away) and pregame spreadLine
+  const mockSim = {
+    completedGames: [],
+    remainingGames: [
+      { id: 'g_live', week: 16, home: 'SF', away: 'SEA', liveHomeWinProb: 0.5 },
+      { id: 'g_pre', week: 16, home: 'LAR', away: 'ARI', liveHomeWinProb: 0.82 }
+    ]
+  };
+  const rec = reconcileLiveScoreboardIntoPlayoffGames(mockSim, {
+    season: { type: 2 },
+    week: { number: 16 },
+    events: [
+      {
+        id: 'ev1',
+        week: { number: 16 },
+        competitions: [
+          {
+            status: { type: { state: 'in', completed: false }, period: 4, displayClock: '1:45' },
+            competitors: [
+              { homeAway: 'home', team: { abbreviation: 'SEA' }, score: '10' },
+              { homeAway: 'away', team: { abbreviation: 'SF' }, score: '27' }
+            ],
+            situation: { lastPlay: { probability: { homeWinPercentage: 0.04 } } }
+          }
+        ]
+      },
+      {
+        id: 'ev2',
+        week: { number: 16 },
+        competitions: [
+          {
+            status: { type: { state: 'pre', completed: false } },
+            competitors: [
+              { homeAway: 'home', team: { abbreviation: 'LAR' }, score: '0' },
+              { homeAway: 'away', team: { abbreviation: 'ARI' }, score: '0' }
+            ],
+            odds: [{ spread: -6.5 }]
+          }
+        ]
+      }
+    ]
+  });
+  assert.equal(rec.updatedLiveCount, 2, 'Must detect live WP update + stale live WP clear');
+  assert.equal(rec.updatedSpreadCount, 1, 'Must attach pregame spreadLine');
+  const gLive = mockSim.remainingGames.find(g => g.id === 'g_live');
+  const gPre = mockSim.remainingGames.find(g => g.id === 'g_pre');
+  assert.equal(gLive.liveHomeWinProb, 0.96, 'Reversed orientation must flip liveHomeWinProb to 1 - 0.04 = 0.96');
+  assert.equal(gPre.liveHomeWinProb, undefined, 'Pregame event must clear stale liveHomeWinProb');
+  assert.equal(gPre.spreadLine, 6.5, 'Pregame spreadLine must convert ESPN -6.5 to +6.5 home-favored');
+
+  // 4. Market spread & live WP shift simulated outcomes cleanly + Week 18 locked-seed rest effect
+  const nfcTeams = Object.entries(NFC_DIVISIONS).map(([abbr, division]) => ({
+    abbr,
+    name: abbr,
+    division,
+    wins: abbr === 'SF' ? 14 : abbr === 'SEA' ? 10 : abbr === 'LAR' ? 10 : 8,
+    losses: abbr === 'SF' ? 2 : abbr === 'SEA' ? 6 : abbr === 'LAR' ? 6 : 8,
+    ties: 0,
+    divWins: 3,
+    divLosses: 2,
+    confWins: 6,
+    confLosses: 5,
+    pointDiff: abbr === 'SF' ? 140 : 0,
+    powerRating: abbr === 'SF' ? 1620 : 1500
+  }));
+  const wk18Rem = [
+    { id: 'w18_sf_sea', week: 18, home: 'SF', away: 'SEA', divGame: true }
+  ];
+  const baseW18 = runPlayoffMonteCarlo({
+    targetTeam: 'SEA',
+    conference: 'NFC',
+    conferenceTeams: nfcTeams,
+    remainingGames: wk18Rem,
+    iterations: 4000,
+    seed: 492026
+  });
+  const mktW18 = runPlayoffMonteCarlo({
+    targetTeam: 'SEA',
+    conference: 'NFC',
+    conferenceTeams: nfcTeams,
+    remainingGames: [{ ...wk18Rem[0], spreadLine: -10.5 }],
+    iterations: 4000,
+    seed: 492026
+  });
+  const liveW18 = runPlayoffMonteCarlo({
+    targetTeam: 'SEA',
+    conference: 'NFC',
+    conferenceTeams: nfcTeams,
+    remainingGames: [{ ...wk18Rem[0], liveHomeWinProb: 0.05 }],
+    iterations: 4000,
+    seed: 492026
+  });
+  assert.ok(
+    mktW18.teamOdds.projectedWins > baseW18.teamOdds.projectedWins + 0.15,
+    `Heavy away Vegas spread (-10.5) must boost SEA projected wins (${mktW18.teamOdds.projectedWins} vs ${baseW18.teamOdds.projectedWins})`
+  );
+  assert.ok(
+    liveW18.teamOdds.projectedWins > mktW18.teamOdds.projectedWins,
+    `Live Q4 95% SEA win probability must push SEA projected wins near 11.0 (got ${liveW18.teamOdds.projectedWins})`
+  );
+  // Because SF is 14-2 (locked #1 seed by >1 game over every NFC club) and SEA is 10-6 (unlocked),
+  // Week 18 locked-seed rest discounts SF (-113 Elo), lifting SEA projected wins above an unlocked-SF baseline!
+  const unlockedNfcTeams = nfcTeams.map(t => (t.abbr === 'SF' ? { ...t, wins: 10, losses: 6 } : t));
+  const unlockedW18 = runPlayoffMonteCarlo({
+    targetTeam: 'SEA',
+    conference: 'NFC',
+    conferenceTeams: unlockedNfcTeams,
+    remainingGames: wk18Rem,
+    iterations: 4000,
+    seed: 492026
+  });
+  assert.ok(
+    baseW18.teamOdds.projectedWins > unlockedW18.teamOdds.projectedWins,
+    `Locked #1 seed SF resting starters in Wk18 must lift unlocked SEA projected wins (${baseW18.teamOdds.projectedWins}) > unlocked-SF baseline (${unlockedW18.teamOdds.projectedWins})`
+  );
+
+  // 5. Verify app.js fixes: share-playoff-sim reads teamOdds (not targetSummary), opposite-conf uses 10k + LRU cache
+  const appSrc = fs.readFileSync(path.join(rootDir, 'src', 'app.js'), 'utf8');
+  assert.ok(!appSrc.includes('mcRes?.targetSummary'), 'share-playoff-sim must not reference nonexistent targetSummary');
+  assert.ok(appSrc.includes('monteCarloResultCache'), 'app.js must use LRU cache for primary Monte Carlo scenarios');
+  assert.ok(appSrc.includes('otherConfMcResultCache'), 'app.js must use LRU cache for opposite-conference scenarios');
+  assert.ok(!appSrc.includes('iterations: 2500'), 'Opposite-conference simulation must run at full 10,000 iterations, not 2,500');
 });
 
 console.log(`\nPlayoff Calibration QA Summary: ${passed} Passed, ${failed} Failed`);

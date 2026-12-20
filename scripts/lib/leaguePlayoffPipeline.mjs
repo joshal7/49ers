@@ -32,6 +32,7 @@ import {
   computeRootingGuideLeverage,
   deriveTeamSplitsFromCompletedGames,
   estimateTeamInjurySpreadAdjustments,
+  extractEspnHomeSpreadLine,
   reconcileAndDedupePlayoffGames,
   runPlayoffMonteCarlo
 } from '../../src/engine/playoffMonteCarlo.js';
@@ -259,14 +260,27 @@ export function reconcileLeagueScheduleWithScoreboards(
           awayScore: Number(awayC.score || 0)
         });
       } else if (!completedByKey.has(key)) {
-        remainingByKey.set(key, {
+        const resolvedHome = baseMeta.home || home;
+        const rawSpread = extractEspnHomeSpreadLine(comp);
+        const alignedSpread =
+          rawSpread != null
+            ? normalizeAnyTeamAbbr(resolvedHome) === home
+              ? rawSpread
+              : Number((-rawSpread).toFixed(1))
+            : baseMeta.spreadLine;
+        const cleanRem = {
           ...baseMeta,
           id,
           week: wk,
-          home: baseMeta.home || home,
+          home: resolvedHome,
           away: baseMeta.away || away,
           neutral: Boolean(comp.neutralSite || baseMeta.neutral)
-        });
+        };
+        delete cleanRem.liveHomeWinProb;
+        if (alignedSpread != null && Number.isFinite(Number(alignedSpread))) {
+          cleanRem.spreadLine = Number(alignedSpread);
+        }
+        remainingByKey.set(key, cleanRem);
       }
     }
   }
@@ -930,7 +944,10 @@ export async function syncAll32TeamsSeasonalPlayoffData({
             neutral: String(g.location || '').toLowerCase().includes('neutral'),
             divGame: Number(g.div_game) === 1,
             homeRest: Number(g.home_rest) || 7,
-            awayRest: Number(g.away_rest) || 7
+            awayRest: Number(g.away_rest) || 7,
+            ...(g.spread_line !== '' && g.spread_line !== 'NA' && Number.isFinite(Number(g.spread_line))
+              ? { spreadLine: Number(g.spread_line) }
+              : {})
           }));
       }
       if (Object.keys(preseasonPriors).length < 32) {

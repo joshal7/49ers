@@ -124,6 +124,7 @@ import {
 import {
   canonicalPlayoffGameKey,
   estimateTeamInjurySpreadAdjustments,
+  extractEspnHomeSpreadLine,
   reconcileAndDedupePlayoffGames
 } from '../src/engine/playoffMonteCarlo.js';
 import {
@@ -871,13 +872,27 @@ async function loadSharedLeagueContext(seasonYear = 2026, { geminiApiKey = '' } 
           awayScore: Number(awayC.score || 0)
         });
       } else if (!liveScoreboardCompleted.has(key)) {
-        liveScoreboardRemaining.set(key, {
+        const resolvedHome = existingRem?.home || home;
+        const rawSpread = extractEspnHomeSpreadLine(comp);
+        const alignedSpread =
+          rawSpread != null
+            ? normalizeAnyTeamAbbr(resolvedHome) === home
+              ? rawSpread
+              : Number((-rawSpread).toFixed(1))
+            : existingRem?.spreadLine;
+        const cleanRem = {
+          ...(existingRem || {}),
           id,
           week: wk,
-          home: existingRem?.home || home,
+          home: resolvedHome,
           away: existingRem?.away || away,
           neutral: Boolean(comp.neutralSite || existingRem?.neutral)
-        });
+        };
+        delete cleanRem.liveHomeWinProb;
+        if (alignedSpread != null && Number.isFinite(Number(alignedSpread))) {
+          cleanRem.spreadLine = Number(alignedSpread);
+        }
+        liveScoreboardRemaining.set(key, cleanRem);
       }
     }
   }
