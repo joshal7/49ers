@@ -15684,9 +15684,32 @@ tr.is-spark-selected td {
 
 /* Hairline-divided Home Health, Opponent Health & Trade Move rows */
 .dashboard-grid .home-opp-health-section {
-  margin-top: 4px;
-  padding-top: 10px;
-  gap: 4px;
+  margin-top: 10px;
+  padding-top: 0;
+  border-top: 0;
+  gap: 2px;
+}
+
+.dashboard-grid .home-own-health-section + .home-opp-health-section {
+  margin-top: 14px;
+}
+
+.dashboard-grid .home-opp-health-head.home-health-band {
+  padding: 6px 10px;
+  border-radius: 9px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid var(--border-subtle);
+  margin-bottom: 2px;
+  gap: 8px;
+}
+
+[data-theme="light"] .dashboard-grid .home-opp-health-head.home-health-band {
+  background: #F5F1E6;
+  border-color: rgba(var(--secondary-rgb, 140, 112, 52), 0.22);
+}
+
+.dashboard-grid .home-opp-health-head.home-health-band .source-chip-link {
+  flex-shrink: 0;
 }
 
 .dashboard-grid .home-health-list,
@@ -15777,6 +15800,9 @@ tr.is-spark-selected td {
 }
 
 .home-health-title-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
   background: none;
   border: 0;
   padding: 0;
@@ -15785,6 +15811,31 @@ tr.is-spark-selected td {
   cursor: pointer;
   text-align: left;
   min-width: 0;
+  flex: 1;
+}
+
+.home-health-head-text {
+  display: inline-flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  column-gap: 5px;
+  row-gap: 1px;
+  min-width: 0;
+  line-height: 1.25;
+}
+
+.home-health-team-name {
+  font-size: 13.5px;
+  font-weight: 800;
+  letter-spacing: -0.012em;
+  color: var(--text-primary);
+}
+
+.home-health-avail-pill {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--gold-bright);
+  white-space: nowrap;
 }
 
 .home-health-title-btn:focus-visible {

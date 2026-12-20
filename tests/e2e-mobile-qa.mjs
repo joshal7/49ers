@@ -9689,6 +9689,10 @@ async function main() {
         const wireRow = document.querySelector('[data-home-section="top_wire"] .home-article-row.home-wire-compact-row:not(.breaking-elevated)');
         const healthRow = document.querySelector('.dashboard-grid .home-health-row');
         const cardHead = document.querySelector('.dashboard-grid > .card > .card-header');
+        const ownHealthBand = document.querySelector('[data-home-own-health-section] .home-health-band');
+        const oppHealthBand = document.querySelector('[data-home-opp-health-section] .home-health-band');
+        const ownHealthSec = document.querySelector('[data-home-own-health-section]');
+        const oppHealthSec = document.querySelector('[data-home-opp-health-section]');
         const readCs = el => {
           if (!el) return null;
           const cs = getComputedStyle(el);
@@ -9704,9 +9708,27 @@ async function main() {
           brief: readCs(briefSub),
           wireRow: readCs(wireRow),
           healthRow: readCs(healthRow),
-          cardHead: readCs(cardHead)
+          cardHead: readCs(cardHead),
+          ownBand: readCs(ownHealthBand),
+          oppBand: readCs(oppHealthBand),
+          ownBandHasLogo: Boolean(ownHealthBand?.querySelector('.team-logo-wrap')),
+          oppBandHasLogo: Boolean(oppHealthBand?.querySelector('.team-logo-wrap')),
+          teamGapPx:
+            ownHealthSec && oppHealthSec
+              ? Math.round(oppHealthSec.getBoundingClientRect().top - ownHealthSec.getBoundingClientRect().bottom)
+              : 0
         };
       });
+      assert(
+        homeEditorialStyleAudit.ownBand &&
+          homeEditorialStyleAudit.oppBand &&
+          homeEditorialStyleAudit.ownBand.bg !== 'rgba(0, 0, 0, 0)' &&
+          homeEditorialStyleAudit.oppBand.bg !== 'rgba(0, 0, 0, 0)' &&
+          homeEditorialStyleAudit.ownBandHasLogo &&
+          homeEditorialStyleAudit.oppBandHasLogo &&
+          homeEditorialStyleAudit.teamGapPx >= 12,
+        `Own and Opponent Health sub-header bands must be clearly delineated with tinted headers, team logos, and >=12px gap: ${JSON.stringify(homeEditorialStyleAudit)}`
+      );
       assert(
         homeEditorialStyleAudit.brief &&
           homeEditorialStyleAudit.brief.bg === 'rgba(0, 0, 0, 0)' &&

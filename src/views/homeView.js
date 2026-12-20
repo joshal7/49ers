@@ -274,14 +274,19 @@ function renderOwnTeamHealthSectionHtml({
   if (!showHeader) return listOrStatusHtml;
   const ownTeamLabel = activeTeam?.nickname || 'Team';
   const ownAbbr = activeTeam?.abbr || 'TEAM';
+  const ownLogoUrl = appData?.scheduleMatchup?.upcomingMatchup?.sfLogoUrl || activeTeam?.logoUrl || '';
   return `
         <div class="home-opp-health-section home-own-health-section" data-home-own-health-section>
-          <div class="home-opp-health-head">
+          <div class="home-opp-health-head home-health-band">
             <button type="button" class="home-health-title-btn" data-action="jump-season-sub" data-season-sub="health">
-              <strong style="color:var(--text-primary)">${esc(ownTeamLabel)} Health <span class="mono" style="color:var(--gold-bright);font-size:11px">(${ownHealthSummary.overallAvailabilityScore}/100 Avail.)</span></strong>
+              ${renderTeamLogoHtml(ownAbbr, ownLogoUrl, 20)}
+              <span class="home-health-head-text">
+                <strong class="home-health-team-name">${esc(ownTeamLabel)} Health</strong>
+                <span class="mono home-health-avail-pill">(${ownHealthSummary.overallAvailabilityScore}/100 Avail.)</span>
+              </span>
             </button>
             <button type="button" class="source-chip-link" data-action="jump-season-sub" data-season-sub="health">
-              <span>${esc(ownAbbr)} Health</span>${iconSvg('arrowRight', 10)}
+              ${iconSvg('heartPulse', 11)}<span>${esc(ownAbbr)} Health</span>${iconSvg('arrowRight', 10)}
             </button>
           </div>
           ${listOrStatusHtml}
@@ -672,19 +677,20 @@ function renderSingleDashboardCard({
         }
         ${renderOwnTeamHealthSectionHtml({ appData, userPrefs, activeTeam, nowMs, showHeader: true })}
         <div class="home-opp-health-section" data-home-opp-health-section>
-          <div class="home-opp-health-head">
+          <div class="home-opp-health-head home-health-band">
             ${(() => {
               const oppHealthCrossAttrs = buildCrossTeamLinkAttrs(um.oppAbbr || '', {
                 tab: 'season',
                 sub: 'health'
               });
-              const titleHtml = `<strong style="color:var(--text-primary)">${esc(um.oppName)} Health <span class="mono" style="color:var(--gold-bright);font-size:11px">(${homeOppSummary.overallAvailabilityScore}/100 Avail.)</span></strong>`;
+              const oppLogoHtml = renderTeamLogoHtml(um.oppAbbr || 'NFL', um.oppLogoUrl || '', 20);
+              const titleInnerHtml = `${oppLogoHtml}<span class="home-health-head-text"><strong class="home-health-team-name">${esc(um.oppName)} Health</strong><span class="mono home-health-avail-pill">(${homeOppSummary.overallAvailabilityScore}/100 Avail.)</span></span>`;
               return oppHealthCrossAttrs
-                ? `<a ${oppHealthCrossAttrs} style="text-decoration:none;color:inherit">${titleHtml}</a>
-                   <a ${oppHealthCrossAttrs} class="source-chip-link"><span>${esc(um.oppAbbr || 'OPP')} Health</span>${iconSvg('arrowRight', 10)}</a>`
-                : `${titleHtml}
+                ? `<a ${oppHealthCrossAttrs} class="home-health-title-btn" style="text-decoration:none;color:inherit">${titleInnerHtml}</a>
+                   <a ${oppHealthCrossAttrs} class="source-chip-link">${iconSvg('heartPulse', 11)}<span>${esc(um.oppAbbr || 'OPP')} Health</span>${iconSvg('arrowRight', 10)}</a>`
+                : `<div class="home-health-title-btn">${titleInnerHtml}</div>
                    <a href="${esc(oppHealth.teamInjuriesUrl || um.injurySourceUrl || 'https://www.espn.com/nfl/injuries')}" target="_blank" rel="noopener noreferrer" class="source-chip-link">
-                     <span>Injury Wire</span>${iconSvg('external', 10)}
+                     ${iconSvg('heartPulse', 11)}<span>Injury Wire</span>${iconSvg('external', 10)}
                    </a>`;
             })()}
           </div>
