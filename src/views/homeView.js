@@ -590,7 +590,7 @@ function renderSingleDashboardCard({
         </div>
         ${
           !um.completed && um.coachingMatchup?.headline
-            ? `<div class="subcard-panel" style="font-size:12.5px;margin-bottom:7px">
+            ? `<div class="home-editorial-note">
                  <strong>Coaching Matchup:</strong> ${escJargon(um.coachingMatchup.headline)}
                </div>`
             : ''
@@ -695,7 +695,7 @@ function renderSingleDashboardCard({
                     .join('')}
                 </div>`;
                 })()
-              : `<div class="subcard-panel" style="font-size:12px;color:var(--text-muted)" data-home-opp-health-all-clear>Active starters cleared (${homeOppSummary.activeStartersHealthy}/${homeOppSummary.totalStarters}) • ${homeOppSummary.irCount} on IR</div>`
+              : `<div class="home-status-note" data-home-opp-health-all-clear>Active starters cleared (${homeOppSummary.activeStartersHealthy}/${homeOppSummary.totalStarters}) • ${homeOppSummary.irCount} on IR</div>`
           }
         </div>
       `;
@@ -740,7 +740,7 @@ function renderSingleDashboardCard({
         </div>
       `
         : `
-        <div class="subcard-panel" style="font-size:12px;color:var(--text-muted)" data-home-health-all-clear>
+        <div class="home-status-note" data-home-health-all-clear>
           ${
             resolvedPr.length > 0
               ? `All ${resolvedPr.length} listed active players cleared (${HOME_HEALTH_CONCERN_THRESHOLD_PCT}%+)${irTrackerCount > 0 ? ` • ${irTrackerCount} on IR` : ''}`
@@ -843,11 +843,11 @@ function renderSingleDashboardCard({
         </div>
         ${
           moves.length
-            ? `<div style="display:flex;flex-direction:column;gap:6px;margin:7px 0">
+            ? `<div class="home-trade-move-list">
                 ${moves
                   .map(
                     m => `
-                  <div class="subcard-panel" style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:6px 9px;cursor:${m.playerId ? 'pointer' : 'default'}"
+                  <div class="home-trade-move-row${m.playerId ? ' is-clickable' : ''}"
                        ${m.playerId ? `data-action="open-player-sheet" data-player-id="${esc(m.playerId)}"` : ''}>
                     <div style="display:flex;align-items:center;gap:8px;min-width:0">
                       ${renderPlayerAvatarHtml({ name: m.player, jersey: m.jersey, headshotUrl: m.headshotUrl }, 30)}

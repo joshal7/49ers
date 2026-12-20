@@ -15593,3 +15593,185 @@ tr.is-spark-selected td {
   gap: 5px;
   flex-shrink: 0;
 }
+
+/* ==========================================================================
+   Clean Editorial Home Surface System (News & Film Visual Parity)
+   Eliminates nested box-inside-a-box beige clutter on Home while preserving
+   clear, broken-up Home dashboard sections across Light & Dark themes.
+   ========================================================================== */
+
+.dashboard-grid > .card > .card-header {
+  padding-bottom: 9px;
+  margin-bottom: 11px;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.dashboard-grid .card-icon-badge {
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  background: rgba(var(--secondary-rgb, 179, 153, 93), 0.085);
+  border: 1px solid var(--border-subtle);
+  box-shadow: none;
+}
+
+.dashboard-grid .card-icon-badge .ui-icon {
+  width: 15px;
+  height: 15px;
+}
+
+/* Flush Top News Brief inside Home News card — exact News & Film surface parity */
+.dashboard-grid .subcard-panel.daily-news-brief-card.daily-news-brief-subcard {
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  padding: 0;
+}
+
+[data-theme="light"] .compact-details.daily-brief-sources {
+  background: #FAF8F4;
+}
+
+/* Hairline-divided Top Wire & Breaking rows matching News & Film editorial stream */
+.dashboard-grid .home-wire-section {
+  border-top: 1px solid var(--border-subtle);
+  padding-top: 10px;
+  margin-top: 3px;
+  gap: 2px;
+}
+
+.dashboard-grid .home-wire-heading {
+  margin-bottom: 2px;
+}
+
+.dashboard-grid .home-wire-list {
+  gap: 0;
+}
+
+.dashboard-grid .home-article-row.home-wire-compact-row {
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  border-bottom: 1px solid var(--border-subtle);
+  padding: 10px 6px;
+  margin: 0 -6px;
+  transition: background 0.14s ease;
+}
+
+.dashboard-grid .home-article-row.home-wire-compact-row:last-child {
+  border-bottom: 0;
+  padding-bottom: 3px;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .dashboard-grid .home-article-row.home-wire-compact-row:hover {
+    border-color: var(--border-subtle);
+    background: rgba(255, 255, 255, 0.025);
+  }
+  [data-theme="light"] .dashboard-grid .home-article-row.home-wire-compact-row:hover {
+    background: rgba(20, 23, 28, 0.024);
+  }
+}
+
+.dashboard-grid .home-article-row.home-wire-compact-row.breaking-elevated {
+  border-bottom: 0;
+  border-radius: 8px;
+  padding: 9px 9px 9px 11px;
+  margin: 0 0 6px;
+  box-shadow: inset 3px 0 0 var(--scarlet-bright);
+  background: rgba(var(--primary-bright-rgb, 212, 25, 25), 0.055);
+}
+
+/* Hairline-divided Home Health, Opponent Health & Trade Move rows */
+.dashboard-grid .home-opp-health-section {
+  margin-top: 4px;
+  padding-top: 10px;
+  gap: 4px;
+}
+
+.dashboard-grid .home-health-list,
+.dashboard-grid .home-trade-move-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+}
+
+.dashboard-grid .home-trade-move-list {
+  margin: 7px 0 5px;
+}
+
+.dashboard-grid .home-health-row,
+.dashboard-grid .home-trade-move-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  border-bottom: 1px solid var(--border-subtle);
+  padding: 8px 6px;
+  margin: 0 -6px;
+  min-width: 0;
+  transition: background 0.14s ease;
+}
+
+.dashboard-grid .home-health-row:last-child,
+.dashboard-grid .home-trade-move-row:last-child {
+  border-bottom: 0;
+  padding-bottom: 2px;
+}
+
+.dashboard-grid .home-trade-move-row.is-clickable {
+  cursor: pointer;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .dashboard-grid .home-health-row.is-clickable:hover,
+  .dashboard-grid .home-health-row.is-clickable:focus-visible,
+  .dashboard-grid .home-trade-move-row.is-clickable:hover,
+  .dashboard-grid .home-trade-move-row.is-clickable:focus-visible {
+    background: rgba(255, 255, 255, 0.025);
+    outline: none;
+  }
+  [data-theme="light"] .dashboard-grid .home-health-row.is-clickable:hover,
+  [data-theme="light"] .dashboard-grid .home-health-row.is-clickable:focus-visible,
+  [data-theme="light"] .dashboard-grid .home-trade-move-row.is-clickable:hover,
+  [data-theme="light"] .dashboard-grid .home-trade-move-row.is-clickable:focus-visible {
+    background: rgba(20, 23, 28, 0.024);
+  }
+}
+
+/* Clean Editorial Callouts & Quiet Status Lines inside Home cards */
+.home-editorial-note {
+  font-size: 12.5px;
+  line-height: 1.44;
+  color: var(--text-secondary);
+  border-left: 2.5px solid var(--gold-border);
+  padding: 2px 0 2px 10px;
+  margin: 2px 0 8px;
+}
+
+.home-editorial-note strong {
+  color: var(--text-primary);
+}
+
+.home-status-note {
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--text-muted);
+  padding: 4px 0 2px;
+}
+
+/* Airier Light-Mode Focal Surfaces inside Home (eliminates heavy beige box fill) */
+[data-theme="light"] .dashboard-grid .matchup-scoreboard {
+  background:
+    radial-gradient(circle at 85% 50%, rgba(var(--primary-rgb, 170, 0, 0), 0.075), transparent 58%),
+    #FAF8F4;
+  border-color: var(--border-subtle);
+}
+
+[data-theme="light"] .dashboard-grid .kpi-box {
+  background: #FAF8F4;
+  border-color: rgba(20, 23, 28, 0.075);
+}

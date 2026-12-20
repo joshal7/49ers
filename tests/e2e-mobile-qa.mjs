@@ -9665,7 +9665,62 @@ async function main() {
         Math.abs(desktopHero.home.height - desktopHero.news.height) <= 24,
         `Desktop Home & News Top News Brief hero heights should match closely: ${JSON.stringify(desktopHero)}`
       );
+
+      // Verify Clean Editorial Home Surface System (News & Film visual parity with distinct Home sections)
+      const homeEditorialStyleAudit = await cdp.eval(() => {
+        document.querySelector('[data-nav-tab="home"]')?.click();
+        window.__49ersDiagnostics?.forceRender?.();
+        const briefSub = document.querySelector('[data-dashboard-block="news_briefs"] [data-daily-news-brief]');
+        const wireRow = document.querySelector('[data-home-section="top_wire"] .home-article-row.home-wire-compact-row:not(.breaking-elevated)');
+        const healthRow = document.querySelector('.dashboard-grid .home-health-row');
+        const cardHead = document.querySelector('.dashboard-grid > .card > .card-header');
+        const readCs = el => {
+          if (!el) return null;
+          const cs = getComputedStyle(el);
+          return {
+            bg: cs.backgroundColor,
+            borderTopW: cs.borderTopWidth,
+            borderBottomW: cs.borderBottomWidth,
+            borderRadius: cs.borderRadius,
+            padTop: cs.paddingTop
+          };
+        };
+        return {
+          brief: readCs(briefSub),
+          wireRow: readCs(wireRow),
+          healthRow: readCs(healthRow),
+          cardHead: readCs(cardHead)
+        };
+      });
+      assert(
+        homeEditorialStyleAudit.brief &&
+          homeEditorialStyleAudit.brief.bg === 'rgba(0, 0, 0, 0)' &&
+          homeEditorialStyleAudit.brief.borderTopW === '0px',
+        `Home Top News Brief must render flush on clean card surface without nested box: ${JSON.stringify(homeEditorialStyleAudit)}`
+      );
+      if (homeEditorialStyleAudit.wireRow) {
+        assert(
+          homeEditorialStyleAudit.wireRow.bg === 'rgba(0, 0, 0, 0)' &&
+            homeEditorialStyleAudit.wireRow.borderTopW === '0px' &&
+            homeEditorialStyleAudit.wireRow.borderRadius === '0px',
+          `Home Top Wire rows must render as clean hairline-divided editorial rows: ${JSON.stringify(homeEditorialStyleAudit)}`
+        );
+      }
+      if (homeEditorialStyleAudit.healthRow) {
+        assert(
+          homeEditorialStyleAudit.healthRow.bg === 'rgba(0, 0, 0, 0)' &&
+            homeEditorialStyleAudit.healthRow.borderTopW === '0px' &&
+            homeEditorialStyleAudit.healthRow.borderRadius === '0px',
+          `Home Health rows must render as clean hairline-divided rows: ${JSON.stringify(homeEditorialStyleAudit)}`
+        );
+      }
+      assert(
+        homeEditorialStyleAudit.cardHead && homeEditorialStyleAudit.cardHead.borderBottomW === '1px',
+        `Home section card headers must keep clean 1px hairline separation: ${JSON.stringify(homeEditorialStyleAudit)}`
+      );
+
       await cdp.setViewport(390, 844, true, 3);
+      await cdp.assertNoOverflow('Clean Editorial Home Surface System at 390x844');
     });
 
     await runStep('Zero console errors, zero uncaught page exceptions, and zero local HTTP 404/500 errors', async () => {

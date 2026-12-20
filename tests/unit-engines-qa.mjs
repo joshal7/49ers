@@ -40295,6 +40295,15 @@ await testAsync(
       heroImgBlock.includes('position: absolute') && heroImgBlock.includes('inset: 0'),
       '.salient-hero-img must fill its 16:9 banner via position: absolute; inset: 0'
     );
+
+    // Clean Editorial Home Surface System (News & Film parity without nested beige box-inside-a-box clutter)
+    assert.ok(
+      stylesSrc.includes('.dashboard-grid .subcard-panel.daily-news-brief-card.daily-news-brief-subcard') &&
+        stylesSrc.includes('.dashboard-grid .home-article-row.home-wire-compact-row') &&
+        stylesSrc.includes('.dashboard-grid .home-health-row') &&
+        stylesSrc.includes('.home-editorial-note'),
+      'styles.css must define Clean Editorial Home Surface System for flush brief, hairline wire/health rows, and editorial notes'
+    );
   }
 );
 
