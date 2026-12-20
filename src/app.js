@@ -20,7 +20,7 @@ import {
   setCurrentNavigationContext
 } from './services/crossTeamLinkService.js';
 
-const RUNNING_APP_ASSET_VERSION = '262';
+const RUNNING_APP_ASSET_VERSION = '263';
 
 const ACTIVE_TEAM =
   typeof window !== 'undefined' && window.location
@@ -187,6 +187,7 @@ import { resolveLeaderboardModalModel, TEAM_STAT_UNITS_SCHEMA } from './engine/s
 import { iconSvg } from './views/icons.js';
 import { renderHomeDashboardHtml } from './views/homeView.js';
 import {
+  isYouTubeVideoKnownBlocked,
   markYouTubeVideoBlocked,
   renderNewsViewHtml,
   renderVideoEmbedOrFacade,

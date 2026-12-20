@@ -5,7 +5,7 @@
  */
 
 import { KNOWN_FORMER_49ERS_COACHES } from './linkIntegrity.js';
-import { getActiveTeamConfig, getTeamCoaches, resolveTeamConfig } from '../config/teamRegistry.js';
+import { ALL_NFL_TEAMS, getActiveTeamConfig, getTeamCoaches, resolveTeamConfig } from '../config/teamRegistry.js';
 import {
   buildAuthoritativePlayoffAndScheduleContext,
   classifyAnalysisQuestionIntent
@@ -98,16 +98,23 @@ export function getDisallowedFormer49ers(rosterPlayers = []) {
  */
 export function validateNoHallucinatedRosterClaims(text = '', rosterPlayers = [], options = {}) {
   const hay = String(text || '');
-  if (!hay.trim()) return { valid: true, ok: true, violations: [] };
+  if (!hay.trim()) return { valid: true, ok: true, violations: [], violationSpans: [] };
 
   const team = resolveTeamConfig(options?.team || getActiveTeamConfig());
   const isSf = team.abbr === 'SF';
   const disallowed = isSf
     ? [...getDisallowedFormerPlayers(rosterPlayers, { team, departedPlayers: options?.departedPlayers }), ...KNOWN_FORMER_49ERS_COACHES]
     : getDisallowedFormerPlayers(rosterPlayers, { team, departedPlayers: options?.departedPlayers });
-  if (disallowed.length === 0) return { valid: true, ok: true, violations: [] };
+  if (disallowed.length === 0) return { valid: true, ok: true, violations: [], violationSpans: [] };
   const formerCoachSet = isSf ? new Set(KNOWN_FORMER_49ERS_COACHES) : new Set();
+  const opponentSet = new Set(
+    (Array.isArray(options?.opponentPlayers) ? options.opponentPlayers : [])
+      .map(p => normPlayerKey(typeof p === 'string' ? p : p?.name || p?.player))
+      .filter(Boolean)
+  );
   const violations = [];
+  const violationSpans = [];
+  const seenViolations = new Set();
   // Build external-team exemption list EXCLUDING the active team's own name/city/aliases,
   // so citing a departed player alongside the active team's own name ("The 49ers rely on Bryce Huff")
   // is properly caught as a roster hallucination while citing them on another NFL club is allowed!
@@ -117,6 +124,17 @@ export function validateNoHallucinatedRosterClaims(text = '', rosterPlayers = []
       String(team.nickname || '').toLowerCase(),
       String(team.city || '').toLowerCase(),
       ...(isSf ? ['49ers', 'niners', 'san francisco'] : [])
+    ].filter(Boolean)
+  );
+  const activeOwnAbbrs = new Set(
+    [
+      String(team.abbr || '').toUpperCase(),
+      String(team.espnAbbr || '').toUpperCase(),
+      String(team.pfrAbbr || '').toUpperCase(),
+      team.abbr === 'LAR' ? 'LA' : '',
+      team.abbr === 'WAS' ? 'WSH' : '',
+      team.abbr === 'JAX' ? 'JAC' : '',
+      team.abbr === 'LV' ? 'LVR' : ''
     ].filter(Boolean)
   );
   const externalClubTokens = [
@@ -130,6 +148,18 @@ export function validateNoHallucinatedRosterClaims(text = '', rosterPlayers = []
     'bears', 'chicago', 'titans', 'tennessee', 'jaguars', 'jacksonville', 'seahawks', 'seattle',
     'packers', 'green bay'
   ].filter(tok => !activeOwnTokens.has(tok));
+  const externalClubAbbrs = [
+    ...new Set([
+      ...ALL_NFL_TEAMS.flatMap(t => [t.abbr, t.espnAbbr, t.pfrAbbr].filter(Boolean).map(a => String(a).toUpperCase())),
+      'LA',
+      'WSH',
+      'JAC',
+      'LVR'
+    ])
+  ].filter(abbr => abbr.length >= 2 && !activeOwnAbbrs.has(abbr));
+
+  const roleTokensPattern =
+    '(?:qb\\d?|rb\\d?|fb|wr\\d?|te\\d?|ol|ot\\d?|og\\d?|lt\\d?|rt\\d?|lg|rg|c|dl|de\\d?|dt\\d?|nt|edge\\d?|lb\\d?|mlb|ilb|olb|cb\\d?|db|s|fs|ss|nb|slot|nickel|k|p|ls|star|veteran|rookie|starter|backup|tackle|guard|center|defender|cornerback|corner|safety|linebacker|lineman|receiver|rusher|pass\\s+rusher|coach|hc|oc|dc)';
   const historicalOrExternalContextRe = new RegExp(
     `\\b(retired|former|departed|ex-${escapeRe(team.nickname || '49er')}|ex-49er|no longer|not currently on|not on the active|not on the 2026|not on the live|waived|released\\s+(?:by|from|in|last|this|earlier)|signed\\s+(?:with|by|elsewhere)|free agency departure|dead\\s*cap|dead\\s*money|post-june|void\\s*year|trade\\s*target|trade\\s*candidate|trade\\s*fit)\\b`,
     'i'
@@ -137,10 +167,27 @@ export function validateNoHallucinatedRosterClaims(text = '', rosterPlayers = []
   const directExternalClubAttrRe =
     externalClubTokens.length > 0
       ? new RegExp(
-          `\\b(?:(?:${externalClubTokens.map(escapeRe).join('|')})(?:['’]s?)?\\s+(?:qb|rb|wr|te|ol|ot|og|c|dl|de|dt|nt|edge|lb|cb|db|s|fs|ss|k|p|ls|star|veteran|rookie|starter|defender|cornerback|safety|linebacker|lineman|receiver|rusher|coach|hc|oc|dc)?|(?:now\\s+(?:with|on|for)|plays?\\s+for|signed\\s+with|traded\\s+to|acquired\\s+by|joined|dealt\\s+to)\\s+(?:the\\s+)?(?:${externalClubTokens.map(escapeRe).join('|')}))\\b`,
+          `\\b(?:(?:${externalClubTokens.map(escapeRe).join('|')})(?:['’]s?)?\\s+${roleTokensPattern}?|(?:now\\s+(?:with|on|for)|plays?\\s+for|signed\\s+with|traded\\s+to|acquired\\s+by|joined|dealt\\s+to)\\s+(?:the\\s+)?(?:${externalClubTokens.map(escapeRe).join('|')}))\\b`,
           'i'
         )
       : /$^/;
+  // Case-sensitive uppercase 2/3-letter NFL abbreviations (so "KC LT Jaylon Moore" or "Jaylon Moore (KC)" is allowed,
+  // while lowercase English words like "no starter" NEVER falsely trigger New Orleans "NO"!).
+  const externalAbbrUnion = externalClubAbbrs.map(escapeRe).join('|');
+  const directExternalAbbrPrefixRe = externalAbbrUnion
+    ? new RegExp(`\\b(?:${externalAbbrUnion})(?:['’]s)?(?:\\s+[A-Za-z0-9/-]{1,12}){0,2}\\s*$`)
+    : /$^/;
+  const directExternalAbbrParenSuffixRe = externalAbbrUnion
+    ? new RegExp(`^\\s*\\((?:${externalAbbrUnion})(?:[,\\s/][^)]*)?\\)`)
+    : /$^/;
+  const activeOwnWordUnion = [...activeOwnTokens].map(escapeRe).join('|');
+  const activeOwnAbbrUnion = [...activeOwnAbbrs].map(escapeRe).join('|');
+  const activeOwnImmediatePrefixWordRe = activeOwnWordUnion
+    ? new RegExp(`\\b(?:${activeOwnWordUnion})(?:['’]s?)?\\s+(?:${roleTokensPattern}\\s+)?$`, 'i')
+    : /$^/;
+  const activeOwnImmediatePrefixAbbrRe = activeOwnAbbrUnion
+    ? new RegExp(`\\b(?:${activeOwnAbbrUnion})(?:['’]s)?\\s+(?:[A-Za-z0-9/-]{1,12}\\s+)?$`)
+    : /$^/;
   const strictDisallowedOnlyRe =
     /\b(not on the|no longer|former|departed|disallowed|never on|ex-49er|previously)\b/i;
   const externalTeamCoachRoleRe =
@@ -149,32 +196,50 @@ export function validateNoHallucinatedRosterClaims(text = '', rosterPlayers = []
   for (const formerName of disallowed) {
     const escaped = formerName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/['’]/g, "['’]?");
     const re = new RegExp(`\\b${escaped}\\b`, 'gi');
+    const isConfirmedOpponentPlayer = !formerCoachSet.has(formerName) && opponentSet.has(normPlayerKey(formerName));
     let match;
     while ((match = re.exec(hay)) !== null) {
-      const start = Math.max(0, match.index - 85);
-      const end = Math.min(hay.length, match.index + formerName.length + 85);
+      const matchStart = match.index;
+      const matchEnd = match.index + match[0].length;
+      const start = Math.max(0, matchStart - 85);
+      const end = Math.min(hay.length, matchEnd + 85);
       const windowSlice = hay.slice(start, end);
-      // Narrow coach attribution check to immediate 42-char window around the coach's name so
+      // Narrow attribution check to immediate 42-char window around the name so
       // "Robert Saleh's defense faces the Titans' offensive coordinator" does NOT exempt Robert Saleh!
-      const tightStart = Math.max(0, match.index - 42);
-      const tightEnd = Math.min(hay.length, match.index + formerName.length + 42);
+      const tightStart = Math.max(0, matchStart - 42);
+      const tightEnd = Math.min(hay.length, matchEnd + 42);
       const tightSlice = hay.slice(tightStart, tightEnd);
+      const immediatePrefix = hay.slice(Math.max(0, matchStart - 36), matchStart);
+      const immediateSuffix = hay.slice(matchEnd, Math.min(hay.length, matchEnd + 24));
       if (formerCoachSet.has(formerName)) {
         const isAllowedCoachMention =
           strictDisallowedOnlyRe.test(windowSlice) || externalTeamCoachRoleRe.test(tightSlice);
         if (!isAllowedCoachMention) {
-          violations.push(formerName);
-          break;
+          if (!seenViolations.has(formerName)) {
+            seenViolations.add(formerName);
+            violations.push(formerName);
+          }
+          violationSpans.push({ name: formerName, start: matchStart, end: matchEnd });
         }
         continue;
       }
-      const isAllowed =
-        formerName === 'Bryce Huff'
-          ? strictDisallowedOnlyRe.test(windowSlice)
-          : historicalOrExternalContextRe.test(windowSlice) || directExternalClubAttrRe.test(tightSlice);
+      const hasExternalAbbrAttr =
+        directExternalAbbrPrefixRe.test(immediatePrefix) || directExternalAbbrParenSuffixRe.test(immediateSuffix);
+      const hasActiveOwnAttr =
+        activeOwnImmediatePrefixWordRe.test(immediatePrefix) || activeOwnImmediatePrefixAbbrRe.test(immediatePrefix);
+      const isAllowed = isConfirmedOpponentPlayer
+        ? !hasActiveOwnAttr || historicalOrExternalContextRe.test(windowSlice)
+        : formerName === 'Bryce Huff'
+          ? strictDisallowedOnlyRe.test(windowSlice) || hasExternalAbbrAttr
+          : historicalOrExternalContextRe.test(windowSlice) ||
+            directExternalClubAttrRe.test(tightSlice) ||
+            hasExternalAbbrAttr;
       if (!isAllowed) {
-        violations.push(formerName);
-        break;
+        if (!seenViolations.has(formerName)) {
+          seenViolations.add(formerName);
+          violations.push(formerName);
+        }
+        violationSpans.push({ name: formerName, start: matchStart, end: matchEnd });
       }
     }
   }
@@ -183,7 +248,8 @@ export function validateNoHallucinatedRosterClaims(text = '', rosterPlayers = []
   return {
     valid: isClean,
     ok: isClean,
-    violations
+    violations,
+    violationSpans
   };
 }
 
@@ -237,9 +303,25 @@ const FORMER_49ER_POSITION_GROUP = {
   'Klint Kubiak': 'OC'
 };
 
+function mapPosToGroup(pos = '') {
+  const p = String(pos || '').toUpperCase().trim();
+  if (p === 'QB') return 'QB';
+  if (['RB', 'FB'].includes(p)) return 'RB';
+  if (p === 'WR') return 'WR';
+  if (p === 'TE') return 'TE';
+  if (['OT', 'T', 'LT', 'RT', 'G', 'OG', 'LG', 'RG', 'C', 'OL'].includes(p)) return 'OL';
+  if (['DT', 'DL', 'NT'].includes(p)) return 'DL';
+  if (['DE', 'EDGE', 'OLB'].includes(p)) return 'EDGE';
+  if (['LB', 'ILB', 'MLB'].includes(p)) return 'LB';
+  if (['CB', 'S', 'DB', 'FS', 'SS', 'SAF'].includes(p)) return 'DB';
+  if (['K', 'P', 'LS'].includes(p)) return 'ST';
+  return '';
+}
+
 /**
- * Replaces any accidental stale/retired player reference in generated text with
- * verified active 49ers players at the matching position group from `rosterPlayers`.
+ * Replaces ONLY violating stale/retired player occurrences in generated text with
+ * verified active players at the matching position group from `rosterPlayers`
+ * (preserving valid external-club, opponent-roster, and historical mentions untouched).
  */
 export function sanitizeHallucinatedRosterText(text = '', rosterPlayers = [], options = {}) {
   let out = String(text || '');
@@ -248,46 +330,57 @@ export function sanitizeHallucinatedRosterText(text = '', rosterPlayers = [], op
   const team = resolveTeamConfig(options?.team || getActiveTeamConfig());
   const check = validateNoHallucinatedRosterClaims(out, rosterPlayers, {
     team,
-    departedPlayers: options?.departedPlayers
+    departedPlayers: options?.departedPlayers,
+    opponentPlayers: options?.opponentPlayers,
+    opponentAbbr: options?.opponentAbbr
   });
-  if (check.valid) return out;
-
-  const active = (rosterPlayers || []).filter(p => p.rosterBucket === 'active');
-  if (team.abbr !== 'SF') {
-    const activeStarterFallback = active[0]?.name || `${team.nickname} rotation`;
-    for (const badName of check.violations) {
-      const escaped = badName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/['’]/g, "['’]?");
-      const re = new RegExp(`\\b${escaped}\\b`, 'gi');
-      out = out.replace(re, activeStarterFallback);
-    }
+  if (check.valid || !Array.isArray(check.violationSpans) || check.violationSpans.length === 0) {
     return out;
   }
 
+  const active = (rosterPlayers || []).filter(p => p.rosterBucket === 'active');
+  const departedPosByKey = new Map();
+  for (const dp of Array.isArray(options?.departedPlayers) ? options.departedPlayers : []) {
+    if (dp && typeof dp === 'object' && dp.name && dp.position) {
+      departedPosByKey.set(normPlayerKey(dp.name), mapPosToGroup(dp.position));
+    }
+  }
+
   const activeEdges = active
-    .filter(p => ['DE', 'EDGE', 'OLB'].includes(p.position) && !/bosa/i.test(p.name))
+    .filter(p => ['DE', 'EDGE', 'OLB'].includes(p.position) && !(team.abbr === 'SF' && /bosa/i.test(p.name)))
     .map(p => p.name);
-  const fallbackEdge = activeEdges[0] || 'Mykel Williams';
+  const fallbackEdge = activeEdges[0] || (team.abbr === 'SF' ? 'Mykel Williams' : active[0]?.name || `${team.nickname} rotation`);
 
   const pickActiveByGroup = grp => {
-    if (grp === 'QB') return active.find(p => p.position === 'QB')?.name || 'Brock Purdy';
-    if (grp === 'RB') return active.find(p => p.position === 'RB')?.name || 'Christian McCaffrey';
-    if (grp === 'WR') return active.find(p => p.position === 'WR')?.name || 'Ricky Pearsall';
-    if (grp === 'TE') return active.find(p => p.position === 'TE')?.name || 'George Kittle';
-    if (grp === 'OL') return active.find(p => ['OT', 'T', 'G', 'C', 'OL', 'OG'].includes(p.position))?.name || 'Dominick Puni';
-    if (grp === 'DL') return active.find(p => ['DT', 'DL', 'NT'].includes(p.position))?.name || 'DeForest Buckner';
-    if (grp === 'LB') return active.find(p => ['LB', 'ILB', 'MLB'].includes(p.position))?.name || 'Fred Warner';
-    if (grp === 'DB') return active.find(p => ['CB', 'S', 'DB', 'FS', 'SS'].includes(p.position))?.name || 'Deommodore Lenoir';
-    if (grp === 'ST') return active.find(p => ['K', 'P', 'LS'].includes(p.position))?.name || fallbackEdge;
-    if (grp === 'DC') return 'Raheem Morris';
-    if (grp === 'OC') return 'Klay Kubiak';
-    return fallbackEdge;
+    const isSf = team.abbr === 'SF';
+    const defFallback = isSf ? fallbackEdge : active[0]?.name || `${team.nickname} rotation`;
+    if (grp === 'QB') return active.find(p => p.position === 'QB')?.name || (isSf ? 'Brock Purdy' : defFallback);
+    if (grp === 'RB') return active.find(p => ['RB', 'FB'].includes(p.position))?.name || (isSf ? 'Christian McCaffrey' : defFallback);
+    if (grp === 'WR') return active.find(p => p.position === 'WR')?.name || (isSf ? 'Ricky Pearsall' : defFallback);
+    if (grp === 'TE') return active.find(p => p.position === 'TE')?.name || (isSf ? 'George Kittle' : defFallback);
+    if (grp === 'OL') return active.find(p => ['OT', 'T', 'LT', 'RT', 'G', 'C', 'OL', 'OG'].includes(p.position))?.name || (isSf ? 'Dominick Puni' : defFallback);
+    if (grp === 'DL') return active.find(p => ['DT', 'DL', 'NT'].includes(p.position))?.name || (isSf ? 'DeForest Buckner' : defFallback);
+    if (grp === 'LB') return active.find(p => ['LB', 'ILB', 'MLB'].includes(p.position))?.name || (isSf ? 'Fred Warner' : defFallback);
+    if (grp === 'DB') return active.find(p => ['CB', 'S', 'DB', 'FS', 'SS', 'SAF'].includes(p.position))?.name || (isSf ? 'Deommodore Lenoir' : defFallback);
+    if (grp === 'ST') return active.find(p => ['K', 'P', 'LS'].includes(p.position))?.name || defFallback;
+    if (grp === 'DC') return isSf ? 'Raheem Morris' : defFallback;
+    if (grp === 'OC') return isSf ? 'Klay Kubiak' : defFallback;
+    return defFallback;
   };
 
-  for (const badName of check.violations) {
-    const replacement = pickActiveByGroup(FORMER_49ER_POSITION_GROUP[badName] || 'EDGE');
-    const escaped = badName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/['’]/g, "['’]?");
-    const re = new RegExp(`\\b${escaped}\\b`, 'gi');
-    out = out.replace(re, replacement);
+  // Apply replacements strictly on violating spans from right to left so valid mentions of the
+  // same player elsewhere in the string (e.g. opponent/external/historical) are NEVER overwritten.
+  const orderedSpans = [...check.violationSpans].sort((a, b) => b.start - a.start || b.end - a.end);
+  let lastStart = Infinity;
+  for (const span of orderedSpans) {
+    if (span.end > lastStart) continue;
+    const grp =
+      (team.abbr === 'SF' ? FORMER_49ER_POSITION_GROUP[span.name] : '') ||
+      departedPosByKey.get(normPlayerKey(span.name)) ||
+      (team.abbr === 'SF' ? 'EDGE' : '');
+    const replacement = pickActiveByGroup(grp);
+    out = out.slice(0, span.start) + replacement + out.slice(span.end);
+    lastStart = span.start;
   }
   return out;
 }

@@ -7101,6 +7101,7 @@ test('Unified 6-Tab News Architecture, 5PM PT Daily Gemini 4 Hydrogen (XHIGH) To
   assert.equal(isStalePriorGameVideo(recentPriorWeekOpponentVideo, fullAppData), true, 'Prior-opponent highlight video must be pruned after a newer game is played');
   assert.equal(isStalePriorGameVideo(freshLatestGameHighlight, fullAppData), false, 'Latest completed game highlights must be preserved');
 
+  const snapshotNowMs = Date.parse(fullAppData.news.updatedAt || '') || Date.now();
   const qbSchoolPurdyVideo = {
     id: 'yt_qbschool_purdy',
     type: 'video',
@@ -7108,7 +7109,7 @@ test('Unified 6-Tab News Architecture, 5PM PT Daily Gemini 4 Hydrogen (XHIGH) To
     title: `Brock Purdy Week ${latestCompWkNum} Analysis: Anticipation & Layered Throws`,
     outletName: 'The QB School',
     author: "JT O'Sullivan • The QB School",
-    publishedAt: new Date(Date.now() - 45 * 60_000).toISOString()
+    publishedAt: new Date(snapshotNowMs - 45 * 60_000).toISOString()
   };
   qbSchoolPurdyVideo.category = classifyNewsItemCategory(qbSchoolPurdyVideo);
   assert.equal(qbSchoolPurdyVideo.category, 'film', "JT O'Sullivan's The QB School videos of 49ers QBs must classify into Film & Trench");
@@ -7121,7 +7122,8 @@ test('Unified 6-Tab News Architecture, 5PM PT Daily Gemini 4 Hydrogen (XHIGH) To
     filteredRawItems: [...fullAppData.news.rawStream, qbSchoolPurdyVideo],
     reportersById: new Map(),
     activeVideosSet: new Set(),
-    userPrefs: {}
+    userPrefs: {},
+    nowMs: snapshotNowMs
   });
   const filmTabHtml = renderNewsViewHtml({
     appData: fullAppData,
@@ -7129,7 +7131,8 @@ test('Unified 6-Tab News Architecture, 5PM PT Daily Gemini 4 Hydrogen (XHIGH) To
     filteredRawItems: [...fullAppData.news.rawStream, qbSchoolPurdyVideo],
     reportersById: new Map(),
     activeVideosSet: new Set(),
-    userPrefs: {}
+    userPrefs: {},
+    nowMs: snapshotNowMs
   });
   const extractRenderedVidIds = html =>
     new Set(
@@ -39525,6 +39528,364 @@ await testAsync(
     assert.equal(sfMeta.aiEngine?.activeModel, 'gemini-helium', '49ers meta.json activeModel must be gemini-helium');
     const kcMeta = JSON.parse(fs.readFileSync(path.join(process.cwd(), 'data/teams/chiefs/meta.json'), 'utf8'));
     assert.equal(kcMeta.aiEngine?.activeModel, 'gemini-helium', 'Non-SF team meta.json activeModel must also be gemini-helium');
+  }
+);
+
+await testAsync(
+  'Opponent-Aware Roster Grounding: preserves former 49ers/departed players starting for opposing clubs (e.g. KC LT Jaylon Moore) without substituting Austen Pleasants (SF + non-SF)',
+  async () => {
+    const { setActiveTeamConfig } = await import('../src/config/teamRegistry.js');
+    const { parseAndSanitizeDailyMatchupIntel } = await import('../src/services/aiWorkerClient.js');
+
+    setActiveTeamConfig('SF');
+    const sfRoster = [
+      { id: '1', name: 'Austen Pleasants', position: 'OT', rosterBucket: 'active' },
+      { id: '2', name: 'Trent Williams', position: 'OT', rosterBucket: 'active' },
+      { id: '3', name: 'Nick Bosa', position: 'DE', rosterBucket: 'active' },
+      { id: '4', name: 'Keion White', position: 'DE', rosterBucket: 'active' }
+    ];
+    const kcUpcoming = {
+      week: 16,
+      oppAbbr: 'KC',
+      oppName: 'Kansas City Chiefs',
+      opponentHealth: {
+        activeRoster: [
+          { name: 'Jaylon Moore', position: 'OT' },
+          { name: 'Joshua Ezeudu', position: 'OT' },
+          { name: 'Patrick Mahomes', position: 'QB' }
+        ],
+        injuryReport: [{ name: 'Jaylon Moore', position: 'OT', injuryType: 'Ankle', playProbabilityPct: 82 }],
+        keyStartersHealthy: [{ name: 'Travis Kelce', position: 'TE' }]
+      }
+    };
+
+    // 1. Exact KC matchup card must NEVER replace Jaylon Moore with Austen Pleasants
+    const rawMatchupJson = {
+      coachingMatchup: {
+        headline: 'Kyle Shanahan & DC Raheem Morris vs. Andy Reid & DC Steve Spagnuolo',
+        summary:
+          'Both sidelines lean on condensed 11/12 personnel motion and simulated pressure looks on early downs to dictate third-down leverage.',
+        bullets: [
+          'Pass-Game Efficiency & Coverage Shell Delta: Kansas City mixes two-high quarters with late single-high rotations while San Francisco tests intermediate zones.',
+          'Early-Down Box Math & Run Fits: Light boxes invite duo and outside zone checks while wide-9 edges set firm perimeter walls.',
+          'Red-Zone & Third-Down Chess: Condensed splits and rub combinations create leverage conflicts against man-match pressure.',
+          'Special Teams & Game Script: Field position margins loom large in a tight one-score Vegas projection.'
+        ]
+      },
+      keyMatchupsMatrix: [
+        {
+          phaseTag: 'SF PASS RUSH',
+          unitMatchup: 'Nick Bosa & Keion White vs. Jaylon Moore & Joshua Ezeudu',
+          advantage: 'SF Edge',
+          sfPlayers: ['Nick Bosa', 'Keion White'],
+          statComparison: 'SF: 9.5 Combined Sacks vs. KC: 82% Health (Moore) / 48% Snaps (Ezeudu)',
+          tacticalDetail:
+            "With KC LT Jaylon Moore limited by an ankle injury (82% GTD), Bosa's Wide-9 alignment creates a significant speed-to-power mismatch on the edge. Raheem Morris will likely use Keion White on interior stunts to isolate Bosa against KC's rotating tackles.",
+          filmTell: "If Bosa aligns in a 'Wide-9', look for KC to keep Travis Kelce in to chip."
+        },
+        {
+          phaseTag: 'SF PASS OFFENSE',
+          unitMatchup: 'Trent Williams vs. George Karlaftis',
+          advantage: 'SF Edge',
+          sfPlayers: ['Trent Williams'],
+          statComparison: 'SF: 1.8% Sack Rate vs. KC: 14% Pressure Rate',
+          tacticalDetail: 'Trent Williams anchors the blindside against Kansas City edge rushes in third-and-medium pass sets.',
+          filmTell: 'Watch Williams widen his set on 3rd-and-6+.'
+        },
+        {
+          phaseTag: 'KC PASS OFFENSE',
+          unitMatchup: 'Fred Warner vs. Travis Kelce',
+          advantage: 'Strength vs. Strength',
+          sfPlayers: ['Fred Warner'],
+          statComparison: 'SF: -0.09 EPA Allowed vs. KC: 74 Catches',
+          tacticalDetail: 'Warner carries Kelce up the seam while safeties bracket option routes over the middle.',
+          filmTell: 'Watch Warner align shaded inside Kelce pre-snap.'
+        },
+        {
+          phaseTag: 'TRENCH RUN GAME',
+          unitMatchup: 'Christian McCaffrey vs. Chris Jones',
+          advantage: 'Even Trench Battle',
+          sfPlayers: ['Christian McCaffrey'],
+          statComparison: 'SF: 4.7 YPC vs. KC: 3.9 YPC Allowed',
+          tacticalDetail: 'Interior combo blocks must wall off Chris Jones to spring outside-zone cutback lanes.',
+          filmTell: 'Track where Chris Jones shades on 1st-and-10.'
+        }
+      ]
+    };
+
+    const sanitizedIntel = parseAndSanitizeDailyMatchupIntel(rawMatchupJson, kcUpcoming, sfRoster, {
+      team: 'SF',
+      oppAbbr: 'KC',
+      departedPlayers: [{ name: 'Jaylon Moore', position: 'OT' }]
+    });
+    assert.ok(sanitizedIntel && sanitizedIntel.keyMatchupsMatrix.length === 4, 'Matchup intel must parse cleanly');
+    const rushCard = sanitizedIntel.keyMatchupsMatrix[0];
+    assert.ok(
+      rushCard.unitMatchup.includes('Jaylon Moore') && !rushCard.unitMatchup.includes('Austen Pleasants'),
+      `unitMatchup must keep KC LT Jaylon Moore (got: ${rushCard.unitMatchup})`
+    );
+    assert.ok(
+      rushCard.tacticalDetail.includes('KC LT Jaylon Moore') && !rushCard.tacticalDetail.includes('Austen Pleasants'),
+      `tacticalDetail must keep KC LT Jaylon Moore (got: ${rushCard.tacticalDetail})`
+    );
+
+    // 2. Even WITHOUT opponentPlayers passed, explicit uppercase external abbr + position ("KC LT Jaylon Moore") is allowed
+    const abbrCheck = validateNoHallucinatedRosterClaims(
+      'With KC LT Jaylon Moore limited by an ankle injury, Bosa attacks the edge.',
+      sfRoster,
+      { team: 'SF' }
+    );
+    assert.equal(abbrCheck.valid, true, 'Uppercase external abbr + LT role must be allowed');
+
+    // 3. Lowercase "no" must NEVER falsely trigger New Orleans ("NO") exemption
+    const noTrapCheck = validateNoHallucinatedRosterClaims(
+      'With no starting LT besides Jaylon Moore, the 49ers need protection.',
+      sfRoster,
+      { team: 'SF' }
+    );
+    assert.equal(noTrapCheck.valid, false, 'Lowercase "no" must NOT trigger New Orleans NO exemption');
+
+    // 4. True hallucination attributing Jaylon Moore to SF is STILL caught even when he is on KC's opponent roster,
+    //    and per-occurrence sanitization ONLY replaces the SF hallucination while keeping "KC LT Jaylon Moore" intact!
+    const mixedSentence =
+      'KC LT Jaylon Moore is questionable, while 49ers LT Jaylon Moore anchors San Francisco protection.';
+    const mixedCheck = validateNoHallucinatedRosterClaims(mixedSentence, sfRoster, {
+      team: 'SF',
+      opponentPlayers: ['Jaylon Moore'],
+      opponentAbbr: 'KC'
+    });
+    assert.equal(mixedCheck.valid, false, 'Explicit SF attribution of opponent player must still be flagged');
+    assert.equal(mixedCheck.violationSpans.length, 1, 'Only the SF-attributed occurrence should be flagged');
+    const mixedFixed = sanitizeHallucinatedRosterText(mixedSentence, sfRoster, {
+      team: 'SF',
+      opponentPlayers: ['Jaylon Moore'],
+      opponentAbbr: 'KC'
+    });
+    assert.ok(
+      mixedFixed.startsWith('KC LT Jaylon Moore is questionable, while 49ers LT Austen Pleasants'),
+      `Per-occurrence sanitization must preserve KC LT Jaylon Moore and only replace SF hallucination (got: ${mixedFixed})`
+    );
+
+    // 5. Non-SF club position-aware fallback + opponent preservation
+    setActiveTeamConfig('DET');
+    const detRoster = [
+      { id: '10', name: 'Aidan Hutchinson', position: 'DE', rosterBucket: 'active' },
+      { id: '11', name: 'Amon-Ra St. Brown', position: 'WR', rosterBucket: 'active' }
+    ];
+    const detFixed = sanitizeHallucinatedRosterText(
+      'Detroit leans on Josh Reynolds on third down.',
+      detRoster,
+      { team: 'DET', departedPlayers: [{ name: 'Josh Reynolds', position: 'WR' }] }
+    );
+    assert.ok(
+      detFixed.includes('Amon-Ra St. Brown') && !detFixed.includes('Aidan Hutchinson'),
+      `Non-SF fallback must match WR position group instead of alphabetical active[0] (got: ${detFixed})`
+    );
+    setActiveTeamConfig('SF');
+  }
+);
+
+await testAsync(
+  'IR Authoritative Transaction Reconciliation, 4-Game Progress Tracker & 2-Condition Injury Report Visibility (West/Mustapha W16 + Bye Week + <=2d Window)',
+  async () => {
+    const {
+      reconcileIrTimelinesFromTransactions,
+      evaluateRecentIrInjuryReportWindow
+    } = await import('../src/engine/injuryProbabilityModel.js');
+    const { reconcileLiveEspnSfRosterAndDepthChart } = await import('../src/services/dataService.js');
+    const { renderIrProgressTrackerHtml } = await import('../src/components/uxVisuals.js');
+
+    // 17-game regular-season schedule omitting Week 8 Bye (matching schedule-matchup.json)
+    const regDates = {
+      1: '2026-09-13T20:25Z',
+      2: '2026-09-20T20:25Z',
+      3: '2026-09-27T20:25Z',
+      4: '2026-10-04T20:25Z',
+      5: '2026-10-11T20:25Z',
+      6: '2026-10-18T20:25Z',
+      7: '2026-10-25T20:25Z',
+      9: '2026-11-08T21:25Z',
+      10: '2026-11-15T21:25Z',
+      11: '2026-11-22T21:25Z',
+      12: '2026-11-29T21:25Z',
+      13: '2026-12-06T18:00Z',
+      14: '2026-12-13T21:25Z',
+      15: '2026-12-18T01:15Z',
+      16: '2026-12-27T21:25Z',
+      17: '2027-01-04T01:20Z',
+      18: '2027-01-10T05:00Z'
+    };
+    const schedule = Object.entries(regDates).map(([wk, dateIso]) => ({
+      week: Number(wk),
+      seasonType: 'REG',
+      dateIso,
+      completed: Number(wk) <= 15,
+      opponent: { abbr: 'OPP' }
+    }));
+
+    // 1. Reproduce exact Dec 20 (Week 16) failure: static JSON had West & Mustapha active (from Dec 8)
+    //    while roster.transactions had Placed IR on Dec 8 / Dec 9 (>10 days ago!) and live ESPN /roster moved them to IR.
+    const appData = {
+      meta: { teamAbbr: 'SF', seasonYear: 2026, currentWeek: 16 },
+      scheduleMatchup: {
+        schedule,
+        upcomingMatchup: { week: 16, oppAbbr: 'KC', dateIso: regDates[16], seasonConcluded: false }
+      },
+      health: {
+        week: 16,
+        byeWeek: 8,
+        practiceReport: [],
+        irAndReserveTracker: []
+      },
+      roster: {
+        transactions: [
+          { date: '2026-12-09', cat: 'ir', tag: 'Placed IR', player: 'C.J. West', playerId: '4686308' },
+          { date: '2026-12-08', cat: 'ir', tag: 'Placed IR', player: 'Malik Mustapha', playerId: '4696211' },
+          { date: '2026-11-21', cat: 'ir', tag: 'Activated', player: 'C.J. West', playerId: '4686308' },
+          { date: '2026-10-15', cat: 'ir', tag: 'Placed IR', player: 'C.J. West', playerId: '4686308' }
+        ],
+        players: [
+          {
+            id: '4686308',
+            name: 'C.J. West',
+            position: 'DT',
+            jersey: 90,
+            rosterBucket: 'active',
+            health: { status: 'Out', injuryType: 'Knee - MCL', isOnPracticeReport: true, playProbabilityPct: 0 }
+          },
+          {
+            id: '4696211',
+            name: 'Malik Mustapha',
+            position: 'S',
+            jersey: 6,
+            rosterBucket: 'active',
+            health: { status: 'Doubtful', injuryType: 'Forearm', isOnPracticeReport: true, playProbabilityPct: 10 }
+          },
+          {
+            id: '4710714',
+            name: "De'Zhaun Stribling",
+            position: 'WR',
+            jersey: 7,
+            rosterBucket: 'ir',
+            health: {
+              status: 'IR — 21-Day Window Open',
+              injuryType: 'Ankle (Surgery)',
+              placedBeforeWeek: 5,
+              earliestEligibleWeek: 10,
+              isPracticeWindowOpen: true,
+              playProbabilityPct: 68,
+              playBadgeLabel: '68% • GTD',
+              isOnPracticeReport: true
+            }
+          }
+        ]
+      }
+    };
+
+    const mockEspnRoster = {
+      athletes: [
+        {
+          position: 'injuredReserveOrOut',
+          items: [
+            {
+              id: '4686308',
+              fullName: 'C.J. West',
+              injuries: [{ status: 'Injured Reserve', date: '2026-12-10T00:18Z' }]
+            },
+            {
+              id: '4696211',
+              fullName: 'Malik Mustapha',
+              injuries: [{ status: 'Injured Reserve', date: '2026-12-08T23:22Z' }]
+            }
+          ]
+        }
+      ]
+    };
+
+    reconcileLiveEspnSfRosterAndDepthChart(appData, mockEspnRoster, null, []);
+    const west = appData.roster.players.find(p => p.id === '4686308');
+    const mustapha = appData.roster.players.find(p => p.id === '4696211');
+    const stribling = appData.roster.players.find(p => p.id === '4710714');
+
+    assert.equal(west.rosterBucket, 'ir');
+    assert.equal(west.health.placedBeforeWeek, 14, 'C.J. West placed Dec 9 must resolve to placedBeforeWeek=14');
+    assert.equal(west.health.earliestEligibleWeek, 18, 'C.J. West earliest eligible week must be 18 (not 20)');
+    assert.equal(mustapha.health.placedBeforeWeek, 14, 'Malik Mustapha placed Dec 8 must resolve to placedBeforeWeek=14');
+    assert.equal(mustapha.health.earliestEligibleWeek, 18, 'Malik Mustapha earliest eligible week must be 18 (not 20)');
+
+    // Reconcile at Dec 20 (Week 16): West & Mustapha must be REMOVED from Week 16 Injury Report while Stribling (open 21d window, 68%) stays!
+    const dec20Ms = Date.parse('2026-12-20T21:00:00Z');
+    reconcileIrTimelinesFromTransactions(appData, { nowMs: dec20Ms });
+    assert.equal(west.health.isRecentIrPlacement, false, 'West placed 4d before W14 must expire after W14 ends');
+    assert.equal(west.health.isOnPracticeReport, false, 'West must NOT appear on Week 16 Injury Report');
+    assert.equal(mustapha.health.isRecentIrPlacement, false, 'Mustapha placed 5d before W14 must expire after W14 ends');
+    assert.equal(mustapha.health.isOnPracticeReport, false, 'Mustapha must NOT appear on Week 16 Injury Report');
+    assert.equal(stribling.health.isOnPracticeReport, true, 'IR player with open 21-day window and >0% play prob must stay on Injury Report');
+
+    // Verify 4-game IR progress bar shows 2/4 Gms Served · Elig. Wk 18 for BOTH West and Mustapha at Week 16
+    const westBar = renderIrProgressTrackerHtml(west.health, 16, schedule, 8);
+    assert.ok(westBar.includes('2/4 Gms Served · Elig. Wk 18'), `West progress bar must show 2/4 Gms Served · Elig. Wk 18 (got: ${westBar})`);
+
+    // 2. Self-healing back-correction: even if a player was poisoned with placedBeforeWeek=16 / today's date,
+    //    raw ESPN transactions repair placedBeforeWeek=14 & earliestEligibleWeek=18 immediately!
+    west.health.placedBeforeWeek = 16;
+    west.health.earliestEligibleWeek = 20;
+    west.health.irPlacedDateIso = '2026-12-20T12:00:00Z';
+    west.health._irDateSource = 'fallback_now';
+    west.health.isRecentIrPlacement = true;
+    west.health.isOnPracticeReport = true;
+    reconcileIrTimelinesFromTransactions(appData, {
+      nowMs: dec20Ms,
+      rawTransactions: [
+        { date: '2026-11-21T08:00Z', description: 'Activated DT CJ West off injured reserve.' },
+        { date: '2026-12-09T08:00Z', description: 'Placed DL C.J. West on injured reserve.' }
+      ]
+    });
+    assert.equal(west.health.placedBeforeWeek, 14, 'Raw ESPN transaction must back-correct poisoned placedBeforeWeek=16 -> 14');
+    assert.equal(west.health.earliestEligibleWeek, 18, 'Raw ESPN transaction must back-correct poisoned earliestEligibleWeek=20 -> 18');
+    assert.equal(west.health.isOnPracticeReport, false, 'Back-corrected West must be removed from Week 16 Injury Report');
+
+    // 3. Condition #2 edge case: placed <= 2 days before Week 14 game (Fri Dec 11 vs Sun Dec 13) stays through W14 & W15, removed at W16
+    const latePlaceW14 = evaluateRecentIrInjuryReportWindow({
+      rosterBucket: 'ir',
+      irPlacedDateIso: '2026-12-11T18:00:00Z',
+      placedBeforeWeek: 14,
+      schedule: schedule.map(g => ({ ...g, completed: g.week <= 13 })),
+      currentWeek: 14,
+      nowMs: Date.parse('2026-12-12T18:00:00Z')
+    });
+    assert.equal(latePlaceW14.shouldStayOnReport, true);
+    assert.equal(latePlaceW14.gamesToStay, 2);
+    assert.equal(latePlaceW14.cutoffWeek, 15);
+    const latePlaceW15 = evaluateRecentIrInjuryReportWindow({
+      rosterBucket: 'ir',
+      irPlacedDateIso: '2026-12-11T18:00:00Z',
+      placedBeforeWeek: 14,
+      schedule: schedule.map(g => ({ ...g, completed: g.week <= 14 })),
+      currentWeek: 15,
+      nowMs: Date.parse('2026-12-15T18:00:00Z')
+    });
+    assert.equal(latePlaceW15.shouldStayOnReport, true, 'Placed <=2d before W14 must stay visible through W15');
+    const latePlaceW16 = evaluateRecentIrInjuryReportWindow({
+      rosterBucket: 'ir',
+      irPlacedDateIso: '2026-12-11T18:00:00Z',
+      placedBeforeWeek: 14,
+      schedule,
+      currentWeek: 16,
+      nowMs: dec20Ms
+    });
+    assert.equal(latePlaceW16.shouldStayOnReport, false, 'Placed <=2d before W14 must be removed after W15 concludes');
+
+    // 4. Bye-week inference in renderIrProgressTrackerHtml when schedule omits the Bye week row
+    const byeSpanHtml = renderIrProgressTrackerHtml(
+      { placedBeforeWeek: 6, earliestEligibleWeek: 11, isSeasonEnding: false, isPracticeWindowOpen: false },
+      9,
+      schedule
+    );
+    assert.ok(
+      byeSpanHtml.includes('2/4 Gms Served · Elig. Wk 11'),
+      `IR progress must exclude omitted Week 8 Bye (W6+W7 = 2/4, not 3/4; got: ${byeSpanHtml})`
+    );
   }
 );
 

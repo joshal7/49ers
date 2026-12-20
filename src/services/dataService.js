@@ -25,6 +25,7 @@ import {
   evaluateRecentIrInjuryReportWindow,
   extractDepthChartSnapPctMap,
   extractInjuryBodyPartFromProse,
+  extractIrPlacementMapFromLedger,
   extractPracticeDaysFromText,
   hasAffirmativePlayOrActivationSignal,
   hasConfirmedOpen21DayIrWindowSignal,
@@ -35,9 +36,11 @@ import {
   isPlayerEligibleForInjuryNews,
   isPracticeSlotCausallyOpen,
   isRestOrPersonalInjuryLabel,
+  lookupAuthoritativeIrPlacement,
   mergeLiveIrReturnAnalysis,
   parseOfficial49ersInjuryReportHtml,
   pickMeaningfulInjuryComment,
+  reconcileIrTimelinesFromTransactions,
   reconcileRosterAndHealthWithNews,
   resolveOfficialReportGameStatus,
   select22OffDefStartersFromDepthChart,
@@ -5630,6 +5633,14 @@ export async function hydrateLiveTeamTransactionsWire(appData, { maxAgeDays = 7,
       if (mergedIr) {
         Object.assign(appData.health, mergedIr);
       }
+      // Back-correct IR placement dates, 4-game minimum progress, and recent-IR Injury Report visibility
+      // immediately whenever fresh official ESPN team transactions arrive.
+      const irReconciled = reconcileIrTimelinesFromTransactions(appData, {
+        rawTransactions: txList
+      });
+      if (irReconciled && appData.roster) {
+        appData.roster._liveTxLedgerChanged = true;
+      }
     }
     const existingIds = new Set(appData.news.rawStream.map(it => it.id).filter(Boolean));
     const existingUrls = new Set(appData.news.rawStream.map(it => it.url).filter(Boolean));
@@ -8765,6 +8776,11 @@ export function reconcileLiveEspnSfRosterAndDepthChart(
   }
 
   const players = appData.roster.players;
+  const txSeasonYrForRoster = Number(appData?.meta?.seasonYear || 2026);
+  const txPlacementMapForRoster = extractIrPlacementMapFromLedger(appData?.roster?.transactions || [], {
+    rosterPlayers: players,
+    seasonYear: txSeasonYrForRoster
+  });
   const byId = new Map(players.map(p => [String(p.id), p]));
   const byNorm = new Map(players.map(p => [normPlayerNameKey(p.name), p]));
   const excludedGhostIdSet = new Set(
@@ -8829,13 +8845,19 @@ export function reconcileLiveEspnSfRosterAndDepthChart(
             );
             const byeWkNum = Number(appData?.health?.byeWeek || 8);
             const seasonYr = Number(appData?.meta?.seasonYear || 2026);
+            const txInfo = lookupAuthoritativeIrPlacement(existing.name, existing.id, txPlacementMapForRoster);
+            const txPlacedIso = txInfo?.placedOnIrDate || null;
             const rawInlineDate = inlineInj?.date || '';
             const inlineDateMs = rawInlineDate ? Date.parse(rawInlineDate) : NaN;
-            const placedIso =
-              existing.health.irPlacedDateIso ||
-              (Number.isFinite(inlineDateMs) && Date.now() - inlineDateMs <= 10 * 86_400_000
+            const seasonFloorMs = Date.UTC(seasonYr, 7, 1);
+            const validInlineIso =
+              Number.isFinite(inlineDateMs) && inlineDateMs >= seasonFloorMs
                 ? new Date(inlineDateMs).toISOString()
-                : new Date().toISOString());
+                : null;
+            // Prioritize authoritative official transactions -> authentic ESPN in-season inline date.
+            // NEVER fabricate `new Date().toISOString()` as a fake IR placement date (which poisoned
+            // both 4-game IR progress and the recent-IR Injury Report window when static JSON lagged >10d!).
+            const placedIso = txPlacedIso || existing.health.irPlacedDateIso || validInlineIso || null;
             const irNote = pickMeaningfulInjuryComment(
               inlineInj?.longComment,
               inlineInj?.shortComment,
@@ -8849,9 +8871,10 @@ export function reconcileLiveEspnSfRosterAndDepthChart(
               injuryType: inlineInj?.details?.type || existing.health.injuryType || 'Undisclosed',
               returnDateIso: inlineInj?.details?.returnDate || null,
               placedDateIso: placedIso,
-              txPlacedDateIso: placedIso,
+              txPlacedDateIso: txPlacedIso,
+              designatedDateIso: txInfo?.designatedToReturnDate || null,
               beatNote: irNote,
-              isDesignatedToReturnOpen: false,
+              isDesignatedToReturnOpen: Boolean(txInfo?.designatedToReturnOpen),
               isActivated: false,
               currentWeek: curWkNum,
               byeWeek: byeWkNum,
@@ -8862,11 +8885,13 @@ export function reconcileLiveEspnSfRosterAndDepthChart(
             existing.health.status = irClass.status;
             existing.health.injuryType = irClass.injuryType || existing.health.injuryType || 'Undisclosed';
             existing.health.isSeasonEnding = Boolean(irClass.isSeasonEnding);
-            existing.health.isPracticeWindowOpen = false;
+            existing.health.isPracticeWindowOpen = Boolean(irClass.isPracticeWindowOpen);
             existing.health.isPracticeWindowExpected = false;
             existing.health.isIrReturnQuestionable = false;
-            existing.health.irPlacedDateIso = irClass.irPlacedDateIso || placedIso;
-            existing.health.placedBeforeWeek = irClass.placedBeforeWeek ?? curWkNum;
+            existing.health.irPlacedDateIso = irClass.irPlacedDateIso || txPlacedIso || null;
+            existing.health._irDateSource = txPlacedIso ? 'tx' : validInlineIso ? 'espn_inline' : 'unknown';
+            existing.health.placedBeforeWeek =
+              irClass.placedBeforeWeek ?? (placedIso ? curWkNum : null);
             existing.health.earliestEligibleWeek = irClass.earliestEligibleWeek ?? null;
             existing.health.projectedReturnWeek = irClass.projectedReturnWeek;
             existing.health.byeWeekNote = irClass.byeWeekNote;
@@ -8886,7 +8911,7 @@ export function reconcileLiveEspnSfRosterAndDepthChart(
               rosterBucket: 'ir',
               status: existing.health.status,
               fantasyStatusAbbr: existing.health.fantasyStatusAbbr || 'IR',
-              isPracticeWindowOpen: false,
+              isPracticeWindowOpen: Boolean(existing.health.isPracticeWindowOpen),
               irPlacedDateIso: existing.health.irPlacedDateIso,
               placedBeforeWeek: existing.health.placedBeforeWeek,
               schedule: scheduleArr,
@@ -11372,8 +11397,12 @@ export async function hydrateLiveEspnOverlay(
           rawLower === 'ir' ||
           /\binjured\s+reserve\b/i.test(rawLower);
         const espnIrBlurbMs = blurbDateIso ? Date.parse(blurbDateIso) : NaN;
+        const seasonYrForOverlayIr = Number(appData.meta?.seasonYear || 2026);
+        const preseasonCutoffMs = Date.UTC(seasonYrForOverlayIr, 7, 25);
         const isStalePreseasonEspnIr =
-          Number.isFinite(espnIrBlurbMs) && Date.now() - espnIrBlurbMs > 14 * 86_400_000;
+          Number.isFinite(espnIrBlurbMs) &&
+          espnIrBlurbMs < preseasonCutoffMs &&
+          rp._liveEspnRosterBucket !== 'ir';
         const shouldTransitionActiveToIr =
           rp.rosterBucket === 'active' &&
           !isStalePreseasonEspnIr &&
@@ -11386,9 +11415,17 @@ export async function hydrateLiveEspnOverlay(
             }));
 
         if (shouldTransitionActiveToIr) {
-          const placedIso =
-            rp.health.irPlacedDateIso ||
-            (Number.isFinite(espnIrBlurbMs) ? new Date(espnIrBlurbMs).toISOString() : new Date().toISOString());
+          const txPlacementMapOverlay = extractIrPlacementMapFromLedger(appData?.roster?.transactions || [], {
+            rosterPlayers: appData?.roster?.players || [],
+            seasonYear: seasonYrForOverlayIr
+          });
+          const txInfoOverlay = lookupAuthoritativeIrPlacement(rp.name, rp.id, txPlacementMapOverlay);
+          const txPlacedIso = txInfoOverlay?.placedOnIrDate || null;
+          const validBlurbIso =
+            Number.isFinite(espnIrBlurbMs) && espnIrBlurbMs >= Date.UTC(seasonYrForOverlayIr, 7, 1)
+              ? new Date(espnIrBlurbMs).toISOString()
+              : null;
+          const placedIso = txPlacedIso || rp.health.irPlacedDateIso || validBlurbIso || null;
           const curWkNum = Number(
             appData.scheduleMatchup.upcomingMatchup?.week || appData.health?.week || appData.meta?.currentWeek || 1
           );
@@ -11400,24 +11437,26 @@ export async function hydrateLiveEspnOverlay(
             injuryType: bodyPart || rp.health.injuryType || 'Undisclosed',
             returnDateIso: item.details?.returnDate || null,
             placedDateIso: placedIso,
-            txPlacedDateIso: placedIso,
+            txPlacedDateIso: txPlacedIso,
+            designatedDateIso: txInfoOverlay?.designatedToReturnDate || null,
             beatNote: combinedText,
-            isDesignatedToReturnOpen: false,
+            isDesignatedToReturnOpen: Boolean(txInfoOverlay?.designatedToReturnOpen),
             isActivated: false,
             currentWeek: curWkNum,
             byeWeek: appData.health?.byeWeek || 8,
-            seasonYear: Number(appData.meta?.seasonYear || 2026),
+            seasonYear: seasonYrForOverlayIr,
             scheduleEvents: appData.scheduleMatchup?.schedule || []
           });
           rp.rosterBucket = 'ir';
           rp.health.status = irClass.status;
           rp.health.injuryType = irClass.injuryType || bodyPart || rp.health.injuryType || 'Undisclosed';
           rp.health.isSeasonEnding = Boolean(irClass.isSeasonEnding);
-          rp.health.isPracticeWindowOpen = false;
+          rp.health.isPracticeWindowOpen = Boolean(irClass.isPracticeWindowOpen);
           rp.health.isPracticeWindowExpected = false;
           rp.health.isIrReturnQuestionable = false;
-          rp.health.irPlacedDateIso = irClass.irPlacedDateIso || placedIso;
-          rp.health.placedBeforeWeek = irClass.placedBeforeWeek ?? curWkNum;
+          rp.health.irPlacedDateIso = irClass.irPlacedDateIso || txPlacedIso || null;
+          rp.health._irDateSource = txPlacedIso ? 'tx' : validBlurbIso ? 'espn_blurb' : 'unknown';
+          rp.health.placedBeforeWeek = irClass.placedBeforeWeek ?? (placedIso ? curWkNum : null);
           rp.health.earliestEligibleWeek = irClass.earliestEligibleWeek ?? null;
           rp.health.projectedReturnWeek = irClass.projectedReturnWeek;
           rp.health.byeWeekNote = irClass.byeWeekNote;
@@ -12724,6 +12763,12 @@ export async function hydrateLiveEspnOverlay(
   }
   if (Array.isArray(appData.news?.clusteredBriefs)) {
     appData.news.clusteredBriefs = filterAndCleanSynthesisClusters(appData.news.clusteredBriefs, appData);
+  }
+
+  // 5b. Immediately reconcile IR placement dates, 4-game minimums, and recent-IR Injury Report visibility
+  //     against official transactions after live schedule/week advancement so zero stale IR frames render.
+  if (reconcileIrTimelinesFromTransactions(appData)) {
+    mutated = true;
   }
 
   // 6. Reconcile Play Likelihood & IR Return Windows with Corroborated Beat/Coaching News

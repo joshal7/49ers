@@ -1648,7 +1648,7 @@ function renderHealthTab(
   `;
 
   const irProgressHtml = isIrOrReserve
-    ? renderIrProgressTrackerHtml(h, currentWeek, appData?.scheduleMatchup?.schedule || [])
+    ? renderIrProgressTrackerHtml(h, currentWeek, appData?.scheduleMatchup?.schedule || [], appData?.health?.byeWeek || null)
     : '';
   const irDetailHtml = isIrOrReserve
     ? `

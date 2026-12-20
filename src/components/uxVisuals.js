@@ -329,7 +329,7 @@ export function renderHealthAvailabilityTrendSvg(appData = null) {
    3. 4-GAME IR RETURN PROGRESS TRACKER
    ========================================================================== */
 
-export function renderIrProgressTrackerHtml(ir = {}, currentWeek = 1, schedule = []) {
+export function renderIrProgressTrackerHtml(ir = {}, currentWeek = 1, schedule = [], byeWeek = null) {
   if (!ir || ir.isSeasonEnding || /^out for (?:the )?(?:\d{4} )?season\b/i.test(String(ir.projectedReturnWeek || ''))) {
     return '';
   }
@@ -339,11 +339,29 @@ export function renderIrProgressTrackerHtml(ir = {}, currentWeek = 1, schedule =
   const isEligible = curWk >= eligWk;
   let completed = 4;
   if (!isEligible) {
-    const byeWeeks = new Set(
-      (Array.isArray(schedule) ? schedule : [])
-        .filter(g => g && g.seasonType === 'REG' && g.isByeWeek && Number(g.week) > 0)
-        .map(g => Number(g.week))
-    );
+    const byeWeeks = new Set();
+    const explicitBye = Number(byeWeek || 0);
+    if (explicitBye >= 1 && explicitBye <= 18) {
+      byeWeeks.add(explicitBye);
+    }
+    const regPlayedWeeks = new Set();
+    for (const g of Array.isArray(schedule) ? schedule : []) {
+      if (!g) continue;
+      const wk = Number(g.week || 0);
+      const isReg = !g.seasonType || String(g.seasonType).toUpperCase() === 'REG' || Number(g.seasonType) === 2;
+      if (!isReg || wk < 1 || wk > 18) continue;
+      if (g.isByeWeek || String(g.opponent?.abbr || g.oppAbbr || '').toUpperCase() === 'BYE') {
+        byeWeeks.add(wk);
+      } else {
+        regPlayedWeeks.add(wk);
+      }
+    }
+    // `schedule-matchup.json` omits the Bye week row (17 REG games across weeks 1..18): infer missing Bye week!
+    if (byeWeeks.size === 0 && regPlayedWeeks.size >= 14 && regPlayedWeeks.size < 18) {
+      for (let w = 1; w <= 18; w++) {
+        if (!regPlayedWeeks.has(w)) byeWeeks.add(w);
+      }
+    }
     if (Number.isFinite(Number(ir.placedBeforeWeek)) && Number(ir.placedBeforeWeek) > 0) {
       let served = 0;
       for (let w = Number(ir.placedBeforeWeek); w < curWk; w++) {

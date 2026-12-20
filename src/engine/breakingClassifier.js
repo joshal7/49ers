@@ -8508,15 +8508,24 @@ export function filterFreshVideosForCurrentSlate(items = [], appData = null, now
   const isVid = it => it?.type === 'video' || Boolean(it?.videoId) || Boolean(it?.videoStreamUrl);
   const isHighlightVid = it => isVid(it) && it?.category !== 'film';
   const isFilmVid = it => isVid(it) && it?.category === 'film';
-  if (!fresh.some(isHighlightVid) && items.some(isHighlightVid)) {
+  const freshHighlightCount = fresh.filter(isHighlightVid).length;
+  const daysSinceLatestComp = Number.isFinite(latestCompKoMs) ? (nowMs - latestCompKoMs) / 86_400_000 : Infinity;
+  const needsHighlightSafetyFloor =
+    items.some(isHighlightVid) &&
+    (freshHighlightCount === 0 || (freshHighlightCount < 3 && daysSinceLatestComp > 10.5));
+  if (needsHighlightSafetyFloor) {
+    const existingKeys = new Set(fresh.map(it => it?.id || it?.videoId || it?.url || it?.title));
+    const maxFloorAgeDays = daysSinceLatestComp > 10.5 ? 16 : 14;
     const recentHighlights = items
       .filter(it => {
         if (!isHighlightVid(it) || isStalePreGameFloorVideo(it)) return false;
+        const k = it?.id || it?.videoId || it?.url || it?.title;
+        if (k && existingKeys.has(k)) return false;
         const pMs = resolveEffectivePublishTimestampMs(it, nowMs);
-        return Number.isFinite(pMs) && nowMs - pMs <= 14 * 86_400_000;
+        return Number.isFinite(pMs) && nowMs - pMs <= maxFloorAgeDays * 86_400_000;
       })
       .sort((a, b) => (resolveEffectivePublishTimestampMs(b, nowMs) || 0) - (resolveEffectivePublishTimestampMs(a, nowMs) || 0))
-      .slice(0, 6);
+      .slice(0, Math.max(0, 6 - freshHighlightCount));
     if (recentHighlights.length > 0) {
       fresh = [...fresh, ...recentHighlights];
     }

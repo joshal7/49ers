@@ -3181,10 +3181,13 @@ export async function runOnDemandDeepAnalysis({
       throw new Error(json.error || `Worker HTTP ${res.status}`);
     }
     if (json.item?.markdown) {
+      const oppCtx = collectOpponentRosterContext(appData?.scheduleMatchup?.upcomingMatchup, appData);
       json.item.markdown = repairHallucinatedTeamRecordsInText(
         sanitizeHallucinatedRosterText(json.item.markdown, rosterPlayers, {
           team: activeTeam,
-          departedPlayers: appData?.roster?.departedPlayers || []
+          departedPlayers: appData?.roster?.departedPlayers || [],
+          opponentPlayers: oppCtx.opponentPlayers,
+          opponentAbbr: oppCtx.opponentAbbr
         }),
         appData
       );
@@ -3334,10 +3337,13 @@ export async function runOnDemandDeepAnalysis({
     finalModel = `${conn.bestModel}-dossier-fallback`;
   }
 
+  const oppCtxDirect = collectOpponentRosterContext(appData?.scheduleMatchup?.upcomingMatchup, appData);
   const verifiedMarkdown = repairHallucinatedTeamRecordsInText(
     sanitizeHallucinatedRosterText(finalMarkdown, rosterPlayers, {
       team: activeTeam,
-      departedPlayers: appData?.roster?.departedPlayers || []
+      departedPlayers: appData?.roster?.departedPlayers || [],
+      opponentPlayers: oppCtxDirect.opponentPlayers,
+      opponentAbbr: oppCtxDirect.opponentAbbr
     }),
     appData
   );
@@ -3492,12 +3498,15 @@ export async function generateOnDemandAutopodcast({
       }
       const cloudEp = json.episode;
       if (cloudEp && Array.isArray(cloudEp.transcript)) {
+        const oppCtxPodCloud = collectOpponentRosterContext(appData?.scheduleMatchup?.upcomingMatchup, appData);
         cloudEp.transcript = cloudEp.transcript.map(seg => ({
           ...seg,
           text: repairHallucinatedTeamRecordsInText(
             sanitizeHallucinatedRosterText(seg.text || '', rosterPlayers, {
               team: activeTeamPodCloud,
-              departedPlayers: appData?.roster?.departedPlayers || []
+              departedPlayers: appData?.roster?.departedPlayers || [],
+              opponentPlayers: oppCtxPodCloud.opponentPlayers,
+              opponentAbbr: oppCtxPodCloud.opponentAbbr
             }),
             appData
           )
@@ -3628,13 +3637,16 @@ export async function generateOnDemandAutopodcast({
     await tracker.ensureMinimumVisualStageDwell(780);
 
     const activeTeamPodEnd = resolveTeamConfig(appData?.meta?.teamAbbr || getActiveTeamConfig());
+    const oppCtxPodEnd = collectOpponentRosterContext(appData?.scheduleMatchup?.upcomingMatchup, appData);
     const sanitizedTurns = parsedTurns
       .map(t => ({
         speaker: solo ? 'Marcus' : t?.speaker === 'Elena' ? 'Elena' : 'Marcus',
         text: repairHallucinatedTeamRecordsInText(
           sanitizeHallucinatedRosterText(String(t?.text || '').trim(), rosterPlayers, {
             team: activeTeamPodEnd,
-            departedPlayers: appData?.roster?.departedPlayers || []
+            departedPlayers: appData?.roster?.departedPlayers || [],
+            opponentPlayers: oppCtxPodEnd.opponentPlayers,
+            opponentAbbr: oppCtxPodEnd.opponentAbbr
           }),
           appData
         )
@@ -3722,17 +3734,46 @@ export async function generateOnDemandAutopodcast({
 /* ==========================================================================
    1/Day Live Gemini 4 Hydrogen (XHIGH) Matchup Intel (Strictly <= 1 Credit / PT Day)
    ========================================================================== */
-const DAILY_MATCHUP_CACHE_KEY = 'joshal_49ers_daily_matchup_v5';
-const DAILY_MATCHUP_ATTEMPT_KEY = 'joshal_49ers_daily_matchup_attempt_v4';
+const DAILY_MATCHUP_CACHE_KEY = 'joshal_49ers_daily_matchup_v6';
+const DAILY_MATCHUP_ATTEMPT_KEY = 'joshal_49ers_daily_matchup_attempt_v5';
 
 function getDailyMatchupCacheKey(teamInput = null) {
   const team = resolveTeamConfig(teamInput || getActiveTeamConfig());
-  return team.abbr === 'SF' ? DAILY_MATCHUP_CACHE_KEY : `joshal_${team.slug}_daily_matchup_v5`;
+  return team.abbr === 'SF' ? DAILY_MATCHUP_CACHE_KEY : `joshal_${team.slug}_daily_matchup_v6`;
 }
 
 function getDailyMatchupAttemptKey(teamInput = null) {
   const team = resolveTeamConfig(teamInput || getActiveTeamConfig());
-  return team.abbr === 'SF' ? DAILY_MATCHUP_ATTEMPT_KEY : `joshal_${team.slug}_daily_matchup_attempt_v4`;
+  return team.abbr === 'SF' ? DAILY_MATCHUP_ATTEMPT_KEY : `joshal_${team.slug}_daily_matchup_attempt_v5`;
+}
+
+function collectOpponentRosterContext(umInput = null, appData = null) {
+  const um = umInput || appData?.scheduleMatchup?.upcomingMatchup || {};
+  const oppAbbr = String(um?.oppAbbr || '').toUpperCase().trim();
+  const oh = um?.opponentHealth || {};
+  const names = [];
+  const seen = new Set();
+  const addName = raw => {
+    const s = String(raw || '').trim();
+    if (!s) return;
+    const k = s.toLowerCase();
+    if (seen.has(k)) return;
+    seen.add(k);
+    names.push(s);
+  };
+  for (const list of [oh.activeRoster, oh.keyStartersHealthy, oh.injuryReport, oh.irReserve]) {
+    for (const p of Array.isArray(list) ? list : []) {
+      addName(typeof p === 'string' ? p : p?.name || p?.player);
+    }
+  }
+  for (const unit of Array.isArray(um?.opponentDepthChart?.units) ? um.opponentDepthChart.units : []) {
+    for (const row of Array.isArray(unit?.rows) ? unit.rows : []) {
+      for (const slot of Array.isArray(row?.chain) ? row.chain : Array.isArray(row?.baselineChain) ? row.baselineChain : []) {
+        addName(slot?.name || slot?.player);
+      }
+    }
+  }
+  return { opponentPlayers: names, opponentAbbr: oppAbbr };
 }
 
 export function getPacificDateKey(nowMs = Date.now()) {
@@ -4110,14 +4151,30 @@ export function parseAndSanitizeDailyMatchupIntel(rawTextOrObj, um = {}, rosterP
     return null;
   }
 
+  const oppCtx = collectOpponentRosterContext(um, options?.appData || null);
+  const effectiveOppPlayers = Array.isArray(options?.opponentPlayers)
+    ? options.opponentPlayers
+    : oppCtx.opponentPlayers;
   const cleanStr = s =>
     repairHallucinatedTeamRecordsInText(
       sanitizeHallucinatedRosterText(String(s || '').trim(), rosterPlayers, {
         team: activeTeam,
-        departedPlayers: options?.departedPlayers || []
+        departedPlayers: options?.departedPlayers || [],
+        opponentPlayers: effectiveOppPlayers,
+        opponentAbbr: oppAbbr || oppCtx.opponentAbbr
       }),
       options?.appData || null
     );
+  // For "Our Player(s) vs. Opponent Player(s)", only sanitize the active-team side (left of "vs.")
+  // so former players currently starting for the opponent (e.g., KC LT Jaylon Moore) are NEVER replaced with our players!
+  const cleanUnitMatchup = s => {
+    const raw = String(s || '').trim();
+    const vsSplit = raw.match(/^([\s\S]*?)(\s+vs\.?\s+)([\s\S]*)$/i);
+    if (vsSplit) {
+      return `${cleanStr(vsSplit[1])}${vsSplit[2]}${repairHallucinatedTeamRecordsInText(vsSplit[3].trim(), options?.appData || null)}`;
+    }
+    return cleanStr(raw);
+  };
   const headline = cleanStr(cm.headline) || um.coachingMatchup?.headline || '';
   const summary = cleanStr(cm.summary);
   if (!headline || summary.length < 50) return null;
@@ -4139,7 +4196,7 @@ export function parseAndSanitizeDailyMatchupIntel(rawTextOrObj, um = {}, rosterP
   const matrix = km
     .map(item => {
       if (!item || typeof item !== 'object') return null;
-      const unitMatchup = cleanStr(item.unitMatchup);
+      const unitMatchup = cleanUnitMatchup(item.unitMatchup);
       const tacticalDetail = cleanStr(item.tacticalDetail);
       if (!unitMatchup || tacticalDetail.length < 35) return null;
       const rowText = `${unitMatchup} ${tacticalDetail} ${item.filmTell || ''}`;
@@ -5564,9 +5621,12 @@ export function parseAndSanitizeDailyTopNewsBrief(
 
   const activeTeamBrief = resolveTeamConfig(appData?.meta?.teamAbbr || appData?.meta?.teamSlug || getActiveTeamConfig());
   const rosterPlayers = appData?.roster?.players || [];
+  const oppCtxBrief = collectOpponentRosterContext(appData?.scheduleMatchup?.upcomingMatchup, appData);
   const rosterOptions = {
     team: activeTeamBrief,
-    departedPlayers: appData?.roster?.departedPlayers || []
+    departedPlayers: appData?.roster?.departedPlayers || [],
+    opponentPlayers: oppCtxBrief.opponentPlayers,
+    opponentAbbr: oppCtxBrief.opponentAbbr
   };
   const isPostGameBrief = Boolean(
     meta?.isPostGame || /@postgame-wk\d+/i.test(String(meta?.cycleKey || ''))

@@ -2156,7 +2156,8 @@ function renderTeamHealthAndIr(appData, userPrefs = null, reportersById = null, 
             const irProgressHtml = renderIrProgressTrackerHtml(
               ir,
               h.week || appData?.meta?.currentWeek || 1,
-              appData?.scheduleMatchup?.schedule || []
+              appData?.scheduleMatchup?.schedule || [],
+              h.byeWeek || null
             );
             return `
           <div class="subcard-panel" style="cursor:pointer"
