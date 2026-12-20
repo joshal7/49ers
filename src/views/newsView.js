@@ -446,7 +446,7 @@ export function renderDailyTopNewsBriefHtml(
   const briefHero = resolveDailyBriefHeroMedia(brief, rawStream, { rosterPlayers, appData, nowMs });
   const briefHeroHtml = briefHero
     ? renderSalientHeroBannerHtml(briefHero, {
-        compact: asSubcard,
+        compact: false,
         creditLabel: briefHero.creditLabel ? `Photo · ${briefHero.creditLabel}` : '',
         eager: true,
         extraClass: 'daily-brief-hero'

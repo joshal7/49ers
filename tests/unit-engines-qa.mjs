@@ -40198,6 +40198,106 @@ await testAsync(
   }
 );
 
+await testAsync(
+  'Daily Top News Brief hero banner parity: full-frame 16:9 image on both Home and News & Film without raw-item-thumb 64x64/76px collapse',
+  async () => {
+    const heroFixture = {
+      src: 'https://cdn.vox-cdn.com/thumbor/sample/niners-nation-hero.jpg',
+      rawUrl: 'https://cdn.vox-cdn.com/sample/niners-nation-hero.jpg',
+      alt: 'Brock Purdy and Kyle Shanahan on the sideline',
+      creditLabel: 'Niners Nation'
+    };
+
+    for (const compact of [false, true]) {
+      const html = renderSalientHeroBannerHtml(heroFixture, {
+        compact,
+        creditLabel: 'Photo · Niners Nation',
+        extraClass: 'daily-brief-hero'
+      });
+      assert.ok(
+        !html.includes('raw-item-thumb'),
+        `Hero banner (compact=${compact}) must NEVER include raw-item-thumb class (prevents 64x64 / 76px CSS collapse)`
+      );
+      assert.ok(
+        html.includes('class="salient-hero-banner is-lightbox-trigger'),
+        `Hero banner (compact=${compact}) must start with salient-hero-banner lightbox class`
+      );
+      assert.ok(html.includes('data-salient-hero="true"') && html.includes('data-action="open-image-lightbox"'));
+    }
+
+    const briefFixture = {
+      id: 'daily-hero-parity-test',
+      headline: '49ers Magic Number Hits Two Following Bears Loss Ahead of Chiefs Showdown',
+      generatedAt: '2026-12-20T06:00:00Z',
+      bullets: [
+        'NFC Seeding Path: San Francisco reduced its magic number to two [Niners Nation](https://www.ninersnation.com/2026/12/20/hero-story).'
+      ],
+      sources: [
+        {
+          title: '49ers magic number hits two',
+          url: 'https://www.ninersnation.com/2026/12/20/hero-story',
+          outlet: 'Niners Nation',
+          type: 'article',
+          publishedAt: '2026-12-20T05:00:00Z'
+        }
+      ]
+    };
+    const streamFixture = [
+      {
+        id: 'art-hero-1',
+        type: 'article',
+        title: '49ers magic number hits two ahead of Chiefs showdown',
+        url: 'https://www.ninersnation.com/2026/12/20/hero-story',
+        outletName: 'Niners Nation',
+        imageUrl: 'https://cdn.vox-cdn.com/thumbor/sample/niners-nation-hero.jpg',
+        publishedAt: '2026-12-20T05:00:00Z'
+      }
+    ];
+    const mockApp = {
+      meta: { updatedAt: '2026-12-20T14:00:00Z', teamRecord: '13-1' },
+      roster: { players: [] },
+      news: { rawStream: streamFixture, dailyTopNewsBrief: briefFixture }
+    };
+
+    const homeHtml = renderDailyTopNewsBriefHtml(briefFixture, {
+      rawStream: streamFixture,
+      appData: mockApp,
+      asSubcard: true,
+      nowMs: Date.parse('2026-12-20T14:00:00Z')
+    });
+    const newsHtml = renderDailyTopNewsBriefHtml(briefFixture, {
+      rawStream: streamFixture,
+      appData: mockApp,
+      asSubcard: false,
+      nowMs: Date.parse('2026-12-20T14:00:00Z')
+    });
+
+    const extractHeroBtn = h => h.match(/<button[^>]*data-salient-hero="true"[\s\S]*?<\/button>/)?.[0] || '';
+    const homeHero = extractHeroBtn(homeHtml);
+    const newsHero = extractHeroBtn(newsHtml);
+    assert.ok(homeHero && newsHero, 'Both Home and News & Film Top News Brief must render hero banner');
+    assert.equal(
+      homeHero,
+      newsHero,
+      'Home and News & Film Top News Brief hero banner HTML must be identical full-frame markup'
+    );
+    assert.ok(!homeHero.includes('raw-item-thumb'), 'Home brief hero must never include raw-item-thumb');
+    assert.ok(!/\bcompact\b/.test(homeHero), 'Home brief hero must not apply compact thumbnail/shorter sizing');
+
+    const stylesSrc = fs.readFileSync(path.join(process.cwd(), 'src/styles.css'), 'utf8');
+    const heroBlock = stylesSrc.match(/(?:^|\n)\.salient-hero-banner\s*\{[^}]+\}/)?.[0] || '';
+    const heroImgBlock = stylesSrc.match(/(?:^|\n)\.salient-hero-img\s*\{[^}]+\}/)?.[0] || '';
+    assert.ok(
+      heroBlock.includes('width: 100%') && heroBlock.includes('height: auto'),
+      '.salient-hero-banner must explicitly enforce width: 100% and height: auto'
+    );
+    assert.ok(
+      heroImgBlock.includes('position: absolute') && heroImgBlock.includes('inset: 0'),
+      '.salient-hero-img must fill its 16:9 banner via position: absolute; inset: 0'
+    );
+  }
+);
+
 console.log(`\n======================================================`);
 console.log(`UNIT & DATA QA SUMMARY: ${passed} Passed, ${failed} Failed`);
 console.log(`======================================================\n`);

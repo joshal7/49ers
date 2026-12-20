@@ -9589,6 +9589,85 @@ async function main() {
       await cdp.assertNoOverflow('UX Overhaul Complete Interactive Suite at 390x844');
     });
 
+    await runStep('Top News Brief hero image parity: identical full-frame 16:9 banner on Home and News & Film across mobile & desktop', async () => {
+      const measureHeroGeometry = async () =>
+        cdp.eval(() => {
+          const readHero = sel => {
+            const card = document.querySelector(sel);
+            const hero = card?.querySelector('[data-salient-hero="true"]');
+            if (!card || !hero) return null;
+            const hadImgError = hero.classList.contains('img-error');
+            if (hadImgError) hero.classList.remove('img-error');
+            const csCard = getComputedStyle(card);
+            const cardInnerW =
+              card.getBoundingClientRect().width -
+              parseFloat(csCard.paddingLeft || '0') -
+              parseFloat(csCard.paddingRight || '0');
+            const rect = hero.getBoundingClientRect();
+            const img = hero.querySelector('img.salient-hero-img');
+            const imgRect = img ? img.getBoundingClientRect() : null;
+            if (hadImgError) hero.classList.add('img-error');
+            return {
+              width: Math.round(rect.width),
+              height: Math.round(rect.height),
+              imgWidth: imgRect ? Math.round(imgRect.width) : 0,
+              imgHeight: imgRect ? Math.round(imgRect.height) : 0,
+              cardInnerW: Math.round(cardInnerW),
+              widthRatio: cardInnerW > 0 ? Number((rect.width / cardInnerW).toFixed(3)) : 0,
+              hasRawThumbClass: hero.classList.contains('raw-item-thumb'),
+              hasCompactClass: hero.classList.contains('compact')
+            };
+          };
+
+          document.querySelector('[data-nav-tab="home"]')?.click();
+          window.__49ersDiagnostics?.forceRender?.();
+          const home = readHero('[data-dashboard-block="news_briefs"] [data-daily-news-brief]');
+
+          document.querySelector('[data-nav-tab="news"]')?.click();
+          window.__49ersDiagnostics?.forceRender?.();
+          const news = readHero('#mainView [data-daily-news-brief]');
+
+          return { home, news, vw: window.innerWidth, vh: window.innerHeight };
+        });
+
+      await cdp.setViewport(390, 844, true, 3);
+      const mobileHero = await measureHeroGeometry();
+      assert(mobileHero.home && mobileHero.news, `Both Home & News Top News Brief must render hero banner: ${JSON.stringify(mobileHero)}`);
+      assert(
+        !mobileHero.home.hasRawThumbClass && !mobileHero.news.hasRawThumbClass,
+        `Hero banner must never carry raw-item-thumb class: ${JSON.stringify(mobileHero)}`
+      );
+      assert(
+        !mobileHero.home.hasCompactClass && !mobileHero.news.hasCompactClass,
+        `Top News Brief hero must use identical full-frame sizing on Home & News: ${JSON.stringify(mobileHero)}`
+      );
+      assert(
+        mobileHero.home.widthRatio >= 0.95 && mobileHero.news.widthRatio >= 0.95,
+        `Mobile Top News Brief hero must span full card width on both Home & News: ${JSON.stringify(mobileHero)}`
+      );
+      assert(
+        mobileHero.home.height >= 150 && mobileHero.news.height >= 150,
+        `Mobile Top News Brief hero must render full 16:9 frame (>=150px, never collapsed to 64px/76px): ${JSON.stringify(mobileHero)}`
+      );
+
+      await cdp.setViewport(1280, 800, false, 1);
+      const desktopHero = await measureHeroGeometry();
+      assert(desktopHero.home && desktopHero.news, `Desktop Home & News Top News Brief must render hero banner: ${JSON.stringify(desktopHero)}`);
+      assert(
+        desktopHero.home.widthRatio >= 0.95 && desktopHero.news.widthRatio >= 0.95,
+        `Desktop Top News Brief hero must span full card width on both Home & News: ${JSON.stringify(desktopHero)}`
+      );
+      assert(
+        desktopHero.home.height >= 260 && desktopHero.news.height >= 260,
+        `Desktop Top News Brief hero must render full-frame height (>=260px, never 64px square or 76px strip): ${JSON.stringify(desktopHero)}`
+      );
+      assert(
+        Math.abs(desktopHero.home.height - desktopHero.news.height) <= 24,
+        `Desktop Home & News Top News Brief hero heights should match closely: ${JSON.stringify(desktopHero)}`
+      );
+      await cdp.setViewport(390, 844, true, 3);
+    });
+
     await runStep('Zero console errors, zero uncaught page exceptions, and zero local HTTP 404/500 errors', async () => {
       assert(
         cdp.consoleErrors.length === 0,

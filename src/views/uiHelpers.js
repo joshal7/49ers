@@ -1360,7 +1360,7 @@ export function renderSalientHeroBannerHtml(
     }
   `;
 
-  return `<button type="button" class="raw-item-thumb ${wrapCls}" data-salient-hero="true" data-action="open-image-lightbox" data-lightbox-src="${esc(lb.fullSrc || hero.src)}" data-lightbox-fallback="${esc(lb.fallbackSrc || hero.src)}" data-lightbox-alt="${esc(heroAlt)}" data-lightbox-kind="editorial" aria-label="${esc(`Maximize image: ${heroAlt}`)}">${imgHtml}</button>`;
+  return `<button type="button" class="${wrapCls}" data-salient-hero="true" data-action="open-image-lightbox" data-lightbox-src="${esc(lb.fullSrc || hero.src)}" data-lightbox-fallback="${esc(lb.fallbackSrc || hero.src)}" data-lightbox-alt="${esc(heroAlt)}" data-lightbox-kind="editorial" aria-label="${esc(`Maximize image: ${heroAlt}`)}">${imgHtml}</button>`;
 }
 
 export function renderPlayerChipsStripHtml(players = [], max = 5) {
