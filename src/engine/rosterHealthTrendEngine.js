@@ -621,3 +621,126 @@ export function computeAll32LeagueHealthBenchmarks(teamBundles = [], { seasonYea
     teamScoresSeasonAvg
   };
 }
+
+const TEAM_HEALTH_ABBR_ALIASES = {
+  WSH: 'WAS',
+  JAC: 'JAX',
+  LA: 'LAR'
+};
+
+function canonicalHealthTeamAbbr(raw = '') {
+  const up = String(raw || '').trim().toUpperCase();
+  return TEAM_HEALTH_ABBR_ALIASES[up] || up;
+}
+
+/**
+ * Single source of truth for Impact-Weighted Health (%) across the Health tab,
+ * 32-Team Health Leaderboard, Matchup Opponent Health scorecard, and Home summary.
+ * Guarantees exact cross-site parity (e.g. `chiefs.joshal.com` Health tab matches
+ * `49ers.joshal.com` Matchup tab and Home summary, all rounded via `Math.round`).
+ */
+export function resolveTeamImpactWeightedHealth(
+  appData,
+  { teamAbbr = null, isOwnTeam = true, fallbackScore = null } = {}
+) {
+  const abbrKey = canonicalHealthTeamAbbr(teamAbbr || appData?.meta?.teamAbbr || '');
+  const bench = appData?.health?.leagueHealthBenchmark || null;
+  const scoresMap =
+    bench?.teamScoresCurrent && typeof bench.teamScoresCurrent === 'object'
+      ? bench.teamScoresCurrent
+      : null;
+
+  const lookupBenchScore = key => {
+    if (!scoresMap || !key) return null;
+    const direct = Number(scoresMap[key]);
+    if (Number.isFinite(direct)) return direct;
+    for (const [k, v] of Object.entries(scoresMap)) {
+      if (canonicalHealthTeamAbbr(k) === key && Number.isFinite(Number(v))) {
+        return Number(v);
+      }
+    }
+    return null;
+  };
+
+  const nflAvgBase = Number.isFinite(Number(bench?.leagueAvgCurrent))
+    ? Number(bench.leagueAvgCurrent)
+    : Number.isFinite(Number(bench?.leagueAvgOverall))
+      ? Number(bench.leagueAvgOverall)
+      : DEFAULT_NFL_HEALTH_AVG;
+
+  const computeRankFromBench = (key, scoreVal) => {
+    if (!scoresMap || !Number.isFinite(scoreVal)) {
+      return { leagueRank: null, leagueSize: 0, nflAvg: round1(nflAvgBase) };
+    }
+    const entries = Object.entries(scoresMap)
+      .filter(([, v]) => Number.isFinite(Number(v)))
+      .map(([k, v]) => ({ abbr: canonicalHealthTeamAbbr(k), score: Number(v) }));
+    if (entries.length < 16) {
+      return { leagueRank: null, leagueSize: 0, nflAvg: round1(nflAvgBase) };
+    }
+    const merged = entries.map(e => (key && e.abbr === key ? { ...e, score: scoreVal } : e));
+    const nflAvg = round1(merged.reduce((s, e) => s + e.score, 0) / merged.length);
+    const betterCount = merged.filter(e => e.abbr !== key && e.score > scoreVal + 0.04).length;
+    return { leagueRank: betterCount + 1, leagueSize: merged.length, nflAvg };
+  };
+
+  if (isOwnTeam) {
+    const model = buildWeeklyImpactHealthModel(appData, { teamAbbr: abbrKey || null });
+    if (model?.latest && Number.isFinite(model.latest.score) && model.poolSize > 0) {
+      const exact = round1(model.latest.score);
+      return {
+        pct: Math.round(exact),
+        exact,
+        nflAvg: model.nflAvgCurrent,
+        vsNflAvg: model.vsNflAvg,
+        leagueRank: model.leagueRank,
+        leagueSize: model.leagueSize,
+        statusTier: model.statusTier,
+        source: 'live_impact_model'
+      };
+    }
+  }
+
+  const benchExact = lookupBenchScore(abbrKey);
+  if (benchExact !== null) {
+    const exact = round1(benchExact);
+    const { leagueRank, leagueSize, nflAvg } = computeRankFromBench(abbrKey, exact);
+    const vsNflAvg = round1(exact - nflAvg);
+    return {
+      pct: Math.round(exact),
+      exact,
+      nflAvg,
+      vsNflAvg,
+      leagueRank,
+      leagueSize,
+      statusTier: classifyHealthVsLeagueTier(vsNflAvg),
+      source: 'league_benchmark'
+    };
+  }
+
+  const fb = Number.isFinite(Number(fallbackScore)) ? clamp(round1(Number(fallbackScore)), 0, 100) : null;
+  if (fb !== null) {
+    const vsNflAvg = round1(fb - nflAvgBase);
+    return {
+      pct: Math.round(fb),
+      exact: fb,
+      nflAvg: round1(nflAvgBase),
+      vsNflAvg,
+      leagueRank: null,
+      leagueSize: 0,
+      statusTier: classifyHealthVsLeagueTier(vsNflAvg),
+      source: 'fallback'
+    };
+  }
+
+  return {
+    pct: 0,
+    exact: 0,
+    nflAvg: round1(nflAvgBase),
+    vsNflAvg: 0,
+    leagueRank: null,
+    leagueSize: 0,
+    statusTier: classifyHealthVsLeagueTier(0),
+    source: 'empty'
+  };
+}

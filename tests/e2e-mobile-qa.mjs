@@ -4784,12 +4784,12 @@ async function main() {
           return /\bStarter\b/.test(subTxt) && !isClearedRow;
         }).length;
         const startersClearedNum = parseInt(String(scorecardVals[1] || '0').split('/')[0], 10);
-        const availExplainTrigger = oppSec?.querySelector('[data-jargon="availability_index"]');
+        const availExplainTrigger = oppSec?.querySelector('[data-jargon="impact_weighted_health"]');
         let availPopoverOpened = false;
         if (availExplainTrigger) {
           availExplainTrigger.click();
           const pop = document.getElementById('jargonPopover');
-          availPopoverOpened = Boolean(pop && !pop.hidden && pop.textContent.includes('Availability Index'));
+          availPopoverOpened = Boolean(pop && !pop.hidden && pop.textContent.includes('Impact-Weighted Roster Health'));
           document.querySelector('[data-action="close-jargon-popover"]')?.click();
         }
         const clippedScorecardEls = Array.from(
@@ -4798,7 +4798,7 @@ async function main() {
           .filter(el => el.scrollWidth > el.clientWidth + 1)
           .map(el => `${el.className}: "${el.textContent.trim()}" (${el.scrollWidth}>${el.clientWidth})`);
         const oppParityDebug = {
-          hasAvailIdx: oppSecText.includes('Availability Index'),
+          hasAvailIdx: oppSecText.includes('Impact-Weighted Health'),
           noWhatThisMeans: !oppSecText.includes('What this means'),
           hasStartersCleared: oppSecText.includes('Starters Cleared'),
           availPopoverOpened,
@@ -6982,7 +6982,10 @@ async function main() {
 
         const scorecard = document.querySelector('[data-opp-health-scorecard]');
         const scorecardText = scorecard ? scorecard.innerText : '';
-        const hasAvailJargonLink = Boolean(scorecard?.querySelector('[data-jargon="availability_index"]'));
+        const hasAvailJargonLink = Boolean(scorecard?.querySelector('[data-jargon="impact_weighted_health"]'));
+        const matchupOppImpactPct = Number(
+          scorecard?.querySelector('[data-opp-impact-health-pct]')?.getAttribute('data-opp-impact-health-pct') || NaN
+        );
         const hasWhatThisMeans = scorecardText.includes('What this means');
 
         const oppTable = document.querySelector('[data-health-table="opp"]');
@@ -7030,12 +7033,29 @@ async function main() {
         }
         const nextWeekOpensOnClick = Boolean(nextWeekDetails && nextWeekDetails.open);
 
+        document.querySelector('[data-action="set-season-sub"][data-season-sub="health"]')?.click();
+        await sleep(80);
+        const healthTabImpactPct = parseInt(
+          document.querySelector('[data-health-trend-score]')?.textContent?.trim() || '',
+          10
+        );
+
         document.querySelector('[data-nav-tab="home"]').click();
         await sleep(60);
+        const homeOwnImpactPct = Number(
+          document.querySelector('[data-home-own-impact-health]')?.getAttribute('data-home-own-impact-health') || NaN
+        );
+        const homeOppImpactPct = Number(
+          document.querySelector('[data-home-opp-impact-health]')?.getAttribute('data-home-opp-impact-health') || NaN
+        );
 
         return {
           scorecardText,
           hasAvailJargonLink,
+          matchupOppImpactPct,
+          healthTabImpactPct,
+          homeOwnImpactPct,
+          homeOppImpactPct,
           hasWhatThisMeans,
           hasRedundantQuestionable,
           hasTrueGtd,
@@ -7054,13 +7074,27 @@ async function main() {
         };
       });
 
-      assert(check.hasAvailJargonLink && !check.hasWhatThisMeans, 'Availability Index must be a dotted glossary link without "What this means"');
+      assert(check.hasAvailJargonLink && !check.hasWhatThisMeans, 'Impact-Weighted Health must be a dotted glossary link without "What this means"');
       assert(
-        /AVAILABILITY INDEX/i.test(check.scorecardText) &&
+        /IMPACT-WEIGHTED HEALTH/i.test(check.scorecardText) &&
+          /\d{1,3}%/.test(check.scorecardText) &&
+          !/\/100/.test(check.scorecardText) &&
           /STARTERS CLEARED/i.test(check.scorecardText) &&
           /INJURED/i.test(check.scorecardText) &&
           /(?:Doubtful|Long Shot|GTD|Out|All 22 full go)/.test(check.scorecardText),
         `Unexpected scorecard text: ${check.scorecardText}`
+      );
+      assert(
+        Number.isFinite(check.healthTabImpactPct) &&
+          check.homeOwnImpactPct === check.healthTabImpactPct &&
+          Number.isFinite(check.matchupOppImpactPct) &&
+          check.homeOppImpactPct === check.matchupOppImpactPct,
+        `Impact-Weighted Health (%) must match across Home, Matchup, and Health tab: ${JSON.stringify({
+          homeOwn: check.homeOwnImpactPct,
+          healthTab: check.healthTabImpactPct,
+          homeOpp: check.homeOppImpactPct,
+          matchupOpp: check.matchupOppImpactPct
+        })}`
       );
       assert(!check.hasRedundantQuestionable, 'Opponent Practice Participation table must not show redundant Questionable sub-line');
       assert(!check.hasTrueGtd, 'Zero "True GTD" strings may appear in DOM');

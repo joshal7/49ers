@@ -15843,3 +15843,9 @@ tr.is-spark-selected td {
   outline-offset: 2px;
   border-radius: 4px;
 }
+
+.health-scorecard-grid .kpi-label {
+  white-space: normal;
+  line-height: 1.22;
+  overflow: visible;
+}

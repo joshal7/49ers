@@ -74,6 +74,7 @@ import {
   isMidWeekHealthyAdditionRow,
   selectHomeHealthConcernRows
 } from '../engine/injuryProbabilityModel.js';
+import { resolveTeamImpactWeightedHealth } from '../engine/rosterHealthTrendEngine.js';
 import {
   buildXBeatListSearchUrl,
   resolveItemAuthorProfileUrl,
@@ -275,14 +276,20 @@ function renderOwnTeamHealthSectionHtml({
   const ownTeamLabel = activeTeam?.nickname || 'Team';
   const ownAbbr = activeTeam?.abbr || 'TEAM';
   const ownLogoUrl = appData?.scheduleMatchup?.upcomingMatchup?.sfLogoUrl || activeTeam?.logoUrl || '';
+  const ownImpactHealth = resolveTeamImpactWeightedHealth(appData, {
+    teamAbbr: ownAbbr,
+    isOwnTeam: true,
+    fallbackScore: ownHealthSummary.overallAvailabilityScore
+  });
+  const ownImpactTip = `Impact-Weighted Health: ${ownImpactHealth.exact.toFixed(1)}%${ownImpactHealth.leagueRank && ownImpactHealth.leagueSize >= 16 ? ` (#${ownImpactHealth.leagueRank} of ${ownImpactHealth.leagueSize} NFL)` : ''}`;
   return `
         <div class="home-opp-health-section home-own-health-section" data-home-own-health-section>
           <div class="home-opp-health-head home-health-band">
-            <button type="button" class="home-health-title-btn" data-action="jump-season-sub" data-season-sub="health">
+            <button type="button" class="home-health-title-btn" data-action="jump-season-sub" data-season-sub="health" title="${esc(ownImpactTip)}">
               ${renderTeamLogoHtml(ownAbbr, ownLogoUrl, 20)}
               <span class="home-health-head-text">
                 <strong class="home-health-team-name">${esc(ownTeamLabel)} Health</strong>
-                <span class="mono home-health-avail-pill">(${ownHealthSummary.overallAvailabilityScore}/100 Avail.)</span>
+                <span class="mono home-health-avail-pill" data-home-own-impact-health="${ownImpactHealth.pct}">(${ownImpactHealth.pct}%)</span>
               </span>
             </button>
             <button type="button" class="source-chip-link" data-action="jump-season-sub" data-season-sub="health">
@@ -684,11 +691,17 @@ function renderSingleDashboardCard({
                 sub: 'health'
               });
               const oppLogoHtml = renderTeamLogoHtml(um.oppAbbr || 'NFL', um.oppLogoUrl || '', 20);
-              const titleInnerHtml = `${oppLogoHtml}<span class="home-health-head-text"><strong class="home-health-team-name">${esc(um.oppName)} Health</strong><span class="mono home-health-avail-pill">(${homeOppSummary.overallAvailabilityScore}/100 Avail.)</span></span>`;
+              const oppImpactHealth = resolveTeamImpactWeightedHealth(appData, {
+                teamAbbr: um.oppAbbr || '',
+                isOwnTeam: false,
+                fallbackScore: homeOppSummary.overallAvailabilityScore
+              });
+              const oppImpactTip = `Impact-Weighted Health: ${oppImpactHealth.exact.toFixed(1)}%${oppImpactHealth.leagueRank && oppImpactHealth.leagueSize >= 16 ? ` (#${oppImpactHealth.leagueRank} of ${oppImpactHealth.leagueSize} NFL)` : ''}`;
+              const titleInnerHtml = `${oppLogoHtml}<span class="home-health-head-text"><strong class="home-health-team-name">${esc(um.oppName)} Health</strong><span class="mono home-health-avail-pill" data-home-opp-impact-health="${oppImpactHealth.pct}">(${oppImpactHealth.pct}%)</span></span>`;
               return oppHealthCrossAttrs
-                ? `<a ${oppHealthCrossAttrs} class="home-health-title-btn" style="text-decoration:none;color:inherit">${titleInnerHtml}</a>
+                ? `<a ${oppHealthCrossAttrs} class="home-health-title-btn" style="text-decoration:none;color:inherit" title="${esc(oppImpactTip)}">${titleInnerHtml}</a>
                    <a ${oppHealthCrossAttrs} class="source-chip-link">${iconSvg('heartPulse', 11)}<span>${esc(um.oppAbbr || 'OPP')} Health</span>${iconSvg('arrowRight', 10)}</a>`
-                : `<div class="home-health-title-btn">${titleInnerHtml}</div>
+                : `<div class="home-health-title-btn" title="${esc(oppImpactTip)}">${titleInnerHtml}</div>
                    <a href="${esc(oppHealth.teamInjuriesUrl || um.injurySourceUrl || 'https://www.espn.com/nfl/injuries')}" target="_blank" rel="noopener noreferrer" class="source-chip-link">
                      ${iconSvg('heartPulse', 11)}<span>Injury Wire</span>${iconSvg('external', 10)}
                    </a>`;

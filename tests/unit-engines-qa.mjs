@@ -6187,10 +6187,11 @@ await testAsync('Schedule Gamecast scoping, Rooting Guide week grouping, 4-color
     activeVideosSet: new Set()
   });
   assert.ok(
-    matchupHtml.includes('data-jargon="availability_index"') &&
-      matchupHtml.includes('>Availability Index</span>') &&
+    matchupHtml.includes('data-jargon="impact_weighted_health"') &&
+      matchupHtml.includes('>Impact-Weighted Health</span>') &&
+      matchupHtml.includes('data-opp-impact-health-pct=') &&
       !matchupHtml.includes('What this means'),
-    'Availability Index must be a dotted glossary link and "What this means" must be removed'
+    'Matchup Opponent Health scorecard must show Impact-Weighted Health (%) dotted glossary link and omit "What this means"'
   );
   assert.ok(
     matchupHtml.includes('<div class="kpi-label">Injured</div>'),
@@ -40310,6 +40311,106 @@ await testAsync(
         stylesSrc.includes('.home-editorial-note'),
       'styles.css must define Clean Editorial Home Surface System for flush brief, hairline wire/health rows, and editorial notes'
     );
+  }
+);
+
+await testAsync(
+  'Impact-Weighted Health (%) single-source-of-truth parity across Home, Matchup, Health tab & all 32 team sites',
+  async () => {
+    const {
+      buildWeeklyImpactHealthModel,
+      resolveTeamImpactWeightedHealth
+    } = await import('../src/engine/rosterHealthTrendEngine.js');
+    const { renderHealthAvailabilityTrendSvg } = await import('../src/components/uxVisuals.js');
+    const { ALL_NFL_TEAMS, setActiveTeamConfig } = await import('../src/config/teamRegistry.js');
+
+    const loadTeamApp = slug => {
+      const base = path.join(rootDir, 'data', 'teams', slug);
+      return {
+        meta: JSON.parse(fs.readFileSync(path.join(base, 'meta.json'), 'utf8')),
+        roster: JSON.parse(fs.readFileSync(path.join(base, 'roster.json'), 'utf8')),
+        depthChart: JSON.parse(fs.readFileSync(path.join(base, 'depth-chart.json'), 'utf8')),
+        health: JSON.parse(fs.readFileSync(path.join(base, 'health.json'), 'utf8')),
+        scheduleMatchup: JSON.parse(fs.readFileSync(path.join(base, 'schedule-matchup.json'), 'utf8'))
+      };
+    };
+
+    const byAbbr = new Map();
+    for (const t of ALL_NFL_TEAMS) {
+      byAbbr.set(t.abbr, { team: t, appData: loadTeamApp(t.slug) });
+    }
+
+    // 1. Verify ALL 32 clubs: own Health tab === own Home summary === opponent's Matchup/Home view of that club
+    for (const t of ALL_NFL_TEAMS) {
+      const { appData } = byAbbr.get(t.abbr);
+      setActiveTeamConfig(t.abbr);
+      const ownModel = buildWeeklyImpactHealthModel(appData, { teamAbbr: t.abbr });
+      const ownHealthTabPct = Math.round(ownModel.latest.score);
+      const ownResolved = resolveTeamImpactWeightedHealth(appData, {
+        teamAbbr: t.abbr,
+        isOwnTeam: true
+      });
+      assert.equal(
+        ownResolved.pct,
+        ownHealthTabPct,
+        `${t.abbr}: own Home Impact-Weighted Health (${ownResolved.pct}%) must match Health tab (${ownHealthTabPct}%)`
+      );
+
+      const oppAbbr = appData?.scheduleMatchup?.upcomingMatchup?.oppAbbr;
+      if (oppAbbr && byAbbr.has(oppAbbr)) {
+        const oppResolvedFromThisSite = resolveTeamImpactWeightedHealth(appData, {
+          teamAbbr: oppAbbr,
+          isOwnTeam: false
+        });
+        const oppSiteData = byAbbr.get(oppAbbr).appData;
+        const oppOwnHealthTabPct = Math.round(
+          buildWeeklyImpactHealthModel(oppSiteData, { teamAbbr: oppAbbr }).latest.score
+        );
+        assert.equal(
+          oppResolvedFromThisSite.pct,
+          oppOwnHealthTabPct,
+          `${t.abbr} site opponent (${oppAbbr}) Impact-Weighted Health (${oppResolvedFromThisSite.pct}%) must match ${oppAbbr} site's Health tab (${oppOwnHealthTabPct}%)`
+        );
+      }
+    }
+
+    // 2. Verify rendered HTML on SF + KC: Home own %, Health tab %, Matchup opp %, Home opp % all match and never show "/100 Avail."
+    for (const abbr of ['SF', 'KC']) {
+      setActiveTeamConfig(abbr);
+      const { appData } = byAbbr.get(abbr);
+      const oppAbbr = appData?.scheduleMatchup?.upcomingMatchup?.oppAbbr;
+      const healthSvgHtml = renderHealthAvailabilityTrendSvg(appData);
+      const healthTabPct = Number(healthSvgHtml.match(/data-health-trend-score>(\d{1,3})%/)?.[1]);
+      const homeHtml = renderHomeDashboardHtml({
+        orderedBlocks: [{ id: 'upcoming_matchup', title: 'Upcoming Matchup & Health', category: 'core' }],
+        appData
+      });
+      const matchupHtml = renderSeasonMatchupViewHtml({
+        seasonSub: 'matchup',
+        activePhases: ['YEAR_ROUND', 'IN_SEASON'],
+        appData,
+        activeVideosSet: new Set()
+      });
+      const homeOwnPct = Number(homeHtml.match(/data-home-own-impact-health="(\d{1,3})"/)?.[1]);
+      const homeOppPct = Number(homeHtml.match(/data-home-opp-impact-health="(\d{1,3})"/)?.[1]);
+      const matchupOppPct = Number(matchupHtml.match(/data-opp-impact-health-pct="(\d{1,3})"/)?.[1]);
+
+      assert.equal(homeOwnPct, healthTabPct, `${abbr}: rendered Home own % (${homeOwnPct}) must match Health tab (${healthTabPct})`);
+      assert.equal(homeOppPct, matchupOppPct, `${abbr}: rendered Home opp % (${homeOppPct}) must match Matchup opp % (${matchupOppPct})`);
+      assert.ok(!homeHtml.includes('/100 Avail.'), `${abbr}: Home must not render legacy "/100 Avail."`);
+      assert.ok(!matchupHtml.includes('Availability Index'), `${abbr}: Matchup must not render legacy "Availability Index"`);
+      if (oppAbbr && byAbbr.has(oppAbbr)) {
+        setActiveTeamConfig(oppAbbr);
+        const oppHealthSvg = renderHealthAvailabilityTrendSvg(byAbbr.get(oppAbbr).appData);
+        const oppHealthTabPct = Number(oppHealthSvg.match(/data-health-trend-score>(\d{1,3})%/)?.[1]);
+        assert.equal(
+          matchupOppPct,
+          oppHealthTabPct,
+          `${abbr} Matchup opp (${oppAbbr}: ${matchupOppPct}%) must match ${oppAbbr} Health tab (${oppHealthTabPct}%)`
+        );
+      }
+    }
+    setActiveTeamConfig('SF');
   }
 );
 

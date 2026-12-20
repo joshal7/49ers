@@ -57,6 +57,7 @@ import {
   renderScheduleMomentumSvg,
   renderConferenceBracketHtml
 } from '../components/uxVisuals.js';
+import { resolveTeamImpactWeightedHealth } from '../engine/rosterHealthTrendEngine.js';
 import { formatCompactDollars } from '../engine/capSimulator.js';
 import {
   canonicalPlayoffGameKey,
@@ -1163,10 +1164,28 @@ function renderUpcomingMatchup(appData, matchupStatsUnit = 'offense', userPrefs 
     irReserve: oppIrList,
     totalStarters: oppHealth.summary?.totalStarters || 22
   });
-  const availScore = resolvedOppSummary.overallAvailabilityScore;
-  const availMeterTone = availScore >= 82 ? 'emerald' : availScore >= 68 ? 'gold' : 'scarlet';
-  const availValColor =
-    availScore >= 82 ? 'var(--emerald)' : availScore >= 68 ? 'var(--gold-bright)' : 'var(--crimson)';
+  const oppImpactHealth = resolveTeamImpactWeightedHealth(appData, {
+    teamAbbr: um.oppAbbr || '',
+    isOwnTeam: false,
+    fallbackScore: resolvedOppSummary.overallAvailabilityScore
+  });
+  const availScore = oppImpactHealth.pct;
+  const oppToneMap = {
+    emerald: { meter: 'emerald', color: 'var(--emerald)' },
+    gold: { meter: 'gold', color: 'var(--gold-bright)' },
+    amber: { meter: 'gold', color: 'var(--amber)' },
+    crimson: { meter: 'scarlet', color: 'var(--crimson)' }
+  };
+  const oppToneStyle = oppToneMap[oppImpactHealth.statusTier?.tone] || (
+    availScore >= 82
+      ? { meter: 'emerald', color: 'var(--emerald)' }
+      : availScore >= 68
+        ? { meter: 'gold', color: 'var(--gold-bright)' }
+        : { meter: 'scarlet', color: 'var(--crimson)' }
+  );
+  const availMeterTone = oppToneStyle.meter;
+  const availValColor = oppToneStyle.color;
+  const oppImpactTooltip = `Impact-Weighted Health: ${oppImpactHealth.exact.toFixed(1)}%${oppImpactHealth.leagueRank && oppImpactHealth.leagueSize >= 16 ? ` (#${oppImpactHealth.leagueRank} of ${oppImpactHealth.leagueSize} NFL)` : ''}`;
   const startersSubNote = (() => {
     const {
       startersUnresolvedCount,
@@ -1416,9 +1435,9 @@ function renderUpcomingMatchup(appData, matchupStatsUnit = 'offense', userPrefs 
       </div>
 
       <div class="kpi-grid kpi-grid-2 health-scorecard-grid" style="margin-bottom:10px" data-opp-health-scorecard>
-        <div class="kpi-box">
-          <div class="kpi-label">${jargonTerm('Availability Index', 'availability_index')}</div>
-          <div class="kpi-val mono" style="color:${availValColor}">${availScore}/100</div>
+        <div class="kpi-box" data-opp-impact-health-box title="${esc(oppImpactTooltip)}">
+          <div class="kpi-label">${jargonTerm('Impact-Weighted Health', 'impact_weighted_health')}</div>
+          <div class="kpi-val mono" style="color:${availValColor}" data-opp-impact-health-pct="${availScore}">${availScore}%</div>
           ${renderMiniMeterHtml(availScore, availMeterTone)}
         </div>
         <div class="kpi-box">
