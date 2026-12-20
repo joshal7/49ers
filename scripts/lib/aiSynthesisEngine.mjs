@@ -40,7 +40,8 @@ import {
   recordGeminiCallOutcome,
   refreshGeminiModelCatalogIfDue,
   reserveGeminiQuotaSlot,
-  selectBestAvailableModel
+  selectBestAvailableModel,
+  shouldRetryWithoutSearchAfterError
 } from '../../src/engine/geminiQuotaManager.js';
 import { isModelAllowedForOverflow } from './geminiOverflowBudgetGuard.mjs';
 
@@ -476,11 +477,17 @@ async function callGeminiCascade(
           });
         }
         reservationId = null;
-        if (useSearch && (res.status === 429 || res.status === 403)) {
+        const canRetryWithoutSearch =
+          useSearch &&
+          shouldRetryWithoutSearchAfterError(res.status, errBody, res.headers, {
+            allowTransientServerFallback: false
+          });
+        if (canRetryWithoutSearch && (res.status === 429 || res.status === 403)) {
           searchFailedQuota = true;
         }
-        if (useSearch && (res.status === 429 || res.status === 400 || res.status === 403)) {
-          // Immediately retry direct (`search=false`) on this same model before failing over!
+        if (canRetryWithoutSearch) {
+          // Immediately retry direct (`search=false`) on this same model ONLY for search/tool errors
+          // (never double-tap a model that already returned a model-level RPD/RPM/zero-quota 429!)
           continue;
         }
         if (![400, 403, 404, 429, 503].includes(res.status)) return { ok: false, modelUsed: null, json: null };

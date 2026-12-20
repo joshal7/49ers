@@ -9,13 +9,6 @@ on:
     - cron: '5 0,1 * * *'
     - cron: '23 8-14 * * *'
   workflow_dispatch:
-  push:
-    branches:
-      - main
-    paths:
-      - 'scripts/**'
-      - 'src/engine/**'
-      - '.github/workflows/refresh-data.yml'
 
 permissions:
   contents: write
@@ -58,6 +51,7 @@ jobs:
           WORKER_BASE_URL: ${{ secrets.WORKER_BASE_URL }}
           GROUP_PASSCODE: ${{ secrets.GROUP_PASSCODE }}
           GEMINI_SYNTHESIS_MODEL: auto
+          PIPELINE_AI_BRIEF_MODE: active_only
         run: node scripts/refresh-all-nfl-teams.mjs
 
       - name: Validate All-32-Team JSON Integrity & Unit Engine Suite Before Commit

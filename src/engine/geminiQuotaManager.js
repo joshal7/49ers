@@ -438,6 +438,169 @@ export function parseGeminiQuotaErrorDetails(status = 0, errorBodyOrJson = '', h
 }
 
 /**
+ * Decides whether a failed `google_search` call on `model` should retry immediately
+ * without search (`withSearch: false`) on the EXACT SAME model, vs. breaking out to
+ * the next model in the cascade.
+ *
+ * Critical anti-redline invariant:
+ * - If Google returns HTTP `429` for a model-level RPD/RPM/zero-quota limit (NOT a
+ *   search-grounding quota error), NEVER fire a second request at the same exhausted
+ *   model — breaking immediately prevents 2x–3x rejected `429` spikes on AI Studio.
+ * - Retries without search ONLY when:
+ *   1. `429` is explicitly a search-grounding quota error (`details.isSearchQuota`), OR
+ *   2. `400` (tool/search unsupported for model/mode), OR
+ *   3. `403` when NOT a model-level zero-quota/billing block (`!details.isZeroQuota`), OR
+ *   4. `>= 500` transient upstream error when `allowTransientServerFallback` is enabled.
+ */
+export function shouldRetryWithoutSearchAfterError(
+  status = 0,
+  errorBodyOrJson = '',
+  headers = null,
+  { allowTransientServerFallback = true } = {}
+) {
+  const code = Number(status) || 0;
+  if (code === 400) return true;
+  if (allowTransientServerFallback && code >= 500) return true;
+  const details = parseGeminiQuotaErrorDetails(code, errorBodyOrJson, headers);
+  if (code === 403) return !details.isZeroQuota;
+  if (code === 429) return Boolean(details.isSearchQuota);
+  return false;
+}
+
+/**
+ * Monotonically merges two Gemini quota/catalog states (e.g., Cloudflare Worker KV +
+ * GitHub Actions runner) for the same PT day so distributed callers share exact RPD/TPM
+ * counters, 24h catalog snapshots, 7-day probe timestamps, and exhaustion flags without
+ * blind `429` collisions or counter regressions.
+ */
+export function mergeGeminiQuotaStates(
+  baseRaw,
+  incomingRaw,
+  nowMs = Date.now(),
+  config = DEFAULT_GEMINI_QUOTA_CONFIG
+) {
+  const a = normalizeGeminiQuotaState(baseRaw, nowMs, config);
+  const b = normalizeGeminiQuotaState(incomingRaw, nowMs, config);
+  const datePt = getQuotaPacificDateKey(nowMs);
+
+  const pickNewerCatalog =
+    b.catalogSchemaVersion > a.catalogSchemaVersion ||
+    (b.catalogSchemaVersion === a.catalogSchemaVersion && b.catalogUpdatedAtMs > a.catalogUpdatedAtMs);
+  const catSrc = pickNewerCatalog ? b : a;
+  const catAlt = pickNewerCatalog ? a : b;
+
+  const mergeMaxExpiryMap = (m1 = {}, m2 = {}) => {
+    const out = {};
+    for (const k of new Set([...Object.keys(m1 || {}), ...Object.keys(m2 || {})])) {
+      const v = Math.max(Number(m1?.[k] || 0), Number(m2?.[k] || 0));
+      if (v > nowMs) out[k] = v;
+    }
+    return out;
+  };
+
+  const mergeTimestampedObjMap = (m1 = {}, m2 = {}, tsKey = 'updatedAtMs') => {
+    const out = {};
+    for (const k of new Set([...Object.keys(m1 || {}), ...Object.keys(m2 || {})])) {
+      const v1 = m1?.[k];
+      const v2 = m2?.[k];
+      if (!v1) out[k] = { ...v2 };
+      else if (!v2) out[k] = { ...v1 };
+      else out[k] = Number(v2[tsKey] || 0) >= Number(v1[tsKey] || 0) ? { ...v1, ...v2 } : { ...v2, ...v1 };
+    }
+    return out;
+  };
+
+  const dailyUsage = {};
+  const usageKeys = new Set([
+    ...Object.keys(a.datePt === datePt ? a.dailyUsage || {} : {}),
+    ...Object.keys(b.datePt === datePt ? b.dailyUsage || {} : {})
+  ]);
+  for (const m of usageKeys) {
+    const ua = a.datePt === datePt ? a.dailyUsage?.[m] : null;
+    const ub = b.datePt === datePt ? b.dailyUsage?.[m] : null;
+    dailyUsage[m] = {
+      requests: Math.max(Number(ua?.requests || 0), Number(ub?.requests || 0)),
+      tokens: Math.max(Number(ua?.tokens || 0), Number(ub?.tokens || 0)),
+      exhausted: Boolean(ua?.exhausted || ub?.exhausted),
+      sfRequests: Math.max(Number(ua?.sfRequests || 0), Number(ub?.sfRequests || 0))
+    };
+  }
+
+  const learnedRpdCaps = {};
+  const learnedRpdCapsUpdatedAtMs = {};
+  for (const k of new Set([
+    ...Object.keys(a.learnedRpdCaps || {}),
+    ...Object.keys(b.learnedRpdCaps || {})
+  ])) {
+    const tsA = Number(a.learnedRpdCapsUpdatedAtMs?.[k] || 0);
+    const tsB = Number(b.learnedRpdCapsUpdatedAtMs?.[k] || 0);
+    const valA = Number(a.learnedRpdCaps?.[k] || 0);
+    const valB = Number(b.learnedRpdCaps?.[k] || 0);
+    if (tsB > tsA && valB > 0) {
+      learnedRpdCaps[k] = valB;
+      learnedRpdCapsUpdatedAtMs[k] = tsB;
+    } else if (valA > 0) {
+      learnedRpdCaps[k] = valA;
+      if (tsA > 0) learnedRpdCapsUpdatedAtMs[k] = tsA;
+    } else if (valB > 0) {
+      learnedRpdCaps[k] = valB;
+      if (tsB > 0) learnedRpdCapsUpdatedAtMs[k] = tsB;
+    }
+  }
+
+  const windowCutoff = nowMs - 65_000;
+  const recentSeen = new Set();
+  const recentWindow = [];
+  for (const entry of [...(a.recentWindow || []), ...(b.recentWindow || [])]) {
+    if (!entry || !entry.model || Number(entry.ts) < windowCutoff) continue;
+    const key = entry.reservationId
+      ? `r:${entry.reservationId}`
+      : `m:${entry.model}:${Math.floor(Number(entry.ts) / 250)}:${Number(entry.tokens || 0)}`;
+    if (recentSeen.has(key)) continue;
+    recentSeen.add(key);
+    recentWindow.push(entry);
+  }
+  recentWindow.sort((x, y) => Number(x.ts) - Number(y.ts));
+
+  return normalizeGeminiQuotaState(
+    {
+      version: 3,
+      catalogSchemaVersion: Math.max(a.catalogSchemaVersion || 0, b.catalogSchemaVersion || 0),
+      datePt,
+      catalogUpdatedAtMs: Math.max(a.catalogUpdatedAtMs || 0, b.catalogUpdatedAtMs || 0),
+      limitProbeUpdatedAtMs: Math.max(a.limitProbeUpdatedAtMs || 0, b.limitProbeUpdatedAtMs || 0),
+      limitRevalidatedAtMs: Math.max(a.limitRevalidatedAtMs || 0, b.limitRevalidatedAtMs || 0),
+      pools: {
+        premier:
+          Array.isArray(catSrc.pools?.premier) && catSrc.pools.premier.length > 0
+            ? [...catSrc.pools.premier]
+            : [...(catAlt.pools?.premier || DEFAULT_PREMIER_FALLBACK_MODELS)],
+        lite:
+          Array.isArray(catSrc.pools?.lite) && catSrc.pools.lite.length > 0
+            ? [...catSrc.pools.lite]
+            : [...(catAlt.pools?.lite || DEFAULT_LITE_FALLBACK_MODELS)]
+      },
+      modelCatalogMeta: { ...(catAlt.modelCatalogMeta || {}), ...(catSrc.modelCatalogMeta || {}) },
+      deprecatedModels: mergeMaxExpiryMap(a.deprecatedModels, b.deprecatedModels),
+      zeroQuotaModels: mergeMaxExpiryMap(a.zeroQuotaModels, b.zeroQuotaModels),
+      rpmCooldownUntilMs: mergeMaxExpiryMap(a.rpmCooldownUntilMs, b.rpmCooldownUntilMs),
+      discoveredLimits: mergeTimestampedObjMap(a.discoveredLimits, b.discoveredLimits, 'updatedAtMs'),
+      probedModels: mergeTimestampedObjMap(a.probedModels, b.probedModels, 'probedAtMs'),
+      learnedRpdCaps,
+      learnedRpdCapsUpdatedAtMs,
+      searchGroundingDisabledDatePt:
+        a.searchGroundingDisabledDatePt === datePt || b.searchGroundingDisabledDatePt === datePt
+          ? datePt
+          : '',
+      dailyUsage,
+      recentWindow
+    },
+    nowMs,
+    config
+  );
+}
+
+/**
  * Rebuilds Pool 1 (`premier`) and Pool 2 (`lite`) ranked model lists from a live `/v1beta/models`
  * catalog, automatically pruning quarantined/deprecated (`HTTP 404`) and zero-quota (`limit: 0`) models.
  */

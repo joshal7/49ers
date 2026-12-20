@@ -40313,6 +40313,246 @@ await testAsync(
   }
 );
 
+await testAsync(
+  'Gemini Quota Anti-Redline: 429 model-exhaustion no-double-tap, monotonic Worker<->CI /api/quota-state sync, Pool 2 CI triage wiring, and no push CI trigger',
+  async () => {
+    const {
+      mergeGeminiQuotaStates,
+      shouldRetryWithoutSearchAfterError,
+      getQuotaPacificDateKey
+    } = await import('../src/engine/geminiQuotaManager.js');
+    const workerMod = await import('../worker/nfl-teams-worker.js');
+    const worker = workerMod.default;
+
+    // 1. shouldRetryWithoutSearchAfterError prevents 2x-3x 429 double-taps on RPD/RPM-exhausted models
+    const rpd429Body = JSON.stringify({
+      error: {
+        message: 'Quota exceeded for quota metric GenerateRequestsPerDayPerProjectPerModel-FreeTier, limit: 20',
+        details: [
+          {
+            '@type': 'type.googleapis.com/google.rpc.QuotaFailure',
+            violations: [{ quotaId: 'GenerateRequestsPerDayPerProjectPerModel-FreeTier', quotaValue: '20' }]
+          }
+        ]
+      }
+    });
+    const rpm429Body = JSON.stringify({
+      error: {
+        message: 'Quota exceeded PerMinute, limit: 5',
+        details: [
+          {
+            '@type': 'type.googleapis.com/google.rpc.QuotaFailure',
+            violations: [{ quotaId: 'GenerateRequestsPerMinutePerProjectPerModel-FreeTier', quotaValue: '5' }]
+          }
+        ]
+      }
+    });
+    const search429Body = JSON.stringify({
+      error: {
+        message: 'google_search grounding quota exceeded',
+        details: [
+          {
+            '@type': 'type.googleapis.com/google.rpc.QuotaFailure',
+            violations: [{ quotaId: 'SearchGroundingRequestsPerDay-FreeTier', quotaValue: '50' }]
+          }
+        ]
+      }
+    });
+    assert.equal(shouldRetryWithoutSearchAfterError(429, rpd429Body), false, 'Model RPD 429 must NOT double-tap same model without search');
+    assert.equal(shouldRetryWithoutSearchAfterError(429, rpm429Body), false, 'Model RPM 429 must NOT double-tap same model without search');
+    assert.equal(shouldRetryWithoutSearchAfterError(429, '{"error":{"message":"Resource exhausted"}}'), false, 'Generic 429 must NOT double-tap same model');
+    assert.equal(shouldRetryWithoutSearchAfterError(429, search429Body), true, 'Explicit search-grounding 429 SHOULD fall back to direct without search');
+    assert.equal(shouldRetryWithoutSearchAfterError(400, 'Tool google_search not supported'), true, 'HTTP 400 tool error should fall back without search');
+    assert.equal(shouldRetryWithoutSearchAfterError(403, 'Free tier not available in your region'), false, 'Zero-quota 403 must NOT retry same model');
+
+    // 2. mergeGeminiQuotaStates monotonically merges Worker KV + CI counters for same PT day
+    const nowMs = Date.parse('2026-12-20T22:00:00Z');
+    const ptDate = getQuotaPacificDateKey(nowMs);
+    const workerState = {
+      version: 3,
+      catalogSchemaVersion: 3,
+      datePt: ptDate,
+      catalogUpdatedAtMs: nowMs - 3_600_000,
+      limitProbeUpdatedAtMs: nowMs - 3_600_000,
+      pools: { premier: ['gemini-helium', 'gemini-4-hydrogen'], lite: ['gemini-3.5-flash-lite', 'gemini-3.1-flash-lite'] },
+      dailyUsage: {
+        'gemini-helium': { requests: 12, tokens: 90000, exhausted: false, sfRequests: 2 },
+        'gemini-3.5-flash-lite': { requests: 40, tokens: 120000, exhausted: false, sfRequests: 5 }
+      }
+    };
+    const ciState = {
+      version: 3,
+      catalogSchemaVersion: 3,
+      datePt: ptDate,
+      catalogUpdatedAtMs: nowMs - 7_200_000,
+      limitProbeUpdatedAtMs: 0,
+      pools: { premier: ['gemini-4-hydrogen'], lite: ['gemini-3.1-flash-lite'] },
+      dailyUsage: {
+        'gemini-helium': { requests: 19, tokens: 145000, exhausted: true, sfRequests: 1 },
+        'gemini-3.1-flash-lite': { requests: 18, tokens: 55000, exhausted: false, sfRequests: 2 }
+      },
+      searchGroundingDisabledDatePt: ptDate
+    };
+    const merged = mergeGeminiQuotaStates(workerState, ciState, nowMs);
+    assert.equal(merged.dailyUsage['gemini-helium'].requests, 19);
+    assert.equal(merged.dailyUsage['gemini-helium'].sfRequests, 2);
+    assert.equal(merged.dailyUsage['gemini-helium'].exhausted, true);
+    assert.equal(merged.dailyUsage['gemini-3.5-flash-lite'].requests, 40);
+    assert.equal(merged.dailyUsage['gemini-3.1-flash-lite'].requests, 18);
+    assert.deepEqual(merged.pools.premier, ['gemini-helium', 'gemini-4-hydrogen'], 'Must retain fresher catalog pools');
+    assert.equal(merged.limitProbeUpdatedAtMs, nowMs - 3_600_000, 'Must preserve newer weekly probe timestamp');
+    assert.equal(merged.searchGroundingDisabledDatePt, ptDate, 'Must propagate same-day search circuit breaker');
+
+    // 3. Edge Worker /api/quota-state auth + active teams + monotonic KV merge + anti-429-double-tap
+    const kvMap = new Map();
+    const todayUtc = new Date().toISOString().slice(0, 10);
+    const staleUtc = new Date(Date.now() - 25 * 86_400_000).toISOString().slice(0, 10);
+    kvMap.set('team:last_seen:DET', todayUtc);
+    kvMap.set('team:last_seen:KC', staleUtc);
+    const mockKv = {
+      async get(key, type) {
+        if (!kvMap.has(key)) return null;
+        const v = kvMap.get(key);
+        return type === 'json' && typeof v === 'string' ? JSON.parse(v) : v;
+      },
+      async put(key, val) {
+        kvMap.set(key, typeof val === 'string' ? val : JSON.stringify(val));
+      },
+      async delete(key) {
+        kvMap.delete(key);
+      }
+    };
+    const mockEnv = {
+      SHARED_CACHE: mockKv,
+      GROUP_PASSCODE: 'secret-sync-pass',
+      GEMINI_NFL_API_KEY: 'test-key-quota-sync'
+    };
+
+    const unauthRes = await worker.fetch(new Request('https://49ers.joshal.com/api/quota-state'), mockEnv, {});
+    assert.equal(unauthRes.status, 401, 'GET /api/quota-state must reject missing passcode with 401');
+
+    const getRes = await worker.fetch(
+      new Request('https://49ers.joshal.com/api/quota-state?includeActiveTeams=1', {
+        headers: { 'X-Group-Passcode': 'secret-sync-pass' }
+      }),
+      mockEnv,
+      {}
+    );
+    assert.equal(getRes.status, 200);
+    const getJson = await getRes.json();
+    assert.ok(getJson.activeTeamAbbrs.includes('SF'), 'activeTeamAbbrs must always include SF');
+    assert.ok(getJson.activeTeamAbbrs.includes('DET'), 'activeTeamAbbrs must include recently visited DET');
+    assert.ok(!getJson.activeTeamAbbrs.includes('KC'), 'activeTeamAbbrs must exclude >14d stale KC');
+
+    const postRes = await worker.fetch(
+      new Request('https://49ers.joshal.com/api/quota-state', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-Group-Passcode': 'secret-sync-pass' },
+        body: JSON.stringify({
+          quotaState: {
+            datePt: getQuotaPacificDateKey(Date.now()),
+            dailyUsage: { 'gemini-helium': { requests: 14, tokens: 70000, exhausted: false, sfRequests: 2 } }
+          }
+        })
+      }),
+      mockEnv,
+      {}
+    );
+    assert.equal(postRes.status, 200);
+    const postJson = await postRes.json();
+    assert.equal(postJson.quotaState.dailyUsage['gemini-helium'].requests, 14);
+
+    // 4. Verify Worker /api/daily-news-brief does NOT double-tap Pool 1 #1 on model RPD 429
+    const origFetch = globalThis.fetch;
+    const hitModels = [];
+    try {
+      const freshNow = Date.now();
+      kvMap.set(
+        'gemini:catalog:v3',
+        JSON.stringify({
+          catalogSchemaVersion: 3,
+          pools: { premier: ['gemini-helium', 'gemini-4-hydrogen'], lite: ['gemini-3.5-flash-lite'] },
+          catalogUpdatedAtMs: freshNow,
+          limitProbeUpdatedAtMs: freshNow
+        })
+      );
+      globalThis.fetch = async url => {
+        const u = String(url);
+        if (u.includes('/models/gemini-helium:generateContent')) {
+          hitModels.push('gemini-helium');
+          return new Response(rpd429Body, { status: 429, headers: { 'Content-Type': 'application/json' } });
+        }
+        if (u.includes('/models/gemini-4-hydrogen:generateContent')) {
+          hitModels.push('gemini-4-hydrogen');
+          return new Response(
+            JSON.stringify({
+              candidates: [
+                {
+                  content: {
+                    parts: [
+                      {
+                        text: JSON.stringify({
+                          headline: '49ers Top News Brief',
+                          bullets: [
+                            { subtopic: 'Offense', body: 'Brock Purdy led full-speed red-zone installs ahead of Week 16.' },
+                            { subtopic: 'Defense', body: 'Nick Bosa and Fred Warner anchored third-down packages.' }
+                          ]
+                        })
+                      }
+                    ]
+                  }
+                }
+              ],
+              usageMetadata: { totalTokenCount: 1200 }
+            }),
+            { status: 200, headers: { 'Content-Type': 'application/json' } }
+          );
+        }
+        throw new Error(`Unexpected fetch URL in anti-double-tap test: ${u}`);
+      };
+      const briefRes = await worker.fetch(
+        new Request('https://49ers.joshal.com/api/daily-news-brief?team=SF', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            teamAbbr: 'SF',
+            cycleKey: '2026-12-20@17PT-v5',
+            prompt: 'Synthesize 49ers top news.'
+          })
+        }),
+        mockEnv,
+        {}
+      );
+      assert.equal(briefRes.status, 200, 'Cascade to Pool 1 #2 should succeed after #1 RPD 429');
+      assert.deepEqual(
+        hitModels,
+        ['gemini-helium', 'gemini-4-hydrogen'],
+        'Pool 1 #1 must be hit EXACTLY ONCE on model-level RPD 429 (no search=false double-tap!)'
+      );
+    } finally {
+      globalThis.fetch = origFetch;
+    }
+
+    // 5. Static pipeline & CI workflow hygiene invariants
+    const fetchLiveSrc = fs.readFileSync(path.join(rootDir, 'scripts', 'fetch-live-data.mjs'), 'utf8');
+    assert.ok(
+      !fetchLiveSrc.includes('leagueCtx.geminiQuotaState'),
+      'scripts/fetch-live-data.mjs must pass leagueCtx.quotaState (never undefined leagueCtx.geminiQuotaState)'
+    );
+    assert.ok(
+      fetchLiveSrc.includes('const triageApiKey = geminiApiKey || leagueCtx.freeGeminiApiKey') &&
+        fetchLiveSrc.includes('/api/quota-state?includeActiveTeams=1') &&
+        fetchLiveSrc.includes('PIPELINE_AI_BRIEF_MODE'),
+      'scripts/fetch-live-data.mjs must wire Pool 2 CI triage key, Worker quota sync, and PIPELINE_AI_BRIEF_MODE'
+    );
+    const wfTpl = fs.readFileSync(path.join(rootDir, 'scripts', 'github-workflow-refresh-data.yml'), 'utf8');
+    assert.ok(
+      !/^\s*push:\s*$/m.test(wfTpl) && wfTpl.includes('PIPELINE_AI_BRIEF_MODE: active_only'),
+      'CI refresh workflow must not trigger redundant AI runs on push and must set PIPELINE_AI_BRIEF_MODE: active_only'
+    );
+  }
+);
+
 console.log(`\n======================================================`);
 console.log(`UNIT & DATA QA SUMMARY: ${passed} Passed, ${failed} Failed`);
 console.log(`======================================================\n`);

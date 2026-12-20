@@ -34,6 +34,7 @@ jobs:
           WORKER_BASE_URL: ${{ secrets.WORKER_BASE_URL }}
           GROUP_PASSCODE: ${{ secrets.GROUP_PASSCODE }}
           GEMINI_SYNTHESIS_MODEL: auto
+          PIPELINE_AI_BRIEF_MODE: active_only
         run: node scripts/refresh-all-nfl-teams.mjs
 
       - name: Build dist-nfl-teams/ Pages bundle (All 32 Teams + nfl.joshal.com)

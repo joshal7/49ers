@@ -73,11 +73,13 @@ import {
   isModernFrontierElementModel,
   isSearchGroundingAllowed,
   markSearchGroundingUnavailableToday,
+  mergeGeminiQuotaStates,
   normalizeGeminiQuotaState,
   recordGeminiCallOutcome,
   refreshGeminiModelCatalogIfDue,
   reserveGeminiQuotaSlot,
-  selectBestAvailableModel
+  selectBestAvailableModel,
+  shouldRetryWithoutSearchAfterError
 } from '../src/engine/geminiQuotaManager.js';
 
 const withWorkerQuotaLock = createSerializedQuotaMutex();
@@ -740,10 +742,15 @@ async function callGeminiSinglePass(
             });
             activeReservationId = null;
             stateDirty = true;
-            if (withSearch && (res.status === 429 || res.status === 403)) {
+            const canRetryWithoutSearch =
+              withSearch &&
+              shouldRetryWithoutSearchAfterError(res.status, errBody, res.headers, {
+                allowTransientServerFallback: true
+              });
+            if (canRetryWithoutSearch && (res.status === 429 || res.status === 403)) {
               searchFailedQuota = true;
             }
-            if (withSearch && (res.status === 400 || res.status === 403 || res.status === 429 || res.status >= 500)) continue;
+            if (canRetryWithoutSearch) continue;
             if (!withSearch && res.status === 400 && thinkingConfig?.thinkingLevel === 'XHIGH') continue;
             break;
           }
@@ -1874,6 +1881,136 @@ export default {
         },
         200,
         cors
+      );
+    }
+
+    // 3a. Authenticated Shared Gemini Quota & Active-Team Sync (`GET/POST /api/quota-state`)
+    // Strictly gated by `GROUP_PASSCODE` so GitHub Actions CI and the Edge Worker share one
+    // unified PT-day RPD/catalog ledger (`gemini:quota:v3:<ptDate>` + `gemini:catalog:v3`) and
+    // recent team-visit visibility (`team:last_seen:<abbr>`) without blind 429 collisions.
+    if ((request.method === 'GET' || request.method === 'POST') && url.pathname === '/api/quota-state') {
+      const supplied = String(request.headers.get('X-Group-Passcode') || '').trim();
+      const expected = String(env.GROUP_PASSCODE || '').trim();
+      if (!expected || !supplied || supplied !== expected) {
+        return jsonResp({ error: 'Unauthorized quota state sync request' }, 401, cors, {
+          'Cache-Control': 'no-store'
+        });
+      }
+      const noStoreHeaders = { 'Cache-Control': 'no-store, must-revalidate' };
+      const nowMs = Date.now();
+      const ptDate = getQuotaPacificDateKey(nowMs);
+      const kvKey = `gemini:quota:v3:${ptDate}`;
+      const catalogKvKey = 'gemini:catalog:v3';
+
+      const loadCurrentState = async () => {
+        let stored = null;
+        let storedCatalog = null;
+        if (env?.SHARED_CACHE) {
+          try {
+            [stored, storedCatalog] = await Promise.all([
+              env.SHARED_CACHE.get(kvKey, 'json'),
+              env.SHARED_CACHE.get(catalogKvKey, 'json')
+            ]);
+          } catch {}
+        }
+        return normalizeGeminiQuotaState(
+          {
+            ...(stored || {}),
+            ...(storedCatalog?.catalogSchemaVersion ? { catalogSchemaVersion: storedCatalog.catalogSchemaVersion } : {}),
+            ...(storedCatalog?.pools ? { pools: storedCatalog.pools } : {}),
+            ...(storedCatalog?.catalogUpdatedAtMs ? { catalogUpdatedAtMs: storedCatalog.catalogUpdatedAtMs } : {}),
+            ...(storedCatalog?.limitProbeUpdatedAtMs ? { limitProbeUpdatedAtMs: storedCatalog.limitProbeUpdatedAtMs } : {}),
+            ...(storedCatalog?.limitRevalidatedAtMs ? { limitRevalidatedAtMs: storedCatalog.limitRevalidatedAtMs } : {}),
+            ...(storedCatalog?.modelCatalogMeta ? { modelCatalogMeta: storedCatalog.modelCatalogMeta } : {}),
+            deprecatedModels: {
+              ...(storedCatalog?.deprecatedModels || {}),
+              ...(stored?.deprecatedModels || {})
+            },
+            zeroQuotaModels: {
+              ...(storedCatalog?.zeroQuotaModels || {}),
+              ...(stored?.zeroQuotaModels || {})
+            },
+            discoveredLimits: {
+              ...(storedCatalog?.discoveredLimits || {}),
+              ...(stored?.discoveredLimits || {})
+            },
+            probedModels: {
+              ...(storedCatalog?.probedModels || {}),
+              ...(stored?.probedModels || {})
+            },
+            learnedRpdCaps: {
+              ...(storedCatalog?.learnedRpdCaps || {}),
+              ...(stored?.learnedRpdCaps || {})
+            },
+            learnedRpdCapsUpdatedAtMs: {
+              ...(storedCatalog?.learnedRpdCapsUpdatedAtMs || {}),
+              ...(stored?.learnedRpdCapsUpdatedAtMs || {})
+            }
+          },
+          nowMs
+        );
+      };
+
+      if (request.method === 'GET') {
+        const quotaState = await loadCurrentState();
+        let activeTeamAbbrs = ['SF'];
+        if (url.searchParams.get('includeActiveTeams') === '1' && env?.SHARED_CACHE) {
+          const seenSet = new Set(['SF']);
+          const cutoffMs = nowMs - 14 * 86_400_000;
+          const allAbbrs = Object.values(TEAM_REGISTRY || {})
+            .map(t => String(t?.abbr || '').toUpperCase())
+            .filter(Boolean);
+          const reads = await Promise.all(
+            allAbbrs.map(async abbr => {
+              try {
+                const rawDate = await env.SHARED_CACHE.get(`team:last_seen:${abbr}`);
+                return [abbr, rawDate];
+              } catch {
+                return [abbr, null];
+              }
+            })
+          );
+          for (const [abbr, rawDate] of reads) {
+            if (!rawDate) continue;
+            const parsedMs = Date.parse(`${String(rawDate).slice(0, 10)}T12:00:00Z`);
+            if (Number.isFinite(parsedMs) && parsedMs >= cutoffMs) {
+              seenSet.add(abbr);
+            }
+          }
+          activeTeamAbbrs = [...seenSet];
+        }
+        return jsonResp(
+          {
+            ok: true,
+            datePt: ptDate,
+            quotaState,
+            activeTeamAbbrs
+          },
+          200,
+          cors,
+          noStoreHeaders
+        );
+      }
+
+      let body = null;
+      try {
+        body = await request.json();
+      } catch {}
+      if (!body?.quotaState || typeof body.quotaState !== 'object') {
+        return jsonResp({ error: 'Invalid quotaState payload' }, 400, cors, noStoreHeaders);
+      }
+      const current = await loadCurrentState();
+      const merged = mergeGeminiQuotaStates(current, body.quotaState, nowMs);
+      await saveWorkerQuotaState(env, kvKey, catalogKvKey, merged);
+      return jsonResp(
+        {
+          ok: true,
+          datePt: ptDate,
+          quotaState: merged
+        },
+        200,
+        cors,
+        noStoreHeaders
       );
     }
 

@@ -240,6 +240,7 @@ import {
   DEFAULT_PREMIER_FALLBACK_MODELS,
   getActivePremierModel,
   isSearchGroundingAllowed,
+  mergeGeminiQuotaStates,
   normalizeGeminiQuotaState,
   refreshGeminiModelCatalogIfDue,
   summarizeGeminiQuotaHeadroom
@@ -1054,26 +1055,82 @@ async function loadSharedLeagueContext(seasonYear = 2026, { geminiApiKey = '' } 
   }
 
   // Load & periodically refresh unified Two-Pool Gemini Quota & Model Registry (`data/league/gemini-quota-state.json`)
-  // Polls `/v1beta/models` at most once every 24h to automatically discover newly launched premier/lite models & drop deprecated ones!
+  // Syncs with Cloudflare Worker KV (`GET/POST /api/quota-state`) when `WORKER_BASE_URL` + `GROUP_PASSCODE`
+  // are available so ephemeral CI runners and the Edge Worker share one PT-day RPD/catalog ledger
+  // (preventing duplicate weekly probes and blind 429 collisions) plus 14-day active team visibility.
   const quotaStatePath = path.join(leagueDir, 'gemini-quota-state.json');
+  const workerBaseUrlSync = String(process.env.WORKER_BASE_URL || '').trim().replace(/\/+$/, '');
+  const groupPasscodeSync = String(process.env.GROUP_PASSCODE || '').trim();
   let rawQuotaState = null;
   try {
     if (fs.existsSync(quotaStatePath)) {
       rawQuotaState = JSON.parse(fs.readFileSync(quotaStatePath, 'utf8'));
     }
   } catch {}
+  let activeTeamAbbrs = null;
+  if (workerBaseUrlSync && groupPasscodeSync) {
+    try {
+      const qRes = await fetch(`${workerBaseUrlSync}/api/quota-state?includeActiveTeams=1`, {
+        method: 'GET',
+        headers: { 'X-Group-Passcode': groupPasscodeSync },
+        signal: AbortSignal.timeout(5000)
+      });
+      if (qRes.ok) {
+        const qJson = await qRes.json();
+        if (qJson?.quotaState && typeof qJson.quotaState === 'object') {
+          rawQuotaState = mergeGeminiQuotaStates(rawQuotaState, qJson.quotaState, Date.now());
+        }
+        if (Array.isArray(qJson?.activeTeamAbbrs) && qJson.activeTeamAbbrs.length > 0) {
+          activeTeamAbbrs = new Set(
+            qJson.activeTeamAbbrs.map(a => String(a || '').toUpperCase().trim()).filter(Boolean)
+          );
+          activeTeamAbbrs.add('SF');
+        }
+      }
+    } catch {
+      // Non-fatal: continue with local/default quota state
+    }
+  }
   const quotaRefresh = await refreshGeminiModelCatalogIfDue(
     normalizeGeminiQuotaState(rawQuotaState, Date.now()),
     geminiApiKey,
     { nowMs: Date.now(), probeLimits: true, timeoutMs: 7000 }
   );
   const quotaState = quotaRefresh.state;
+  let quotaStateDirty = Boolean(quotaRefresh.refreshed);
   const persistQuotaState = () => {
+    quotaStateDirty = true;
     try {
       const tmpPath = `${quotaStatePath}.tmp.${process.pid}.${Date.now()}`;
       fs.writeFileSync(tmpPath, JSON.stringify(quotaState, null, 2));
       fs.renameSync(tmpPath, quotaStatePath);
     } catch {}
+  };
+  const syncQuotaStateToWorker = async ({ force = false } = {}) => {
+    if (!workerBaseUrlSync || !groupPasscodeSync || (!quotaStateDirty && !force)) return false;
+    try {
+      const postRes = await fetch(`${workerBaseUrlSync}/api/quota-state`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Group-Passcode': groupPasscodeSync
+        },
+        body: JSON.stringify({ quotaState }),
+        signal: AbortSignal.timeout(5000)
+      });
+      if (postRes.ok) {
+        const postJson = await postRes.json().catch(() => null);
+        if (postJson?.quotaState && typeof postJson.quotaState === 'object') {
+          const mergedBack = mergeGeminiQuotaStates(quotaState, postJson.quotaState, Date.now());
+          Object.assign(quotaState, mergedBack);
+        }
+        quotaStateDirty = false;
+        return true;
+      }
+    } catch {
+      // Non-fatal: local file remains persisted
+    }
+    return false;
   };
   if (quotaRefresh.refreshed) {
     persistQuotaState();
@@ -1099,9 +1156,12 @@ async function loadSharedLeagueContext(seasonYear = 2026, { geminiApiKey = '' } 
 
   return {
     seasonYear,
+    freeGeminiApiKey: geminiApiKey,
     aiModelDiscovery,
     quotaState,
     persistQuotaState,
+    syncQuotaStateToWorker,
+    activeTeamAbbrs,
     overflowBudgetController,
     standingsByAbbr,
     otcSpaceHtml,
@@ -1781,6 +1841,8 @@ async function generateGroundedDailyBrief(
     aiModelDiscovery = null,
     quotaState = null,
     persistQuotaState = null,
+    syncQuotaStateToWorker = null,
+    activeTeamAbbrs = null,
     overflowApiKey = '',
     overflowBudgetController = null
   } = {}
@@ -1873,9 +1935,27 @@ async function generateGroundedDailyBrief(
   }
 
   // 2. Synthesize canonical High-Reasoning Pool-1 brief via Two-Pool Quota Manager
-  // (SF runs FIRST with reserved frontier tokens; non-SF degrades early so SF keeps best tokens;
-  // strict <=4 RPM staggering, <=200K TPM & TPD protection, auto-disabling search when free-tier 429s)
-  if (!cycleState.isGameDayHold && apiKey && sourceCandidates.length >= 2) {
+  // (SF runs FIRST with reserved frontier tokens; in `active_only` mode, CI pre-synthesizes SF +
+  // clubs visited within the last 14 days while unvisited clubs remain grounded and auto-upgrade
+  // on first visit via Edge Worker `/api/daily-news-brief` KV — keeping Pool 1 #1 well below 20/20 RPD!)
+  const rawBriefMode = String(process.env.PIPELINE_AI_BRIEF_MODE || '').trim().toLowerCase();
+  const forceAllBriefs =
+    forceBrief ||
+    Boolean(process.env.FORCE_NEWS_BRIEF_AI) ||
+    process.argv.includes('--all-briefs') ||
+    rawBriefMode === 'all' ||
+    rawBriefMode === 'all_32';
+  const skipPipelineAi = Boolean(process.env.SKIP_PIPELINE_AI) || rawBriefMode === 'skip';
+  const briefMode = forceAllBriefs
+    ? 'all'
+    : rawBriefMode || (process.env.CI ? 'active_only' : 'all');
+  const teamEligibleForCiBrief =
+    !skipPipelineAi &&
+    (briefMode === 'all' ||
+      team.abbr === 'SF' ||
+      (briefMode === 'active_only' && activeTeamAbbrs instanceof Set && activeTeamAbbrs.has(team.abbr)));
+
+  if (!cycleState.isGameDayHold && apiKey && teamEligibleForCiBrief && sourceCandidates.length >= 2) {
     try {
       const aiNewsBriefRes = await runSinglePassDailyGeminiSynthesis({
         apiKey,
@@ -1898,6 +1978,7 @@ async function generateGroundedDailyBrief(
         maxOutputTokens: 2048
       });
       if (typeof persistQuotaState === 'function') persistQuotaState();
+      if (typeof syncQuotaStateToWorker === 'function') await syncQuotaStateToWorker();
       if (aiNewsBriefRes.ok && aiNewsBriefRes.rawText) {
         const synthGenIso = new Date().toISOString();
         const parsedBrief = parseAndSanitizeDailyTopNewsBrief(
@@ -5468,7 +5549,7 @@ async function buildTeamBundle(team, leagueCtx, { geminiApiKey = '', overflowApi
     tradeIntel.tradeWarRoom.capPurchasingPowerNote = prevCapNoteCached;
     tradeIntel.tradeWarRoom.aiCapNoteDatePt = prevCapNoteDatePt || todayPt;
     tradeIntel.tradeWarRoom.aiCapNoteFingerprint = capNoteFingerprint;
-  } else if (geminiApiKey && !process.env.SKIP_TRADE_AI && tradeIntel?.tradeWarRoom) {
+  } else if (geminiApiKey && !process.env.SKIP_TRADE_AI && !process.env.SKIP_PIPELINE_AI && tradeIntel?.tradeWarRoom) {
     try {
       const capPromptFacts = JSON.stringify({
         team: team.fullName,
@@ -5669,14 +5750,15 @@ async function buildTeamBundle(team, leagueCtx, { geminiApiKey = '', overflowApi
       unseenTriageCandidates.push(it);
     }
   }
-  if (unseenTriageCandidates.length > 0 && leagueCtx.freeGeminiApiKey) {
+  const triageApiKey = geminiApiKey || leagueCtx.freeGeminiApiKey || '';
+  if (unseenTriageCandidates.length > 0 && triageApiKey && !process.env.SKIP_PIPELINE_AI) {
     const rosterForTriage = [...(players || []), ...(irReservePlayers || [])];
     const maxBatches = team.abbr === 'SF' ? 2 : 1;
     for (let b = 0; b < maxBatches; b += 1) {
       const slice = unseenTriageCandidates.slice(b * MAX_TRIAGE_BATCH_SIZE, (b + 1) * MAX_TRIAGE_BATCH_SIZE);
       if (slice.length === 0) break;
       const triCall = await runFlashLiteStructuredJsonCall({
-        apiKey: leagueCtx.freeGeminiApiKey,
+        apiKey: triageApiKey,
         systemPrompt: buildSemanticTriageSystemPrompt(),
         userPrompt: buildSemanticTriageUserPrompt({
           teamAbbr: team.abbr,
@@ -5689,11 +5771,12 @@ async function buildTeamBundle(team, leagueCtx, { geminiApiKey = '', overflowApi
           candidates: slice
         }),
         responseSchema: TRIAGE_RESPONSE_SCHEMA,
-        quotaState: leagueCtx.geminiQuotaState,
+        quotaState: leagueCtx.quotaState || null,
         isPriorityTeam: team.abbr === 'SF',
         maxOutputTokens: 2048,
         temperature: 0.05
       });
+      if (typeof leagueCtx.persistQuotaState === 'function') leagueCtx.persistQuotaState();
       if (triCall.ok && triCall.rawText) {
         const verdictsMap = validateAndNormalizeTriageBatch(triCall.rawText, {
           teamAbbr: team.abbr,
@@ -5905,6 +5988,8 @@ async function buildTeamBundle(team, leagueCtx, { geminiApiKey = '', overflowApi
     aiModelDiscovery: leagueCtx.aiModelDiscovery || { activeModel: PRIMARY_GEMINI_REASONING_MODEL },
     quotaState: leagueCtx.quotaState || null,
     persistQuotaState: leagueCtx.persistQuotaState || null,
+    syncQuotaStateToWorker: leagueCtx.syncQuotaStateToWorker || null,
+    activeTeamAbbrs: leagueCtx.activeTeamAbbrs || null,
     overflowApiKey,
     overflowBudgetController: leagueCtx.overflowBudgetController || null
   });
@@ -6071,15 +6156,21 @@ async function main() {
   const leagueCtx = await loadSharedLeagueContext(2026, { geminiApiKey });
   const failures = [];
 
-  for (let i = 0; i < teams.length; i += 1) {
-    const t = teams[i];
-    try {
-      await buildTeamBundle(t, leagueCtx, { geminiApiKey, overflowApiKey });
-    } catch (err) {
-      console.error(`[stage-2] ERROR building ${t.abbr} (${t.slug}):`, err?.message || err);
-      failures.push({ abbr: t.abbr, slug: t.slug, error: err?.message || String(err) });
+  try {
+    for (let i = 0; i < teams.length; i += 1) {
+      const t = teams[i];
+      try {
+        await buildTeamBundle(t, leagueCtx, { geminiApiKey, overflowApiKey });
+      } catch (err) {
+        console.error(`[stage-2] ERROR building ${t.abbr} (${t.slug}):`, err?.message || err);
+        failures.push({ abbr: t.abbr, slug: t.slug, error: err?.message || String(err) });
+      }
+      if (i < teams.length - 1) await sleep(850);
     }
-    if (i < teams.length - 1) await sleep(850);
+  } finally {
+    if (typeof leagueCtx.syncQuotaStateToWorker === 'function') {
+      await leagueCtx.syncQuotaStateToWorker();
+    }
   }
   if (failures.length > 0) {
     console.error(`[stage-2] Completed with ${failures.length} failures:`, JSON.stringify(failures));

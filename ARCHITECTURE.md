@@ -36,7 +36,7 @@ flowchart TD
     end
 
     subgraph Edge["Cloudflare Pages + Edge Workers"]
-        TeamsWorker["worker/nfl-teams-worker.js -> dist-nfl-teams/_worker.js (32 Teams + NFL Hub + 14 /api/* Routes)"]
+        TeamsWorker["worker/nfl-teams-worker.js -> dist-nfl-teams/_worker.js (32 Teams + NFL Hub + 15 /api/* Routes)"]
         SfWorker["worker/index.js (Optional Standalone 49ers Worker: R2 206 Audio, Push, Crons)"]
         EdgeCache["caches.default (Unlimited Free Edge Cache) + KV SHARED_CACHE (TTL >= 60s)"]
         Gemini["Google Gemini API (Two-Pool Adaptive Discovery: Pool 1 Premier + Pool 2 Lite + Studio TTS)"]
@@ -185,6 +185,7 @@ Compiled into `dist-nfl-teams/_worker.js` (rewriting `../src/` → `./src/`, whi
 | `/key-sync`, `/key-sync.html` | `GET` | Strict CSP (`buildKeySyncCspHeader`) | Hermetic cross-subdomain BYOK key-sync iframe served on `nfl.joshal.com`. |
 | `/api/key-vault` | `GET`, `PUT`, `DELETE` | KV `key_vault_v1:<vaultId>` | Zero-knowledge client-encrypted AES-256-GCM vault for Passkey PRF & passphrase sync across devices. |
 | `/api/health` | `GET` | Uncached JSON | Team resolution, active AI model metadata, and deployment smoke-test endpoint. |
+| `/api/quota-state` | `GET`, `POST` | KV `gemini:quota:v3:<ptDate>`, `gemini:catalog:v3`, `team:last_seen:<abbr>` (`401` without `GROUP_PASSCODE`) | Authenticated shared PT-day quota/catalog state & 14-day active-team sync between GitHub Actions CI and the Edge Worker (`mergeGeminiQuotaStates`), preventing duplicate probes and blind `429` collisions. |
 | `/api/gamecast` | `GET` | `caches.default` | Shared upstream ESPN event summary proxy & cache for live `2s` / historical `6s` Gamecast. |
 | `/api/espn-depthchart` | `GET` | `caches.default` | Live ESPN depth-chart proxy for client reconciliation. |
 | `/api/nflverse-feed` | `GET` | `caches.default` | CORS-safe edge proxy & cache for nflverse weekly CSV/gzip feeds (`liveStatsService.js`). |
@@ -233,7 +234,7 @@ All 32 franchises share a uniform directory structure with **zero root `data/*.j
 | [`scripts/build-nfl-teams-pages.mjs`](./scripts/build-nfl-teams-pages.mjs) & [`scripts/build-nfl-portal.mjs`](./scripts/build-nfl-portal.mjs) | Compiles `dist-nfl-teams/` (minified JSON, all 32 team icons, `nfl-portal.html`, `/key-sync.html`, rewritten `_worker.js`, `_routes.json`, `_headers`). |
 | [`scripts/deploy-nfl-teams.mjs`](./scripts/deploy-nfl-teams.mjs) & [`scripts/deploy-nfl-portal.mjs`](./scripts/deploy-nfl-portal.mjs) | Deploys identical `dist-nfl-teams/` bundle to BOTH `nfl-teams` and `nfl-joshal` via `wranglerRunner.mjs` and smoke-tests sample franchises + hub routes. |
 | [`scripts/build-team-icons.mjs`](./scripts/build-team-icons.mjs), [`scripts/update-reporter-registry.mjs`](./scripts/update-reporter-registry.mjs), [`scripts/build-podcasts.mjs`](./scripts/build-podcasts.mjs), [`scripts/build-gemini-key-gif.mjs`](./scripts/build-gemini-key-gif.mjs) | Asset & periodic maintenance utilities: 32-team SVG/PNG icon generator, reporter registry ranker, 44.1 kHz studio `.m4a` podcast encoder (`edge-tts` + `ffmpeg`), and manual Chrome CDP + Swift ImageIO walkthrough GIF generator (`assets/gemini-key-walkthrough.gif`). |
-| [`.github/workflows/refresh-data.yml`](./.github/workflows/refresh-data.yml) | Active GitHub Actions CI/CD schedule (`*/30` daytime/game windows, `5 0,1` post-5pm PT brief, hourly overnight): runs `refresh-all-nfl-teams.mjs`, validates all 32 bundles + `unit-engines-qa.mjs`, commits data, deploys Cloudflare Pages (`nfl-teams` + `nfl-joshal`), and updates GitHub Pages. Because `.github/` is in `.gitignore`, tracked reference templates are mirrored at [`scripts/github-workflow-refresh-data.yml`](./scripts/github-workflow-refresh-data.yml) and [`scripts/ci/refresh-all-teams.yml`](./scripts/ci/refresh-all-teams.yml). |
+| [`.github/workflows/refresh-data.yml`](./.github/workflows/refresh-data.yml) | Active GitHub Actions CI/CD schedule (`*/30` daytime/game windows, `5 0,1` post-5pm PT brief, hourly overnight, plus `workflow_dispatch`; zero `push:` trigger bursts): runs `refresh-all-nfl-teams.mjs` with `PIPELINE_AI_BRIEF_MODE=active_only` (SF + 14-day visited clubs via `/api/quota-state`, while unvisited clubs auto-upgrade on first visit via Edge Worker KV), validates all 32 bundles + `unit-engines-qa.mjs`, commits data, deploys Cloudflare Pages (`nfl-teams` + `nfl-joshal`), and updates GitHub Pages. Because `.github/` is in `.gitignore`, tracked reference templates are mirrored at [`scripts/github-workflow-refresh-data.yml`](./scripts/github-workflow-refresh-data.yml) and [`scripts/ci/refresh-all-teams.yml`](./scripts/ci/refresh-all-teams.yml). |
 
 ---
 
