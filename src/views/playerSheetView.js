@@ -1754,7 +1754,7 @@ function renderHealthTab(
         <span class="mono" style="font-size:10.5px;color:var(--text-muted)">${(h.factors || []).length} factors ▾</span>
       </summary>
       <div style="margin-top:8px;display:flex;flex-direction:column;gap:7px">
-        <div class="subcard-panel" style="border-color:var(--gold-border);font-size:12px">
+        <div class="subcard-panel editorial-callout-strip" style="font-size:12px">
           <strong style="color:var(--gold-bright)">Player Prior:</strong> ${escJargon(h.archetypeNote || 'Standard positional prior.', { excludePlayerId: p.id })}
         </div>
         ${
@@ -1764,7 +1764,7 @@ function renderHealthTab(
         }
         ${
           noteBody
-            ? `<div class="subcard-panel" style="font-size:12px">
+            ? `<div class="subcard-panel editorial-inline-note" style="font-size:12px">
                 <strong>Medical Note:</strong> ${escJargon(noteBody, { excludePlayerId: p.id })}
                </div>`
             : ''

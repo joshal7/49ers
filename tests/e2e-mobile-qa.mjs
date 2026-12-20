@@ -9794,6 +9794,151 @@ async function main() {
       await cdp.assertNoOverflow('Clean Editorial Home Surface System at 390x844');
     });
 
+    await runStep('Site-Wide Clean Editorial Surface System across Trade, Schedule, Playoffs, Roster & Audio tabs (zero box-in-box, 0px overflow)', async () => {
+      const waitMs = ms => new Promise(r => setTimeout(r, ms));
+      // 1. Trade tab: flush Earlier Completed Trades hairline disclosure & unboxed inner trade rows
+      await cdp.eval(() => document.querySelector('.nav-tab-btn[data-nav-tab="season"]')?.click());
+      await cdp.waitFor(() => Boolean(document.querySelector('.season-tab-btn[data-season-sub="trade"]')));
+      await cdp.eval(() => document.querySelector('.season-tab-btn[data-season-sub="trade"]')?.click());
+      await cdp.waitFor(() => Boolean(document.querySelector('#recentCompletedTradesList')));
+      await waitMs(150);
+
+      const tradeStyleAudit = await cdp.eval(() => {
+        const readCs = el => {
+          if (!el) return null;
+          const cs = getComputedStyle(el);
+          return {
+            bg: cs.backgroundColor,
+            borderTopW: cs.borderTopWidth,
+            borderRightW: cs.borderRightWidth,
+            borderBottomW: cs.borderBottomWidth,
+            borderRadius: cs.borderRadius
+          };
+        };
+        const olderDetails = document.querySelector('details[data-older-trades-collapsible]');
+        const firstTradeItem = document.querySelector('#recentCompletedTradesList .trade-move-item');
+        const completedSec = document.querySelector('[data-trade-section="completed"]');
+        const needsSec = document.querySelector('[data-trade-section="needs"]');
+        return {
+          olderDetails: readCs(olderDetails),
+          firstTradeItem: readCs(firstTradeItem),
+          completedSec: readCs(completedSec),
+          needsSec: readCs(needsSec)
+        };
+      });
+      assert(
+        tradeStyleAudit.completedSec &&
+          tradeStyleAudit.completedSec.borderTopW === '1px' &&
+          tradeStyleAudit.needsSec &&
+          tradeStyleAudit.needsSec.borderTopW === '1px',
+        `Trade Window sub-sections must be delineated by clean 1px horizontal rules: ${JSON.stringify(tradeStyleAudit)}`
+      );
+      if (tradeStyleAudit.olderDetails) {
+        assert(
+          tradeStyleAudit.olderDetails.bg === 'rgba(0, 0, 0, 0)' &&
+            tradeStyleAudit.olderDetails.borderRightW === '0px' &&
+            tradeStyleAudit.olderDetails.borderRadius === '0px',
+          `Earlier Completed Trades disclosure must be flush hairline-delineated (zero box-in-box): ${JSON.stringify(tradeStyleAudit)}`
+        );
+      }
+      if (tradeStyleAudit.firstTradeItem) {
+        assert(
+          tradeStyleAudit.firstTradeItem.bg === 'rgba(0, 0, 0, 0)' &&
+            tradeStyleAudit.firstTradeItem.borderRightW === '0px' &&
+            tradeStyleAudit.firstTradeItem.borderRadius === '0px',
+          `Completed Trade items must render as clean hairline-divided rows: ${JSON.stringify(tradeStyleAudit)}`
+        );
+      }
+      await cdp.assertNoOverflow('Clean Editorial Trade tab at 390x844');
+
+      // 2. Schedule tab: hairline game rows
+      await cdp.eval(() => document.querySelector('.season-tab-btn[data-season-sub="schedule"]')?.click());
+      await cdp.waitFor(() => Boolean(document.querySelector('.schedule-game-row')));
+      await waitMs(120);
+      const schedRowAudit = await cdp.eval(() => {
+        const row = document.querySelector('.schedule-game-row');
+        if (!row) return null;
+        const cs = getComputedStyle(row);
+        return { bg: cs.backgroundColor, borderRightW: cs.borderRightWidth, borderRadius: cs.borderRadius };
+      });
+      assert(
+        schedRowAudit &&
+          schedRowAudit.bg === 'rgba(0, 0, 0, 0)' &&
+          schedRowAudit.borderRightW === '0px' &&
+          schedRowAudit.borderRadius === '0px',
+        `Schedule game rows must render as clean hairline-divided editorial rows: ${JSON.stringify(schedRowAudit)}`
+      );
+      await cdp.assertNoOverflow('Clean Editorial Schedule tab at 390x844');
+
+      // 3. Playoffs Rooting Guide: zero 3-level box nesting
+      await cdp.eval(() => document.querySelector('.season-tab-btn[data-season-sub="playoffs"]')?.click());
+      await cdp.waitFor(() => Boolean(document.querySelector('#playoffRootingCard')));
+      await waitMs(150);
+      const rootingAudit = await cdp.eval(() => {
+        const wk = document.querySelector('#playoffRootingCard .rooting-week-card');
+        const gm = document.querySelector('#playoffRootingCard .scenario-game-row');
+        const readCs = el => {
+          if (!el) return null;
+          const cs = getComputedStyle(el);
+          return { bg: cs.backgroundColor, borderRightW: cs.borderRightWidth, borderRadius: cs.borderRadius };
+        };
+        return { wk: readCs(wk), gm: readCs(gm) };
+      });
+      if (rootingAudit.wk) {
+        assert(
+          rootingAudit.wk.bg === 'rgba(0, 0, 0, 0)' && rootingAudit.wk.borderRightW === '0px',
+          `Playoff Rooting Guide week groups must not be boxed: ${JSON.stringify(rootingAudit)}`
+        );
+      }
+      if (rootingAudit.gm) {
+        assert(
+          rootingAudit.gm.bg === 'rgba(0, 0, 0, 0)' && rootingAudit.gm.borderRightW === '0px',
+          `Playoff Rooting Guide game rows must be hairline-divided without nested boxes: ${JSON.stringify(rootingAudit)}`
+        );
+      }
+      await cdp.assertNoOverflow('Clean Editorial Playoffs tab at 390x844');
+
+      // 4. Roster Explorer: hairline-divided player rows
+      await cdp.eval(() => document.querySelector('.nav-tab-btn[data-nav-tab="roster"]')?.click());
+      await cdp.waitFor(() => Boolean(document.querySelector('.player-list > .player-row')));
+      await waitMs(120);
+      const rosterRowAudit = await cdp.eval(() => {
+        const row = document.querySelector('.player-list > .player-row');
+        if (!row) return null;
+        const cs = getComputedStyle(row);
+        return { bg: cs.backgroundColor, borderRightW: cs.borderRightWidth, borderRadius: cs.borderRadius };
+      });
+      assert(
+        rosterRowAudit &&
+          rosterRowAudit.bg === 'rgba(0, 0, 0, 0)' &&
+          rosterRowAudit.borderRightW === '0px' &&
+          rosterRowAudit.borderRadius === '0px',
+        `Roster Explorer rows must render as clean hairline-divided rows: ${JSON.stringify(rosterRowAudit)}`
+      );
+      await cdp.assertNoOverflow('Clean Editorial Roster tab at 390x844');
+
+      // 5. Audio & AI Beat Podcasts: hairline-divided podcast rows
+      await cdp.eval(() => document.querySelector('.nav-tab-btn[data-nav-tab="audio"]')?.click());
+      await cdp.waitFor(() => Boolean(document.querySelector('[data-action="set-studio-sub"][data-studio-sub="beat_podcasts"]')));
+      await cdp.eval(() => document.querySelector('[data-action="set-studio-sub"][data-studio-sub="beat_podcasts"]')?.click());
+      await waitMs(150);
+      const podRowAudit = await cdp.eval(() => {
+        const row = document.querySelector('.beat-podcast-ep-card');
+        if (!row) return null;
+        const cs = getComputedStyle(row);
+        return { bg: cs.backgroundColor, borderRightW: cs.borderRightWidth, borderRadius: cs.borderRadius };
+      });
+      if (podRowAudit) {
+        assert(
+          podRowAudit.bg === 'rgba(0, 0, 0, 0)' &&
+            podRowAudit.borderRightW === '0px' &&
+            podRowAudit.borderRadius === '0px',
+          `Beat Podcast rows must render as clean hairline-divided editorial rows: ${JSON.stringify(podRowAudit)}`
+        );
+      }
+      await cdp.assertNoOverflow('Clean Editorial Audio tab at 390x844');
+    });
+
     await runStep('Zero console errors, zero uncaught page exceptions, and zero local HTTP 404/500 errors', async () => {
       assert(
         cdp.consoleErrors.length === 0,

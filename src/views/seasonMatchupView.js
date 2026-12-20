@@ -1404,7 +1404,7 @@ function renderUpcomingMatchup(appData, matchupStatsUnit = 'offense', userPrefs 
             <div class="kpi-box"><div class="kpi-label">Implied Score</div><div class="kpi-val mono" style="font-size:12px;letter-spacing:-0.03em">${esc(String(resolvedBet.impliedScore || '').replace(/\s+[–—-]\s+/g, ' · '))}</div></div>
           </div>
 
-          <div class="subcard-panel" style="font-size:12px;color:var(--text-secondary)" data-matchup-line-rest>
+          <div class="subcard-panel editorial-callout-strip" style="font-size:12px;color:var(--text-secondary)" data-matchup-line-rest>
             <strong>Line &amp; Rest:</strong> ${esc(resolvedBet.openingSpread)} • ML <span class="mono">${esc(resolvedBet.moneyline)}</span> • <strong style="color:var(--gold-bright)">${esc(resolvedBet.restAdvantage)}</strong>
           </div>
         `;
@@ -1619,7 +1619,7 @@ function renderUpcomingMatchup(appData, matchupStatsUnit = 'offense', userPrefs 
               <summary class="compact-details-summary">
                 <span>${esc(um.oppAbbr || 'OPP')} Beat Notes (${oppInjReport.length})</span>
               </summary>
-              <div style="display:flex;flex-direction:column;gap:6px;margin-top:6px">
+              <div class="editorial-list editorial-details-list">
                 ${oppInjReport
                   .map(op => {
                     const oppNoteTrigger = buildOppSheetTriggerAttrs(op, um.oppAbbr || '');
@@ -1690,7 +1690,7 @@ function renderUpcomingMatchup(appData, matchupStatsUnit = 'offense', userPrefs 
               <summary class="compact-details-summary">
                 <span>Injured Reserve (${oppIrList.length})</span>
               </summary>
-              <div style="display:flex;flex-direction:column;gap:6px;margin-top:6px">
+              <div class="editorial-list editorial-details-list">
                 ${oppIrList
                   .map(ir => {
                     const meta = formatIrCardBadgeAndSubtitle(ir, appData?.meta?.seasonYear || 2026, { isOpponent: true });
@@ -1734,7 +1734,7 @@ function renderUpcomingMatchup(appData, matchupStatsUnit = 'offense', userPrefs 
           : ''
       }
 
-      <div class="subcard-panel" style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+      <div class="subcard-panel editorial-footer-strip" style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
         <div style="font-size:12px;color:var(--text-secondary)">
           <strong>${esc(activeTeamMatchup.nickname)} Side:</strong> ${sfPr
             .slice(0, 3)
@@ -1776,7 +1776,7 @@ function renderUpcomingMatchup(appData, matchupStatsUnit = 'offense', userPrefs 
 
     <section class="card" id="keyMatchupsSection" data-key-matchups-card>
       <h3 class="card-title" style="margin-bottom:8px">Key Matchups</h3>
-      <div style="display:flex;flex-direction:column;gap:9px">
+      <div class="editorial-list key-matchups-list">
         ${
           (um.keyMatchupsMatrix || []).length === 0
             ? `<div class="subcard-panel" style="font-size:12.5px;color:var(--text-secondary)">Syncing live Week ${esc(String(um.week || ''))} ${esc(activeTeamMatchup.nickname)} vs. ${esc(um.oppName || 'Opponent')} player-vs-player trench &amp; skill matchups…</div>`
@@ -2161,7 +2161,7 @@ function renderTeamHealthAndIr(appData, userPrefs = null, reportersById = null, 
         <span class="badge badge-gold mono" data-ir-returns-badge title="${esc(irAllotment.summaryLabel)}">${jargonTerm('IR', 'ir')} Returns Left: ${esc(irAllotment.badgeLabel)}</span>
       </div>
       ${irReturnsDisclosureHtml}
-      <div style="display:flex;flex-direction:column;gap:8px">
+      <div class="editorial-list ir-tracker-list">
         ${(h.irAndReserveTracker || [])
           .map(ir => {
             const meta = formatIrCardBadgeAndSubtitle(ir, appData?.meta?.seasonYear || 2026);
@@ -2674,7 +2674,7 @@ function renderTeamStatsAndPower(
 
       <p style="margin:0 0 10px;font-size:13px;color:var(--text-secondary)">${escJargon(pwr.synthesizedTakeaway)}</p>
 
-      <div style="display:flex;flex-direction:column;gap:8px">
+      <div class="editorial-list power-sources-list">
         ${
           (pwr.sources || []).length > 0
             ? (pwr.sources || [])
@@ -2740,7 +2740,7 @@ function renderCompletedTradeCardHtml(m, { isOlder = false } = {}) {
   const dirArrow = isOutgoing ? '→' : '←';
   const costLabel = isOutgoing ? 'Return' : 'Cost';
   return `
-    <div class="subcard-panel" style="border-color:${isOlder ? 'var(--border-strong)' : 'var(--gold-border)'}">
+    <div class="subcard-panel trade-move-item${isOlder ? ' is-older' : ' is-recent'}">
       <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
         <div style="display:flex;align-items:center;gap:9px;min-width:0">
           <span style="cursor:${m.playerId ? 'pointer' : 'default'};display:inline-flex" ${m.playerId ? `data-action="open-player-sheet" data-player-id="${esc(m.playerId)}"` : ''}>
@@ -2834,72 +2834,77 @@ function renderTradeWindow(appData) {
       ${
         Array.isArray(tw.purchasingPower) && tw.purchasingPower.length > 0
           ? `
-        <div class="sub-label" style="margin-bottom:6px">Cap &amp; Draft Constraints</div>
-        <div style="display:flex;flex-direction:column;gap:6px;margin-bottom:12px">
-          ${tw.purchasingPower
-            .map(
-              pp => `
-            <div class="subcard-panel" style="font-size:12px">
-              <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:2px">
-                <strong>${esc(pp.metric)}</strong>
-                <span class="badge ${String(pp.figure || '').startsWith('-') ? 'badge-warning' : 'badge-gold'} mono">${esc(pp.figure)}</span>
+        <div class="editorial-sub-section" data-trade-section="constraints">
+          <div class="sub-label" style="margin-bottom:4px">Cap &amp; Draft Constraints</div>
+          <div class="editorial-list">
+            ${tw.purchasingPower
+              .map(
+                pp => `
+              <div class="subcard-panel" style="font-size:12px">
+                <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:2px">
+                  <strong>${esc(pp.metric)}</strong>
+                  <span class="badge ${String(pp.figure || '').startsWith('-') ? 'badge-warning' : 'badge-gold'} mono">${esc(pp.figure)}</span>
+                </div>
+                <div style="color:var(--text-secondary)">${escJargon(pp.strategicImpact || '')}</div>
               </div>
-              <div style="color:var(--text-secondary)">${escJargon(pp.strategicImpact || '')}</div>
-            </div>
-          `
-            )
-            .join('')}
+            `
+              )
+              .join('')}
+          </div>
         </div>
       `
           : ''
       }
 
-      <div class="sub-label" style="margin-bottom:6px">Completed Trades</div>
-      <div style="display:flex;flex-direction:column;gap:7px;margin-bottom:12px" id="recentCompletedTradesList">
-        ${
-          recentTrades.length === 0 && archivedTrades.length === 0
-            ? `<div class="subcard-panel" style="font-size:12.5px;color:var(--text-muted)">No completed ${esc(getActiveTeamConfig().nickname)} trades recorded yet this cycle.</div>`
-            : recentTrades.map(m => renderCompletedTradeCardHtml(m, { isOlder: false })).join('')
-        }
-        ${
-          archivedTrades.length > 0
-            ? `
-          <details class="subcard-panel" data-older-trades-collapsible${recentTrades.length === 0 ? ' open' : ''}>
-            <summary style="cursor:pointer;display:flex;justify-content:space-between;align-items:center;gap:8px;font-weight:700;font-size:12.5px;color:var(--gold-bright)">
-              <span>Earlier Completed Trades (${archivedTrades.length})</span>
-              <span class="mono" style="font-size:11px;color:var(--text-muted)">▾</span>
-            </summary>
-            <div style="display:flex;flex-direction:column;gap:7px;margin-top:8px">
-              ${archivedTrades.map(m => renderCompletedTradeCardHtml(m, { isOlder: true })).join('')}
-            </div>
-          </details>
-        `
-            : ''
-        }
+      <div class="editorial-sub-section has-top-divider" data-trade-section="completed">
+        <div class="sub-label" style="margin-bottom:4px">Completed Trades</div>
+        <div class="editorial-list" id="recentCompletedTradesList">
+          ${
+            recentTrades.length === 0 && archivedTrades.length === 0
+              ? `<div class="subcard-panel" style="font-size:12.5px;color:var(--text-muted)">No completed ${esc(getActiveTeamConfig().nickname)} trades recorded yet this cycle.</div>`
+              : recentTrades.map(m => renderCompletedTradeCardHtml(m, { isOlder: false })).join('')
+          }
+          ${
+            archivedTrades.length > 0
+              ? `
+            <details class="editorial-details-divider" data-older-trades-collapsible${recentTrades.length === 0 ? ' open' : ''}>
+              <summary class="editorial-details-summary">
+                <span>Earlier Completed Trades (${archivedTrades.length})</span>
+              </summary>
+              <div class="editorial-list editorial-details-list">
+                ${archivedTrades.map(m => renderCompletedTradeCardHtml(m, { isOlder: true })).join('')}
+              </div>
+            </details>
+          `
+              : ''
+          }
+        </div>
       </div>
 
-      <div class="sub-label" style="margin-bottom:6px">Team Needs</div>
-      <div style="display:flex;flex-direction:column;gap:7px">
-        ${
-          (tw.topNeeds || []).length > 0
-            ? (tw.topNeeds || [])
-                .map(
-                  n => `
-          <div class="subcard-panel">
-            <strong>#${n.rank} ${esc(n.positionGroup)}</strong> <span class="badge badge-warning">${esc(n.urgency)}</span>
-            <div style="font-size:12px;color:var(--text-secondary);margin-top:3px">${escJargon(n.epaContext)}</div>
-          </div>
-        `
-                )
-                .join('')
-            : `<div class="subcard-panel" style="font-size:12.5px;color:var(--text-muted)">Positional need rankings will update on the next live data refresh.</div>`
-        }
+      <div class="editorial-sub-section has-top-divider" data-trade-section="needs">
+        <div class="sub-label" style="margin-bottom:4px">Team Needs</div>
+        <div class="editorial-list">
+          ${
+            (tw.topNeeds || []).length > 0
+              ? (tw.topNeeds || [])
+                  .map(
+                    n => `
+            <div class="subcard-panel">
+              <strong>#${n.rank} ${esc(n.positionGroup)}</strong> <span class="badge badge-warning">${esc(n.urgency)}</span>
+              <div style="font-size:12px;color:var(--text-secondary);margin-top:3px">${escJargon(n.epaContext)}</div>
+            </div>
+          `
+                  )
+                  .join('')
+              : `<div class="subcard-panel" style="font-size:12.5px;color:var(--text-muted)">Positional need rankings will update on the next live data refresh.</div>`
+          }
+        </div>
       </div>
     </section>
 
     <section class="card">
       <h3 class="card-title" style="margin-bottom:8px">Trade Targets</h3>
-      <div style="display:flex;flex-direction:column;gap:8px">
+      <div class="editorial-list">
         ${
           (tw.realisticTargets || []).length > 0
             ? (tw.realisticTargets || [])
@@ -2970,11 +2975,11 @@ function renderTradeWindow(appData) {
         ? `
       <section class="card">
         <h3 class="card-title" style="margin-bottom:8px">Targets to Avoid</h3>
-        <div style="display:flex;flex-direction:column;gap:8px">
+        <div class="editorial-list">
           ${tw.pitfallsToAvoid
             .map(
               p => `
-            <div class="subcard-panel" style="border-color:rgba(220,38,38,0.28)">
+            <div class="subcard-panel trade-avoid-item">
               <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:3px">
                 <strong>${esc(p.trap)}</strong>
                 <span class="badge badge-danger">Avoid</span>
@@ -3028,7 +3033,7 @@ function renderTradeWindow(appData) {
 
     <section class="card">
       <h3 class="card-title" style="margin-bottom:8px">Trade Intel &amp; Rumors</h3>
-      <div style="display:flex;flex-direction:column;gap:8px">
+      <div class="editorial-list">
         ${
           (tw.tieredRumors || []).length > 0
             ? (tw.tieredRumors || [])
@@ -3590,7 +3595,7 @@ function renderPlayoffSimulator(
               <strong style="font-size:13px;color:var(--gold-bright)">Week ${wk}</strong>
               <span class="mono" style="font-size:11px;color:var(--text-muted)">${games.length} ${games.length === 1 ? 'game' : 'games'}</span>
             </div>
-            <div style="display:flex;flex-direction:column;gap:7px;margin-top:8px">
+            <div class="rooting-week-rows">
               ${rowsHtml}
             </div>
           </div>
@@ -3603,7 +3608,7 @@ function renderPlayoffSimulator(
             <strong style="font-size:13px">Week ${wk}</strong>
             <span class="mono" style="font-size:11px;color:var(--gold-bright)">${games.length} ${games.length === 1 ? 'game' : 'games'} ▾</span>
           </summary>
-          <div style="display:flex;flex-direction:column;gap:7px;margin-top:8px">
+          <div class="rooting-week-rows">
             ${rowsHtml}
           </div>
         </details>
@@ -3913,7 +3918,7 @@ function renderPlayoffSimulator(
         </button>
       </div>
 
-      <div style="display:flex;flex-direction:column;gap:8px" data-rooting-guide-weeks data-rooting-sim-state="${dynamicRootingPending ? 'updating' : 'ready'}">
+      <div class="rooting-weeks-stack" data-rooting-guide-weeks data-rooting-sim-state="${dynamicRootingPending ? 'updating' : 'ready'}">
         ${rootingWeekCardsHtml}
       </div>
     </section>
@@ -3941,10 +3946,7 @@ function renderScheduleGameRowHtml(g, { isCurrentGame = false } = {}) {
     !g.completed && isCurrentGame && !isBye
       ? `<span class="badge ${isLiveInGame ? 'badge-danger' : 'badge-gold'} mono">${isLiveInGame ? 'LIVE' : 'Next Up'}</span>`
       : '';
-  const borderColor =
-    isPost || g.venue?.isInternational || (isCurrentGame && !g.completed)
-      ? 'var(--gold-border)'
-      : 'var(--border-subtle)';
+  const isFeaturedRow = Boolean(isPost || g.venue?.isInternational || (isCurrentGame && !g.completed));
 
   const weekTagText =
     seasonType === 'REG'
@@ -3960,11 +3962,11 @@ function renderScheduleGameRowHtml(g, { isCurrentGame = false } = {}) {
   if (isBye && !isPost) {
     const activeTeam = getActiveTeamConfig();
     return `
-      <div data-schedule-game-row="${g.completed ? 'previous' : 'upcoming'}"
+      <div class="schedule-game-row is-bye"
+           data-schedule-game-row="${g.completed ? 'previous' : 'upcoming'}"
            data-schedule-season-type="REG"
            data-schedule-week="${esc(g.week)}"
-           data-regular-bye="true"
-           style="padding:10px 11px;border-radius:10px;background:var(--bg-card-alt);border:1px solid var(--border-subtle)">
+           data-regular-bye="true">
         <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
           <div style="display:flex;align-items:center;gap:8px;min-width:0">
             ${renderTeamLogoHtml(activeTeam.abbr, g.sfLogoUrl, 28)}
@@ -3990,12 +3992,12 @@ function renderScheduleGameRowHtml(g, { isCurrentGame = false } = {}) {
     const activeTeam = getActiveTeamConfig();
     const teamConf = activeTeam.conference || 'NFC';
     return `
-      <div data-schedule-game-row="${g.completed ? 'previous' : 'upcoming'}"
+      <div class="schedule-game-row is-featured"
+           data-schedule-game-row="${g.completed ? 'previous' : 'upcoming'}"
            data-schedule-season-type="POST"
            data-schedule-week="${esc(g.week)}"
            data-postseason-round="${esc(g.postseasonRound || 'WC_BYE')}"
-           data-postseason-state="${esc(g.postseasonState || 'first_round_bye')}"
-           style="padding:10px 11px;border-radius:10px;background:var(--bg-card-alt);border:1px solid ${borderColor}">
+           data-postseason-state="${esc(g.postseasonState || 'first_round_bye')}">
         <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
           <div style="display:flex;align-items:center;gap:8px;min-width:0">
             ${renderTeamLogoHtml(activeTeam.abbr, g.sfLogoUrl, 28)}
@@ -4054,11 +4056,11 @@ function renderScheduleGameRowHtml(g, { isCurrentGame = false } = {}) {
   );
 
   return `
-    <div data-schedule-game-row="${g.completed ? 'previous' : 'upcoming'}"
+    <div class="schedule-game-row${isFeaturedRow ? ' is-featured' : ''}"
+         data-schedule-game-row="${g.completed ? 'previous' : 'upcoming'}"
          data-schedule-season-type="${esc(seasonType)}"
          data-schedule-week="${esc(g.week)}"
-         ${isPost ? `data-postseason-round="${esc(g.postseasonRound || '')}" data-postseason-state="${esc(g.postseasonState || '')}"` : ''}
-         style="padding:10px 11px;border-radius:10px;background:var(--bg-card-alt);border:1px solid ${borderColor}">
+         ${isPost ? `data-postseason-round="${esc(g.postseasonRound || '')}" data-postseason-state="${esc(g.postseasonState || '')}"` : ''}>
       <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
         <div style="display:flex;align-items:center;gap:8px;min-width:0">
           ${
@@ -4235,7 +4237,7 @@ function renderFullSchedule(appData, schedulePrevExpanded = false, mcSimResult =
   const upcomingListHtml =
     currentAndFutureGames.length > 0
       ? `
-        <div class="schedule-upcoming-list" data-schedule-upcoming-list style="display:flex;flex-direction:column;gap:8px">
+        <div class="schedule-upcoming-list" data-schedule-upcoming-list>
           ${currentAndFutureGames
             .map((g, idx) => renderScheduleGameRowHtml(g, { isCurrentGame: idx === activeCurrentIdx }))
             .join('')}
@@ -4248,7 +4250,7 @@ function renderFullSchedule(appData, schedulePrevExpanded = false, mcSimResult =
   const postseasonHorizonHtml =
     postStatus.state === 'UNCLINCHED_IN_HUNT'
       ? `
-        <div class="subcard-panel" data-schedule-postseason-tracker="unclinched" style="margin-top:10px;border-color:var(--gold-border)">
+        <div class="subcard-panel editorial-callout-strip" data-schedule-postseason-tracker="unclinched" style="margin-top:10px">
           <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
             <div>
               <strong style="font-size:13px">${esc(postStatus.headline)}</strong>
@@ -4289,7 +4291,7 @@ function renderFullSchedule(appData, schedulePrevExpanded = false, mcSimResult =
     : [];
   const filteredBodyHtml = isFilteredView
     ? filteredAllList.length > 0
-      ? `<div class="schedule-upcoming-list" data-schedule-filtered-list style="display:flex;flex-direction:column;gap:8px">
+      ? `<div class="schedule-upcoming-list" data-schedule-filtered-list>
            ${filteredAllList.map(g => renderScheduleGameRowHtml(g, { isCurrentGame: !g.completed && g.week === currentAndFutureGames[activeCurrentIdx]?.week })).join('')}
          </div>`
       : `<div class="subcard-panel" style="font-size:12.5px;color:var(--text-muted)">No games match this filter.</div>`
@@ -4784,20 +4786,23 @@ function renderDraftPrepAndCombine(appData, opts = {}) {
         </div>
       </div>
 
-      <div style="display:flex;flex-direction:column;gap:6px;margin-bottom:12px">
-        ${(dp.topNeeds2027 || [])
-          .map(
-            n => `
-          <div class="subcard-panel" style="font-size:12.5px">
-            <strong style="color:var(--gold-bright)">#${n.rank} ${esc(n.pos)}:</strong> ${escJargon(n.horizon)}
-          </div>
-        `
-          )
-          .join('')}
+      <div class="editorial-sub-section">
+        <div class="editorial-list">
+          ${(dp.topNeeds2027 || [])
+            .map(
+              n => `
+            <div class="subcard-panel" style="font-size:12.5px">
+              <strong style="color:var(--gold-bright)">#${n.rank} ${esc(n.pos)}:</strong> ${escJargon(n.horizon)}
+            </div>
+          `
+            )
+            .join('')}
+        </div>
       </div>
 
-      <div class="sub-label" style="margin-bottom:6px">${nextDraftYr} Draft Picks (${(dp.pickInventory || []).length})</div>
-      ${dp.tradedPicksNote ? `<div class="subcard-panel" style="font-size:11.5px;color:var(--text-secondary);margin-bottom:8px">${escJargon(dp.tradedPicksNote)}</div>` : ''}
+      <div class="editorial-sub-section has-top-divider">
+        <div class="sub-label" style="margin-bottom:6px">${nextDraftYr} Draft Picks (${(dp.pickInventory || []).length})</div>
+        ${dp.tradedPicksNote ? `<div class="subcard-panel editorial-callout-strip" style="font-size:11.5px;color:var(--text-secondary);margin-bottom:8px">${escJargon(dp.tradedPicksNote)}</div>` : ''}
       <div class="table-scroll">
         <table class="data-table mono">
           <thead><tr><th>Rd</th><th>Est. Pick</th><th>Origin</th><th>${jargonTerm('Rich Hill', 'rich_hill')} Pts</th></tr></thead>
@@ -4815,6 +4820,7 @@ function renderDraftPrepAndCombine(appData, opts = {}) {
               .join('')}
           </tbody>
         </table>
+      </div>
       </div>
     </section>
 
@@ -4872,7 +4878,7 @@ function renderDraftPrepAndCombine(appData, opts = {}) {
           <summary class="compact-details-summary">
             <span>${esc(hcLast)} / ${esc(gmLast)} Scheme Fit Clusters (${(dp.consensusMockTargets || []).length})</span>
           </summary>
-          <div style="display:flex;flex-direction:column;gap:7px;margin-top:6px">
+          <div class="editorial-list editorial-details-list">
             ${(dp.consensusMockTargets || [])
               .map(m => {
                 const pLinks = Array.isArray(m.prospectLinks) && m.prospectLinks.length > 0 ? m.prospectLinks : null;
@@ -5280,7 +5286,7 @@ function renderDraftClassAndUdfas(appData, expandedDraftSpiderIdx, activeVideosS
         </div>
       </div>
 
-      <div style="display:flex;flex-direction:column;gap:10px">
+      <div class="editorial-list draft-recap-list">
         ${picks
           .map((pk, idx) => {
             const vidKey = `draft26_${pk.pick}_${pk.highlightVideo?.videoId || idx}`;
@@ -5359,7 +5365,7 @@ function renderDraftClassAndUdfas(appData, expandedDraftSpiderIdx, activeVideosS
 
     <section class="card">
       <h3 class="card-title" style="margin-bottom:8px">Priority ${jargonTerm('UDFAs', 'udfa')} (${udfas.length})</h3>
-      <div style="display:flex;flex-direction:column;gap:9px">
+      <div class="editorial-list draft-recap-list">
         ${udfas
           .map((u, idx) => {
             const vidKey = `udfa26_${idx}_${u.highlightVideo?.videoId || idx}`;

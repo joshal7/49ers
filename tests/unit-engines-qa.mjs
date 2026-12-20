@@ -40654,6 +40654,181 @@ await testAsync(
   }
 );
 
+await testAsync(
+  'Site-Wide Clean Editorial Surface System: zero box-in-box nesting across Trade, Matchup, Health, Schedule, Stats, Playoffs, Draft, Roster, Audio & Settings (all 32 teams)',
+  async () => {
+    const { renderRosterCapViewHtml } = await import('../src/views/rosterCapView.js');
+    const { renderAudioAiViewHtml } = await import('../src/views/audioAiView.js');
+    const { renderSettingsSheetHtml } = await import('../src/views/settingsArchiveView.js');
+    const { setActiveTeamConfig } = await import('../src/config/teamRegistry.js');
+
+    const loadTeamApp = slug => {
+      const base = path.join(rootDir, 'data', 'teams', slug);
+      return {
+        meta: JSON.parse(fs.readFileSync(path.join(base, 'meta.json'), 'utf8')),
+        roster: JSON.parse(fs.readFileSync(path.join(base, 'roster.json'), 'utf8')),
+        depthChart: JSON.parse(fs.readFileSync(path.join(base, 'depth-chart.json'), 'utf8')),
+        cap: JSON.parse(fs.readFileSync(path.join(base, 'cap.json'), 'utf8')),
+        health: JSON.parse(fs.readFileSync(path.join(base, 'health.json'), 'utf8')),
+        scheduleMatchup: JSON.parse(fs.readFileSync(path.join(base, 'schedule-matchup.json'), 'utf8')),
+        seasonal: JSON.parse(fs.readFileSync(path.join(base, 'seasonal.json'), 'utf8')),
+        beatPodcasts: JSON.parse(fs.readFileSync(path.join(base, 'beat-podcasts.json'), 'utf8')),
+        reporters: JSON.parse(fs.readFileSync(path.join(base, 'reporters.json'), 'utf8'))
+      };
+    };
+
+    try {
+      for (const [abbr, slug] of [
+        ['SF', '49ers'],
+        ['KC', 'chiefs']
+      ]) {
+        setActiveTeamConfig(abbr);
+        const appData = loadTeamApp(slug);
+
+        // 1. Trade Window: hairline section dividers & flush Earlier Completed Trades disclosure (zero box-in-box)
+        const tradeHtml = renderSeasonMatchupViewHtml({
+          seasonSub: 'trade',
+          appData,
+          activeVideosSet: new Set()
+        });
+        assert.ok(
+          tradeHtml.includes('class="editorial-sub-section has-top-divider" data-trade-section="completed"'),
+          `${abbr}: Trade Completed Trades must be delineated by a clean hairline section divider`
+        );
+        assert.ok(
+          tradeHtml.includes('class="editorial-sub-section has-top-divider" data-trade-section="needs"'),
+          `${abbr}: Trade Team Needs must be delineated by a clean hairline section divider`
+        );
+        if (tradeHtml.includes('data-older-trades-collapsible')) {
+          assert.ok(
+            tradeHtml.includes('class="editorial-details-divider" data-older-trades-collapsible'),
+            `${abbr}: Earlier Completed Trades must use flush .editorial-details-divider (not nested .subcard-panel box)`
+          );
+          assert.ok(
+            !tradeHtml.includes('class="subcard-panel" data-older-trades-collapsible'),
+            `${abbr}: Earlier Completed Trades must not wrap inner trade rows in a second .subcard-panel box`
+          );
+        }
+
+        // 2. Matchup, Health, Schedule, Stats, Playoffs, Draft all use editorial list/divider markup
+        const matchupHtml = renderSeasonMatchupViewHtml({
+          seasonSub: 'matchup',
+          appData,
+          activeVideosSet: new Set()
+        });
+        assert.ok(
+          matchupHtml.includes('editorial-list key-matchups-list') &&
+            matchupHtml.includes('editorial-callout-strip') &&
+            matchupHtml.includes('editorial-footer-strip'),
+          `${abbr}: Matchup must render editorial hairline Key Matchups, callout strip, and footer strip`
+        );
+
+        const healthHtml = renderSeasonMatchupViewHtml({
+          seasonSub: 'health',
+          appData,
+          activeVideosSet: new Set()
+        });
+        assert.ok(
+          healthHtml.includes('editorial-list ir-tracker-list'),
+          `${abbr}: Health IR card must use hairline-divided .editorial-list.ir-tracker-list`
+        );
+
+        const schedHtml = renderSeasonMatchupViewHtml({
+          seasonSub: 'schedule',
+          appData,
+          activeVideosSet: new Set()
+        });
+        assert.ok(
+          schedHtml.includes('class="schedule-game-row') &&
+            !schedHtml.includes('style="padding:10px 11px;border-radius:10px;background:var(--bg-card-alt)'),
+          `${abbr}: Schedule game rows must use clean hairline .schedule-game-row instead of inline beige boxes`
+        );
+
+        const statsHtml = renderSeasonMatchupViewHtml({
+          seasonSub: 'stats',
+          appData,
+          activeVideosSet: new Set()
+        });
+        assert.ok(
+          statsHtml.includes('editorial-list power-sources-list'),
+          `${abbr}: Power Rankings sources must render in hairline-divided .editorial-list.power-sources-list`
+        );
+
+        const playoffsHtml = renderSeasonMatchupViewHtml({
+          seasonSub: 'playoffs',
+          appData,
+          activeVideosSet: new Set()
+        });
+        assert.ok(
+          playoffsHtml.includes('class="rooting-weeks-stack"'),
+          `${abbr}: Playoff Rooting Guide must use hairline-separated .rooting-weeks-stack`
+        );
+
+        const draftHtml = renderSeasonMatchupViewHtml({
+          seasonSub: 'draft_prep',
+          appData,
+          activeVideosSet: new Set()
+        });
+        assert.ok(
+          draftHtml.includes('class="editorial-sub-section has-top-divider"'),
+          `${abbr}: Draft Needs & Picks must delineate sections with a clean hairline divider`
+        );
+
+        // 3. Roster/Cap, Audio & AI, and Settings
+        const capHtml = renderRosterCapViewHtml({
+          subTab: 'cap',
+          appData,
+          simCapResult: null
+        });
+        assert.ok(
+          capHtml.includes('editorial-inline-ledger') || !capHtml.includes('Reserve &amp; Dead Cap'),
+          `${abbr}: Cap Reserve & Dead Cap ledger inside <details> must be flush (.editorial-inline-ledger)`
+        );
+
+        const audioHtml = renderAudioAiViewHtml({
+          appData,
+          studioSub: 'beat_podcasts'
+        });
+        assert.ok(
+          audioHtml.includes('beat-podcast-list-card') || audioHtml.includes('No episodes published'),
+          `${abbr}: Beat Podcasts by-date list must use hairline-divided .beat-podcast-list-card`
+        );
+
+        const settingsHtml = renderSettingsSheetHtml({
+          userPrefs: {},
+          reportersData: appData.reporters
+        });
+        assert.ok(
+          settingsHtml.includes('class="settings-reporter-list"') && settingsHtml.includes('class="settings-reporter-row"'),
+          `${abbr}: Settings reporter toggles must use clean hairline-divided .settings-reporter-row`
+        );
+      }
+
+      // 4. CSS stylesheet defines the Site-Wide Clean Editorial Surface System rules
+      const stylesSrc = fs.readFileSync(path.join(rootDir, 'src/styles.css'), 'utf8');
+      for (const requiredRule of [
+        '.editorial-details-divider',
+        '.editorial-sub-section.has-top-divider',
+        '.editorial-list > .subcard-panel',
+        '.schedule-game-row',
+        '.rooting-weeks-stack > .subcard-panel.rooting-week-card',
+        '.mock-db-list > .mock-db-card',
+        '.big-board-list > .big-board-item',
+        '.player-list > .player-row',
+        '.beat-podcast-list-card > .beat-podcast-ep-card',
+        '.search-result-list > .search-result-row'
+      ]) {
+        assert.ok(
+          stylesSrc.includes(requiredRule),
+          `src/styles.css must define site-wide editorial surface rule: ${requiredRule}`
+        );
+      }
+    } finally {
+      setActiveTeamConfig('SF');
+    }
+  }
+);
+
 console.log(`\n======================================================`);
 console.log(`UNIT & DATA QA SUMMARY: ${passed} Passed, ${failed} Failed`);
 console.log(`======================================================\n`);

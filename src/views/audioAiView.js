@@ -709,7 +709,7 @@ function renderBeatPodcastsDirectory({
     const listBody =
       filteredEps.length === 0
         ? `<section class="card"><div style="font-size:13px;color:var(--text-muted)">No episodes published in the last 7 days for this filter.</div></section>`
-        : `<section class="card" style="display:flex;flex-direction:column;gap:10px" data-pod-layout="by-date">
+        : `<section class="card beat-podcast-list-card" data-pod-layout="by-date">
             ${filteredEps.map(ep => renderPodcastEpisodeRowCard(ep, { showPodcastBadge: true })).join('')}
            </section>`;
 
@@ -761,7 +761,7 @@ function renderBeatPodcastsDirectory({
                    <span>No new episodes published in the past 7 days.</span>
                    <a href="${esc(showLaunch.href)}" ${showTargetAttrs} class="ext-link">Open Show in Podcast App ${iconSvg('externalLink', 11)}</a>
                  </div>`
-              : `<div style="display:flex;flex-direction:column;gap:9px">
+              : `<div class="beat-podcast-group-list">
                    ${showEps.map(ep => renderPodcastEpisodeRowCard(ep, { showPodcastBadge: false })).join('')}
                  </div>`
           }
@@ -1084,7 +1084,7 @@ function renderPodcastStudio({
           ? `<div class="subcard-panel" style="font-size:12.5px;color:var(--text-muted)">
                ${activeEp?.id ? 'Active episode is loaded above. Generate another topic anytime.' : 'No saved episodes yet.'}
              </div>`
-          : `<div style="display:flex;flex-direction:column;gap:8px">
+          : `<div class="editorial-list audio-library-list">
               ${libraryEpisodes
                 .map(ep => {
                   const isCurrent = activeEp?.id === ep.id;
@@ -1101,7 +1101,7 @@ function renderPodcastStudio({
                         </div>`
                       : '';
                   return `
-                    <div class="brief-card" data-episode-card="${esc(ep.id)}" style="border-color:${isCurrent ? 'var(--gold)' : 'var(--border-subtle)'}">
+                    <div class="brief-card${isCurrent ? ' is-active-episode' : ''}" data-episode-card="${esc(ep.id)}">
                       <div class="episode-row-head">
                         <div class="studio-cover-art" aria-hidden="true">
                           ${iconSvg('mic', 17)}
@@ -1354,7 +1354,7 @@ function renderDeepAnalysisRunner({
           ? `<div class="subcard-panel" style="font-size:12.5px;color:var(--text-muted)">
                ${sharedHeroReport?.id ? 'Shared report is displayed above.' : 'No saved reports yet.'}
              </div>`
-          : `<div style="display:flex;flex-direction:column;gap:10px">
+          : `<div class="editorial-list analysis-library-list">
               ${libraryAnalyses
                 .map(rep => {
                   const isCopied = shareToastTargetId === rep.id;

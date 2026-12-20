@@ -409,7 +409,7 @@ export function renderSettingsSheetHtml({
                value="${esc(reporterSearch)}" aria-label="Search Reporters" />
       </div>
 
-      <div style="display:flex;flex-direction:column;gap:6px;max-height:280px;overflow-y:auto">
+      <div class="settings-reporter-list">
         ${visibleReporters
           .map(r => {
             const enabled = !disabledReps.has(r.id);
@@ -419,7 +419,7 @@ export function renderSettingsSheetHtml({
             const tierCls = tier === 1 ? 'badge-gold' : 'badge-neutral';
             const tierShort = tier === 1 ? 'Tier 1 Trusted' : tier === 2 ? 'Tier 2 Beat/Film' : 'Tier 3 Viable';
             return `
-              <label style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:7px 9px;border-radius:8px;background:var(--bg-elevated);border:1px solid var(--border-subtle);cursor:pointer">
+              <label class="settings-reporter-row">
                 <div style="min-width:0">
                   <div style="font-weight:700;font-size:13px;display:flex;align-items:center;gap:6px;flex-wrap:wrap">
                     <span>${esc(r.name)}</span>

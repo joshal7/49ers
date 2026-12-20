@@ -15849,3 +15849,556 @@ tr.is-spark-selected td {
   line-height: 1.22;
   overflow: visible;
 }
+
+/* ==========================================================================
+   Site-Wide Clean Editorial Surface System (News & Film + Home Parity)
+   Unifies every tab (Game & Season, Roster & Cap, Audio & AI, Player Dossier,
+   Settings & Search) with crisp top-level cards, hairline-divided lists,
+   flush section dividers, and airier focal surfaces — eliminating box-in-box
+   clutter across both Light & Dark themes for all 32 NFL teams.
+   ========================================================================== */
+
+/* 1. Uniform Editorial Card Headers & Refined Icon Badges */
+.card:not(.subnav-card):not(.news-toolbar-card):not(.compact-details) > .card-header {
+  padding-bottom: 9px;
+  margin-bottom: 11px;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.card:not(.subnav-card):not(.news-toolbar-card) .card-icon-badge {
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  background: rgba(var(--secondary-rgb, 179, 153, 93), 0.085);
+  border: 1px solid var(--border-subtle);
+  box-shadow: none;
+}
+
+.card:not(.subnav-card):not(.news-toolbar-card) .card-icon-badge .ui-icon {
+  width: 15px;
+  height: 15px;
+}
+
+/* 2. Airier Light-Mode Focal Surfaces (replaces heavy beige #F1EDE2 fill) */
+[data-theme="light"] .kpi-box,
+[data-theme="light"] .compact-details,
+[data-theme="light"] .playoff-seed-stack-box,
+[data-theme="light"] .playoff-model-factors-disclosure,
+[data-theme="light"] .schedule-prev-collapsible,
+[data-theme="light"] .ir-returns-disclosure,
+[data-theme="light"] .matchup-tape-strip {
+  background: #FAF8F4;
+  border-color: rgba(20, 23, 28, 0.08);
+}
+
+[data-theme="light"] .matchup-scoreboard {
+  background:
+    radial-gradient(circle at 85% 50%, rgba(var(--primary-rgb, 170, 0, 0), 0.075), transparent 58%),
+    #FAF8F4;
+  border-color: var(--border-subtle);
+}
+
+[data-theme="light"] .data-table th {
+  background: #FAF8F4;
+}
+
+/* 3. Multi-Section Card Dividers & Flush Collapsible Sub-Sections */
+.editorial-sub-section {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  min-width: 0;
+}
+
+.editorial-sub-section.has-top-divider {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.editorial-details-divider {
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  padding: 9px 0 0;
+  margin: 4px 0 0;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.editorial-details-divider:first-child {
+  border-top: 0;
+  margin-top: 0;
+  padding-top: 2px;
+}
+
+.editorial-details-summary {
+  list-style: none;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 0 6px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--gold-bright);
+  user-select: none;
+}
+
+.editorial-details-summary::-webkit-details-marker {
+  display: none;
+}
+
+.editorial-details-summary::before {
+  content: '▸';
+  color: var(--gold-bright);
+  font-size: 11px;
+  line-height: 1;
+  transition: transform 0.15s ease;
+}
+
+.editorial-details-divider[open] > .editorial-details-summary::before {
+  transform: rotate(90deg);
+}
+
+.editorial-details-divider[open] > .editorial-details-summary {
+  border-bottom: 1px solid var(--border-subtle);
+  margin-bottom: 2px;
+}
+
+/* 4. Universal Hairline-Divided Editorial Lists (Zero Box-in-Box) */
+.editorial-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  min-width: 0;
+}
+
+.editorial-details-list {
+  margin-top: 4px;
+}
+
+.editorial-list > .subcard-panel,
+.editorial-list > .brief-card {
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  border-bottom: 1px solid var(--border-subtle);
+  padding: 10px 4px;
+  margin: 0;
+  box-shadow: none;
+  transition: background 0.14s ease;
+}
+
+.editorial-list > .subcard-panel:last-child,
+.editorial-list > .brief-card:last-child {
+  border-bottom: 0;
+  padding-bottom: 3px;
+}
+
+.editorial-list > .subcard-panel:first-child,
+.editorial-list > .brief-card:first-child {
+  padding-top: 6px;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .editorial-list > .subcard-panel[data-action]:hover,
+  .editorial-list > .subcard-panel[role="button"]:hover {
+    background: rgba(255, 255, 255, 0.025);
+  }
+  [data-theme="light"] .editorial-list > .subcard-panel[data-action]:hover,
+  [data-theme="light"] .editorial-list > .subcard-panel[role="button"]:hover {
+    background: rgba(20, 23, 28, 0.024);
+  }
+}
+
+/* Editorial Callouts, Accents & Footer Strips */
+.subcard-panel.editorial-callout-strip {
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  border-left: 2.5px solid var(--gold-border);
+  padding: 3px 0 3px 10px;
+  margin: 8px 0 2px;
+}
+
+.subcard-panel.editorial-footer-strip {
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  border-top: 1px solid var(--border-subtle);
+  padding: 10px 0 0;
+  margin-top: 8px;
+}
+
+.subcard-panel.editorial-inline-ledger {
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  border-bottom: 1px solid var(--border-subtle);
+  padding: 4px 0 9px;
+}
+
+.subcard-panel.editorial-inline-note {
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  border-top: 1px solid var(--border-subtle);
+  padding: 8px 0 2px;
+}
+
+.editorial-list > .subcard-panel.trade-avoid-item {
+  padding-left: 11px;
+  box-shadow: inset 3px 0 0 rgba(220, 38, 38, 0.52);
+}
+
+.editorial-list > .brief-card.is-active-episode {
+  padding-left: 11px;
+  box-shadow: inset 3px 0 0 var(--gold);
+}
+
+.editorial-list.draft-recap-list > .brief-card,
+.editorial-list.audio-library-list > .brief-card,
+.editorial-list.analysis-library-list > .brief-card {
+  padding: 12px 4px;
+}
+
+.editorial-list.draft-recap-list > .brief-card:first-child,
+.editorial-list.audio-library-list > .brief-card:first-child,
+.editorial-list.analysis-library-list > .brief-card:first-child {
+  padding-top: 4px;
+}
+
+/* 5. Schedule Game Rows & Collapsible Previous Games (Eliminates 3-Level Boxes) */
+.schedule-upcoming-list,
+.schedule-prev-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+}
+
+.schedule-prev-collapsible {
+  margin-bottom: 10px;
+  border-radius: 10px;
+  border: 1px solid var(--border-subtle);
+  padding: 8px 11px;
+}
+
+.schedule-prev-list {
+  margin-top: 8px;
+  padding-top: 2px;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.schedule-game-row {
+  padding: 10px 4px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  border-bottom: 1px solid var(--border-subtle);
+  min-width: 0;
+  transition: background 0.14s ease;
+}
+
+.schedule-game-row:last-child {
+  border-bottom: 0;
+  padding-bottom: 3px;
+}
+
+.schedule-game-row.is-featured {
+  padding-left: 10px;
+  box-shadow: inset 3px 0 0 var(--gold);
+}
+
+/* 6. Playoff Rooting Guide (Eliminates Card -> Week Box -> Game Box Nesting) */
+.rooting-weeks-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+}
+
+.rooting-weeks-stack > .subcard-panel.rooting-week-card {
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  border-top: 1px solid var(--border-subtle);
+  padding: 10px 0 4px;
+}
+
+.rooting-weeks-stack > .subcard-panel.rooting-week-card:first-child {
+  border-top: 0;
+  padding-top: 2px;
+}
+
+.rooting-week-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  margin-top: 4px;
+}
+
+.rooting-week-rows > .scenario-game-row {
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  border-bottom: 1px solid var(--border-subtle);
+  padding: 9px 2px;
+}
+
+.rooting-week-rows > .scenario-game-row:last-child {
+  border-bottom: 0;
+  padding-bottom: 4px;
+}
+
+/* 7. Draft Consensus Mocks & 250-Prospect Big Board (Hairline Editorial Rows) */
+.mock-db-list {
+  gap: 0;
+}
+
+.mock-db-list > .mock-db-card {
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  border-bottom: 1px solid var(--border-subtle);
+  padding: 11px 2px;
+}
+
+.mock-db-list > .mock-db-card:first-child {
+  padding-top: 6px;
+}
+
+.mock-db-list > .mock-db-card:last-child {
+  border-bottom: 0;
+  padding-bottom: 3px;
+}
+
+.mock-db-list > .mock-db-card:hover {
+  border-color: var(--border-subtle);
+}
+
+.big-board-list {
+  gap: 0;
+}
+
+.big-board-list > .big-board-item {
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.big-board-list > .big-board-item:last-child {
+  border-bottom: 0;
+}
+
+.big-board-list > .big-board-item:hover {
+  border-color: var(--border-subtle);
+  background: rgba(255, 255, 255, 0.02);
+}
+
+[data-theme="light"] .big-board-list > .big-board-item:hover {
+  background: rgba(20, 23, 28, 0.02);
+}
+
+.big-board-list > .big-board-item[data-in-sf-window="true"] {
+  border-color: var(--border-subtle);
+  box-shadow: inset 3px 0 0 var(--gold);
+}
+
+.big-board-list > .big-board-item[open] {
+  background: rgba(var(--secondary-rgb, 179, 153, 93), 0.045);
+}
+
+[data-theme="light"] .big-board-list > .big-board-item[open] {
+  background: #FAF8F4;
+}
+
+/* 8. Roster Explorer & Roster Moves Ledger (Clean Hairline Rows) */
+.player-list {
+  gap: 0;
+}
+
+.player-list > .player-row {
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  border-bottom: 1px solid var(--border-subtle);
+  padding: 9px 4px;
+  transition: background 0.14s ease;
+}
+
+.player-list > .player-row:last-child {
+  border-bottom: 0;
+  padding-bottom: 3px;
+}
+
+.player-list > .player-row:active {
+  transform: none;
+  background: rgba(var(--secondary-rgb, 179, 153, 93), 0.08);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .player-list > .player-row:hover {
+    border-color: var(--border-subtle);
+    background: rgba(255, 255, 255, 0.025);
+  }
+  [data-theme="light"] .player-list > .player-row:hover {
+    background: rgba(20, 23, 28, 0.024);
+  }
+}
+
+.ps-elev-list {
+  gap: 0;
+  margin-top: 6px;
+}
+
+.ps-elev-list > .subcard-panel.ps-elev-row {
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  border-bottom: 1px solid var(--border-subtle);
+  padding: 8px 2px;
+}
+
+.ps-elev-list > .subcard-panel.ps-elev-row:last-child {
+  border-bottom: 0;
+  padding-bottom: 2px;
+}
+
+.moves-month-stack {
+  gap: 0;
+}
+
+.moves-month-group + .moves-month-group {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.moves-ledger-box {
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+
+.moves-ledger-row {
+  padding: 7.5px 2px;
+}
+
+/* 9. Audio & AI Beat Podcasts Directory (Apple Podcasts / Editorial Parity) */
+.beat-podcast-list-card,
+.beat-podcast-group-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+}
+
+.beat-podcast-list-card > .beat-podcast-ep-card,
+.beat-podcast-group-list > .beat-podcast-ep-card {
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  border-bottom: 1px solid var(--border-subtle);
+  padding: 12px 4px;
+  transition: background 0.14s ease;
+}
+
+.beat-podcast-list-card > .beat-podcast-ep-card:first-child,
+.beat-podcast-group-list > .beat-podcast-ep-card:first-child {
+  padding-top: 4px;
+}
+
+.beat-podcast-list-card > .beat-podcast-ep-card:last-child,
+.beat-podcast-group-list > .beat-podcast-ep-card:last-child {
+  border-bottom: 0;
+  padding-bottom: 3px;
+}
+
+.beat-podcast-list-card > .beat-podcast-ep-card:active,
+.beat-podcast-group-list > .beat-podcast-ep-card:active {
+  transform: none;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .beat-podcast-list-card > .beat-podcast-ep-card:hover,
+  .beat-podcast-group-list > .beat-podcast-ep-card:hover {
+    border-color: var(--border-subtle);
+    background: rgba(255, 255, 255, 0.025);
+  }
+  [data-theme="light"] .beat-podcast-list-card > .beat-podcast-ep-card:hover,
+  [data-theme="light"] .beat-podcast-group-list > .beat-podcast-ep-card:hover {
+    background: rgba(20, 23, 28, 0.024);
+  }
+}
+
+/* 10. Player Dossier Injury News, Settings Reporters & Universal Search Rows */
+.injury-news-items-stack {
+  gap: 0;
+}
+
+.injury-news-items-stack > .injury-news-item-card {
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  border-bottom: 1px solid var(--border-subtle);
+  padding: 10px 2px;
+}
+
+.injury-news-items-stack > .injury-news-item-card:first-child {
+  padding-top: 4px;
+}
+
+.injury-news-items-stack > .injury-news-item-card:last-child {
+  border-bottom: 0;
+  padding-bottom: 2px;
+}
+
+.settings-reporter-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  max-height: 280px;
+  overflow-y: auto;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.settings-reporter-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 4px;
+  border-bottom: 1px solid var(--border-subtle);
+  background: transparent;
+  cursor: pointer;
+}
+
+.settings-reporter-row:last-child {
+  border-bottom: 0;
+}
+
+.search-result-list {
+  gap: 0;
+}
+
+.search-result-list > .search-result-row {
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  border-bottom: 1px solid var(--border-subtle);
+  padding: 9px 4px;
+  transition: background 0.14s ease;
+}
+
+.search-result-list > .search-result-row:last-child {
+  border-bottom: 0;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .search-result-list > .search-result-row:hover {
+    border-color: var(--border-subtle);
+    background: rgba(255, 255, 255, 0.025);
+  }
+  [data-theme="light"] .search-result-list > .search-result-row:hover {
+    background: rgba(20, 23, 28, 0.024);
+  }
+}

@@ -1078,7 +1078,7 @@ function renderSalaryCapAndSimulator({
 
   const nonActiveLedgerHtml = hasNonActiveCharges
     ? `
-      <div class="subcard-panel" style="margin-top:10px;font-size:12px">
+      <div class="subcard-panel editorial-inline-ledger" style="margin-top:8px;font-size:12px">
         <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:5px">
           <strong style="color:var(--gold-bright)">${esc(selectedYrKey)} Reserve &amp; Dead Cap</strong>
           <span class="mono" style="color:var(--amber)">Dead Money: ${formatOtcDollars(yrDeadMoney)}</span>
