@@ -6156,6 +6156,20 @@ await testAsync('Schedule Gamecast scoping, Rooting Guide week grouping, 4-color
     ),
     `Week after next (Week ${nextRootingWk}) must be an expandable collapsed <details> card`
   );
+  const twoWeekPlayoffsOpenHtml = renderSeasonMatchupViewHtml({
+    seasonSub: 'playoffs',
+    activePhases: ['YEAR_ROUND', 'IN_SEASON', 'PLAYOFF_PUSH'],
+    appData: twoWeekRootingAppData,
+    forcedWinners: { rg_wk_next_synthetic: 'AWAY' },
+    expandedRootingWeeks: new Set([nextRootingWk]),
+    activeVideosSet: new Set()
+  });
+  assert.ok(
+    twoWeekPlayoffsOpenHtml.includes(
+      `details class="subcard-panel rooting-week-card rooting-week-collapsible" data-rooting-week="${nextRootingWk}" data-rooting-next-week open>`
+    ),
+    `Week after next (Week ${nextRootingWk}) must stay open when included in expandedRootingWeeks even after selecting hypothetical games`
+  );
 
   // 5. Verify Matchup View: Availability Index dotted link (no "What this means"), live scorecard parity + deterministic 1 Doubtful · 2 Long Shot · 3 GTD breakout, no redundant Questionable under injuries, Coaching OC/DC & bold headers, and 5 detailed Key Matchups
   // Anchor upcoming kickoff +48h in the future so pre-game 4-color badge assertions remain deterministic even if tests run during live SNF!

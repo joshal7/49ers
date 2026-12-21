@@ -20,7 +20,7 @@ import {
   setCurrentNavigationContext
 } from './services/crossTeamLinkService.js';
 
-const RUNNING_APP_ASSET_VERSION = '282';
+const RUNNING_APP_ASSET_VERSION = '283';
 
 const ACTIVE_TEAM =
   typeof window !== 'undefined' && window.location
@@ -902,6 +902,7 @@ function saveSessionNavSnapshot({ reason = 'sw_reload' } = {}) {
       playoffStandingsView: state.playoffStandingsView,
       playoffStandingsConf: state.playoffStandingsConf,
       playoffSeedBarsExpanded: Boolean(state.playoffSeedBarsExpanded),
+      expandedRootingWeeks: [...(state.expandedRootingWeeks || [])],
       gamecastGameId: state.gamecastGameId,
       gamecastTab: state.gamecastTab,
       gamecastBoxTeam: state.gamecastBoxTeam,
@@ -991,6 +992,11 @@ function applyRestoredSessionNavSnapshot(snap) {
   }
   if (typeof snap.playoffSeedBarsExpanded === 'boolean') {
     state.playoffSeedBarsExpanded = snap.playoffSeedBarsExpanded;
+  }
+  if (Array.isArray(snap.expandedRootingWeeks)) {
+    state.expandedRootingWeeks = new Set(
+      snap.expandedRootingWeeks.map(Number).filter(Number.isFinite)
+    );
   }
   if (typeof snap.gamecastGameId === 'string' && snap.gamecastGameId) state.gamecastGameId = snap.gamecastGameId;
   if (snap.gamecastTab === 'box' || snap.gamecastTab === 'team' || snap.gamecastTab === 'pbp') {
@@ -1918,17 +1924,6 @@ function preserveFocusAroundRender(renderFn) {
   const selStart = typeof active?.selectionStart === 'number' ? active.selectionStart : null;
   const selEnd = typeof active?.selectionEnd === 'number' ? active.selectionEnd : null;
 
-  const prevDetailsEl = document.querySelector('details[data-schedule-previous-games]');
-  if (prevDetailsEl) {
-    state.schedulePrevExpanded = Boolean(prevDetailsEl.open);
-  }
-  if (document.querySelector('[data-rooting-guide-weeks]')) {
-    const openRooting = Array.from(document.querySelectorAll('details[data-rooting-week][open]'))
-      .map(el => Number(el.getAttribute('data-rooting-week')))
-      .filter(Number.isFinite);
-    state.expandedRootingWeeks = new Set(openRooting);
-  }
-
   renderFn();
 
   if (activeId) {
@@ -2123,7 +2118,7 @@ function syncPendingNewsUpdatesPillDom() {
 }
 
 const ANCHOR_CANDIDATE_SELECTOR =
-  '.brief-card[data-read-key], [data-daily-news-brief], [data-dashboard-block], [data-gamecast-drive-id], [data-episode-id], [data-analysis-id], [data-prospect-id], .card[id], .card';
+  '.brief-card[data-read-key], [data-daily-news-brief], [data-dashboard-block], [data-gamecast-drive-id], [data-rooting-game-id], [data-rooting-week], [data-episode-id], [data-analysis-id], [data-prospect-id], .card[id], .card';
 
 function getReadingAnchorKey(el, cardIndex = -1) {
   if (!el) return '';
@@ -2138,6 +2133,12 @@ function getReadingAnchorKey(el, cardIndex = -1) {
   }
   if (el.hasAttribute('data-gamecast-drive-id')) {
     return `drive:${el.getAttribute('data-gamecast-drive-id')}`;
+  }
+  if (el.hasAttribute('data-rooting-game-id')) {
+    return `rooting-game:${el.getAttribute('data-rooting-game-id')}`;
+  }
+  if (el.hasAttribute('data-rooting-week')) {
+    return `rooting-week:${el.getAttribute('data-rooting-week')}`;
   }
   if (el.hasAttribute('data-episode-id') && el.classList?.contains('card')) {
     return `episode:${el.getAttribute('data-episode-id')}`;
@@ -2173,6 +2174,14 @@ function findReadingAnchorElement(rootEl, anchorKey) {
   if (anchorKey.startsWith('drive:')) {
     const k = anchorKey.slice('drive:'.length);
     return rootEl.querySelector(`[data-gamecast-drive-id="${CSS.escape(k)}"]`);
+  }
+  if (anchorKey.startsWith('rooting-game:')) {
+    const k = anchorKey.slice('rooting-game:'.length);
+    return rootEl.querySelector(`[data-rooting-game-id="${CSS.escape(k)}"]`);
+  }
+  if (anchorKey.startsWith('rooting-week:')) {
+    const k = anchorKey.slice('rooting-week:'.length);
+    return rootEl.querySelector(`[data-rooting-week="${CSS.escape(k)}"]`);
   }
   if (anchorKey.startsWith('episode:')) {
     const k = anchorKey.slice('episode:'.length);
@@ -2428,6 +2437,15 @@ function renderMain({ isBackground = false, forceNewsApply = false, preserveScro
   registerPeerDirectoryForCrossLinks(state.appData?.roster?.peerDirectory);
 
   const shouldPreserveReadingState = Boolean(isBackground || preserveScrollAnchor);
+
+  // Sync currently open collapsible Rooting Guide week cards BEFORE building nextMainHtml
+  // so expanded Week N+1 cards never collapse when picking games or before queued toggle events fire.
+  if (mainEl.querySelector('[data-rooting-guide-weeks]')) {
+    const openRooting = Array.from(mainEl.querySelectorAll('details[data-rooting-week][open]'))
+      .map(el => Number(el.getAttribute('data-rooting-week')))
+      .filter(Number.isFinite);
+    state.expandedRootingWeeks = new Set(openRooting);
+  }
 
   // Preserve user-expanded `<details>` disclosures and inline "Show more" summaries across renders
   const openDetailSignatures = shouldPreserveReadingState
@@ -5324,6 +5342,15 @@ function bindEvents() {
     e => {
       if (e.target?.matches?.('[data-schedule-previous-games]')) {
         state.schedulePrevExpanded = Boolean(e.target.open);
+      } else if (e.target?.matches?.('details[data-rooting-week]')) {
+        const wk = Number(e.target.getAttribute('data-rooting-week'));
+        if (Number.isFinite(wk)) {
+          if (!(state.expandedRootingWeeks instanceof Set)) {
+            state.expandedRootingWeeks = new Set();
+          }
+          if (e.target.open) state.expandedRootingWeeks.add(wk);
+          else state.expandedRootingWeeks.delete(wk);
+        }
       } else if (e.target?.matches?.('details.big-board-item[data-prospect-id]')) {
         const pid = e.target.getAttribute('data-prospect-id');
         if (pid) {
@@ -6744,7 +6771,7 @@ function bindEvents() {
             state.prefs.playoffForcedWinners[gid] = side;
           }
           saveUserPrefs(state.prefs);
-          renderMain();
+          renderMain({ preserveScrollAnchor: true });
           triggerSimDeltaPulse('[data-pulse-on-sim]');
         }
         break;
@@ -6753,7 +6780,7 @@ function bindEvents() {
       case 'reset-playoff-overrides':
         state.prefs.playoffForcedWinners = {};
         saveUserPrefs(state.prefs);
-        renderMain();
+        renderMain({ preserveScrollAnchor: true });
         triggerSimDeltaPulse('[data-pulse-on-sim]');
         break;
 
@@ -6788,7 +6815,7 @@ function bindEvents() {
         const nextOverrides = computePlayoffScenarioPreset(combined, ACTIVE_TEAM.abbr, preset, ratingsMap);
         state.prefs.playoffForcedWinners = nextOverrides;
         saveUserPrefs(state.prefs);
-        renderMain();
+        renderMain({ preserveScrollAnchor: true });
         triggerSimDeltaPulse('[data-pulse-on-sim]');
         break;
       }

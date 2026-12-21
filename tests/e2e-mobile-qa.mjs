@@ -7032,6 +7032,60 @@ async function main() {
           await sleep(60);
         }
         const nextWeekOpensOnClick = Boolean(nextWeekDetails && nextWeekDetails.open);
+        let nextWeekStaysOpenAfterPick1 = false;
+        let nextWeekStaysOpenAfterPick2 = false;
+        let nextWeekStaysOpenAfterPick3 = false;
+        let nextWeekSelectedCount = 0;
+        let nextWeekGameCount = 0;
+        let nextWeekStaysOpenAfterClear = false;
+        let nextWeekStaysClosedAfterManualCollapse = false;
+        if (nextWeekDetails && nextWeekDetails.open) {
+          const initialNextWeekBtns = Array.from(
+            nextWeekDetails.querySelectorAll('[data-rooting-game-id] [data-action="toggle-playoff-winner"][data-side="AWAY"]')
+          );
+          nextWeekGameCount = initialNextWeekBtns.length;
+          const pickTargets = initialNextWeekBtns.slice(0, 3).map(b => b.getAttribute('data-game-id')).filter(Boolean);
+          for (let i = 0; i < pickTargets.length; i += 1) {
+            const gid = pickTargets[i];
+            const btn = document.querySelector(
+              `details[data-rooting-next-week] [data-action="toggle-playoff-winner"][data-game-id="${CSS.escape(gid)}"][data-side="AWAY"]`
+            );
+            btn?.click();
+            await sleep(80);
+            const refreshedDetails = document.querySelector('details[data-rooting-next-week]');
+            const isOpenNow = Boolean(refreshedDetails && refreshedDetails.open);
+            if (i === 0) nextWeekStaysOpenAfterPick1 = isOpenNow;
+            if (i === 1) nextWeekStaysOpenAfterPick2 = isOpenNow;
+            if (i === 2) nextWeekStaysOpenAfterPick3 = isOpenNow;
+          }
+          const afterPicksDetails = document.querySelector('details[data-rooting-next-week]');
+          nextWeekSelectedCount = afterPicksDetails
+            ? afterPicksDetails.querySelectorAll('.team-pick-btn.selected').length
+            : 0;
+          if (pickTargets.length < 2) nextWeekStaysOpenAfterPick2 = nextWeekStaysOpenAfterPick1;
+          if (pickTargets.length < 3) nextWeekStaysOpenAfterPick3 = nextWeekStaysOpenAfterPick2;
+
+          // Clear picks -> card opened by user must remain open
+          document.querySelector('[data-action="reset-playoff-overrides"]')?.click();
+          await sleep(80);
+          nextWeekStaysOpenAfterClear = Boolean(document.querySelector('details[data-rooting-next-week]')?.open);
+
+          // Manually collapse Week N+1 -> picking a Week N game must NOT reopen Week N+1
+          const openAgainEl = document.querySelector('details[data-rooting-next-week]');
+          openAgainEl?.querySelector('summary')?.click();
+          await sleep(60);
+          const wk1Btn = document.querySelector(
+            'div.rooting-week-card [data-action="toggle-playoff-winner"][data-side="HOME"]'
+          );
+          wk1Btn?.click();
+          await sleep(80);
+          nextWeekStaysClosedAfterManualCollapse = Boolean(
+            document.querySelector('details[data-rooting-next-week]') &&
+              !document.querySelector('details[data-rooting-next-week]').open
+          );
+          document.querySelector('[data-action="reset-playoff-overrides"]')?.click();
+          await sleep(60);
+        }
 
         document.querySelector('[data-action="set-season-sub"][data-season-sub="health"]')?.click();
         await sleep(80);
@@ -7070,7 +7124,14 @@ async function main() {
           upcomingGamecastCount,
           weekCards,
           nextWeekStartsCollapsed,
-          nextWeekOpensOnClick
+          nextWeekOpensOnClick,
+          nextWeekGameCount,
+          nextWeekSelectedCount,
+          nextWeekStaysOpenAfterPick1,
+          nextWeekStaysOpenAfterPick2,
+          nextWeekStaysOpenAfterPick3,
+          nextWeekStaysOpenAfterClear,
+          nextWeekStaysClosedAfterManualCollapse
         };
       });
 
@@ -7109,6 +7170,26 @@ async function main() {
       );
       assert(check.upcomingGamecastCount === 1, `Expected 1 Gamecast link in Upcoming schedule, got ${check.upcomingGamecastCount}`);
       assert(check.weekCards >= 2 && check.nextWeekStartsCollapsed && check.nextWeekOpensOnClick, 'Rooting Guide must group by week and collapse week-after-next by default');
+      assert(
+        check.nextWeekGameCount >= 1 &&
+          check.nextWeekStaysOpenAfterPick1 &&
+          check.nextWeekStaysOpenAfterPick2 &&
+          check.nextWeekStaysOpenAfterPick3 &&
+          check.nextWeekSelectedCount === Math.min(3, check.nextWeekGameCount) &&
+          check.nextWeekStaysOpenAfterClear &&
+          check.nextWeekStaysClosedAfterManualCollapse,
+        `Week N+1 rooting card must stay open while selecting multiple hypothetical games and stay closed once manually collapsed: ${JSON.stringify(
+          {
+            games: check.nextWeekGameCount,
+            selected: check.nextWeekSelectedCount,
+            after1: check.nextWeekStaysOpenAfterPick1,
+            after2: check.nextWeekStaysOpenAfterPick2,
+            after3: check.nextWeekStaysOpenAfterPick3,
+            afterClear: check.nextWeekStaysOpenAfterClear,
+            afterManualClose: check.nextWeekStaysClosedAfterManualCollapse
+          }
+        )}`
+      );
     });
 
     await runStep('Open 21-Day IR Window renders >0% GTD across Health, IR Tracker, Roster & Dossier and reverts to 0% • IR after deadline', async () => {
