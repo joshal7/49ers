@@ -45,6 +45,7 @@ import {
   getAiTriageInjuryEventsForPlayer,
   getAiTriageRosterMovesForPlayer
 } from './semanticTriageEngine.js';
+import { rankIrTrackerEntries } from './irReturnRankingEngine.js';
 import {
   compareLatestNewsItems,
   computeTopSignalScore,
@@ -7809,6 +7810,9 @@ export function evaluateRecentIrInjuryReportWindow({
 }
 
 export function sortIrTrackerPriority(entry = {}) {
+  if (entry?.irRanking && Number.isFinite(Number(entry.irRanking.sortKey))) {
+    return Number(entry.irRanking.sortKey);
+  }
   if (entry.isPracticeWindowOpen) return 1;
   const wkMatch = String(entry.projectedReturnWeek || '').match(/Week\s*(\d{1,2})/i);
   if (!entry.isSeasonEnding && entry.isPracticeWindowExpected && wkMatch) {
@@ -7818,6 +7822,49 @@ export function sortIrTrackerPriority(entry = {}) {
   if (!entry.isSeasonEnding && /TBD/i.test(entry.projectedReturnWeek || '')) return 40;
   if (!entry.isSeasonEnding) return 50;
   return 100;
+}
+
+/**
+ * Ranks `appData.health.irAndReserveTracker` using the full hybrid IR Return Ranking Engine
+ * (CBA eligibility, remaining IR return slots, player snap/cap/draft value, staleness decay,
+ * and optional cached Flash-Lite IR outlook).
+ */
+export function rankAppDataIrTrackerEntries(entries = [], appData = {}, { currentWeek = null } = {}) {
+  const h = appData?.health || {};
+  const effWeek = Number(
+    currentWeek ||
+      h.week ||
+      appData?.scheduleMatchup?.upcomingMatchup?.week ||
+      appData?.meta?.currentWeek ||
+      1
+  );
+  const seasonYear = Number(appData?.meta?.seasonYear || 2026);
+  const remReg =
+    h.remainingRegularSeasonIrDesignations != null
+      ? Number(h.remainingRegularSeasonIrDesignations)
+      : h.remainingIrDesignations != null
+        ? Number(h.remainingIrDesignations)
+        : 8;
+  const remCombined =
+    h.remainingCombinedIrDesignations != null
+      ? Number(h.remainingCombinedIrDesignations)
+      : remReg + Number(h.maxPostseasonIrDesignations ?? 2);
+  const psState = String(appData?.seasonal?.playoffPicture?.postseasonStatus?.state || appData?.meta?.postseasonState || '').toUpperCase();
+  const playoffOdds = appData?.seasonal?.playoffPicture?.baselineSimulation?.teamOdds?.makePlayoffsPct;
+  const isEliminated = psState === 'ELIMINATED' || psState === 'POSTSEASON_ELIMINATED' || (playoffOdds != null && Number(playoffOdds) <= 0);
+  const isInPostseason = psState === 'PLAYOFFS' || effWeek > 18;
+
+  return rankIrTrackerEntries(entries, {
+    currentWeek: effWeek,
+    seasonYear,
+    remainingRegularSlots: remReg,
+    remainingCombinedSlots: remCombined,
+    isEliminated,
+    isInPostseason,
+    rosterPlayers: Array.isArray(appData?.roster?.players) ? appData.roster.players : [],
+    irReturnHistory: Array.isArray(h.irReturnHistory) ? h.irReturnHistory : [],
+    aiOutlook: h.irReturnOutlook || null
+  });
 }
 
 /**
@@ -9083,46 +9130,49 @@ export function reconcileRosterAndHealthWithNews(appData = {}, { nowMs = Date.no
     }
 
     if (Array.isArray(appData.health.irAndReserveTracker)) {
-      appData.health.irAndReserveTracker = rosterPlayers
-        .filter(p => p.rosterBucket === 'ir' || p.rosterBucket === 'suspended')
-        .map(p => ({
-          playerId: p.id,
-          name: p.name,
-          position: p.position,
-          jersey: p.jersey,
-          headshotUrl: p.headshotUrl || '',
-          injuryType: p.health.injuryType || 'Undisclosed',
-          status: p.health.isIrReturnQuestionable
-            ? 'IR — 21-Day Window Open (Questionable)'
-            : p.health.status || 'Injured Reserve',
-          isSeasonEnding: Boolean(p.health.isSeasonEnding),
-          isPracticeWindowOpen: Boolean(p.health.isPracticeWindowOpen),
-          isPracticeWindowExpected: Boolean(p.health.isPracticeWindowExpected),
-          isRecentIrPlacement: Boolean(p.health.isRecentIrPlacement),
-          ...(p.health.irPlacedDateIso ? { irPlacedDateIso: p.health.irPlacedDateIso } : {}),
-          wed: shouldBlankEarlyWeek ? '-' : p.health.wed || '-',
-          thu: shouldBlankEarlyWeek ? '-' : p.health.thu || '-',
-          fri: shouldBlankEarlyWeek ? '-' : p.health.fri || '-',
-          estimatedSlots: {
-            wed: Boolean(!shouldBlankEarlyWeek && p.health._estimatedSlots?.wed && p.health.wed && p.health.wed !== '-'),
-            thu: Boolean(!shouldBlankEarlyWeek && p.health._estimatedSlots?.thu && p.health.thu && p.health.thu !== '-'),
-            fri: Boolean(!shouldBlankEarlyWeek && p.health._estimatedSlots?.fri && p.health.fri && p.health.fri !== '-')
-          },
-          placedBeforeWeek: p.health.placedBeforeWeek ?? 1,
-          earliestEligibleWeek: p.health.earliestEligibleWeek ?? null,
-          projectedReturnWeek: p.health.projectedReturnWeek || 'TBD',
-          byeWeekNote: p.health.byeWeekNote || '4-game NFL minimum requirement',
-          playProbabilityPct: p.health.playProbabilityPct ?? 0,
-          playBadgeLabel:
-            p.health.playBadgeLabel ||
-            (p.health.isSeasonEnding
-              ? '0% • Out for Season'
-              : p.rosterBucket === 'suspended'
-                ? '0% • Suspended'
-                : '0% • IR'),
-          beatNote: pickMeaningfulInjuryComment(p.health.irBeatNote, p.health.longComment, p.health.shortComment)
-        }))
-        .sort((a, b) => sortIrTrackerPriority(a) - sortIrTrackerPriority(b) || a.name.localeCompare(b.name));
+      appData.health.irAndReserveTracker = rankAppDataIrTrackerEntries(
+        rosterPlayers
+          .filter(p => p.rosterBucket === 'ir' || p.rosterBucket === 'suspended')
+          .map(p => ({
+            playerId: p.id,
+            name: p.name,
+            position: p.position,
+            jersey: p.jersey,
+            headshotUrl: p.headshotUrl || '',
+            injuryType: p.health.injuryType || 'Undisclosed',
+            status: p.health.isIrReturnQuestionable
+              ? 'IR — 21-Day Window Open (Questionable)'
+              : p.health.status || 'Injured Reserve',
+            isSeasonEnding: Boolean(p.health.isSeasonEnding),
+            isPracticeWindowOpen: Boolean(p.health.isPracticeWindowOpen),
+            isPracticeWindowExpected: Boolean(p.health.isPracticeWindowExpected),
+            isRecentIrPlacement: Boolean(p.health.isRecentIrPlacement),
+            ...(p.health.irPlacedDateIso ? { irPlacedDateIso: p.health.irPlacedDateIso } : {}),
+            wed: shouldBlankEarlyWeek ? '-' : p.health.wed || '-',
+            thu: shouldBlankEarlyWeek ? '-' : p.health.thu || '-',
+            fri: shouldBlankEarlyWeek ? '-' : p.health.fri || '-',
+            estimatedSlots: {
+              wed: Boolean(!shouldBlankEarlyWeek && p.health._estimatedSlots?.wed && p.health.wed && p.health.wed !== '-'),
+              thu: Boolean(!shouldBlankEarlyWeek && p.health._estimatedSlots?.thu && p.health.thu && p.health.thu !== '-'),
+              fri: Boolean(!shouldBlankEarlyWeek && p.health._estimatedSlots?.fri && p.health.fri && p.health.fri !== '-')
+            },
+            placedBeforeWeek: p.health.placedBeforeWeek ?? 1,
+            earliestEligibleWeek: p.health.earliestEligibleWeek ?? null,
+            projectedReturnWeek: p.health.projectedReturnWeek || 'TBD',
+            byeWeekNote: p.health.byeWeekNote || '4-game NFL minimum requirement',
+            playProbabilityPct: p.health.playProbabilityPct ?? 0,
+            playBadgeLabel:
+              p.health.playBadgeLabel ||
+              (p.health.isSeasonEnding
+                ? '0% • Out for Season'
+                : p.rosterBucket === 'suspended'
+                  ? '0% • Suspended'
+                  : '0% • IR'),
+            beatNote: pickMeaningfulInjuryComment(p.health.irBeatNote, p.health.longComment, p.health.shortComment)
+          })),
+        appData,
+        { currentWeek }
+      );
     }
   }
 
@@ -12311,41 +12361,44 @@ export function reconcileIrTimelinesFromTransactions(
         }));
     }
     if (Array.isArray(appData.health.irAndReserveTracker)) {
-      appData.health.irAndReserveTracker = rosterPlayers
-        .filter(p => p.rosterBucket === 'ir' || p.rosterBucket === 'suspended')
-        .map(p => ({
-          playerId: p.id,
-          name: p.name,
-          position: p.position,
-          jersey: p.jersey,
-          headshotUrl: p.headshotUrl || '',
-          injuryType: p.health.injuryType || 'Undisclosed',
-          status: p.health.isIrReturnQuestionable
-            ? 'IR — 21-Day Window Open (Questionable)'
-            : p.health.status || 'Injured Reserve',
-          isSeasonEnding: Boolean(p.health.isSeasonEnding),
-          isPracticeWindowOpen: Boolean(p.health.isPracticeWindowOpen),
-          isPracticeWindowExpected: Boolean(p.health.isPracticeWindowExpected),
-          isRecentIrPlacement: Boolean(p.health.isRecentIrPlacement),
-          ...(p.health.irPlacedDateIso ? { irPlacedDateIso: p.health.irPlacedDateIso } : {}),
-          wed: p.health.wed || '-',
-          thu: p.health.thu || '-',
-          fri: p.health.fri || '-',
-          placedBeforeWeek: p.health.placedBeforeWeek ?? 1,
-          earliestEligibleWeek: p.health.earliestEligibleWeek ?? null,
-          projectedReturnWeek: p.health.projectedReturnWeek || 'TBD',
-          byeWeekNote: p.health.byeWeekNote || '4-game NFL minimum requirement',
-          playProbabilityPct: p.health.playProbabilityPct ?? 0,
-          playBadgeLabel:
-            p.health.playBadgeLabel ||
-            (p.health.isSeasonEnding
-              ? '0% • Out for Season'
-              : p.rosterBucket === 'suspended'
-                ? '0% • Suspended'
-                : '0% • IR'),
-          beatNote: pickMeaningfulInjuryComment(p.health.irBeatNote, p.health.longComment, p.health.shortComment)
-        }))
-        .sort((a, b) => sortIrTrackerPriority(a) - sortIrTrackerPriority(b) || a.name.localeCompare(b.name));
+      appData.health.irAndReserveTracker = rankAppDataIrTrackerEntries(
+        rosterPlayers
+          .filter(p => p.rosterBucket === 'ir' || p.rosterBucket === 'suspended')
+          .map(p => ({
+            playerId: p.id,
+            name: p.name,
+            position: p.position,
+            jersey: p.jersey,
+            headshotUrl: p.headshotUrl || '',
+            injuryType: p.health.injuryType || 'Undisclosed',
+            status: p.health.isIrReturnQuestionable
+              ? 'IR — 21-Day Window Open (Questionable)'
+              : p.health.status || 'Injured Reserve',
+            isSeasonEnding: Boolean(p.health.isSeasonEnding),
+            isPracticeWindowOpen: Boolean(p.health.isPracticeWindowOpen),
+            isPracticeWindowExpected: Boolean(p.health.isPracticeWindowExpected),
+            isRecentIrPlacement: Boolean(p.health.isRecentIrPlacement),
+            ...(p.health.irPlacedDateIso ? { irPlacedDateIso: p.health.irPlacedDateIso } : {}),
+            wed: p.health.wed || '-',
+            thu: p.health.thu || '-',
+            fri: p.health.fri || '-',
+            placedBeforeWeek: p.health.placedBeforeWeek ?? 1,
+            earliestEligibleWeek: p.health.earliestEligibleWeek ?? null,
+            projectedReturnWeek: p.health.projectedReturnWeek || 'TBD',
+            byeWeekNote: p.health.byeWeekNote || '4-game NFL minimum requirement',
+            playProbabilityPct: p.health.playProbabilityPct ?? 0,
+            playBadgeLabel:
+              p.health.playBadgeLabel ||
+              (p.health.isSeasonEnding
+                ? '0% • Out for Season'
+                : p.rosterBucket === 'suspended'
+                  ? '0% • Suspended'
+                  : '0% • IR'),
+            beatNote: pickMeaningfulInjuryComment(p.health.irBeatNote, p.health.longComment, p.health.shortComment)
+          })),
+        appData,
+        { currentWeek }
+      );
     }
   }
 

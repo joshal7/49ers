@@ -8,7 +8,7 @@
 | **Multi-Tenant Platform** | All 32 NFL Franchises (`https://<team>.joshal.com` via Cloudflare Pages `nfl-teams`) + **NFL Team Hub** (`https://nfl.joshal.com` via `nfl-joshal`) |
 | **Target Runtime** | iOS 18+ Safari Standalone PWA (iPhone 16 / 16 Pro) & Mobile/Desktop Chrome (`320px–1280px`) |
 | **Operating Cost** | **\$0/month** core (GitHub Pages + GitHub Actions + Cloudflare Pages/Workers/KV Free Tier + Google AI Studio Free/BYOK), with optional capped Paid Tier 1 overflow guarded by `geminiOverflowBudgetGuard.mjs` |
-| **Client Module Footprint** | **54 `src/` files** (`src/app.js`, `src/styles.css`, 28 engines, 8 services, 10 views, 3 components, 2 config modules, 1 Web Worker) — zero runtime npm dependencies, 100% matched in `sw.js` `CORE_ASSETS` |
+| **Client Module Footprint** | **55 `src/` files** (`src/app.js`, `src/styles.css`, 29 engines, 8 services, 10 views, 3 components, 2 config modules, 1 Web Worker) — zero runtime npm dependencies, 100% matched in `sw.js` `CORE_ASSETS` |
 | **Automated QA Matrix** | **11 suites** (`10` in `npm run test:all` + `playoff-model-calibration-qa.mjs`) |
 
 ---
@@ -24,19 +24,19 @@ The repository powers a zero-runtime-dependency Progressive Web App running iden
 
 ```mermaid
 flowchart TD
-    subgraph Client["Mobile-First Standalone PWA (Zero Runtime Deps, 54 src/ Files)"]
+    subgraph Client["Mobile-First Standalone PWA (Zero Runtime Deps, 55 src/ Files)"]
         App["src/app.js (Lazy-Tab State, Pointer-Safe Coalesced Renders, URL/Deep-Link Sync, Search)"]
         Config["src/config/teamRegistry.js + nflStadiums.js (32 Teams, Themes, Coaches, Stadiums)"]
         Views["src/views/* (10 Views: Home, News, Game & Season, Gamecast, Roster/Cap, Player Sheet, Audio/AI, Settings, Helpers, Icons)"]
         Components["src/components/* (audioPlayer, spiderChart, uxVisuals Inline SVG Charts)"]
-        Engines["src/engine/* (28 Deterministic Analytics, Triage, Live Stats, Game-Day, Gamecast, Quota & Guardrail Engines)"]
+        Engines["src/engine/* (29 Deterministic Analytics, IR Ranking, Triage, Live Stats, Game-Day, Gamecast, Quota & Guardrail Engines)"]
         Services["src/services/* (8 Services: dataService, liveStatsService, aiWorkerClient, crossTeamLinkService, remoteTeamDossierService, sharedApiKeyStore, podcastAudioStore, shareService)"]
         WebWorker["src/workers/neuralTtsWorker.js (Dynamic WebWorker: Kokoro-82M-v1.0-ONNX)"]
-        SW["sw.js (Cache-First /src & /assets, Network-First /data/* with 2.2s Warm Timeout, 54/54 CORE_ASSETS)"]
+        SW["sw.js (Cache-First /src & /assets, Network-First /data/* with 2.2s Warm Timeout, 55/55 CORE_ASSETS)"]
     end
 
     subgraph Edge["Cloudflare Pages + Edge Workers"]
-        TeamsWorker["worker/nfl-teams-worker.js -> dist-nfl-teams/_worker.js (32 Teams + NFL Hub + 15 /api/* Routes)"]
+        TeamsWorker["worker/nfl-teams-worker.js -> dist-nfl-teams/_worker.js (32 Teams + NFL Hub + 16 /api/* Routes)"]
         SfWorker["worker/index.js (Optional Standalone 49ers Worker: R2 206 Audio, Push, Crons)"]
         EdgeCache["caches.default (Unlimited Free Edge Cache) + KV SHARED_CACHE (TTL >= 60s)"]
         Gemini["Google Gemini API (Two-Pool Adaptive Discovery: Pool 1 Premier + Pool 2 Lite + Studio TTS)"]
@@ -73,7 +73,7 @@ flowchart TD
 Shared identically across Node pipelines, `worker/nfl-teams-worker.js`, and browser BYOK (`aiWorkerClient.js`), the quota manager polls `GET /v1beta/models` daily (cached in KV `gemini:catalog:v3`), probes live limits weekly, parses `429 RESOURCE_EXHAUSTED` `QuotaFailure` payloads to distinguish transient RPM/TPM throttling from daily RPD exhaustion or `limit: 0` paid-only tiers, and splits models into two strict pools:
 
 - **Pool 1 (`premier` — Editorial Reasoning)**: Dynamically ranked frontier models (`gemini-helium` → `gemini-4-hydrogen` → `gemini-3.8-flash` → `gemini-3.6-flash` → `gemini-3-flash-preview` as cold-start seeds, auto-upgraded from live catalog). Reserved exclusively for high-depth editorial tasks (`Daily Top News Brief`, `Daily Matchup Intel`, `On-Demand Deep Analysis`, `Auto Pod`). Enforces **SF-First Early-Degradation Reserve** (`sfPremierReservedCalls = 6` on Pool 1 #1, `3` on #2) so non-SF clubs degrade early while SF retains top-tier tokens for post-game/late-day briefs.
-- **Pool 2 (`lite` — High-Volume Structured Triage & Utilities)**: High-RPD utility models (`gemini-3.5-flash-lite` + `gemini-3.1-flash-lite`, ~980 combined free RPD). Powers **Option A Hybrid Two-Lane Semantic Triage** (`/api/triage-wire`), **Conditional Flash-Lite Grounding Gate** (zero-cost on clean runs; verifies/repairs flagged departed-player mentions in `/api/daily-news-brief` & `/api/matchup-intel` before KV write), `[T-90m, Final)` game-day inactives fallback (`/api/gameday-inactives`), self-healing power-rankings extraction, and short cap notes. Edge Worker prefers `3.5-flash-lite` first while GitHub Actions prefers `3.1-flash-lite` first to eliminate CI-vs-Edge RPM collisions.
+- **Pool 2 (`lite` — High-Volume Structured Triage & Utilities)**: High-RPD utility models (`gemini-3.5-flash-lite` + `gemini-3.1-flash-lite`, ~980 combined free RPD). Powers **Option A Hybrid Two-Lane Semantic Triage** (`/api/triage-wire`), **Sporadic Content-Hash-Cached IR Return Outlook** (`/api/ir-return-outlook`, `temperature: 0.0`), **Conditional Flash-Lite Grounding Gate** (zero-cost on clean runs; verifies/repairs flagged departed-player mentions in `/api/daily-news-brief` & `/api/matchup-intel` before KV write), `[T-90m, Final)` game-day inactives fallback (`/api/gameday-inactives`), self-healing power-rankings extraction, and short cap notes. Edge Worker prefers `3.5-flash-lite` first while GitHub Actions prefers `3.1-flash-lite` first to eliminate CI-vs-Edge RPM collisions.
 - **Overflow Budget Guard (`scripts/lib/geminiOverflowBudgetGuard.mjs`)**: Defense-in-depth financial cap for optional Paid Tier 1 overflow keys (`GEMINI_OVERFLOW_API_KEY` / `GEMINI_X_SEARCH_API_KEY`) with atomic state locking, per-month USD limits, allowlisted models, and Gmail SMTP budget alerting.
 
 ### 2.2 Quality vs. Speed Decision Matrix
@@ -112,13 +112,13 @@ All time-sensitive engines use deterministic `America/Los_Angeles` (PT) and `Ame
 | File Path | Lines | Runtime | Responsibilities & Critical Invariants |
 | :--- | :---: | :---: | :--- |
 | [`index.html`](./index.html) | ~370 | Browser | Standalone PWA shell (`viewport-fit=cover`, `referrerpolicy="no-referrer"`), zero-FOUC theme bootstrapper & early-tap replay queue (`__earlyBootTapAction`), sticky header (`#nflHubBackBtn`, `#brandHomeTrigger`, `#openSearchBtn`, `#openSettingsBtn`), `<main id="mainView">`, `#jargonPopover`, `#miniPlayer`, 5-tab `.bottom-nav`, `#statRankModalBackdrop`, and `#bottomSheetBackdrop`. Entry assets carry cache-buster query params (`src/styles.css?v=N`, `src/app.js?v=N`) synced with `sw.js`. |
-| [`sw.js`](./sw.js) | ~615 | SW | Multi-host Service Worker (`<slug>-app-v{APP_ASSET_VERSION}` / `nfl-hub-v{APP_ASSET_VERSION}`). Cache-First for versioned `/src/*`, `/assets/*`, `/icons/*`, `.m4a`/`.mp3`; instant Stale-While-Revalidate (`< 15 ms` warm read + background cache refresh) for warm-cached non-`meta.json` `/data/*.json` bundles (when `cache !== 'no-store'`); Network-First (`2.2s` warm / `7.5s` cold) for HTML, `meta.json`, cold `/data/*.json`, and `cache: 'no-store'` with `?t=` normalization; batched 8-socket precache; strict bypass for HTTP `Range`, `/api/*`, `/v1beta/*`, `/key-sync`. **`CORE_ASSETS` must stay 1:1 with all 54 `src/` JS/CSS files.** |
+| [`sw.js`](./sw.js) | ~615 | SW | Multi-host Service Worker (`<slug>-app-v{APP_ASSET_VERSION}` / `nfl-hub-v{APP_ASSET_VERSION}`). Cache-First for versioned `/src/*`, `/assets/*`, `/icons/*`, `.m4a`/`.mp3`; instant Stale-While-Revalidate (`< 15 ms` warm read + background cache refresh) for warm-cached non-`meta.json` `/data/*.json` bundles (when `cache !== 'no-store'`); Network-First (`2.2s` warm / `7.5s` cold) for HTML, `meta.json`, cold `/data/*.json`, and `cache: 'no-store'` with `?t=` normalization; batched 8-socket precache; strict bypass for HTTP `Range`, `/api/*`, `/v1beta/*`, `/key-sync`. **`CORE_ASSETS` must stay 1:1 with all 55 `src/` JS/CSS files.** |
 | [`src/app.js`](./src/app.js) | ~9,420 | Browser | Central state store, lazy per-tab render scheduler, pointer-safe coalesced background rendering (`requestBackgroundRender`), `<details>` preservation across re-renders, rAF-batched header/scroll sync, deferred SW reload on `controllerchange`, `visibilityState`-aware polling loops, Universal Search, Passkey PRF sync wiring, cross-team deep-link routing, and `window.__49ersDiagnostics`. |
 | [`src/styles.css`](./src/styles.css) | ~5,000+ | Browser | All-32-team Light & Dark CSS custom property palettes, `touch-action: manipulation`, frozen sticky Column 1 narrow health tables, neutral healthy-scratch vs. red injury chips, Twitter/X-style 16:9 media cards, live Gamecast field visualizer, inline SVG chart layouts, and 8-viewport responsive geometry. |
 | [`src/config/teamRegistry.js`](./src/config/teamRegistry.js) | ~2,605 | **All 3** | Single source of truth for all 32 NFL clubs (slugs, abbrs, subdomains, ESPN/OTC/Ourlads codes, divisions, 2026 coaching staffs, WCAG-verified Light/Dark palettes, storage keys, Hub mode detection, `hasCrossTeam49ersLeak`, `hasCrossOpponentCoachLeak`). Imported by 53 production modules. |
 | [`src/config/nflStadiums.js`](./src/config/nflStadiums.js) | ~140 | Browser + Node | 32 NFL stadium coordinates, roof/turf types, altitude, and kickoff outdoor weather context. |
 
-### 4.2 All 28 Deterministic Client & Isomorphic Engines (`src/engine/`)
+### 4.2 All 29 Deterministic Client & Isomorphic Engines (`src/engine/`)
 
 > **Runtime Column Key**: `Browser` = PWA client only; `All 3` = Isomorphic (Browser + Edge Worker + Node Pipeline — **must never use DOM globals or Node-only built-ins**); `Browser + Node` / `Browser + Edge` = shared across those runtimes.
 
@@ -137,6 +137,7 @@ All time-sensitive engines use deterministic `America/Los_Angeles` (PT) and `Ame
 | [`geminiStudioPrompts.js`](./src/engine/geminiStudioPrompts.js) | ~995 | **All 3** | Model-ranking selectors (`rankBestGeminiReasoningModels`, `rankSecondTierGeminiFlashModels`), `XHIGH`/`HIGH`/`LOW` `thinkingConfig` builders, Stage 1–3 Deep Analysis & NotebookLM podcast prompts, and multi-speaker TTS chunking. |
 | [`groundingValidator.js`](./src/engine/groundingValidator.js) | ~2,220 | **All 3** | Opponent-aware `KNOWN_FORMER_OR_RETIRED_49ERS` anti-hallucination guardrail, **Conditional Flash-Lite Grounding Gate** (`runConditionalFlashLiteGroundingGate` — 0 calls on clean runs; Pool 2 structured verification/repair with hard active-team & schema-parity guards), cross-team contamination filter, and authoritative live context snapshot builder. |
 | [`injuryProbabilityModel.js`](./src/engine/injuryProbabilityModel.js) | ~12,140 | Browser + Node | Player-specific play likelihood (`0–99%`), veteran rest vs. acute soft-tissue/MCL priors, short-week practice lead days, weekly `4:00 PM ET` IR activation lock + `0m` post-whistle rollover, 21-day IR window & Bye-adjusted 4-game return calculator, live in-game return unpinning, WeakMap-indexed wire corroboration, and `reconcileRosterAndHealthWithNews` (`~28 ms`). |
+| [`irReturnRankingEngine.js`](./src/engine/irReturnRankingEngine.js) | ~565 | **All 3** | Hybrid IR Return Likelihood & Expected-Return Ranking Engine: ranks IR/PUP players across 5 tiers (`WINDOW_OPEN` → `WINDOW_IMMINENT` → `ACTIVE_RETURN_CANDIDATE` → `UNCERTAIN_OR_STASHED` → `SEASON_ENDING`) by combining hard NFL CBA rules (4-game min, remaining reg/postseason IR slots, Reserve/PUP slot exemption, max 2 returns/player, elimination cutoff), structured roster value (snap share, cap hit, draft capital, positional IR attrition), eligibility staleness decay, and sporadic content-hash-cached Pool 2 Flash-Lite semantic outlooks (`temperature: 0.0`, anchored blending, closed-roster validation). |
 | [`jargonGlossary.js`](./src/engine/jargonGlossary.js) | ~1,410 | Browser | 50+ scheme, analytics, and CBA glossary terms with XSS-safe inline dotted-underline annotation and viewport-clamped `#jargonPopover`. |
 | [`linkIntegrity.js`](./src/engine/linkIntegrity.js) | ~2,535 | **All 3** | Enforces `https://`, blocks paywalls/404s/shorteners/Google News wrappers, strips `utm_*`, filters off-topic fantasy/betting filler, validates allowlisted inline MP4 hosts (`video.twimg.com`, `*.espncdn.com`), and resolves `nflverse`/ESPN/PFR/OTC player homonyms. |
 | [`liveStatsSyncEngine.js`](./src/engine/liveStatsSyncEngine.js) | ~1,800 | Browser | RFC-4180 CSV/gzip parser, ESPN boxscore interim game-log synthesizer (idempotent base snapshots), nflverse upgrade merger, 32-team leaderboard & draft-slot sync, and deterministic stat-correction fingerprinting (`15m`/`45m`/`4h` cadences). |
@@ -194,7 +195,8 @@ Compiled into `dist-nfl-teams/_worker.js` (rewriting `../src/` → `./src/`, whi
 | `/api/film-wire` | `GET` | `caches.default` (`15m` shared league raw + `10m` per-team, 0 KV writes) | Shared all-32-team All-22 YouTube `UULF` & free National Film/Trench/EPA RSS/Substack aggregator (zero paywalls, zero betting spam, zero X rate-limit risk). |
 | `/api/media-wire` | `GET` | `caches.default` (`10m` shared league raw + `8m` per-team, 0 KV writes) | Shared all-32-team National High-SNR NFL News/Cap RSS (Yahoo, FOX, CBS `/nfl/news/`, NBC PFT, NFL Trade Rumors, OverTheCap) + Official Club & National Broadcast Highlight YouTube `UULF` aggregator (`@NFL`, `@NFLFilms`, `@NFLonFOX`, `@NFLonCBS`, `@NFLNetwork`). |
 | `/api/expand-urls` | `POST` | `caches.default` | Safe `HEAD -> GET` unwrapping on 13-host allowlist + `utm_*` stripping. |
-| `/api/triage-wire` | `POST` | KV `triage:v1:<abbr>` + `caches.default` | Option A Hybrid Two-Lane Semantic Triage batch classifier (`Pool 2` Flash-Lite, content-hash deduplicated, roster-validated). |
+| `/api/triage-wire` | `POST` | KV `triage:v2:<abbr>` + `caches.default` | Option A Hybrid Two-Lane Semantic Triage batch classifier (`Pool 2` Flash-Lite, content-hash deduplicated, roster-validated). |
+| `/api/ir-return-outlook` | `POST` | KV `ir_outlook:v1:<abbr>` + `caches.default` | Sporadic content-hash-cached IR/PUP return timeline & return-slot probability assessment (`Pool 2` Flash-Lite, `temperature: 0.0`, CBA-clamped & closed-IR-list validated). |
 | `/api/gameday-inactives` | `GET` | `caches.default` (`120s`) + KV `inactives:ai:v1:<gameKey>` | `[T-90m, Final)` canonical Club RSS + RotoWire + ESPN Core Roster parser with Pool 2 AI fallback when `< 3` scratches. |
 | `/api/video-stream` | `GET`, `HEAD` | Passthrough stream + CORP | Inline MP4 proxy strictly allowlisted via `isAllowedInlineVideoStreamUrl` (pre- and post-redirect SSRF check). |
 | `/api/daily-news-brief` | `GET`, `POST` | KV `daily_news_brief_v7:<abbr>:<cycle>`, `daily_news_brief_latest_v7:<abbr>`, `lock:brief:*` | Shared 1/day (`5:00 PM PT` / post-game) Pool 1 `XHIGH` Top-News Brief with Conditional Pool 2 Flash-Lite Grounding Gate, SF quota priority & `nfl-joshal` upstream relay. |
@@ -257,7 +259,7 @@ Static import-graph scans will report `0` importers for the following active fil
 ### 7.2 Isomorphic Spine Contract (Multi-Runtime Shared Modules)
 Changes to these modules immediately impact **Browser PWA + Edge Worker + Node Pipeline** simultaneously; never introduce `window`/`document` assumptions without `typeof` guards, and never import Node built-ins (`node:fs`, `node:path`):
 - `src/config/teamRegistry.js`
-- `src/engine/breakingClassifier.js`, `digestExperienceEngine.js`, `gameDayRosterEngine.js`, `geminiQuotaManager.js`, `geminiStudioPrompts.js`, `groundingValidator.js`, `linkIntegrity.js`, `powerRankingsLiveFetcher.js`, `semanticTriageEngine.js`
+- `src/engine/breakingClassifier.js`, `digestExperienceEngine.js`, `gameDayRosterEngine.js`, `geminiQuotaManager.js`, `geminiStudioPrompts.js`, `groundingValidator.js`, `irReturnRankingEngine.js`, `linkIntegrity.js`, `powerRankingsLiveFetcher.js`, `semanticTriageEngine.js`
 - `src/services/sharedApiKeyStore.js` (plus `crossTeamLinkService.js` in Browser + Edge, `aiWorkerClient.js` in Browser + `worker/index.js`, and `scripts/lib/teamMediaFeeds.mjs` in Node + `worker/nfl-teams-worker.js`)
 
 ### 7.3 Concrete Dead-Code, Drift & Hygiene Audit Checklist

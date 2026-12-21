@@ -108,6 +108,7 @@ import {
   isMidWeekHealthyAdditionRow,
   resolvePracticeDayColumnLabels
 } from '../engine/injuryProbabilityModel.js';
+import { rankIrTrackerEntries } from '../engine/irReturnRankingEngine.js';
 import { renderInjuryNewsItemCardHtml } from './playerSheetView.js';
 import {
   extractEspnPlayerIdFromRecord,
@@ -1127,7 +1128,11 @@ function renderUpcomingMatchup(appData, matchupStatsUnit = 'offense', userPrefs 
     oppGameDay?.isActive && sharedWin.hasKickoffStarted
       ? oppInjReport.filter(r => Boolean(r?.isInGameInjury || r?.isInGameReturned) && Boolean(r?.inGameLatestItem || r?.beatComment))
       : [];
-  const oppIrList = oppHealth.irReserve || [];
+  const oppIrList = rankIrTrackerEntries(oppHealth.irReserve || [], {
+    currentWeek: um.week || appData?.meta?.currentWeek || 1,
+    seasonYear: appData?.meta?.seasonYear || 2026,
+    rosterPlayers: Array.isArray(oppHealth.activeRoster) ? oppHealth.activeRoster : []
+  });
   const oppInactiveNameSet = new Set(
     (oppGameDay?.inactives || []).map(p => String(p?.name || '').toLowerCase().replace(/\b(?:jr|sr|ii|iii|iv|v)\b\.?/g, '').replace(/[^a-z0-9]/g, ''))
   );
@@ -1909,12 +1914,29 @@ function formatIrCardBadgeAndSubtitle(ir, seasonYear = 2026, { isOpponent = fals
       ? projRaw
       : `Est. Return: ${projRaw}`;
 
+  const ranking = ir.irRanking && typeof ir.irRanking === 'object' ? ir.irRanking : null;
+  let returnOddsInlineHtml = '';
+  if (ranking && Number.isFinite(Number(ranking.returnSlotProbabilityPct))) {
+    const pct = Math.round(Number(ranking.returnSlotProbabilityPct));
+    const isUncertain = ranking.tier >= 3 || pct < 42;
+    const tagSuffix =
+      pct === 0
+        ? 'No Slots'
+        : isUncertain
+          ? 'Uncertain'
+          : ranking.expectedReturnLabel && ranking.expectedReturnLabel !== 'TBD'
+            ? ranking.expectedReturnLabel
+            : '';
+    const titleAttr = ranking.shortRationale ? ` title="${esc(ranking.shortRationale)}"` : '';
+    returnOddsInlineHtml = ` • <span class="ir-return-odds-inline mono${isUncertain ? ' is-uncertain' : ''}" data-ir-return-odds="${pct}"${titleAttr}>Return Odds: ~${pct}%${tagSuffix ? ` (${esc(tagSuffix)})` : ''}</span>`;
+  }
+
   return {
     badgeClass: isTbd ? 'badge-neutral' : 'badge-gold',
     badgeText,
     subtitleHtml: `${esc(ir.status || 'Injured Reserve')} • Earliest Eligible: Wk ${ir.earliestEligibleWeek}${
       cleanByeNote ? ` (${esc(cleanByeNote)})` : ''
-    }`
+    }${returnOddsInlineHtml}`
   };
 }
 
@@ -1929,6 +1951,17 @@ function renderTeamHealthAndIr(appData, userPrefs = null, reportersById = null, 
   const h = appData?.health || {};
   const scheduleModel = resolveCompleteScheduleModel(appData);
   const irAllotment = computeIrReturnAllotmentSummary(h, scheduleModel);
+  const rankedIrTracker = rankIrTrackerEntries(h.irAndReserveTracker || [], {
+    currentWeek: h.week || appData?.meta?.currentWeek || 1,
+    seasonYear: appData?.meta?.seasonYear || 2026,
+    remainingRegularSlots: irAllotment.remainingRegularSeason,
+    remainingCombinedSlots: irAllotment.remainingCombined,
+    isEliminated: Boolean(irAllotment.isEliminatedRegularSeason || irAllotment.isPostseasonEliminated),
+    isInPostseason: Boolean(irAllotment.isInPostseason),
+    rosterPlayers: Array.isArray(appData?.roster?.players) ? appData.roster.players : [],
+    irReturnHistory: irAllotment.history,
+    aiOutlook: h.irReturnOutlook || null
+  });
   const sfGameDay = resolveTeamGameDayModel(appData, { is49ers: true });
   const postGameInjuryModel = !sfGameDay?.isActive ? resolveTeamPostGameInjuryModel(appData) : null;
   const rawSfReport = sfGameDay?.isActive
@@ -1964,7 +1997,7 @@ function renderTeamHealthAndIr(appData, userPrefs = null, reportersById = null, 
           <span class="ir-returns-summary-caret" aria-hidden="true">▾</span>
         </summary>
         <div class="ir-returns-body">
-          <div class="ir-returns-rule-note">${esc(irAllotment.ruleCaption)}</div>
+          <div class="ir-returns-rule-note">${esc(irAllotment.ruleCaption)} List ranked by projected return timeline, eligibility &amp; return-slot odds.</div>
           ${
             irAllotment.history.length > 0
               ? `<div class="ir-returns-list">
@@ -2139,13 +2172,13 @@ function renderTeamHealthAndIr(appData, userPrefs = null, reportersById = null, 
     <section class="card" id="injuredReserveCard">
       <div class="card-header" style="margin-bottom:6px">
         <div class="card-title-group">
-          <h3 class="card-title">Injured Reserve (${(h.irAndReserveTracker || []).length})</h3>
+          <h3 class="card-title">Injured Reserve (${rankedIrTracker.length})</h3>
         </div>
         <span class="badge badge-gold mono" data-ir-returns-badge title="${esc(irAllotment.summaryLabel)}">${jargonTerm('IR', 'ir')} Returns Left: ${esc(irAllotment.badgeLabel)}</span>
       </div>
       ${irReturnsDisclosureHtml}
       <div class="editorial-list ir-tracker-list">
-        ${(h.irAndReserveTracker || [])
+        ${rankedIrTracker
           .map(ir => {
             const meta = formatIrCardBadgeAndSubtitle(ir, appData?.meta?.seasonYear || 2026);
             const showInj =

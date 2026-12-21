@@ -47,6 +47,14 @@ import {
   extractLiveInGameInjurySignals
 } from '../src/engine/gameDayRosterEngine.js';
 import { evaluateCorroboratedNewsInjurySignal } from '../src/engine/injuryProbabilityModel.js';
+import {
+  IR_RETURN_OUTLOOK_RESPONSE_SCHEMA,
+  IR_RETURN_OUTLOOK_SCHEMA_VERSION,
+  IR_RANK_TIERS,
+  computeIrOutlookInputHash,
+  rankIrTrackerEntries,
+  validateAndNormalizeIrReturnOutlook
+} from '../src/engine/irReturnRankingEngine.js';
 import { hydrateSemanticTriageVerdicts } from '../src/services/dataService.js';
 import workerModule from '../worker/nfl-teams-worker.js';
 
@@ -847,6 +855,442 @@ await test('All-32-Team Corpus Check: Pre-filter drops majority of routine items
   const hKc = computeTriageItemHash('KC', { title: 'Player exits with knee injury', publishedAt: '2026-12-19T12:00:00Z' });
   assert.notEqual(hSf, hKc, 'Content hashes MUST be team-scoped to prevent cross-team cache collisions');
   assert.ok(POST_GAME_SNAPSHOT_VERSION >= 8, 'POST_GAME_SNAPSHOT_VERSION must be >= 8 to evict legacy snapshots');
+});
+
+// ---------------------------------------------------------------------------
+// 7. HYBRID IR RETURN RANKING ENGINE & SPORADIC FLASH-LITE OUTLOOK (ALL 32 TEAMS)
+// ---------------------------------------------------------------------------
+await test('IR Return Ranking: 49ers Week 16 ordering (Stribling -> West -> Mustapha -> Uncertain group -> Season-Ending)', () => {
+  const sfRoster = JSON.parse(fs.readFileSync('data/teams/49ers/roster.json', 'utf8')).players;
+  const sfHealth = JSON.parse(fs.readFileSync('data/teams/49ers/health.json', 'utf8'));
+
+  const wk16Ir = [
+    ...sfHealth.irAndReserveTracker.map(ir =>
+      ir.name.includes('Stribling')
+        ? { ...ir, isPracticeWindowExpected: true, projectedReturnWeek: 'Est. Week 17 (Window Expected)' }
+        : ir
+    ),
+    {
+      playerId: '4686308',
+      name: 'C.J. West',
+      position: 'DT',
+      jersey: 90,
+      injuryType: 'Knee - MCL',
+      status: 'Injured Reserve',
+      isSeasonEnding: false,
+      isPracticeWindowOpen: false,
+      isPracticeWindowExpected: false,
+      placedBeforeWeek: 14,
+      earliestEligibleWeek: 18,
+      projectedReturnWeek: 'Est. Week 18',
+      beatNote: 'Will avoid surgery; expected back late season.'
+    },
+    {
+      playerId: '4696211',
+      name: 'Malik Mustapha',
+      position: 'S',
+      jersey: 6,
+      injuryType: 'Forearm (Surgery)',
+      status: 'Injured Reserve',
+      isSeasonEnding: false,
+      isPracticeWindowOpen: false,
+      isPracticeWindowExpected: false,
+      placedBeforeWeek: 14,
+      earliestEligibleWeek: 18,
+      projectedReturnWeek: 'Est. Week 18',
+      beatNote: 'Right forearm fracture surgery; plan is to get him back for the playoffs.'
+    }
+  ];
+
+  // A. Pure deterministic (0ms, zero AI, zero brittle regex)
+  const detRanked = rankIrTrackerEntries(wk16Ir, {
+    currentWeek: 16,
+    seasonYear: 2026,
+    remainingRegularSlots: 3,
+    remainingCombinedSlots: 5,
+    isEliminated: false,
+    rosterPlayers: sfRoster,
+    irReturnHistory: sfHealth.irReturnHistory
+  });
+  const detNames = detRanked.map(r => r.name);
+  assert.equal(detNames[0], "De'Zhaun Stribling", 'Stribling (window expected) must rank #1 deterministically');
+  assert.equal(detNames[1], 'C.J. West', 'C.J. West (Wk 18 non-surgical return) must rank #2');
+  assert.equal(detNames[2], 'Malik Mustapha', 'Malik Mustapha (post-surgery playoff return) must rank #3');
+  const uncertainGroup = new Set(['Sam Okuayinonu', 'Christian Kirk', 'Isaac Guerendo', 'Nick Martin']);
+  for (let i = 3; i <= 6; i += 1) {
+    assert.ok(uncertainGroup.has(detNames[i]), `Index ${i} must be in uncertain tier, got ${detNames[i]}`);
+    assert.equal(detRanked[i].irRanking.tier, IR_RANK_TIERS.UNCERTAIN_OR_STASHED);
+  }
+  for (let i = 7; i < detRanked.length; i += 1) {
+    assert.equal(detRanked[i].isSeasonEnding, true, `Index ${i} (${detNames[i]}) must be season-ending IR`);
+    assert.equal(detRanked[i].irRanking.tier, IR_RANK_TIERS.SEASON_ENDING);
+  }
+
+  // B. Hybrid mode with sporadic Flash-Lite outlook (even when isPracticeWindowExpected was NOT set by regex!)
+  const wk16IrNoRegexFlag = wk16Ir.map(ir => ({ ...ir, isPracticeWindowExpected: false }));
+  const aiOutlook = validateAndNormalizeIrReturnOutlook(
+    {
+      players: [
+        { playerId: '4710714', playerName: "De'Zhaun Stribling", windowStage: 'window_imminent', estimatedReturnWeek: 17, returnSlotProbabilityPct: 88, confidence: 0.91, shortRationale: 'Practice window likely opening next week' },
+        { playerId: '4686308', playerName: 'C.J. West', windowStage: 'targeting_return', estimatedReturnWeek: 18, returnSlotProbabilityPct: 76, confidence: 0.84, shortRationale: 'Avoided surgery; targeting Wk 18 DT return' },
+        { playerId: '4696211', playerName: 'Malik Mustapha', windowStage: 'targeting_return', estimatedReturnWeek: 19, returnSlotProbabilityPct: 84, confidence: 0.86, shortRationale: 'Starting safety targeting Wild Card return' },
+        { playerId: '4569497', playerName: 'Sam Okuayinonu', windowStage: 'uncertain_stash', estimatedReturnWeek: 18, returnSlotProbabilityPct: 32, confidence: 0.72, shortRationale: 'Eligible since Wk 5; no window opened' },
+        { playerId: '3895856', playerName: 'Christian Kirk', windowStage: 'uncertain_stash', estimatedReturnWeek: 19, returnSlotProbabilityPct: 28, confidence: 0.72, shortRationale: '2nd IR stint; meniscus timeline unclear' },
+        { playerId: '4372561', playerName: 'Isaac Guerendo', windowStage: 'unlikely_to_return', estimatedReturnWeek: 19, returnSlotProbabilityPct: 22, confidence: 0.75, shortRationale: 'PUP stash behind CMC & Black' },
+        { playerId: '4573188', playerName: 'Nick Martin', windowStage: 'unlikely_to_return', estimatedReturnWeek: 19, returnSlotProbabilityPct: 18, confidence: 0.75, shortRationale: 'Eligible since Wk 5; no active window signal' },
+        { playerId: '9999999', playerName: 'Ghost Player', windowStage: 'window_imminent', estimatedReturnWeek: 16, returnSlotProbabilityPct: 99, confidence: 0.99, shortRationale: 'Hallucination' }
+      ]
+    },
+    { teamAbbr: 'SF', inputHash: 'test_hash', currentWeek: 16, irEntries: wk16IrNoRegexFlag, modelUsed: 'gemini-3.5-flash-lite' }
+  );
+  assert.ok(!aiOutlook.playersById['9999999'], 'Closed-list validator must strip hallucinated player IDs');
+  const hybridRanked = rankIrTrackerEntries(wk16IrNoRegexFlag, {
+    currentWeek: 16,
+    seasonYear: 2026,
+    remainingRegularSlots: 3,
+    remainingCombinedSlots: 5,
+    isEliminated: false,
+    rosterPlayers: sfRoster,
+    irReturnHistory: sfHealth.irReturnHistory,
+    aiOutlook
+  });
+  assert.equal(hybridRanked[0].name, "De'Zhaun Stribling");
+  assert.equal(hybridRanked[1].name, 'C.J. West');
+  assert.equal(hybridRanked[2].name, 'Malik Mustapha');
+  assert.ok(uncertainGroup.has(hybridRanked[3].name));
+  assert.equal(hybridRanked[hybridRanked.length - 1].isSeasonEnding, true);
+
+  // C. Open 21-day practice window ALWAYS ranks #1 (Tier 0) above window_imminent
+  const withOpenWindow = [
+    ...wk16Ir,
+    {
+      playerId: 'open_1',
+      name: 'Open Window Starter',
+      position: 'CB',
+      injuryType: 'Hamstring',
+      status: 'IR — 21-Day Window Open',
+      isSeasonEnding: false,
+      isPracticeWindowOpen: true,
+      placedBeforeWeek: 10,
+      earliestEligibleWeek: 14,
+      projectedReturnWeek: 'Week 16 Activation Window',
+      playProbabilityPct: 68
+    }
+  ];
+  const openRanked = rankIrTrackerEntries(withOpenWindow, {
+    currentWeek: 16,
+    seasonYear: 2026,
+    remainingRegularSlots: 3,
+    remainingCombinedSlots: 5,
+    rosterPlayers: sfRoster,
+    irReturnHistory: sfHealth.irReturnHistory
+  });
+  assert.equal(openRanked[0].name, 'Open Window Starter', 'Active 21-day window MUST always rank #1');
+  assert.equal(openRanked[0].irRanking.tier, IR_RANK_TIERS.WINDOW_OPEN);
+  assert.equal(openRanked[1].name, "De'Zhaun Stribling");
+});
+
+await test('IR Return Ranking Hard CBA Guards: 0 slots spares PUP, max-2 returns/player, eliminated postseason cutoff, illegal early week clamped', () => {
+  const entries = [
+    {
+      playerId: 'p_ir_reg',
+      name: 'Regular IR Star',
+      position: 'WR',
+      status: 'Injured Reserve',
+      isSeasonEnding: false,
+      isPracticeWindowOpen: false,
+      placedBeforeWeek: 13,
+      earliestEligibleWeek: 17,
+      projectedReturnWeek: 'Est. Week 17'
+    },
+    {
+      playerId: 'p_pup',
+      name: 'PUP Reserve Back',
+      position: 'RB',
+      status: 'Reserve / PUP',
+      isSeasonEnding: false,
+      isPracticeWindowOpen: false,
+      placedBeforeWeek: 1,
+      earliestEligibleWeek: 5,
+      projectedReturnWeek: 'TBD (21d Window Not Open)'
+    },
+    {
+      playerId: 'p_twice',
+      name: 'Already Returned Twice',
+      position: 'LB',
+      status: 'Injured Reserve',
+      isSeasonEnding: false,
+      isPracticeWindowOpen: false,
+      placedBeforeWeek: 13,
+      earliestEligibleWeek: 17,
+      projectedReturnWeek: 'Est. Week 17'
+    },
+    {
+      playerId: 'p_se',
+      name: 'Season Ending Guard',
+      position: 'G',
+      status: 'Season-Ending IR',
+      isSeasonEnding: true,
+      isPracticeWindowOpen: false,
+      placedBeforeWeek: 2,
+      earliestEligibleWeek: null,
+      projectedReturnWeek: 'Out for Season'
+    }
+  ];
+
+  // 1. Team has 0 remaining IR slots: Regular IR -> 0%, Reserve/PUP still > 0% (exempt under CBA!)
+  const zeroSlotsRanked = rankIrTrackerEntries(entries, {
+    currentWeek: 15,
+    remainingRegularSlots: 0,
+    remainingCombinedSlots: 0,
+    isEliminated: true,
+    irReturnHistory: [
+      { playerId: 'p_twice', player: 'Already Returned Twice', list: 'IR', status: 'activated' },
+      { playerId: 'p_twice', player: 'Already Returned Twice', list: 'IR', status: 'activated' }
+    ]
+  });
+  const byIdZero = new Map(zeroSlotsRanked.map(r => [r.playerId, r]));
+  assert.equal(byIdZero.get('p_ir_reg').irRanking.returnSlotProbabilityPct, 0, '0 team IR slots must zero regular IR return odds');
+  assert.ok(byIdZero.get('p_pup').irRanking.returnSlotProbabilityPct > 0, 'Reserve/PUP does NOT consume IR return slots');
+  assert.equal(byIdZero.get('p_twice').irRanking.tier, IR_RANK_TIERS.SEASON_ENDING, 'CBA max 2 returns/player must lock 3rd return');
+
+  // 2. Eliminated team + player eligible Week 19 (playoffs): clamped to 0%
+  const elimPlayoffTarget = rankIrTrackerEntries(
+    [
+      {
+        playerId: 'p_wk19',
+        name: 'Late IR Starter',
+        position: 'DE',
+        status: 'Injured Reserve',
+        isSeasonEnding: false,
+        placedBeforeWeek: 15,
+        earliestEligibleWeek: 19,
+        projectedReturnWeek: 'Est. Week 19'
+      }
+    ],
+    { currentWeek: 16, remainingRegularSlots: 4, remainingCombinedSlots: 4, isEliminated: true }
+  );
+  assert.equal(elimPlayoffTarget[0].irRanking.returnSlotProbabilityPct, 0, 'Eliminated teams cannot return players in Week 19+');
+
+  // 3. Flash-Lite hallucinating illegal early week (Wk 15 < earliestEligibleWeek 17) or elevating Season-Ending IR is strictly clamped
+  const rogueAi = {
+    playersById: {
+      p_ir_reg: { playerId: 'p_ir_reg', playerName: 'Regular IR Star', windowStage: 'targeting_return', estimatedReturnWeek: 15, returnSlotProbabilityPct: 90, confidence: 0.95, shortRationale: 'Illegal early wk' },
+      p_se: { playerId: 'p_se', playerName: 'Season Ending Guard', windowStage: 'window_imminent', estimatedReturnWeek: 16, returnSlotProbabilityPct: 99, confidence: 0.99, shortRationale: 'Illegal SE override' }
+    }
+  };
+  const clamped = rankIrTrackerEntries(entries, {
+    currentWeek: 15,
+    remainingRegularSlots: 3,
+    remainingCombinedSlots: 5,
+    isEliminated: false,
+    aiOutlook: rogueAi
+  });
+  const byIdClamped = new Map(clamped.map(r => [r.playerId, r]));
+  assert.equal(byIdClamped.get('p_ir_reg').irRanking.expectedReturnWeek, 17, 'estimatedReturnWeek MUST clamp >= earliestEligibleWeek (17)');
+  assert.equal(byIdClamped.get('p_se').irRanking.tier, IR_RANK_TIERS.SEASON_ENDING, 'AI MUST never elevate Season-Ending IR');
+  assert.equal(byIdClamped.get('p_se').irRanking.returnSlotProbabilityPct, 0);
+});
+
+await test('Edge Worker POST /api/ir-return-outlook: Pool 2 Flash-Lite temperature=0.0 + KV cache hit = 0 repeat Gemini calls', async () => {
+  const kvStore = new Map();
+  let geminiFetchCalls = 0;
+  let capturedTemp = null;
+  let capturedPoolModel = '';
+  const origFetch = globalThis.fetch;
+
+  const mockEntries = [
+    {
+      playerId: '4710714',
+      name: "De'Zhaun Stribling",
+      position: 'WR',
+      status: 'Injured Reserve',
+      injuryType: 'Ankle (Surgery)',
+      isSeasonEnding: false,
+      isPracticeWindowOpen: false,
+      placedBeforeWeek: 5,
+      earliestEligibleWeek: 10,
+      beatNote: 'Practice window likely opening next week.'
+    },
+    {
+      playerId: '4686308',
+      name: 'C.J. West',
+      position: 'DT',
+      status: 'Injured Reserve',
+      injuryType: 'Knee - MCL',
+      isSeasonEnding: false,
+      isPracticeWindowOpen: false,
+      placedBeforeWeek: 14,
+      earliestEligibleWeek: 18,
+      beatNote: 'Avoided surgery; targeting Week 18.'
+    }
+  ];
+
+  globalThis.fetch = async (url, init) => {
+    const u = String(url);
+    if (u.includes('generativelanguage.googleapis.com/v1beta/models?')) {
+      return new Response(
+        JSON.stringify({
+          models: [
+            { name: 'models/gemini-4-hydrogen', supportedGenerationMethods: ['generateContent'] },
+            { name: 'models/gemini-3.5-flash-lite', supportedGenerationMethods: ['generateContent'] },
+            { name: 'models/gemini-3.1-flash-lite', supportedGenerationMethods: ['generateContent'] }
+          ]
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } }
+      );
+    }
+    if (u.includes(':generateContent')) {
+      geminiFetchCalls += 1;
+      capturedPoolModel = u;
+      try {
+        const parsedBody = JSON.parse(init?.body || '{}');
+        capturedTemp = parsedBody?.generationConfig?.temperature;
+      } catch {}
+      return new Response(
+        JSON.stringify({
+          candidates: [
+            {
+              content: {
+                parts: [
+                  {
+                    text: JSON.stringify({
+                      players: [
+                        {
+                          playerId: '4710714',
+                          playerName: "De'Zhaun Stribling",
+                          windowStage: 'window_imminent',
+                          estimatedReturnWeek: 17,
+                          returnSlotProbabilityPct: 88,
+                          confidence: 0.9,
+                          shortRationale: 'Practice window likely opening next week'
+                        },
+                        {
+                          playerId: '4686308',
+                          playerName: 'C.J. West',
+                          windowStage: 'targeting_return',
+                          estimatedReturnWeek: 18,
+                          returnSlotProbabilityPct: 75,
+                          confidence: 0.82,
+                          shortRationale: 'Non-surgical MCL; eligible Wk 18'
+                        }
+                      ]
+                    })
+                  }
+                ]
+              }
+            }
+          ]
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } }
+      );
+    }
+    return origFetch(url, init);
+  };
+
+  try {
+    const env = {
+      GEMINI_API_KEY: 'test-free-key-ir',
+      SHARED_CACHE: {
+        async get(k) {
+          return kvStore.has(k) ? kvStore.get(k) : null;
+        },
+        async put(k, v) {
+          kvStore.set(k, v);
+        }
+      },
+      ASSETS: {
+        async fetch() {
+          return new Response(JSON.stringify({ players: [] }), { status: 200 });
+        }
+      }
+    };
+
+    const payload = {
+      teamAbbr: 'SF',
+      currentWeek: 16,
+      remainingRegularSlots: 3,
+      remainingCombinedSlots: 5,
+      isEliminated: false,
+      irEntries: mockEntries
+    };
+
+    const req1 = new Request('https://49ers.joshal.com/api/ir-return-outlook', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Origin: 'https://49ers.joshal.com' },
+      body: JSON.stringify(payload)
+    });
+    const res1 = await workerModule.fetch(req1, env, { waitUntil() {} });
+    assert.equal(res1.status, 200);
+    const body1 = await res1.json();
+    assert.equal(body1.ok, true);
+    assert.equal(body1.fromCache, false);
+    assert.equal(geminiFetchCalls, 1, 'First uncached IR state must make exactly 1 Flash-Lite call');
+    assert.equal(capturedTemp, 0, 'IR outlook MUST use temperature=0.0 for maximum repeatability');
+    assert.ok(/flash-lite/i.test(capturedPoolModel), `Must route to Pool 2 flash-lite, got ${capturedPoolModel}`);
+    assert.equal(body1.outlook.schemaVersion, IR_RETURN_OUTLOOK_SCHEMA_VERSION);
+    assert.equal(body1.outlook.playersById['4710714'].windowStage, 'window_imminent');
+    assert.ok(kvStore.has(`ir_outlook:v${IR_RETURN_OUTLOOK_SCHEMA_VERSION}:SF`), 'Result must persist to KV');
+
+    // Second identical call must hit KV cache with ZERO additional Gemini calls
+    const req2 = new Request('https://49ers.joshal.com/api/ir-return-outlook', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Origin: 'https://49ers.joshal.com' },
+      body: JSON.stringify(payload)
+    });
+    const res2 = await workerModule.fetch(req2, env, { waitUntil() {} });
+    const body2 = await res2.json();
+    assert.equal(body2.ok, true);
+    assert.equal(body2.fromCache, true, 'Repeat request with unchanged IR state must hit KV cache');
+    assert.equal(geminiFetchCalls, 1, 'KV cache hit MUST spend 0 additional Gemini calls');
+  } finally {
+    globalThis.fetch = origFetch;
+  }
+});
+
+await test('All-32-Team IR Ranking Corpus Check: Monotonic tier order, hash determinism & team-scoped isolation', () => {
+  const teamsDir = path.resolve('data/teams');
+  const slugs = fs.readdirSync(teamsDir).filter(d => !d.startsWith('.'));
+  assert.equal(slugs.length, 32);
+
+  for (const slug of slugs) {
+    const h = JSON.parse(fs.readFileSync(path.join(teamsDir, slug, 'health.json'), 'utf8'));
+    const r = JSON.parse(fs.readFileSync(path.join(teamsDir, slug, 'roster.json'), 'utf8'));
+    const ranked = rankIrTrackerEntries(h.irAndReserveTracker || [], {
+      currentWeek: h.week || 14,
+      seasonYear: 2026,
+      remainingRegularSlots: h.remainingRegularSeasonIrDesignations ?? h.remainingIrDesignations ?? 8,
+      remainingCombinedSlots: h.remainingCombinedIrDesignations ?? 10,
+      rosterPlayers: r.players || [],
+      irReturnHistory: h.irReturnHistory || []
+    });
+    let prevTier = -1;
+    let prevKey = -Infinity;
+    for (const item of ranked) {
+      assert.ok(item.irRanking && Number.isFinite(item.irRanking.sortKey), `${slug}: missing irRanking on ${item.name}`);
+      assert.ok(item.irRanking.tier >= prevTier, `${slug}: non-monotonic tier order at ${item.name}`);
+      assert.ok(item.irRanking.sortKey >= prevKey, `${slug}: non-monotonic sortKey at ${item.name}`);
+      prevTier = item.irRanking.tier;
+      prevKey = item.irRanking.sortKey;
+    }
+  }
+
+  // Content hash determinism & team isolation
+  const sampleIr = [{ playerId: '1', name: 'Test Player', status: 'Injured Reserve', earliestEligibleWeek: 10, beatNote: 'Progressing.' }];
+  const hashA = computeIrOutlookInputHash({ teamAbbr: 'SF', currentWeek: 16, remainingRegularSlots: 3, remainingCombinedSlots: 5, irEntries: sampleIr });
+  const hashB = computeIrOutlookInputHash({ teamAbbr: 'SF', currentWeek: 16, remainingRegularSlots: 3, remainingCombinedSlots: 5, irEntries: sampleIr });
+  const hashKc = computeIrOutlookInputHash({ teamAbbr: 'KC', currentWeek: 16, remainingRegularSlots: 3, remainingCombinedSlots: 5, irEntries: sampleIr });
+  const hashChangedNote = computeIrOutlookInputHash({
+    teamAbbr: 'SF',
+    currentWeek: 16,
+    remainingRegularSlots: 3,
+    remainingCombinedSlots: 5,
+    irEntries: [{ ...sampleIr[0], beatNote: 'Practice window opening next week.' }]
+  });
+  assert.equal(hashA, hashB, 'Identical IR inputs must produce identical hash');
+  assert.notEqual(hashA, hashKc, 'IR outlook hashes must be team-scoped');
+  assert.notEqual(hashA, hashChangedNote, 'Changing a beat note must invalidate the IR outlook hash');
+  assert.ok(IR_RETURN_OUTLOOK_RESPONSE_SCHEMA.properties.players, 'Response schema must define players array');
 });
 
 console.log(`\nSemantic Triage QA Results: ${passed} passed, ${failed} failed.`);

@@ -133,6 +133,14 @@ import {
   safeParseFirstJson,
   validateAndNormalizeTriageBatch
 } from '../src/engine/semanticTriageEngine.js';
+import {
+  IR_RETURN_OUTLOOK_RESPONSE_SCHEMA,
+  IR_RETURN_OUTLOOK_SCHEMA_VERSION,
+  buildIrReturnOutlookSystemPrompt,
+  buildIrReturnOutlookUserPrompt,
+  computeIrOutlookInputHash,
+  validateAndNormalizeIrReturnOutlook
+} from '../src/engine/irReturnRankingEngine.js';
 import { buildKeySyncCspHeader } from '../src/services/sharedApiKeyStore.js';
 
 const ALLOWED_SHORTENER_HOST_RE =
@@ -4125,6 +4133,195 @@ export default {
           fromCacheCount,
           classifiedCount,
           modelUsed
+        },
+        200,
+        cors,
+        { 'Cache-Control': 'no-store' }
+      );
+    }
+
+    // 4d. Sporadic Content-Hash-Cached IR Return Outlook (`POST /api/ir-return-outlook`, Pool 2 Flash-Lite, Edge+KV cached)
+    if (request.method === 'POST' && url.pathname === '/api/ir-return-outlook') {
+      const originHdr = String(request.headers.get('Origin') || '').trim();
+      const allowedOrigin =
+        !originHdr ||
+        /^https:\/\/(?:[a-z0-9-]+\.)?joshal\.com$/i.test(originHdr) ||
+        /^https:\/\/[a-z0-9-]+\.pages\.dev$/i.test(originHdr) ||
+        /^http:\/\/(?:localhost|127\.0\.0\.1)(?::\d+)?$/i.test(originHdr);
+      if (!allowedOrigin) {
+        return jsonResp({ ok: false, error: 'Origin not permitted' }, 403, cors);
+      }
+
+      let body = null;
+      try {
+        body = await request.json();
+      } catch {
+        return jsonResp({ ok: false, error: 'Invalid JSON payload' }, 400, cors);
+      }
+
+      const targetAbbr = normalizeAnyTeamAbbr(body?.teamAbbr || '') || team.abbr;
+      const targetTeam = getTeamByAbbr(targetAbbr) || team;
+      const weekNum = Math.max(1, Number(body?.currentWeek || body?.week || 1));
+      const remainingRegularSlots = Number(body?.remainingRegularSlots ?? 8);
+      const remainingCombinedSlots = Number(body?.remainingCombinedSlots ?? remainingRegularSlots + 2);
+      const isEliminated = Boolean(body?.isEliminated);
+      const currentDateIso = String(body?.currentDateIso || new Date().toISOString().slice(0, 10)).slice(0, 16);
+      const irEntries = Array.isArray(body?.irEntries) ? body.irEntries.slice(0, 24) : [];
+      const newsSnippetsByPlayerId =
+        body?.newsSnippetsByPlayerId && typeof body.newsSnippetsByPlayerId === 'object'
+          ? body.newsSnippetsByPlayerId
+          : {};
+      const irReturnHistory = Array.isArray(body?.irReturnHistory) ? body.irReturnHistory.slice(0, 20) : [];
+
+      const inputHash = computeIrOutlookInputHash({
+        teamAbbr: targetTeam.abbr,
+        currentWeek: weekNum,
+        remainingRegularSlots,
+        remainingCombinedSlots,
+        isEliminated,
+        irEntries,
+        newsSnippetsByPlayerId
+      });
+
+      if (!inputHash) {
+        return jsonResp({ ok: true, teamAbbr: targetTeam.abbr, outlook: null, fromCache: true }, 200, cors);
+      }
+
+      const edgeCache = typeof caches !== 'undefined' && caches?.default ? caches.default : null;
+      const edgeCacheReq = new Request(
+        `https://ir-outlook-cache.internal/v${IR_RETURN_OUTLOOK_SCHEMA_VERSION}/${encodeURIComponent(inputHash)}`
+      );
+
+      if (edgeCache) {
+        try {
+          const hit = await edgeCache.match(edgeCacheReq);
+          if (hit) {
+            const cached = await hit.json();
+            if (
+              cached &&
+              cached.inputHash === inputHash &&
+              Number(cached.schemaVersion || 0) >= IR_RETURN_OUTLOOK_SCHEMA_VERSION
+            ) {
+              return jsonResp(
+                { ok: true, teamAbbr: targetTeam.abbr, outlook: cached, fromCache: true },
+                200,
+                cors,
+                { 'Cache-Control': 'no-store' }
+              );
+            }
+          }
+        } catch {}
+      }
+
+      const kvKey = `ir_outlook:v${IR_RETURN_OUTLOOK_SCHEMA_VERSION}:${targetTeam.abbr}`;
+      if (env?.SHARED_CACHE) {
+        try {
+          const rawKv = await env.SHARED_CACHE.get(kvKey);
+          if (rawKv) {
+            const parsedKv = JSON.parse(rawKv);
+            if (
+              parsedKv &&
+              parsedKv.inputHash === inputHash &&
+              Number(parsedKv.schemaVersion || 0) >= IR_RETURN_OUTLOOK_SCHEMA_VERSION
+            ) {
+              if (edgeCache) {
+                const putEdge = edgeCache
+                  .put(
+                    edgeCacheReq,
+                    new Response(JSON.stringify(parsedKv), {
+                      status: 200,
+                      headers: { 'Content-Type': 'application/json', 'Cache-Control': 'public, max-age=21600' }
+                    })
+                  )
+                  .catch(() => {});
+                if (ctx && typeof ctx.waitUntil === 'function') ctx.waitUntil(putEdge);
+              }
+              return jsonResp(
+                { ok: true, teamAbbr: targetTeam.abbr, outlook: parsedKv, fromCache: true },
+                200,
+                cors,
+                { 'Cache-Control': 'no-store' }
+              );
+            }
+          }
+        } catch {}
+      }
+
+      let rosterPlayers = Array.isArray(body?.rosterSummary) ? body.rosterSummary.slice(0, 30) : [];
+      if (rosterPlayers.length === 0 && env?.ASSETS) {
+        try {
+          const rRes = await env.ASSETS.fetch(new Request(`${url.origin}/data/teams/${targetTeam.slug}/roster.json`));
+          if (rRes.ok) {
+            const rJson = await rRes.json();
+            rosterPlayers = Array.isArray(rJson?.players) ? rJson.players : [];
+          }
+        } catch {}
+      }
+
+      const gen = await callGeminiSinglePass(env, {
+        systemPrompt: buildIrReturnOutlookSystemPrompt(),
+        userPrompt: buildIrReturnOutlookUserPrompt({
+          teamAbbr: targetTeam.abbr,
+          teamName: targetTeam.fullName,
+          currentWeek: weekNum,
+          currentDateIso,
+          remainingRegularSlots,
+          remainingCombinedSlots,
+          isEliminated,
+          irEntries,
+          rosterPlayers,
+          irReturnHistory,
+          newsSnippetsByPlayerId
+        }),
+        thinkingLevel: 'NONE',
+        jsonMode: true,
+        responseSchema: IR_RETURN_OUTLOOK_RESPONSE_SCHEMA,
+        useGoogleSearch: false,
+        pool: 'lite',
+        team: targetTeam,
+        maxOutputTokens: 1536,
+        temperature: 0.0
+      });
+
+      let outlook = null;
+      if (gen.ok && gen.rawText) {
+        outlook = validateAndNormalizeIrReturnOutlook(gen.rawText, {
+          teamAbbr: targetTeam.abbr,
+          inputHash,
+          currentWeek: weekNum,
+          irEntries,
+          modelUsed: gen.modelUsed || ''
+        });
+        if (outlook) {
+          if (edgeCache) {
+            const putEdge = edgeCache
+              .put(
+                edgeCacheReq,
+                new Response(JSON.stringify(outlook), {
+                  status: 200,
+                  headers: { 'Content-Type': 'application/json', 'Cache-Control': 'public, max-age=21600' }
+                })
+              )
+              .catch(() => {});
+            if (ctx && typeof ctx.waitUntil === 'function') ctx.waitUntil(putEdge);
+          }
+          if (env?.SHARED_CACHE) {
+            const putKv = env.SHARED_CACHE.put(kvKey, JSON.stringify(outlook), {
+              expirationTtl: 60 * 60 * 72
+            }).catch(() => {});
+            if (ctx && typeof ctx.waitUntil === 'function') ctx.waitUntil(putKv);
+            else await putKv;
+          }
+        }
+      }
+
+      return jsonResp(
+        {
+          ok: true,
+          teamAbbr: targetTeam.abbr,
+          outlook,
+          fromCache: false,
+          modelUsed: gen?.modelUsed || ''
         },
         200,
         cors,

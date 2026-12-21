@@ -12354,6 +12354,15 @@ mark.search-hl {
   line-height: 1.4;
   color: var(--text-muted);
 }
+.ir-return-odds-inline {
+  color: var(--gold-bright);
+  font-weight: 600;
+  white-space: nowrap;
+}
+.ir-return-odds-inline.is-uncertain {
+  color: var(--text-muted);
+  font-weight: 500;
+}
 .ir-returns-list {
   display: flex;
   flex-direction: column;

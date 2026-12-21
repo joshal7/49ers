@@ -112,6 +112,17 @@ import {
   validateAndNormalizeTriageBatch
 } from '../src/engine/semanticTriageEngine.js';
 import {
+  IR_RETURN_OUTLOOK_RESPONSE_SCHEMA,
+  IR_RETURN_OUTLOOK_SCHEMA_VERSION,
+  buildIrReturnOutlookSystemPrompt,
+  buildIrReturnOutlookUserPrompt,
+  computeIrOutlookInputHash,
+  extractRelevantIrNewsSnippets,
+  isSeasonEndingIrEntry,
+  rankIrTrackerEntries,
+  validateAndNormalizeIrReturnOutlook
+} from '../src/engine/irReturnRankingEngine.js';
+import {
   fetchLive2027ConsensusBigBoardAndMocks,
   fetchYouTubeVideoDuration,
   parseRelativePublishedAgoToIso,
@@ -6111,7 +6122,8 @@ async function buildTeamBundle(team, leagueCtx, { geminiApiKey = '', overflowApi
   writeCleanJson(path.join(outDir, 'roster.json'), rosterJson);
   writeCleanJson(path.join(outDir, 'depth-chart.json'), depthChartJson);
   writeCleanJson(path.join(outDir, 'cap.json'), capJson);
-  // Preserve existing 32-team leagueHealthBenchmark until the league-wide sync refreshes it
+  // Preserve existing 32-team leagueHealthBenchmark & carry forward content-hash-matched IR Return Outlook
+  let prevIrReturnOutlook = null;
   try {
     const existingHealthPath = path.join(outDir, 'health.json');
     if (fs.existsSync(existingHealthPath)) {
@@ -6119,8 +6131,86 @@ async function buildTeamBundle(team, leagueCtx, { geminiApiKey = '', overflowApi
       if (existingHealth?.leagueHealthBenchmark && !healthJson.leagueHealthBenchmark) {
         healthJson.leagueHealthBenchmark = existingHealth.leagueHealthBenchmark;
       }
+      if (
+        existingHealth?.irReturnOutlook &&
+        Number(existingHealth.irReturnOutlook.schemaVersion || 0) >= IR_RETURN_OUTLOOK_SCHEMA_VERSION
+      ) {
+        prevIrReturnOutlook = existingHealth.irReturnOutlook;
+      }
     }
   } catch {}
+
+  // Sporadic Content-Hash-Cached Pool 2 Flash-Lite IR Return Outlook + Hybrid IR Card Ranking (all 32 clubs)
+  const isElimForIr =
+    String(playoffPicture?.postseasonStatus?.state || '').toUpperCase() === 'ELIMINATED' ||
+    String(playoffPicture?.postseasonStatus?.state || '').toUpperCase() === 'POSTSEASON_ELIMINATED' ||
+    Number(playoffPicture?.baselineSimulation?.teamOdds?.makePlayoffsPct ?? 100) <= 0;
+  const eligibleIrEntries = (healthJson.irAndReserveTracker || []).filter(e => e && !isSeasonEndingIrEntry(e));
+  const irNewsSnippets = extractRelevantIrNewsSnippets(eligibleIrEntries, tempAppData.news?.rawStream || [], {
+    nowMs: Date.now()
+  });
+  const irOutlookInputHash = computeIrOutlookInputHash({
+    teamAbbr: team.abbr,
+    currentWeek,
+    remainingRegularSlots: healthJson.remainingRegularSeasonIrDesignations,
+    remainingCombinedSlots: healthJson.remainingCombinedIrDesignations,
+    isEliminated: isElimForIr,
+    irEntries: eligibleIrEntries,
+    newsSnippetsByPlayerId: irNewsSnippets
+  });
+  let resolvedIrOutlook = null;
+  if (irOutlookInputHash) {
+    if (prevIrReturnOutlook && prevIrReturnOutlook.inputHash === irOutlookInputHash) {
+      resolvedIrOutlook = prevIrReturnOutlook;
+    } else if (triageApiKey && !process.env.SKIP_PIPELINE_AI) {
+      const irAiCall = await runFlashLiteStructuredJsonCall({
+        apiKey: triageApiKey,
+        systemPrompt: buildIrReturnOutlookSystemPrompt(),
+        userPrompt: buildIrReturnOutlookUserPrompt({
+          teamAbbr: team.abbr,
+          teamName: team.fullName,
+          currentWeek,
+          currentDateIso: nowIso.slice(0, 10),
+          remainingRegularSlots: healthJson.remainingRegularSeasonIrDesignations,
+          remainingCombinedSlots: healthJson.remainingCombinedIrDesignations,
+          isEliminated: isElimForIr,
+          irEntries: eligibleIrEntries,
+          rosterPlayers: players,
+          irReturnHistory: healthJson.irReturnHistory || [],
+          newsSnippetsByPlayerId: irNewsSnippets
+        }),
+        responseSchema: IR_RETURN_OUTLOOK_RESPONSE_SCHEMA,
+        quotaState: leagueCtx.quotaState || null,
+        isPriorityTeam: team.abbr === 'SF',
+        maxOutputTokens: 1536,
+        temperature: 0.0
+      });
+      if (typeof leagueCtx.persistQuotaState === 'function') leagueCtx.persistQuotaState();
+      if (irAiCall.ok && irAiCall.rawText) {
+        resolvedIrOutlook = validateAndNormalizeIrReturnOutlook(irAiCall.rawText, {
+          teamAbbr: team.abbr,
+          inputHash: irOutlookInputHash,
+          currentWeek,
+          irEntries: eligibleIrEntries,
+          modelUsed: irAiCall.modelUsed || ''
+        });
+      }
+    }
+  }
+  if (resolvedIrOutlook) {
+    healthJson.irReturnOutlook = resolvedIrOutlook;
+  }
+  healthJson.irAndReserveTracker = rankIrTrackerEntries(healthJson.irAndReserveTracker || [], {
+    currentWeek,
+    seasonYear,
+    remainingRegularSlots: healthJson.remainingRegularSeasonIrDesignations,
+    remainingCombinedSlots: healthJson.remainingCombinedIrDesignations,
+    isEliminated: isElimForIr,
+    isInPostseason: currentWeek > 18,
+    rosterPlayers: players,
+    irReturnHistory: healthJson.irReturnHistory || [],
+    aiOutlook: resolvedIrOutlook
+  });
 
   writeCleanJson(path.join(outDir, 'health.json'), healthJson);
   writeCleanJson(path.join(outDir, 'news.json'), tempAppData.news);
