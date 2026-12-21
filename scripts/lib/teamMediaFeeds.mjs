@@ -231,6 +231,9 @@ export function buildYouTubeFeedUrl(channelId = '', mode = 'uulf') {
 export const NATIONAL_YOUTUBE_FEEDS = Object.freeze([
   { id: 'nfl_official', channelId: 'UCDVYQ4Zhbm3S2dlz7P1GBDg', name: 'NFL', handle: '@NFL', category: 'highlights', embeddable: false, trustTier: 1, feedMode: 'uulf' },
   { id: 'nfl_films', channelId: 'UCY3NEq2LYrmdoGkevo9BH5A', name: 'NFL Films', handle: '@NFLFilms', category: 'highlights', embeddable: false, trustTier: 1, feedMode: 'uulf' },
+  { id: 'nfl_on_fox', channelId: 'UCvQrivswRDGK0lZ_AcUHp8g', name: 'NFL on FOX', handle: '@NFLonFOX', category: 'highlights', embeddable: true, trustTier: 1, feedMode: 'uulf' },
+  { id: 'nfl_on_cbs', channelId: 'UC7ZUfHFsuQcW7BkTHnXJtqw', name: 'NFL on CBS', handle: '@NFLonCBS', category: 'highlights', embeddable: true, trustTier: 1, feedMode: 'uulf' },
+  { id: 'nfl_network', channelId: 'UC_1H9v258pXiyLDaW0R5exw', name: 'NFL Network', handle: '@NFLNetwork', category: 'highlights', embeddable: true, trustTier: 1, feedMode: 'uulf' },
   { id: 'all_22_films', channelId: 'UC7Dbn36zT6XjfBh9YDLmGIg', name: 'All_22_Films', handle: '@All_22_Films', category: 'film', embeddable: true, trustTier: 2, feedMode: 'uulf' },
   { id: 'jackson_krueger', channelId: 'UC9LrQByjJFCGqUgvylTiVLQ', name: 'Jackson Krueger Sports', handle: '@JacksonKruegerSports', category: 'film', embeddable: true, trustTier: 2, feedMode: 'uulf' },
   { id: 'kurt_warner_studyball', channelId: 'UCI9A2lRNGq52OUWgPtuYbIQ', name: "Kurt Warner's Study Ball", handle: '@kurtwarnerqbc', category: 'film', embeddable: true, trustTier: 1, feedMode: 'uulf' },
@@ -321,6 +324,86 @@ export const NATIONAL_FILM_ANALYTICS_RSS_FEEDS = Object.freeze([
     allowDeepBodyTeamMatch: true,
     strictAnalyticalOnly: true,
     maxAgeDays: 10
+  }
+]);
+
+/**
+ * Shared Stage-1 & Edge `/api/media-wire` National Free High-SNR NFL News, Transactions & Cap RSS Feeds.
+ * Polled ONCE per 10-min window across all 32 teams and strictly gated against betting/fantasy/promo spam.
+ */
+export const NATIONAL_NEWS_ARTICLE_RSS_FEEDS = Object.freeze([
+  {
+    id: 'nbc_pft',
+    name: 'NBC ProFootballTalk',
+    author: 'ProFootballTalk',
+    handle: '@ProFootballTalk',
+    profileUrl: 'https://www.nbcsports.com/nfl/profootballtalk',
+    url: 'https://www.nbcsports.com/nfl/profootballtalk.rss',
+    trustTier: 1,
+    maxAgeDays: 7,
+    includeInStaticStage1: false
+  },
+  {
+    id: 'nfl_trade_rumors',
+    name: 'NFL Trade Rumors',
+    author: 'NFL Trade Rumors',
+    handle: '@nfltrade_rumors',
+    profileUrl: 'https://nfltraderumors.co/',
+    url: 'https://nfltraderumors.co/feed/',
+    trustTier: 2,
+    maxAgeDays: 7,
+    includeInStaticStage1: false
+  },
+  {
+    id: 'yahoo_nfl',
+    name: 'Yahoo Sports NFL',
+    author: 'Yahoo Sports NFL',
+    handle: '@YahooSportsNFL',
+    profileUrl: 'https://sports.yahoo.com/nfl/',
+    url: 'https://sports.yahoo.com/nfl/rss/',
+    trustTier: 1,
+    allowedUrlPathPattern: '/nfl/(?:article|articles)/',
+    blockedUrlPathPattern: '/(?:fantasy|betting|live)/',
+    maxAgeDays: 7,
+    includeInStaticStage1: true
+  },
+  {
+    id: 'fox_sports_nfl',
+    name: 'FOX Sports NFL',
+    author: 'FOX Sports NFL',
+    handle: '@NFLonFOX',
+    profileUrl: 'https://www.foxsports.com/nfl',
+    url: 'https://api.foxsports.com/v2/content/optimized-rss?partnerKey=MB0Wehpmuj2lUhuRhQaafhBjAJqaPU244mlTDK1i&size=30&tags=fs/nfl',
+    trustTier: 1,
+    allowedUrlPathPattern: '/stories/nfl/',
+    blockedUrlPathPattern: '/(?:betting|odds|fantasy)/',
+    maxAgeDays: 7,
+    includeInStaticStage1: true
+  },
+  {
+    id: 'cbs_sports_nfl',
+    name: 'CBS Sports NFL',
+    author: 'CBS Sports NFL',
+    handle: '@NFLonCBS',
+    profileUrl: 'https://www.cbssports.com/nfl/',
+    url: 'https://www.cbssports.com/rss/headlines/nfl/',
+    trustTier: 1,
+    allowedUrlPathPattern: '/nfl/news/',
+    blockedUrlPathPattern: '/(?:betting|prediction|fantasy)/',
+    maxAgeDays: 7,
+    includeInStaticStage1: true
+  },
+  {
+    id: 'overthecap',
+    name: 'OverTheCap',
+    author: 'Jason Fitzgerald (OverTheCap)',
+    handle: '@Jason_OTC',
+    profileUrl: 'https://overthecap.com/',
+    url: 'https://overthecap.com/feed',
+    defaultCategory: 'roster',
+    trustTier: 1,
+    maxAgeDays: 21,
+    includeInStaticStage1: true
   }
 ]);
 

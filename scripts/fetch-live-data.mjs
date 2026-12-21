@@ -80,6 +80,7 @@ import {
 } from './lib/xBeatMediaFetcher.mjs';
 import {
   NATIONAL_FILM_ANALYTICS_RSS_FEEDS,
+  NATIONAL_NEWS_ARTICLE_RSS_FEEDS,
   NATIONAL_YOUTUBE_FEEDS,
   TEAM_CURATED_YOUTUBE_CHANNELS_BY_ABBR,
   buildYouTubeFeedUrl,
@@ -656,6 +657,7 @@ async function loadSharedLeagueContext(seasonYear = 2026, { geminiApiKey = '' } 
     nfltrRssXml,
     nationalYtXmls,
     nationalAnalyticsRssXmls,
+    nationalNewsArticleRssXmls,
     nflverse,
     statsTeamReg,
     statsTeamWeek,
@@ -685,6 +687,11 @@ async function loadSharedLeagueContext(seasonYear = 2026, { geminiApiKey = '' } 
     ),
     Promise.all(
       NATIONAL_FILM_ANALYTICS_RSS_FEEDS.map(spec => fetchTextSafe(spec.url, 9000).catch(() => ''))
+    ),
+    Promise.all(
+      NATIONAL_NEWS_ARTICLE_RSS_FEEDS.filter(s => s.includeInStaticStage1).map(spec =>
+        fetchTextSafe(spec.url, 9000).catch(() => '')
+      )
     ),
     loadSharedNflversePlayerContext(seasonYear),
     fetchCsvGzSafe(
@@ -1026,6 +1033,12 @@ async function loadSharedLeagueContext(seasonYear = 2026, { geminiApiKey = '' } 
     ...spec,
     xml: nationalAnalyticsRssXmls[idx] || ''
   }));
+  const nationalNewsArticleFeeds = NATIONAL_NEWS_ARTICLE_RSS_FEEDS.filter(s => s.includeInStaticStage1).map(
+    (spec, idx) => ({
+      ...spec,
+      xml: nationalNewsArticleRssXmls[idx] || ''
+    })
+  );
 
   // Stage-1 deduplicated embeddability verification for all national film YouTube videos (detects NFL Content ID blocks once for all 32 teams!)
   const nationalFilmVidIds = new Set();
@@ -1170,6 +1183,7 @@ async function loadSharedLeagueContext(seasonYear = 2026, { geminiApiKey = '' } 
     nfltrRssXml,
     youtubeFeeds,
     nationalFilmAnalyticsFeeds,
+    nationalNewsArticleFeeds,
     youtubeEmbeddableById,
     nflverse,
     leagueTradeCtx,
@@ -4218,6 +4232,55 @@ async function buildTeamBundle(team, leagueCtx, { geminiApiKey = '', overflowApi
         authorProfileUrl: aFeed.profileUrl || link,
         trustTier: aFeed.trustTier || 1,
         wireSource: 'national_film_rss'
+      });
+    }
+  }
+
+  // 9e-3b. Stage-1 Shared National Free NFL News & Cap RSS Feeds (Yahoo Sports, FOX Sports, CBS Sports /nfl/news/, OverTheCap)
+  for (const nFeed of leagueCtx.nationalNewsArticleFeeds || []) {
+    if (!nFeed?.xml) continue;
+    const allowPathRe = nFeed.allowedUrlPathPattern ? new RegExp(nFeed.allowedUrlPathPattern, 'i') : null;
+    const blockPathRe = nFeed.blockedUrlPathPattern ? new RegExp(nFeed.blockedUrlPathPattern, 'i') : null;
+    const maxAgeDays = Number(nFeed.maxAgeDays) || 7;
+    for (const m of nFeed.xml.matchAll(/<item\b[\s\S]*?<\/item>/gi)) {
+      const b = m[0];
+      const title = decodeXmlEntities((b.match(/<title[^>]*>([\s\S]*?)<\/title>/i) || [])[1] || '').trim();
+      const rawDesc = decodeXmlEntities((b.match(/<description[^>]*>([\s\S]*?)<\/description>/i) || [])[1] || '')
+        .replace(/<[^>]+>/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim();
+      const link = extractRssCanonicalLink(b, { allowBingUnwrap: false });
+      const pubRaw = extractRssPubDateRaw(b);
+      if (!title || !link || !/^https:\/\//i.test(link)) continue;
+      if (allowPathRe && !allowPathRe.test(link)) continue;
+      if (blockPathRe && blockPathRe.test(link)) continue;
+      if (isCommercialFantasyOrBettingFiller(title, rawDesc, link)) continue;
+      if (isPromotionalAdvertisement({ type: 'article', title, summary: rawDesc, url: link })) continue;
+      const pubMs = parseRssPubDateMs(pubRaw, 0, Date.now());
+      if (!Number.isFinite(pubMs) || Date.now() - pubMs > maxAgeDays * 86_400_000) continue;
+      if (!teamOrStarRe.test(`${title} ${rawDesc.slice(0, 320)}`)) continue;
+      if (isOpposingTeamSubjectLead(`${title} ${rawDesc.slice(0, 220)}`, {}, team)) continue;
+      if (isOpposingTeamOnlyInjuryOrRosterStory({ title, summary: rawDesc }, team)) continue;
+      const img = extractRssHeroImageUrl(b) || '';
+      pushNewsItem({
+        id: `${team.abbr.toLowerCase()}_natrss_${nFeed.id}_${hashShort(link)}`,
+        type: 'article',
+        ...(nFeed.defaultCategory ? { category: nFeed.defaultCategory } : {}),
+        title,
+        summary: rawDesc.slice(0, 240),
+        imageUrl: img,
+        imageAlt: title,
+        publishedAt: new Date(Math.min(Date.now(), pubMs)).toISOString(),
+        url: link,
+        outletId: nFeed.id,
+        outletName: nFeed.name,
+        reporterId: null,
+        reporterName: nFeed.author || nFeed.name,
+        author: nFeed.author || nFeed.name,
+        authorHandle: nFeed.handle || '',
+        authorProfileUrl: nFeed.profileUrl || link,
+        trustTier: nFeed.trustTier || 1,
+        wireSource: 'national_news_rss'
       });
     }
   }

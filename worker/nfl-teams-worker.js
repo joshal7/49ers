@@ -37,6 +37,7 @@ import {
 } from '../src/config/teamRegistry.js';
 import {
   NATIONAL_FILM_ANALYTICS_RSS_FEEDS,
+  NATIONAL_NEWS_ARTICLE_RSS_FEEDS,
   NATIONAL_YOUTUBE_FEEDS,
   TEAM_CURATED_YOUTUBE_CHANNELS_BY_ABBR,
   buildYouTubeFeedUrl,
@@ -1966,6 +1967,245 @@ async function fetchSharedLeagueFilmWireRawPayload() {
   return payload;
 }
 
+const EDGE_NON_NFL_OTHER_SPORT_RE =
+  /\b(nba|mlb|nhl|wnba|ncaa|college\s+basketball|college\s+football|march\s+madness|premier\s+league|champions\s+league|world\s+series|stanley\s+cup|ufc|pga\s+tour|wwe|nascar|formula\s+1|lakers|celtics|knicks|warriors|yankees|dodgers|mets|cubs|red\s+sox)\b/i;
+
+/**
+ * Pure, deterministic filter/parser for `/api/media-wire` across ALL 32 NFL clubs.
+ * Transforms shared national NFL news/cap RSS feeds (Yahoo Sports, FOX Sports, CBS Sports /nfl/news/,
+ * NBC PFT, NFL Trade Rumors, OverTheCap) + national broadcast/official YouTube `UULF` channels
+ * (`@NFL`, `@NFLFilms`, `@NFLonFOX`, `@NFLonCBS`, `@NFLNetwork`) + each club's own Official YouTube
+ * channel into strictly team-scoped, zero-betting, zero-clickbait Articles & Highlights.
+ */
+export function parseAndFilterEdgeMediaWireFeeds({
+  youtubeFeeds = [],
+  rssFeeds = [],
+  team = null,
+  rosterPlayers = [],
+  nowMs = Date.now()
+} = {}) {
+  if (!team || !team.abbr) return [];
+  const SHARED_CITIES = new Set(['new york', 'los angeles']);
+  const allowCity =
+    Boolean(team.city) &&
+    !team.keywordRules?.excludeGenericCity &&
+    !SHARED_CITIES.has(String(team.city).toLowerCase());
+  const escapeRe = s => String(s || '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+  const strictTeamTerms = [
+    team.fullName,
+    team.nickname,
+    ...(team.keywordRules?.requiredNicknames || []),
+    ...(allowCity ? [team.city] : [])
+  ]
+    .filter(Boolean)
+    .map(escapeRe);
+  const starNames = [];
+  const hcName = String(team.coachesSeed?.hc || '').trim();
+  if (hcName.length >= 6) starNames.push(hcName);
+  const sortedRoster = (Array.isArray(rosterPlayers) ? rosterPlayers : [])
+    .filter(p => p && p.name && String(p.name).trim().includes(' '))
+    .sort(
+      (a, b) =>
+        Number(b.capHit2026 || 0) - Number(a.capHit2026 || 0) ||
+        Number(b.primarySnapPct || 0) - Number(a.primarySnapPct || 0)
+    );
+  for (const p of sortedRoster.slice(0, 18)) {
+    const clean = String(p.name).replace(/\s+(?:Jr\.?|Sr\.?|II|III|IV|V)$/i, '').trim();
+    if (clean.length >= 6) starNames.push(clean);
+  }
+  const teamOrStarTerms = [
+    ...strictTeamTerms,
+    ...(team.aliases || []).filter(a => String(a || '').length >= 4).map(escapeRe),
+    ...starNames.map(escapeRe)
+  ];
+  const teamOrStarRe = teamOrStarTerms.length
+    ? new RegExp(`\\b(?:${[...new Set(teamOrStarTerms)].join('|')})\\b`, 'i')
+    : null;
+
+  const items = [];
+  const seenUrls = new Set();
+  const seenVidIds = new Set();
+
+  // 1. Shared National High-SNR NFL News, Transactions & Salary Cap RSS Feeds
+  for (const feed of Array.isArray(rssFeeds) ? rssFeeds : []) {
+    if (!feed?.xml || typeof feed.xml !== 'string') continue;
+    const allowPathRe = feed.allowedUrlPathPattern ? new RegExp(feed.allowedUrlPathPattern, 'i') : null;
+    const blockPathRe = feed.blockedUrlPathPattern ? new RegExp(feed.blockedUrlPathPattern, 'i') : null;
+    const maxAgeDays = Number(feed.maxAgeDays) || 7;
+    for (const m of feed.xml.matchAll(/<item\b[\s\S]*?<\/item>/gi)) {
+      const b = m[0];
+      const title = stripHtmlAndDecodeEntities((b.match(/<title[^>]*>([\s\S]*?)<\/title>/i) || [])[1] || '').trim();
+      const rawDesc = stripHtmlAndDecodeEntities((b.match(/<description[^>]*>([\s\S]*?)<\/description>/i) || [])[1] || '')
+        .replace(/\s+/g, ' ')
+        .trim();
+      const link = extractRssCanonicalLink(b, { allowBingUnwrap: false });
+      const pubRaw = extractRssPubDateRaw(b);
+      if (!title || !link || !link.startsWith('https://')) continue;
+      if (allowPathRe && !allowPathRe.test(link)) continue;
+      if (blockPathRe && blockPathRe.test(link)) continue;
+      const normUrl = link.toLowerCase();
+      if (seenUrls.has(normUrl)) continue;
+      if (isCommercialFantasyOrBettingFiller(title, rawDesc, link)) continue;
+      if (isPromotionalAdvertisement({ type: 'article', title, summary: rawDesc, url: link })) continue;
+      if (isStaleSeasonHeadline(title)) continue;
+      if (EDGE_NON_NFL_OTHER_SPORT_RE.test(`${title} ${rawDesc.slice(0, 180)}`)) continue;
+      const pubMs = parseRssPubDateMs(pubRaw, 0, nowMs);
+      if (!Number.isFinite(pubMs) || nowMs - pubMs > maxAgeDays * 86_400_000) continue;
+
+      if (!teamOrStarRe || !teamOrStarRe.test(`${title} ${rawDesc.slice(0, 320)}`)) continue;
+      if (isOpposingTeamSubjectLead(`${title} ${rawDesc.slice(0, 220)}`, {}, team)) continue;
+      if (isOpposingTeamOnlyInjuryOrRosterStory({ title, summary: rawDesc }, team)) continue;
+
+      const img = extractRssHeroImageUrl(b) || '';
+      seenUrls.add(normUrl);
+      items.push({
+        id: `edge_media_rss_${team.abbr.toLowerCase()}_${feed.id}_${items.length}`,
+        type: 'article',
+        ...(feed.defaultCategory ? { category: feed.defaultCategory } : {}),
+        title,
+        summary: rawDesc.slice(0, 240),
+        imageUrl: img.startsWith('https://') ? img : '',
+        publishedAt: new Date(Math.min(nowMs, pubMs)).toISOString(),
+        url: link,
+        outletId: feed.id,
+        outletName: feed.name,
+        reporterId: null,
+        reporterName: feed.author || feed.name,
+        author: feed.author || feed.name,
+        authorHandle: feed.handle || '',
+        authorProfileUrl: feed.profileUrl || link,
+        trustTier: Number(feed.trustTier) || 1,
+        wireSource: 'edge_media_wire'
+      });
+    }
+  }
+
+  // 2. Official Club YouTube `UULF` + National Official & Broadcast Highlight YouTube `UULF` Feeds
+  for (const ytFeed of Array.isArray(youtubeFeeds) ? youtubeFeeds : []) {
+    if (!ytFeed?.xml || typeof ytFeed.xml !== 'string') continue;
+    const isClubDedicatedChannel = Boolean(ytFeed.isTeamDedicatedChannel);
+    const maxAgeDays = isClubDedicatedChannel ? 14 : 10;
+    for (const m of ytFeed.xml.matchAll(/<entry\b[\s\S]*?<\/entry>/gi)) {
+      const b = m[0];
+      const videoId = (b.match(/<yt:videoId>([^<]+)<\/yt:videoId>/i) || [])[1]?.trim() || '';
+      const title = stripHtmlAndDecodeEntities((b.match(/<title>([\s\S]*?)<\/title>/i) || [])[1] || '').trim();
+      const desc = stripHtmlAndDecodeEntities((b.match(/<media:description>([\s\S]*?)<\/media:description>/i) || [])[1] || '')
+        .replace(/\s+/g, ' ')
+        .trim();
+      const pubRaw = (b.match(/<published>([^<]+)<\/published>/i) || [])[1]?.trim() || '';
+      if (!videoId || !title || seenVidIds.has(videoId)) continue;
+      if (/#shorts\b/i.test(title) || /youtube\.com\/shorts\//i.test(b)) continue;
+      if (isCommercialFantasyOrBettingFiller(title, desc)) continue;
+      if (isStaleSeasonHeadline(title)) continue;
+      if (EDGE_NON_NFL_OTHER_SPORT_RE.test(title)) continue;
+      const pubMs = pubRaw ? Date.parse(pubRaw) : NaN;
+      if (!Number.isFinite(pubMs) || nowMs - pubMs > maxAgeDays * 86_400_000) continue;
+
+      if (!isClubDedicatedChannel) {
+        const isDirectInTitle = Boolean(teamOrStarRe && teamOrStarRe.test(title));
+        const isDirectInDesc = !isDirectInTitle && Boolean(teamOrStarRe && teamOrStarRe.test(desc.slice(0, 260)));
+        if (!isDirectInTitle && !isDirectInDesc) continue;
+        if (!isDirectInTitle && isOpposingTeamSubjectLead(title, {}, team)) continue;
+      }
+
+      const watchUrl = `https://www.youtube.com/watch?v=${encodeURIComponent(videoId)}`;
+      seenVidIds.add(videoId);
+      seenUrls.add(watchUrl.toLowerCase());
+      const creatorName = ytFeed.name || 'YouTube';
+      items.push({
+        id: `edge_media_yt_${team.abbr.toLowerCase()}_${videoId}`,
+        type: 'video',
+        category: 'beat',
+        videoId,
+        embeddable: ytFeed.embeddable !== false,
+        title,
+        summary: desc.slice(0, 220),
+        imageUrl: `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`,
+        publishedAt: new Date(Math.min(nowMs, pubMs)).toISOString(),
+        url: watchUrl,
+        externalVideoUrl: watchUrl,
+        channel: creatorName,
+        outletId: ytFeed.id || 'youtube_highlights',
+        outletName: creatorName,
+        reporterId: ytFeed.id || null,
+        reporterName: creatorName,
+        author: creatorName,
+        authorHandle: ytFeed.handle || '',
+        authorProfileUrl: ytFeed.handle ? `https://www.youtube.com/${ytFeed.handle}` : watchUrl,
+        trustTier: Number(ytFeed.trustTier) || 1,
+        wireSource: 'edge_media_wire'
+      });
+    }
+  }
+
+  return items.sort((a, b) => (Date.parse(b.publishedAt || '') || 0) - (Date.parse(a.publishedAt || '') || 0)).slice(0, 48);
+}
+
+async function fetchSharedLeagueMediaWireRawPayload() {
+  const cache = typeof caches !== 'undefined' ? caches.default : null;
+  const cacheKey = new Request('https://cache.internal/v1/media-wire-upstream-raw', { method: 'GET' });
+  if (cache) {
+    try {
+      const hit = await cache.match(cacheKey);
+      if (hit) {
+        const cached = await hit.json().catch(() => null);
+        if (cached && Array.isArray(cached.youtubeFeeds) && Array.isArray(cached.rssFeeds)) {
+          return cached;
+        }
+      }
+    } catch {}
+  }
+
+  const hlYtSpecs = NATIONAL_YOUTUBE_FEEDS.filter(s => s.category === 'highlights');
+  const rssHeaders = {
+    'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
+    Accept: 'application/rss+xml, application/atom+xml, application/xml, text/xml;q=0.9, */*;q=0.8'
+  };
+
+  const [ytXmls, rssXmls] = await Promise.all([
+    Promise.all(
+      hlYtSpecs.map(async spec => {
+        const primaryUrl = buildYouTubeFeedUrl(spec.channelId, spec.feedMode || 'uulf');
+        let xml = await fetch(primaryUrl, { headers: rssHeaders, signal: AbortSignal.timeout(3500) })
+          .then(r => (r.ok ? r.text() : ''))
+          .catch(() => '');
+        if ((!xml || !/<entry\b/i.test(xml)) && spec.feedMode === 'uulf') {
+          xml = await fetch(buildYouTubeFeedUrl(spec.channelId, 'all'), { headers: rssHeaders, signal: AbortSignal.timeout(3000) })
+            .then(r => (r.ok ? r.text() : ''))
+            .catch(() => '');
+        }
+        return xml || '';
+      })
+    ),
+    Promise.all(
+      NATIONAL_NEWS_ARTICLE_RSS_FEEDS.map(spec =>
+        fetch(spec.url, { headers: rssHeaders, signal: AbortSignal.timeout(3800) })
+          .then(r => (r.ok ? r.text() : ''))
+          .catch(() => '')
+      )
+    )
+  ]);
+
+  const payload = {
+    fetchedAt: new Date().toISOString(),
+    youtubeFeeds: hlYtSpecs.map((spec, i) => ({ ...spec, xml: ytXmls[i] || '' })),
+    rssFeeds: NATIONAL_NEWS_ARTICLE_RSS_FEEDS.map((spec, i) => ({ ...spec, xml: rssXmls[i] || '' }))
+  };
+
+  if (cache && (ytXmls.some(Boolean) || rssXmls.some(Boolean))) {
+    try {
+      await cache.put(
+        cacheKey,
+        new Response(JSON.stringify(payload), {
+          headers: { 'Content-Type': 'application/json', 'Cache-Control': 'public, max-age=600' }
+        })
+      );
+    } catch {}
+  }
+  return payload;
+}
+
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
@@ -3533,6 +3773,80 @@ export default {
             ok: true,
             teamAbbr: team.abbr,
             cacheTtlSec: filmEdgeTtlSec,
+            fetchedAt: new Date().toISOString(),
+            upstreamFetchedAt: leagueRaw.fetchedAt || null,
+            sourceCounts: {
+              youtubeFeeds: combinedYtFeeds.filter(f => Boolean(f.xml)).length,
+              rssFeeds: (leagueRaw.rssFeeds || []).filter(f => Boolean(f.xml)).length
+            },
+            items
+          },
+          200,
+          cors
+        );
+      }, cors);
+    }
+
+    // 4a-3. Dedicated 8-min Edge-Cached All-32-Team Live Highlights & National Articles Wire (`GET /api/media-wire`)
+    //       Shares ONE 10-min league-wide upstream fetch of 6 national free NFL RSS feeds (Yahoo, FOX, CBS /nfl/news/,
+    //       NBC PFT, NFL Trade Rumors, OverTheCap) + 5 national highlight YouTube channels + the club's Official YouTube.
+    if (request.method === 'GET' && url.pathname === '/api/media-wire') {
+      const mediaEdgeTtlSec = 480;
+      return handleCachedEdgeGet(request, team.abbr, mediaEdgeTtlSec, async () => {
+        const teamDataBasePath = `/data/teams/${team.slug}`;
+        const readLocalTeamRoster = async () => {
+          if (!env?.ASSETS) return null;
+          try {
+            const res = await env.ASSETS.fetch(new Request(`${url.origin}${teamDataBasePath}/roster.json`));
+            return res.ok ? await res.json() : null;
+          } catch {
+            return null;
+          }
+        };
+        const clubHighlightYtSpecs = (TEAM_CURATED_YOUTUBE_CHANNELS_BY_ABBR[team.abbr] || [])
+          .filter(c => c && c.category !== 'film' && !c.filterRadioHotTakes)
+          .slice(0, 2);
+        const rssHeaders = {
+          'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
+          Accept: 'application/atom+xml, application/xml, text/xml;q=0.9, */*;q=0.8'
+        };
+        const [leagueRaw, teamRosterJson, clubYtXmls] = await Promise.all([
+          fetchSharedLeagueMediaWireRawPayload(),
+          readLocalTeamRoster(),
+          Promise.all(
+            clubHighlightYtSpecs.map(spec =>
+              fetch(buildYouTubeFeedUrl(spec.id, 'uulf'), { headers: rssHeaders, signal: AbortSignal.timeout(3500) })
+                .then(r => (r.ok ? r.text() : ''))
+                .catch(() => '')
+            )
+          )
+        ]);
+        const combinedYtFeeds = [
+          ...clubHighlightYtSpecs.map((spec, idx) => ({
+            id: `club_yt_${spec.id}`,
+            channelId: spec.id,
+            name: spec.name,
+            handle: spec.handle,
+            category: 'highlights',
+            embeddable: spec.embeddable !== false,
+            trustTier: spec.trustTier || 1,
+            isTeamDedicatedChannel: true,
+            xml: clubYtXmls[idx] || ''
+          })),
+          ...(leagueRaw.youtubeFeeds || [])
+        ];
+        const items = parseAndFilterEdgeMediaWireFeeds({
+          youtubeFeeds: combinedYtFeeds,
+          rssFeeds: leagueRaw.rssFeeds || [],
+          team,
+          rosterPlayers: teamRosterJson?.players || [],
+          nowMs: Date.now()
+        });
+        return jsonResp(
+          {
+            ok: true,
+            teamAbbr: team.abbr,
+            cacheTtlSec: mediaEdgeTtlSec,
             fetchedAt: new Date().toISOString(),
             upstreamFetchedAt: leagueRaw.fetchedAt || null,
             sourceCounts: {

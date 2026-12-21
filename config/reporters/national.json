@@ -181,7 +181,7 @@
       "baseScore": 95,
       "trustTier": 1,
       "xUrl": "https://x.com/Jason_OTC",
-      "bskyHandle": "jasonotc.bsky.social",
+      "bskyHandle": null,
       "defaultEnabled": true
     },
     {
