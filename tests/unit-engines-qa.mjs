@@ -40985,11 +40985,11 @@ await testAsync(
 );
 
 await testAsync(
-  'Film & Trench upgrade (all 32 teams): PFF grades fix, play-by-play noise rejection, snap-count grouping, /api/film-wire filtering, Bluesky film graph & collapsible Trench Snapshot',
+  'Film & Trench upgrade (all 32 teams): PFF grades fix, play-by-play noise rejection, snap-count grouping, /api/film-wire filtering, Bluesky film graph & uncluttered Film view',
   async () => {
     const { parseAndFilterEdgeFilmWireFeeds } = await import('../worker/nfl-teams-worker.js');
     const { LIVE_BLUESKY_NATIONAL_FILM_ACCOUNTS, LIVE_BLUESKY_BEAT_ACCOUNTS } = await import('../src/services/dataService.js');
-    const { renderNewsViewHtml, renderTrenchSnapshotCardHtml } = await import('../src/views/newsView.js');
+    const { renderNewsViewHtml } = await import('../src/views/newsView.js');
     const { NATIONAL_FILM_ANALYTICS_RSS_FEEDS, NATIONAL_YOUTUBE_FEEDS } = await import('../scripts/lib/teamMediaFeeds.mjs');
     const { getTeamByAbbr, setActiveTeamConfig } = await import('../src/config/teamRegistry.js');
 
@@ -41229,11 +41229,11 @@ await testAsync(
     assert.ok(NATIONAL_FILM_ANALYTICS_RSS_FEEDS.some(f => f.id === 'sharp_football'), 'Sharp Football (strictly analytical-gated) must be registered in NATIONAL_FILM_ANALYTICS_RSS_FEEDS');
     assert.ok(NATIONAL_YOUTUBE_FEEDS.some(f => f.id === 'baldys_breakdowns'), "Baldy's Breakdowns YouTube must be registered in NATIONAL_YOUTUBE_FEEDS");
 
-    // 6. Collapsible Trench & Efficiency Snapshot renders cleanly in Film & Trench across SF & DET (and stays hidden in All)
+    // 6. Film & Trench tab stays cleanly feed-first (zero Trench Snapshot card clutter across SF & DET)
     try {
-      for (const [abbr, slug, expectedPlayer] of [
-        ['SF', '49ers', 'Trent Williams'],
-        ['DET', 'lions', 'Penei Sewell']
+      for (const [abbr, slug] of [
+        ['SF', '49ers'],
+        ['DET', 'lions']
       ]) {
         setActiveTeamConfig(abbr);
         const dir = path.join(rootDir, 'data', 'teams', slug);
@@ -41244,18 +41244,8 @@ await testAsync(
           news: JSON.parse(fs.readFileSync(path.join(dir, 'news.json'), 'utf8')),
           reporters: JSON.parse(fs.readFileSync(path.join(dir, 'reporters.json'), 'utf8'))
         };
-        const snapHtml = renderTrenchSnapshotCardHtml(appData);
-        assert.ok(snapHtml.includes('data-trench-snapshot="true"'), `${abbr}: Trench Snapshot card must render`);
-        assert.ok(snapHtml.includes('OL Sack Allow') && snapHtml.includes('DL Sack Rate'), `${abbr}: Trench Snapshot must include OL/DL sack-rate KPIs`);
-        assert.ok(snapHtml.includes(expectedPlayer), `${abbr}: Trench Snapshot OL core must include ${expectedPlayer}`);
-        if (abbr !== 'SF') {
-          assert.ok(!/\b49ers\b|Trent Williams/i.test(snapHtml), `${abbr}: Trench Snapshot must have 0 cross-team 49ers leaks`);
-        }
-
         const filmViewHtml = renderNewsViewHtml({ appData, newsCategoryFilter: 'film', nowMs });
-        assert.ok(filmViewHtml.includes('data-trench-snapshot="true"'), `${abbr}: Film & Trench tab must include collapsible Trench Snapshot`);
-        const allViewHtml = renderNewsViewHtml({ appData, newsCategoryFilter: 'all', nowMs });
-        assert.ok(!allViewHtml.includes('data-trench-snapshot="true"'), `${abbr}: All tab must NOT show Trench Snapshot (keep All uncluttered)`);
+        assert.ok(!filmViewHtml.includes('data-trench-snapshot'), `${abbr}: Film & Trench tab must NOT render removed Trench Snapshot card`);
       }
     } finally {
       setActiveTeamConfig('SF');
