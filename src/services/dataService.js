@@ -53,6 +53,7 @@ import {
 import {
   canonicalPlayoffGameKey,
   runPlayoffMonteCarlo,
+  getRecommendedPlayoffIterations,
   computeCalibratedTeamPowerRating,
   computeLeaguePowerRatings,
   estimateTeamInjurySpreadAdjustments,
@@ -3822,11 +3823,12 @@ function hydrateBundlePostLoad(rawFiles) {
           }
           simInBoot.modelVersion = PLAYOFF_MODEL_VERSION;
         }
+        const bootIters = getRecommendedPlayoffIterations((simInBoot.remainingGames || []).length);
         const freshBootMc = runPlayoffMonteCarlo({
           ...simInBoot,
           targetTeam: simInBoot.targetTeam || bootTeam.abbr,
           conference: simInBoot.conference || bootTeam.conference,
-          iterations: 10000,
+          iterations: bootIters,
           seed: 492026
         });
         if (freshBootMc?.sfOdds) {
@@ -3843,7 +3845,7 @@ function hydrateBundlePostLoad(rawFiles) {
             conference: simInBoot.conference || bootTeam.conference
           },
           null,
-          { currentSim: freshBootMc, iterations: 10000, seed: 492026 }
+          { currentSim: freshBootMc, iterations: freshBootMc?.iterations || bootIters, seed: 492026 }
         ).map(g => ({
           ...g,
           awayLogoUrl: g.awayLogoUrl || buildEspnTeamLogoUrl(g.away),
@@ -10305,7 +10307,7 @@ export function syncPlayoffDerivedViewsAfterResim(
           })),
       {
         currentSim: freshMc,
-        iterations: 10000,
+        iterations: freshMc?.iterations || getRecommendedPlayoffIterations((simIn.remainingGames || []).length),
         seed: 492026,
         fastAdaptive: false,
         preserveOrder: !shouldFullSelect
@@ -11871,7 +11873,7 @@ export async function hydrateLiveEspnOverlay(
           ...simIn,
           targetTeam: activeTeam.abbr,
           conference: activeTeam.conference,
-          iterations: 10000,
+          iterations: getRecommendedPlayoffIterations((simIn.remainingGames || []).length),
           seed: 492026
         });
         if (freshMc?.sfOdds) {
@@ -13874,7 +13876,7 @@ export async function hydrateLiveEspnOverlay(
           ...simInInj,
           targetTeam: activeTeam.abbr,
           conference: activeTeam.conference,
-          iterations: 10000,
+          iterations: getRecommendedPlayoffIterations((simInInj.remainingGames || []).length),
           seed: 492026
         });
         if (reSim?.sfOdds) {

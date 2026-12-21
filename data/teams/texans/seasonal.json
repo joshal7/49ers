@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-21T00:53:20.936Z",
+  "updatedAt": "2026-12-21T01:58:18.619Z",
   "tradeWarRoom": {
     "deadlineIso": "2026-11-10T21:00:00Z",
     "deadlineDisplay": "Tuesday, Nov 10, 2026 • 3:00 PM CT",
@@ -385,12 +385,12 @@
         "url": "https://www.nfl.com/standings/playoff-picture"
       },
       {
-        "label": "Calibrated 10k Monte Carlo (2026.4-hb-srs-mkt-anti)",
+        "label": "Calibrated 10k Monte Carlo (2026.5-hb-srs-mkt-qmc)",
         "url": "https://texans.joshal.com/?tab=season&sub=playoffs"
       }
     ],
     "baselineSimulation": {
-      "iterations": 10000,
+      "iterations": 32768,
       "conference": "AFC",
       "targetTeam": "HOU",
       "teamOdds": {
@@ -477,16 +477,16 @@
           "projectedWins": 14.1,
           "makePlayoffsPct": 100,
           "winDivisionPct": 100,
-          "seed1ByePct": 75.1,
+          "seed1ByePct": 74.9,
           "wildCardPct": 0,
           "isClinchedPlayoffs": true,
           "isClinchedDivision": true,
           "isClinchedSeed1": false,
           "seedDistribution": {
-            "1": 75.1,
-            "2": 19.8,
-            "3": 4.7,
-            "4": 0.5,
+            "1": 74.9,
+            "2": 19.9,
+            "3": 4.6,
+            "4": 0.6,
             "5": 0,
             "6": 0,
             "7": 0
@@ -510,16 +510,16 @@
           "projectedWins": 12,
           "makePlayoffsPct": 100,
           "winDivisionPct": 100,
-          "seed1ByePct": 1.4,
+          "seed1ByePct": 1.5,
           "wildCardPct": 0,
           "isClinchedPlayoffs": true,
           "isClinchedDivision": true,
           "isClinchedSeed1": false,
           "seedDistribution": {
-            "1": 1.4,
-            "2": 26.5,
-            "3": 57.4,
-            "4": 14.7,
+            "1": 1.5,
+            "2": 27.1,
+            "3": 56.8,
+            "4": 14.6,
             "5": 0,
             "6": 0,
             "7": 0
@@ -539,22 +539,22 @@
           "remainingSosRank": 10,
           "qbInjuryEloAdj": 0,
           "nonQbInjuryEloAdj": 3,
-          "projectedWins": 12.6,
+          "projectedWins": 12.7,
           "makePlayoffsPct": 99.9,
-          "winDivisionPct": 77.6,
+          "winDivisionPct": 78,
           "seed1ByePct": 23.5,
-          "wildCardPct": 22.4,
+          "wildCardPct": 22,
           "isClinchedPlayoffs": false,
           "isClinchedDivision": false,
           "isClinchedSeed1": false,
           "seedDistribution": {
             "1": 23.5,
-            "2": 41.6,
-            "3": 6.5,
-            "4": 6.1,
-            "5": 20.5,
+            "2": 41.7,
+            "3": 6.4,
+            "4": 6.4,
+            "5": 20.3,
             "6": 1.6,
-            "7": 0.2
+            "7": 0.1
           },
           "missedPlayoffsPct": 0.1
         },
@@ -571,24 +571,24 @@
           "remainingSosRank": 16,
           "qbInjuryEloAdj": 0,
           "nonQbInjuryEloAdj": -9,
-          "projectedWins": 11.7,
-          "makePlayoffsPct": 99,
-          "winDivisionPct": 22.4,
-          "seed1ByePct": 0,
-          "wildCardPct": 76.6,
+          "projectedWins": 11.6,
+          "makePlayoffsPct": 98.9,
+          "winDivisionPct": 22,
+          "seed1ByePct": 0.1,
+          "wildCardPct": 76.9,
           "isClinchedPlayoffs": false,
           "isClinchedDivision": false,
           "isClinchedSeed1": false,
           "seedDistribution": {
-            "1": 0,
-            "2": 8.4,
-            "3": 9.4,
-            "4": 4.6,
-            "5": 61.5,
-            "6": 10.6,
+            "1": 0.1,
+            "2": 7.8,
+            "3": 9.7,
+            "4": 4.4,
+            "5": 61.1,
+            "6": 11.2,
             "7": 4.5
           },
-          "missedPlayoffsPct": 1
+          "missedPlayoffsPct": 1.1
         },
         {
           "abbr": "CIN",
@@ -605,20 +605,20 @@
           "nonQbInjuryEloAdj": -3,
           "projectedWins": 11.1,
           "makePlayoffsPct": 96.2,
-          "winDivisionPct": 67.9,
+          "winDivisionPct": 67.8,
           "seed1ByePct": 0,
-          "wildCardPct": 28.3,
+          "wildCardPct": 28.4,
           "isClinchedPlayoffs": false,
           "isClinchedDivision": false,
           "isClinchedSeed1": false,
           "seedDistribution": {
             "1": 0,
             "2": 3.5,
-            "3": 17.8,
-            "4": 46.5,
-            "5": 5.1,
-            "6": 13.4,
-            "7": 9.9
+            "3": 18.1,
+            "4": 46.2,
+            "5": 5.4,
+            "6": 13.7,
+            "7": 9.4
           },
           "missedPlayoffsPct": 3.8
         },
@@ -636,10 +636,10 @@
           "qbInjuryEloAdj": 0,
           "nonQbInjuryEloAdj": -12,
           "projectedWins": 10.2,
-          "makePlayoffsPct": 90.2,
-          "winDivisionPct": 18.6,
+          "makePlayoffsPct": 89.9,
+          "winDivisionPct": 18.8,
           "seed1ByePct": 0,
-          "wildCardPct": 71.6,
+          "wildCardPct": 71.1,
           "isClinchedPlayoffs": false,
           "isClinchedDivision": false,
           "isClinchedSeed1": false,
@@ -647,12 +647,12 @@
             "1": 0,
             "2": 0.1,
             "3": 3.7,
-            "4": 14.8,
-            "5": 6.6,
-            "6": 44.1,
-            "7": 21
+            "4": 15,
+            "5": 6.5,
+            "6": 43.1,
+            "7": 21.5
           },
-          "missedPlayoffsPct": 9.8
+          "missedPlayoffsPct": 10.1
         },
         {
           "abbr": "CLE",
@@ -669,23 +669,23 @@
           "nonQbInjuryEloAdj": -3,
           "qbStatusNote": "Deshaun Watson (QB1 Season-Ending IR → Shedeur Sanders)",
           "projectedWins": 9.5,
-          "makePlayoffsPct": 59.4,
-          "winDivisionPct": 13.5,
+          "makePlayoffsPct": 59.6,
+          "winDivisionPct": 13.4,
           "seed1ByePct": 0,
-          "wildCardPct": 45.9,
+          "wildCardPct": 46.2,
           "isClinchedPlayoffs": false,
           "isClinchedDivision": false,
           "isClinchedSeed1": false,
           "seedDistribution": {
             "1": 0,
             "2": 0,
-            "3": 0.7,
+            "3": 0.6,
             "4": 12.8,
-            "5": 1,
+            "5": 1.1,
             "6": 14.9,
-            "7": 30
+            "7": 30.3
           },
-          "missedPlayoffsPct": 40.6
+          "missedPlayoffsPct": 40.4
         },
         {
           "abbr": "NE",
@@ -702,10 +702,10 @@
           "nonQbInjuryEloAdj": -8,
           "qbStatusNote": "Drake Maye (QB1 Q 49%)",
           "projectedWins": 9,
-          "makePlayoffsPct": 55,
+          "makePlayoffsPct": 55.3,
           "winDivisionPct": 0,
           "seed1ByePct": 0,
-          "wildCardPct": 55,
+          "wildCardPct": 55.3,
           "isClinchedPlayoffs": false,
           "isClinchedDivision": false,
           "isClinchedSeed1": false,
@@ -714,11 +714,11 @@
             "2": 0,
             "3": 0,
             "4": 0,
-            "5": 5.4,
-            "6": 15.3,
-            "7": 34.3
+            "5": 5.7,
+            "6": 15.5,
+            "7": 34.1
           },
-          "missedPlayoffsPct": 45
+          "missedPlayoffsPct": 44.7
         },
         {
           "abbr": "LV",
@@ -1074,7 +1074,7 @@
         "target": "#1 AFC Seed (First-Round Bye)",
         "probabilityPct": 0,
         "currentProbPct": 0,
-        "pathSummary": "At 5-9 (3-2 AFC South, 5-6 AFC), Houston Texans project to 6.8 wins (0% #1 AFC seed probability across 10,000 calibrated Hierarchical-Bayes + SRS + QB/injury simulations with 3 games remaining)."
+        "pathSummary": "At 5-9 (3-2 AFC South, 5-6 AFC), Houston Texans project to 6.8 wins (0% #1 AFC seed probability across 32,768 calibrated Hierarchical-Bayes + SRS + QB/injury QMC simulations with 3 games remaining)."
       },
       {
         "target": "AFC South Division Title (Seeds #1–#4)",
@@ -1090,8 +1090,8 @@
       }
     ],
     "simulatorInputs": {
-      "modelVersion": "2026.4-hb-srs-mkt-anti",
-      "lastSimulatedAt": "2026-12-21T00:53:20.936Z",
+      "modelVersion": "2026.5-hb-srs-mkt-qmc",
+      "lastSimulatedAt": "2026-12-21T01:58:18.619Z",
       "targetTeam": "HOU",
       "conference": "AFC",
       "conferenceTeams": [
@@ -4998,9 +4998,9 @@
           "qbStatusNote": "",
           "qbSpreadGame": 0,
           "qbSpreadSeason": 0,
-          "nonQbSpreadGame": -0.778,
+          "nonQbSpreadGame": -0.802,
           "nonQbSpreadSeason": -0.491,
-          "totalGameSpreadAdj": -0.778,
+          "totalGameSpreadAdj": -0.802,
           "totalSeasonSpreadAdj": -0.491
         },
         "HOU": {
@@ -7856,7 +7856,7 @@
           "divGame": false,
           "homeRest": 5,
           "awayRest": 6,
-          "spreadLine": -3.5
+          "spreadLine": -3
         },
         {
           "id": "2026_16_LA_SEA",
@@ -7900,7 +7900,7 @@
           "divGame": false,
           "homeRest": 7,
           "awayRest": 7,
-          "spreadLine": -7
+          "spreadLine": -7.5
         },
         {
           "id": "2026_16_LAC_MIA",
@@ -7977,7 +7977,7 @@
           "divGame": false,
           "homeRest": 6,
           "awayRest": 10,
-          "spreadLine": -2.5
+          "spreadLine": -3
         },
         {
           "id": "2026_16_JAX_DAL",
@@ -8962,6 +8962,28 @@
         "completed": true,
         "shortDetail": "Final"
       },
+      "15_DET_MIN": {
+        "espnGameId": "401873138",
+        "week": 15,
+        "away": "DET",
+        "home": "MIN",
+        "awayScore": 10,
+        "homeScore": 7,
+        "state": "in",
+        "completed": false,
+        "shortDetail": "13:36 - 2nd"
+      },
+      "DET_MIN": {
+        "espnGameId": "401873138",
+        "week": 15,
+        "away": "DET",
+        "home": "MIN",
+        "awayScore": 10,
+        "homeScore": 7,
+        "state": "in",
+        "completed": false,
+        "shortDetail": "13:36 - 2nd"
+      },
       "15_MIA_GB": {
         "espnGameId": "401873133",
         "week": 15,
@@ -9203,28 +9225,6 @@
         "state": "post",
         "completed": true,
         "shortDetail": "Final"
-      },
-      "15_DET_MIN": {
-        "espnGameId": "401873138",
-        "week": 15,
-        "away": "DET",
-        "home": "MIN",
-        "awayScore": 0,
-        "homeScore": 0,
-        "state": "pre",
-        "completed": false,
-        "shortDetail": "12/20 - 8:20 PM EST"
-      },
-      "DET_MIN": {
-        "espnGameId": "401873138",
-        "week": 15,
-        "away": "DET",
-        "home": "MIN",
-        "awayScore": 0,
-        "homeScore": 0,
-        "state": "pre",
-        "completed": false,
-        "shortDetail": "12/20 - 8:20 PM EST"
       },
       "15_SF_LAC": {
         "espnGameId": "401873124",
@@ -9667,8 +9667,8 @@
         "shortDetail": "12/28 - 8:15 PM EST"
       }
     },
-    "lastSimulatedAt": "2026-12-21T00:53:20.936Z",
-    "modelVersion": "2026.4-hb-srs-mkt-anti"
+    "lastSimulatedAt": "2026-12-21T01:58:18.619Z",
+    "modelVersion": "2026.5-hb-srs-mkt-qmc"
   },
   "draftPrep2027": {
     "draftYear": 2027,

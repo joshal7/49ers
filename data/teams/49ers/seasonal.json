@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-21T00:53:20.936Z",
+  "updatedAt": "2026-12-21T01:58:18.619Z",
   "tradeWarRoom": {
     "deadlineIso": "2026-11-10T21:00:00Z",
     "deadlineDisplay": "Tuesday, Nov 10, 2026 • 1:00 PM PT",
@@ -360,12 +360,12 @@
         "url": "https://www.nfl.com/standings/playoff-picture"
       },
       {
-        "label": "Calibrated 10k Monte Carlo (2026.4-hb-srs-mkt-anti)",
+        "label": "Calibrated 10k Monte Carlo (2026.5-hb-srs-mkt-qmc)",
         "url": "https://49ers.joshal.com/?tab=season&sub=playoffs"
       }
     ],
     "baselineSimulation": {
-      "iterations": 10000,
+      "iterations": 32768,
       "conference": "NFC",
       "targetTeam": "SF",
       "teamOdds": {
@@ -385,14 +385,14 @@
         "projectedWins": 15.2,
         "makePlayoffsPct": 100,
         "winDivisionPct": 100,
-        "seed1ByePct": 95.6,
+        "seed1ByePct": 95.9,
         "wildCardPct": 0,
         "isClinchedPlayoffs": true,
         "isClinchedDivision": true,
         "isClinchedSeed1": false,
         "seedDistribution": {
-          "1": 95.6,
-          "2": 4.4,
+          "1": 95.9,
+          "2": 4.1,
           "3": 0,
           "4": 0,
           "5": 0,
@@ -418,14 +418,14 @@
         "projectedWins": 15.2,
         "makePlayoffsPct": 100,
         "winDivisionPct": 100,
-        "seed1ByePct": 95.6,
+        "seed1ByePct": 95.9,
         "wildCardPct": 0,
         "isClinchedPlayoffs": true,
         "isClinchedDivision": true,
         "isClinchedSeed1": false,
         "seedDistribution": {
-          "1": 95.6,
-          "2": 4.4,
+          "1": 95.9,
+          "2": 4.1,
           "3": 0,
           "4": 0,
           "5": 0,
@@ -452,14 +452,14 @@
           "projectedWins": 15.2,
           "makePlayoffsPct": 100,
           "winDivisionPct": 100,
-          "seed1ByePct": 95.6,
+          "seed1ByePct": 95.9,
           "wildCardPct": 0,
           "isClinchedPlayoffs": true,
           "isClinchedDivision": true,
           "isClinchedSeed1": false,
           "seedDistribution": {
-            "1": 95.6,
-            "2": 4.4,
+            "1": 95.9,
+            "2": 4.1,
             "3": 0,
             "4": 0,
             "5": 0,
@@ -493,8 +493,8 @@
           "seedDistribution": {
             "1": 0,
             "2": 0,
-            "3": 40.1,
-            "4": 59.9,
+            "3": 40.3,
+            "4": 59.7,
             "5": 0,
             "6": 0,
             "7": 0
@@ -516,23 +516,23 @@
           "nonQbInjuryEloAdj": -18,
           "qbStatusNote": "Andrew Van Ginkel (LB Season IR)",
           "projectedWins": 12.4,
-          "makePlayoffsPct": 99.5,
-          "winDivisionPct": 42.9,
-          "seed1ByePct": 0.3,
-          "wildCardPct": 56.6,
+          "makePlayoffsPct": 99.4,
+          "winDivisionPct": 42.7,
+          "seed1ByePct": 0.1,
+          "wildCardPct": 56.7,
           "isClinchedPlayoffs": false,
           "isClinchedDivision": false,
           "isClinchedSeed1": false,
           "seedDistribution": {
-            "1": 0.3,
+            "1": 0.1,
             "2": 42.6,
             "3": 0,
             "4": 0,
-            "5": 31.3,
-            "6": 17.9,
-            "7": 7.4
+            "5": 31.9,
+            "6": 17.6,
+            "7": 7.2
           },
-          "missedPlayoffsPct": 0.5
+          "missedPlayoffsPct": 0.6
         },
         {
           "abbr": "CHI",
@@ -549,23 +549,23 @@
           "nonQbInjuryEloAdj": -23,
           "qbStatusNote": "Caleb Williams (QB1 Q 76%); Cole Kmet (TE Season IR), Dayo Odeyingbo (DE IR)",
           "projectedWins": 12.8,
-          "makePlayoffsPct": 98.9,
-          "winDivisionPct": 38.8,
-          "seed1ByePct": 3.3,
-          "wildCardPct": 60.2,
+          "makePlayoffsPct": 99,
+          "winDivisionPct": 39,
+          "seed1ByePct": 3.2,
+          "wildCardPct": 59.9,
           "isClinchedPlayoffs": false,
           "isClinchedDivision": false,
           "isClinchedSeed1": false,
           "seedDistribution": {
-            "1": 3.3,
-            "2": 35.4,
+            "1": 3.2,
+            "2": 35.9,
             "3": 0,
             "4": 0,
-            "5": 37.4,
-            "6": 18.4,
-            "7": 4.3
+            "5": 36.9,
+            "6": 18.6,
+            "7": 4.4
           },
-          "missedPlayoffsPct": 1.1
+          "missedPlayoffsPct": 1
         },
         {
           "abbr": "NYG",
@@ -582,8 +582,8 @@
           "nonQbInjuryEloAdj": -37,
           "qbStatusNote": "Greg Newsome II (CB IR), Francis Mauigoa (OT IR)",
           "projectedWins": 9.9,
-          "makePlayoffsPct": 94.3,
-          "winDivisionPct": 94.3,
+          "makePlayoffsPct": 94.7,
+          "winDivisionPct": 94.7,
           "seed1ByePct": 0,
           "wildCardPct": 0,
           "isClinchedPlayoffs": false,
@@ -592,13 +592,13 @@
           "seedDistribution": {
             "1": 0,
             "2": 0,
-            "3": 58.4,
-            "4": 35.9,
+            "3": 58.5,
+            "4": 36.2,
             "5": 0,
             "6": 0,
             "7": 0
           },
-          "missedPlayoffsPct": 5.7
+          "missedPlayoffsPct": 5.3
         },
         {
           "abbr": "DET",
@@ -615,23 +615,23 @@
           "nonQbInjuryEloAdj": -59,
           "qbStatusNote": "Penei Sewell (OT IR), Aidan Hutchinson (DE Season IR)",
           "projectedWins": 11.9,
-          "makePlayoffsPct": 89.9,
-          "winDivisionPct": 18.4,
+          "makePlayoffsPct": 90.2,
+          "winDivisionPct": 18.2,
           "seed1ByePct": 0.8,
-          "wildCardPct": 71.5,
+          "wildCardPct": 72,
           "isClinchedPlayoffs": false,
           "isClinchedDivision": false,
           "isClinchedSeed1": false,
           "seedDistribution": {
             "1": 0.8,
-            "2": 17.6,
+            "2": 17.4,
             "3": 0,
             "4": 0,
             "5": 24.9,
-            "6": 24.3,
+            "6": 24.9,
             "7": 22.2
           },
-          "missedPlayoffsPct": 10.1
+          "missedPlayoffsPct": 9.8
         },
         {
           "abbr": "SEA",
@@ -648,10 +648,10 @@
           "nonQbInjuryEloAdj": 3,
           "qbStatusNote": "DeMarcus Lawrence (LB Out)",
           "projectedWins": 10.8,
-          "makePlayoffsPct": 71.6,
+          "makePlayoffsPct": 71.2,
           "winDivisionPct": 0,
           "seed1ByePct": 0,
-          "wildCardPct": 71.6,
+          "wildCardPct": 71.2,
           "isClinchedPlayoffs": false,
           "isClinchedDivision": false,
           "isClinchedSeed1": false,
@@ -660,11 +660,11 @@
             "2": 0,
             "3": 0,
             "4": 0,
-            "5": 5.6,
+            "5": 5.5,
             "6": 26,
-            "7": 40
+            "7": 39.8
           },
-          "missedPlayoffsPct": 28.4
+          "missedPlayoffsPct": 28.8
         },
         {
           "abbr": "GB",
@@ -693,9 +693,9 @@
             "2": 0,
             "3": 0,
             "4": 0,
-            "5": 0.3,
-            "6": 7.4,
-            "7": 14.5
+            "5": 0.4,
+            "6": 7.1,
+            "7": 14.8
           },
           "missedPlayoffsPct": 77.7
         },
@@ -747,8 +747,8 @@
           "nonQbInjuryEloAdj": -30,
           "qbStatusNote": "Jayden Daniels (QB1 Q 74%); Terry McLaurin (WR Season IR), Daron Payne (DT Season IR)",
           "projectedWins": 7.6,
-          "makePlayoffsPct": 5.7,
-          "winDivisionPct": 5.7,
+          "makePlayoffsPct": 5.3,
+          "winDivisionPct": 5.3,
           "seed1ByePct": 0,
           "wildCardPct": 0,
           "isClinchedPlayoffs": false,
@@ -757,13 +757,13 @@
           "seedDistribution": {
             "1": 0,
             "2": 0,
-            "3": 1.5,
-            "4": 4.2,
+            "3": 1.2,
+            "4": 4,
             "5": 0,
             "6": 0,
             "7": 0
           },
-          "missedPlayoffsPct": 94.3
+          "missedPlayoffsPct": 94.7
         },
         {
           "abbr": "TB",
@@ -979,30 +979,30 @@
         "rootFor": "MIN",
         "rootSide": "HOME",
         "homeWinProbPct": 61.4,
-        "expectedImpactScore": 1.8,
+        "expectedImpactScore": 2.1,
         "leverageTag": "#1 Bye Race",
         "leverageReason": "Drops NFC top-seed contender DET in the #1 Seed Bye chase",
-        "maxSwingPct": 1.8,
+        "maxSwingPct": 2.2,
         "primaryMetric": "#1 Seed Bye",
-        "primaryDeltaPct": 0.7,
-        "primaryLossDeltaPct": -1.1,
-        "primarySwingPct": 1.8,
-        "seed1WinDeltaPct": 0.7,
+        "primaryDeltaPct": 0.8,
+        "primaryLossDeltaPct": -1.4,
+        "primarySwingPct": 2.2,
+        "seed1WinDeltaPct": 0.8,
         "divWinDeltaPct": 0,
         "berthWinDeltaPct": 0,
-        "seed1LossDeltaPct": -1.1,
+        "seed1LossDeltaPct": -1.4,
         "divLossDeltaPct": 0,
         "berthLossDeltaPct": 0,
         "pickedSide": null,
         "pickedTeam": null,
         "pickedDeltaPct": null,
         "pickedMetric": null,
-        "seed1SwingPct": 1.8,
+        "seed1SwingPct": 2.2,
         "divSwingPct": 0,
         "berthSwingPct": 0,
-        "byeLeveragePct": 1.8,
+        "byeLeveragePct": 2.2,
         "divisionLeveragePct": 0,
-        "totalLeverageScore": 2.2,
+        "totalLeverageScore": 2.6,
         "awayLogoUrl": "https://a.espncdn.com/i/teamlogos/nfl/500/det.png",
         "homeLogoUrl": "https://a.espncdn.com/i/teamlogos/nfl/500/min.png"
       },
@@ -1019,31 +1019,31 @@
         "rootAgainstTeam": "KC",
         "rootFor": "SF",
         "rootSide": "AWAY",
-        "homeWinProbPct": 44.3,
-        "expectedImpactScore": 8.5,
+        "homeWinProbPct": 43.4,
+        "expectedImpactScore": 8,
         "leverageTag": "Direct Control",
         "leverageReason": "SF head-to-head result directly controls NFC West & #1 Seed Bye trajectory",
-        "maxSwingPct": 8.6,
+        "maxSwingPct": 8.1,
         "primaryMetric": "#1 Seed Bye",
-        "primaryDeltaPct": 3.7,
-        "primaryLossDeltaPct": -4.9,
-        "primarySwingPct": 8.6,
-        "seed1WinDeltaPct": 3.7,
+        "primaryDeltaPct": 3.4,
+        "primaryLossDeltaPct": -4.7,
+        "primarySwingPct": 8.1,
+        "seed1WinDeltaPct": 3.4,
         "divWinDeltaPct": 0,
         "berthWinDeltaPct": 0,
-        "seed1LossDeltaPct": -4.9,
+        "seed1LossDeltaPct": -4.7,
         "divLossDeltaPct": 0,
         "berthLossDeltaPct": 0,
         "pickedSide": null,
         "pickedTeam": null,
         "pickedDeltaPct": null,
         "pickedMetric": null,
-        "seed1SwingPct": 8.6,
+        "seed1SwingPct": 8.1,
         "divSwingPct": 0,
         "berthSwingPct": 0,
-        "byeLeveragePct": 8.6,
+        "byeLeveragePct": 8.1,
         "divisionLeveragePct": 0,
-        "totalLeverageScore": 10.3,
+        "totalLeverageScore": 9.7,
         "awayLogoUrl": "https://a.espncdn.com/i/teamlogos/nfl/500/sf.png",
         "homeLogoUrl": "https://a.espncdn.com/i/teamlogos/nfl/500/kc.png"
       },
@@ -1061,30 +1061,30 @@
         "rootFor": "GB",
         "rootSide": "AWAY",
         "homeWinProbPct": 64.2,
-        "expectedImpactScore": 4.5,
+        "expectedImpactScore": 4.3,
         "leverageTag": "#1 Bye Race",
         "leverageReason": "Drops NFC top-seed contender CHI in the #1 Seed Bye chase",
-        "maxSwingPct": 4.7,
+        "maxSwingPct": 4.5,
         "primaryMetric": "#1 Seed Bye",
-        "primaryDeltaPct": 2.9,
-        "primaryLossDeltaPct": -1.8,
-        "primarySwingPct": 4.7,
-        "seed1WinDeltaPct": 2.9,
+        "primaryDeltaPct": 2.8,
+        "primaryLossDeltaPct": -1.7,
+        "primarySwingPct": 4.5,
+        "seed1WinDeltaPct": 2.8,
         "divWinDeltaPct": 0,
         "berthWinDeltaPct": 0,
-        "seed1LossDeltaPct": -1.8,
+        "seed1LossDeltaPct": -1.7,
         "divLossDeltaPct": 0,
         "berthLossDeltaPct": 0,
         "pickedSide": null,
         "pickedTeam": null,
         "pickedDeltaPct": null,
         "pickedMetric": null,
-        "seed1SwingPct": 4.7,
+        "seed1SwingPct": 4.5,
         "divSwingPct": 0,
         "berthSwingPct": 0,
-        "byeLeveragePct": 4.7,
+        "byeLeveragePct": 4.5,
         "divisionLeveragePct": 0,
-        "totalLeverageScore": 5.6,
+        "totalLeverageScore": 5.4,
         "awayLogoUrl": "https://a.espncdn.com/i/teamlogos/nfl/500/gb.png",
         "homeLogoUrl": "https://a.espncdn.com/i/teamlogos/nfl/500/chi.png"
       },
@@ -1134,9 +1134,9 @@
     "seedPathCards": [
       {
         "target": "#1 NFC Seed (First-Round Bye)",
-        "probabilityPct": 95.6,
-        "currentProbPct": 95.6,
-        "pathSummary": "At 13-1 (5-0 NFC West, 9-1 NFC), San Francisco 49ers project to 15.2 wins (95.6% #1 NFC seed probability across 10,000 calibrated Hierarchical-Bayes + SRS + QB/injury simulations with 3 games remaining)."
+        "probabilityPct": 95.9,
+        "currentProbPct": 95.9,
+        "pathSummary": "At 13-1 (5-0 NFC West, 9-1 NFC), San Francisco 49ers project to 15.2 wins (95.9% #1 NFC seed probability across 32,768 calibrated Hierarchical-Bayes + SRS + QB/injury QMC simulations with 3 games remaining)."
       },
       {
         "target": "NFC West Division Title (Seeds #1–#4)",
@@ -1152,8 +1152,8 @@
       }
     ],
     "simulatorInputs": {
-      "modelVersion": "2026.4-hb-srs-mkt-anti",
-      "lastSimulatedAt": "2026-12-21T00:53:20.936Z",
+      "modelVersion": "2026.5-hb-srs-mkt-qmc",
+      "lastSimulatedAt": "2026-12-21T01:58:18.619Z",
       "targetTeam": "SF",
       "conference": "NFC",
       "conferenceTeams": [
@@ -5060,9 +5060,9 @@
           "qbStatusNote": "",
           "qbSpreadGame": 0,
           "qbSpreadSeason": 0,
-          "nonQbSpreadGame": -0.778,
+          "nonQbSpreadGame": -0.802,
           "nonQbSpreadSeason": -0.491,
-          "totalGameSpreadAdj": -0.778,
+          "totalGameSpreadAdj": -0.802,
           "totalSeasonSpreadAdj": -0.491
         },
         "HOU": {
@@ -7918,7 +7918,7 @@
           "divGame": false,
           "homeRest": 5,
           "awayRest": 6,
-          "spreadLine": -3.5
+          "spreadLine": -3
         },
         {
           "id": "2026_16_LA_SEA",
@@ -7962,7 +7962,7 @@
           "divGame": false,
           "homeRest": 7,
           "awayRest": 7,
-          "spreadLine": -7
+          "spreadLine": -7.5
         },
         {
           "id": "2026_16_LAC_MIA",
@@ -8039,7 +8039,7 @@
           "divGame": false,
           "homeRest": 6,
           "awayRest": 10,
-          "spreadLine": -2.5
+          "spreadLine": -3
         },
         {
           "id": "2026_16_JAX_DAL",
@@ -9024,6 +9024,28 @@
         "completed": true,
         "shortDetail": "Final"
       },
+      "15_DET_MIN": {
+        "espnGameId": "401873138",
+        "week": 15,
+        "away": "DET",
+        "home": "MIN",
+        "awayScore": 10,
+        "homeScore": 7,
+        "state": "in",
+        "completed": false,
+        "shortDetail": "13:36 - 2nd"
+      },
+      "DET_MIN": {
+        "espnGameId": "401873138",
+        "week": 15,
+        "away": "DET",
+        "home": "MIN",
+        "awayScore": 10,
+        "homeScore": 7,
+        "state": "in",
+        "completed": false,
+        "shortDetail": "13:36 - 2nd"
+      },
       "15_MIA_GB": {
         "espnGameId": "401873133",
         "week": 15,
@@ -9265,28 +9287,6 @@
         "state": "post",
         "completed": true,
         "shortDetail": "Final"
-      },
-      "15_DET_MIN": {
-        "espnGameId": "401873138",
-        "week": 15,
-        "away": "DET",
-        "home": "MIN",
-        "awayScore": 0,
-        "homeScore": 0,
-        "state": "pre",
-        "completed": false,
-        "shortDetail": "12/20 - 8:20 PM EST"
-      },
-      "DET_MIN": {
-        "espnGameId": "401873138",
-        "week": 15,
-        "away": "DET",
-        "home": "MIN",
-        "awayScore": 0,
-        "homeScore": 0,
-        "state": "pre",
-        "completed": false,
-        "shortDetail": "12/20 - 8:20 PM EST"
       },
       "15_SF_LAC": {
         "espnGameId": "401873124",
@@ -9729,8 +9729,8 @@
         "shortDetail": "12/28 - 8:15 PM EST"
       }
     },
-    "lastSimulatedAt": "2026-12-21T00:53:20.936Z",
-    "modelVersion": "2026.4-hb-srs-mkt-anti"
+    "lastSimulatedAt": "2026-12-21T01:58:18.619Z",
+    "modelVersion": "2026.5-hb-srs-mkt-qmc"
   },
   "draftPrep2027": {
     "draftYear": 2027,

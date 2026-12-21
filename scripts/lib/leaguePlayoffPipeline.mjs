@@ -33,6 +33,7 @@ import {
   deriveTeamSplitsFromCompletedGames,
   estimateTeamInjurySpreadAdjustments,
   extractEspnHomeSpreadLine,
+  getRecommendedPlayoffIterations,
   normalizeEspnClincherCode,
   reconcileAndDedupePlayoffGames,
   runPlayoffMonteCarlo
@@ -693,9 +694,10 @@ export function buildSharedLeaguePlayoffContext({
       completedGames: compGames,
       remainingGames: remGames
     };
+    const simIterations = getRecommendedPlayoffIterations(remGames.length);
     const sim = runPlayoffMonteCarlo({
       ...confSimConfig,
-      iterations: 10000,
+      iterations: simIterations,
       seed: 492026
     });
     if (Array.isArray(sim.allTeamOdds)) {
@@ -706,7 +708,7 @@ export function buildSharedLeaguePlayoffContext({
     }
     conferenceBaselines[conf] = sim;
     conferenceRootingByConf[conf] = computeConferenceRootingLeverageBatch(confSimConfig, {
-      iterations: 10000,
+      iterations: simIterations,
       seed: 492026,
       baselineSim: sim
     });
@@ -786,7 +788,7 @@ export function buildPlayoffPictureForTeam(team, leagueCtx, { sources = null } =
     leagueCtx.conferenceRootingByConf?.[targetConf]?.get(abbr) ||
     computeRootingGuideLeverage(simulatorInputs, null, {
       currentSim: baselineSimulation,
-      iterations: 10000,
+      iterations: baselineSimulation?.iterations || getRecommendedPlayoffIterations((leagueCtx.remainingGames || []).length),
       seed: 492026
     });
   const rootingLeverage = rawRootingLeverage.map(g => ({
@@ -815,12 +817,13 @@ export function buildPlayoffPictureForTeam(team, leagueCtx, { sources = null } =
   const projWins = teamOdds.projectedWins ?? Number(st.wins || 0);
   const pdVal = Number(st.pd ?? st.pointDiff ?? 0);
 
+  const simRunsLabel = Number(confSim?.iterations || getRecommendedPlayoffIterations((leagueCtx.remainingGames || []).length)).toLocaleString('en-US');
   const seedPathCards = [
     {
       target: `#1 ${targetConf} Seed (First-Round Bye)`,
       probabilityPct: seed1Pct,
       currentProbPct: seed1Pct,
-      pathSummary: `At ${st.record || `${st.wins}-${st.losses}`} (${st.divRec || '0-0'} ${teamCfg.division}, ${st.confRec || '0-0'} ${targetConf}), ${teamCfg.fullName} project to ${projWins} wins (${seed1Pct}% #1 ${targetConf} seed probability across 10,000 calibrated Hierarchical-Bayes + SRS + QB/injury simulations with ${teamRemGames} games remaining).`
+      pathSummary: `At ${st.record || `${st.wins}-${st.losses}`} (${st.divRec || '0-0'} ${teamCfg.division}, ${st.confRec || '0-0'} ${targetConf}), ${teamCfg.fullName} project to ${projWins} wins (${seed1Pct}% #1 ${targetConf} seed probability across ${simRunsLabel} calibrated Hierarchical-Bayes + SRS + QB/injury QMC simulations with ${teamRemGames} games remaining).`
     },
     {
       target: `${teamCfg.division} Division Title (Seeds #1–#4)`,

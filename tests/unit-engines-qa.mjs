@@ -30689,7 +30689,7 @@ await testAsync(
           targetTeam: abbr,
           conference: conf,
           forcedWinners: { [rg.gameId]: rg.recommendedWinner },
-          iterations: 10000,
+          iterations: pp.baselineSimulation.iterations,
           seed: 492026
         });
         const pickedOdds = pickedSim.teamOdds;
@@ -41484,12 +41484,13 @@ await testAsync(
     }
 
     // 3. Exact 0.0% Click-to-Delta Self-Consistency for EVERY Rooting Guide game (both sides!) AND multi-pick dynamic updates
+    const baseIters = baseSim.iterations || 32768;
     for (const rg of pp.rootingLeverage) {
       const gid = rg.gameId;
       const sideWin = rg.recommendedWinner;
       const sideLoss = sideWin === 'HOME' ? 'AWAY' : 'HOME';
-      const simWin = runPlayoffMonteCarlo({ ...simIn, targetTeam: 'SF', conference: 'NFC', forcedWinners: { [gid]: sideWin }, iterations: 10000, seed: 492026 });
-      const simLoss = runPlayoffMonteCarlo({ ...simIn, targetTeam: 'SF', conference: 'NFC', forcedWinners: { [gid]: sideLoss }, iterations: 10000, seed: 492026 });
+      const simWin = runPlayoffMonteCarlo({ ...simIn, targetTeam: 'SF', conference: 'NFC', forcedWinners: { [gid]: sideWin }, iterations: baseIters, seed: 492026 });
+      const simLoss = runPlayoffMonteCarlo({ ...simIn, targetTeam: 'SF', conference: 'NFC', forcedWinners: { [gid]: sideLoss }, iterations: baseIters, seed: 492026 });
       const metricKey = rg.primaryMetric === '#1 Seed Bye' ? 'seed1ByePct' : rg.primaryMetric === 'Playoff Berth' ? 'makePlayoffsPct' : 'winDivisionPct';
       const actualWinDelta = Math.round((simWin.teamOdds[metricKey] - baseSim.teamOdds[metricKey]) * 10) / 10;
       const actualLossDelta = Math.round((simLoss.teamOdds[metricKey] - baseSim.teamOdds[metricKey]) * 10) / 10;
@@ -41507,7 +41508,7 @@ await testAsync(
       const pickedRow = evaluateSingleRootingGame(
         { ...simIn, targetTeam: 'SF', conference: 'NFC', forcedWinners: { [gid]: sideWin } },
         rg,
-        { iterations: 10000, seed: 492026, currentSim: simWin, baselineSim: baseSim, fastAdaptive: false }
+        { iterations: baseIters, seed: 492026, currentSim: simWin, baselineSim: baseSim, fastAdaptive: false }
       );
       assert.equal(
         pickedRow.pickedDeltaPct,
@@ -41521,18 +41522,18 @@ await testAsync(
       const g1 = pp.rootingLeverage[0];
       const g2 = pp.rootingLeverage[1];
       const g1Side = g1.recommendedWinner === 'HOME' ? 'AWAY' : 'HOME'; // pick the upset to amplify downstream stakes
-      const sim1 = runPlayoffMonteCarlo({ ...simIn, targetTeam: 'SF', conference: 'NFC', forcedWinners: { [g1.gameId]: g1Side }, iterations: 10000, seed: 492026 });
+      const sim1 = runPlayoffMonteCarlo({ ...simIn, targetTeam: 'SF', conference: 'NFC', forcedWinners: { [g1.gameId]: g1Side }, iterations: baseIters, seed: 492026 });
       const g2Updated = evaluateSingleRootingGame(
         { ...simIn, targetTeam: 'SF', conference: 'NFC', forcedWinners: { [g1.gameId]: g1Side } },
         g2,
-        { iterations: 10000, seed: 492026, currentSim: sim1, baselineSim: baseSim, fastAdaptive: false }
+        { iterations: baseIters, seed: 492026, currentSim: sim1, baselineSim: baseSim, fastAdaptive: false }
       );
       const sim12 = runPlayoffMonteCarlo({
         ...simIn,
         targetTeam: 'SF',
         conference: 'NFC',
         forcedWinners: { [g1.gameId]: g1Side, [g2.gameId]: g2Updated.recommendedWinner },
-        iterations: 10000,
+        iterations: baseIters,
         seed: 492026
       });
       const mKey = g2Updated.primaryMetric === '#1 Seed Bye' ? 'seed1ByePct' : g2Updated.primaryMetric === 'Playoff Berth' ? 'makePlayoffsPct' : 'winDivisionPct';

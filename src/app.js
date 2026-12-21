@@ -20,7 +20,7 @@ import {
   setCurrentNavigationContext
 } from './services/crossTeamLinkService.js';
 
-const RUNNING_APP_ASSET_VERSION = '280';
+const RUNNING_APP_ASSET_VERSION = '281';
 
 const ACTIVE_TEAM =
   typeof window !== 'undefined' && window.location
@@ -64,6 +64,7 @@ import {
 import { simulateCapScenario, formatCompactDollars } from './engine/capSimulator.js';
 import {
   runPlayoffMonteCarlo,
+  getRecommendedPlayoffIterations,
   evaluateSingleRootingGame,
   buildOtherConferenceSimulatorConfig
 } from './engine/playoffMonteCarlo.js';
@@ -1586,7 +1587,7 @@ function getCoherentPlayoffBaseline() {
     targetTeam: ACTIVE_TEAM.abbr,
     conference: ACTIVE_TEAM.conference,
     forcedWinners: {},
-    iterations: 10000,
+    iterations: getRecommendedPlayoffIterations((inputs?.remainingGames || []).length),
     seed: 492026
   });
   setLruCacheEntry(monteCarloResultCache, baseKey, baseRes, 32);
@@ -1610,12 +1611,14 @@ function getMonteCarloResult() {
     setLruCacheEntry(monteCarloResultCache, key, hit, 32);
     return hit;
   }
+  const targetIterations =
+    pp?.baselineSimulation?.iterations || getRecommendedPlayoffIterations((inputs?.remainingGames || []).length);
   const result = runPlayoffMonteCarlo({
     ...inputs,
     targetTeam: ACTIVE_TEAM.abbr,
     conference: ACTIVE_TEAM.conference,
     forcedWinners: overrides,
-    iterations: 10000,
+    iterations: targetIterations,
     seed: 492026
   });
   setLruCacheEntry(monteCarloResultCache, key, result, 32);
@@ -1665,11 +1668,12 @@ function getOtherConferenceMonteCarloPair() {
   const otherCfg = buildOtherConferenceSimulatorConfig(inputs, otherConf);
   if (!otherCfg) return { baseline: null, active: null };
 
+  const otherIterations = getRecommendedPlayoffIterations((otherCfg?.remainingGames || []).length);
   if (!hasWarmBaseline) {
     cachedOtherConfBaselineKey = simFp;
     cachedOtherConfBaselineResult = runPlayoffMonteCarlo({
       ...otherCfg,
-      iterations: 10000,
+      iterations: otherIterations,
       seed: 492026
     });
   }
@@ -1694,7 +1698,7 @@ function getOtherConferenceMonteCarloPair() {
   const activeRes = runPlayoffMonteCarlo({
     ...otherCfg,
     forcedWinners: overrides,
-    iterations: 10000,
+    iterations: cachedOtherConfBaselineResult?.iterations || otherIterations,
     seed: 492026
   });
   setLruCacheEntry(otherConfMcResultCache, key, activeRes, 32);
@@ -1783,15 +1787,20 @@ function getDynamicRootingGuideState(mcSimResult) {
     forcedWinners: { ...overrides }
   };
 
+  const targetIterations =
+    mcSimResult?.iterations ||
+    baselineSim?.iterations ||
+    getRecommendedPlayoffIterations((inputs?.remainingGames || []).length);
+
   // Seed initial working rows synchronously:
-  // - If exactly 1 pick is active, that picked game's exact 10k impact is computed in 0ms from baselineSim vs mcSimResult!
-  // - All remaining games keep their current visible numbers with `_isUpdating: true` while evaluating at exact 10k in non-blocking ticks.
+  // - If exactly 1 pick is active, that picked game's exact impact is computed in 0ms from baselineSim vs mcSimResult!
+  // - All remaining games keep their current visible numbers with `_isUpdating: true` while evaluating at exact parity in non-blocking ticks.
   const queueIndices = [];
   const workingRows = baseRows.map((g, idx) => {
     const gid = String(g.gameId ?? g.id ?? '');
     if (overrideKeys.length === 1 && overrides[gid] && baselineSim && mcSimResult) {
       const exactPicked = evaluateSingleRootingGame(simConfig, g, {
-        iterations: 10000,
+        iterations: targetIterations,
         seed: 492026,
         currentSim: mcSimResult,
         baselineSim,
@@ -1836,7 +1845,7 @@ function getDynamicRootingGuideState(mcSimResult) {
     const rowIdx = queueIndices[qPos++];
     const origRow = baseRows[rowIdx];
     const updatedRow = evaluateSingleRootingGame(simConfig, origRow, {
-      iterations: 10000,
+      iterations: targetIterations,
       seed: 492026,
       currentSim: mcSimResult,
       baselineSim,

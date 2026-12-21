@@ -1,12 +1,12 @@
 {
-  "updatedAt": "2026-12-21T00:53:20.936Z",
+  "updatedAt": "2026-12-21T01:58:18.619Z",
   "seasonYear": 2026,
   "standingsCount": 32,
   "completedLeagueGames": 222,
   "remainingLeagueGames": 50,
   "leagueTradesCount": 22,
   "sellerTradeCandidates": 156,
-  "playoffModelVersion": "2026.4-hb-srs-mkt-anti",
+  "playoffModelVersion": "2026.5-hb-srs-mkt-qmc",
   "syncedTeamsCount": 32,
   "leagueHealthAvgCurrent": 85.4
 }

@@ -23,6 +23,7 @@ import {
   estimateTeamInjurySpreadAdjustments,
   extractEspnHomeSpreadLine,
   extractEspnLiveHomeWinProb,
+  getRecommendedPlayoffIterations,
   reconcileLiveScoreboardIntoPlayoffGames,
   runPlayoffMonteCarlo,
   ELO_PER_SPREAD_POINT,
@@ -419,12 +420,87 @@ test('Market spread extraction, live in-game WP reconciliation, Week 18 locked-s
     `Locked #1 seed SF resting starters in Wk18 must lift unlocked SEA projected wins (${baseW18.teamOdds.projectedWins}) > unlocked-SF baseline (${unlockedW18.teamOdds.projectedWins})`
   );
 
-  // 5. Verify app.js fixes: share-playoff-sim reads teamOdds (not targetSummary), opposite-conf uses 10k + LRU cache
+  // 5. Verify app.js fixes: share-playoff-sim reads teamOdds (not targetSummary), opposite-conf uses adaptive QMC + LRU cache
   const appSrc = fs.readFileSync(path.join(rootDir, 'src', 'app.js'), 'utf8');
   assert.ok(!appSrc.includes('mcRes?.targetSummary'), 'share-playoff-sim must not reference nonexistent targetSummary');
   assert.ok(appSrc.includes('monteCarloResultCache'), 'app.js must use LRU cache for primary Monte Carlo scenarios');
   assert.ok(appSrc.includes('otherConfMcResultCache'), 'app.js must use LRU cache for opposite-conference scenarios');
-  assert.ok(!appSrc.includes('iterations: 2500'), 'Opposite-conference simulation must run at full 10,000 iterations, not 2,500');
+  assert.ok(!appSrc.includes('iterations: 2500'), 'Opposite-conference simulation must not run at downgraded 2,500 iterations');
+});
+
+test('Randomized Sobol QMC + Game-Keyed Sampler: cuts multi-seed variance, eliminates unrelated-game jitter & adapts iteration budget', () => {
+  const seasonal = JSON.parse(fs.readFileSync(path.join(rootDir, 'data', 'teams', '49ers', 'seasonal.json'), 'utf8'));
+  const simIn = seasonal.playoffPicture?.simulatorInputs;
+  assert.ok(simIn);
+
+  // Adaptive power-of-2 Sobol dyadic-net budgets
+  assert.equal(getRecommendedPlayoffIterations(200), 16384, 'Early season (>80 games) must use 16,384 Sobol QMC iterations');
+  assert.equal(getRecommendedPlayoffIterations(50), 32768, 'Stretch run (<=80 games) must use 32,768 Sobol QMC iterations');
+
+  // Bit-for-bit click/unclick repeatability
+  const q1 = runPlayoffMonteCarlo({ ...simIn, iterations: 16384, seed: 492026, sampler: 'qmc' });
+  const q2 = runPlayoffMonteCarlo({ ...simIn, iterations: 16384, seed: 492026, sampler: 'qmc' });
+  assert.deepEqual(q1.teamOdds, q2.teamOdds, 'Sobol QMC must be 100% bit-for-bit deterministic for identical inputs');
+
+  // Variance reduction check vs legacy sequential PRNG across 12 independent seeds on active 10%..90% races
+  const seeds = Array.from({ length: 12 }, (_, i) => 5000 + i * 97);
+  const prngByTeam = new Map();
+  const qmcByTeam = new Map();
+  for (const sd of seeds) {
+    const rPrng = runPlayoffMonteCarlo({ ...simIn, iterations: 8192, seed: sd, sampler: 'prng' });
+    const rQmc = runPlayoffMonteCarlo({ ...simIn, iterations: 8192, seed: sd, sampler: 'qmc' });
+    for (const o of rPrng.allTeamOdds) {
+      if (o.winDivisionPct > 10 && o.winDivisionPct < 90) {
+        if (!prngByTeam.has(o.abbr)) prngByTeam.set(o.abbr, []);
+        prngByTeam.get(o.abbr).push(o.winDivisionPct);
+      }
+    }
+    for (const o of rQmc.allTeamOdds) {
+      if (prngByTeam.has(o.abbr)) {
+        if (!qmcByTeam.has(o.abbr)) qmcByTeam.set(o.abbr, []);
+        qmcByTeam.get(o.abbr).push(o.winDivisionPct);
+      }
+    }
+  }
+  const avgVar = map => {
+    let tot = 0, cnt = 0;
+    for (const arr of map.values()) {
+      if (arr.length < 2) continue;
+      const mean = arr.reduce((a, b) => a + b, 0) / arr.length;
+      tot += arr.reduce((a, x) => a + (x - mean) ** 2, 0) / arr.length;
+      cnt++;
+    }
+    return cnt > 0 ? tot / cnt : 0;
+  };
+  if (prngByTeam.size > 0) {
+    assert.ok(
+      avgVar(qmcByTeam) < avgVar(prngByTeam),
+      `Expected Sobol QMC variance (${avgVar(qmcByTeam).toFixed(4)}) < legacy PRNG variance (${avgVar(prngByTeam).toFixed(4)})`
+    );
+  }
+
+  // Unrelated opposite-conference game completion must not shift NFC odds via PRNG stream misalignment
+  const afcOnly = (simIn.remainingGames || []).find(g => AFC_DIVISIONS[g.home] && AFC_DIVISIONS[g.away]);
+  if (afcOnly) {
+    const simMinusAfc = {
+      ...simIn,
+      completedGames: [...(simIn.completedGames || []), { ...afcOnly, homeScore: 24, awayScore: 17 }],
+      remainingGames: (simIn.remainingGames || []).filter(g => g.id !== afcOnly.id)
+    };
+    const rAfter = runPlayoffMonteCarlo({ ...simMinusAfc, iterations: 16384, seed: 492026, sampler: 'qmc' });
+    let maxJitter = 0;
+    for (const o of q1.allTeamOdds) {
+      const o2 = rAfter.allTeamOdds.find(x => x.abbr === o.abbr);
+      if (!o2) continue;
+      const d = Math.max(
+        Math.abs(o.makePlayoffsPct - o2.makePlayoffsPct),
+        Math.abs(o.winDivisionPct - o2.winDivisionPct),
+        Math.abs(o.seed1ByePct - o2.seed1ByePct)
+      );
+      if (d > maxJitter) maxJitter = d;
+    }
+    assert.ok(maxJitter <= 0.15, `Completing 1 unrelated AFC game must produce <=0.15% NFC jitter under game-keyed QMC (got ${maxJitter}%)`);
+  }
 });
 
 console.log(`\nPlayoff Calibration QA Summary: ${passed} Passed, ${failed} Failed`);
