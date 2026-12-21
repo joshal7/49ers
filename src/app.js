@@ -20,7 +20,7 @@ import {
   setCurrentNavigationContext
 } from './services/crossTeamLinkService.js';
 
-const RUNNING_APP_ASSET_VERSION = '283';
+const RUNNING_APP_ASSET_VERSION = '284';
 
 const ACTIVE_TEAM =
   typeof window !== 'undefined' && window.location
@@ -90,6 +90,7 @@ import {
   hydrateLiveMultiSourceBeatWire,
   LIVE_WIRE_SOURCE_LABELS,
   hydrateLiveEspnOverlay,
+  triggerPendingRootingGuideRefresh,
   hydrateLive49ersPodcasts,
   fetchGamecastForGame,
   fetchLiveSituationFingerprint,
@@ -254,15 +255,19 @@ function clearRecentSearchTerms() {
   } catch {}
 }
 
+let lastMeasuredHeaderHomeMode = null;
 let headerHeightRafId = null;
-function syncTopHeaderHeight() {
+function syncTopHeaderHeight({ force = false } = {}) {
   if (typeof document === 'undefined') return;
+  const isHomeMode = (state?.activeNavTab || 'home') === 'home';
+  if (!force && lastMeasuredHeaderHomeMode === isHomeMode) return;
   const measure = () => {
     headerHeightRafId = null;
     const headerEl = document.querySelector('.top-header');
     if (!headerEl) return;
     const h = Math.ceil(headerEl.getBoundingClientRect().height || 0);
     if (h > 24) {
+      lastMeasuredHeaderHomeMode = (state?.activeNavTab || 'home') === 'home';
       document.documentElement.style.setProperty('--top-header-h', `${h}px`);
     }
   };
@@ -271,6 +276,34 @@ function syncTopHeaderHeight() {
     headerHeightRafId = requestAnimationFrame(measure);
   } else {
     measure();
+  }
+}
+
+function yieldToMainThread() {
+  if (typeof globalThis?.scheduler?.yield === 'function') {
+    return globalThis.scheduler.yield().catch(() => {});
+  }
+  return new Promise(resolve => setTimeout(resolve, 0));
+}
+
+let deferredBootSnapTimerId = null;
+function schedulePersistLiveBootSnapshotIdle(appData) {
+  if (!appData) return;
+  if (deferredBootSnapTimerId) {
+    clearTimeout(deferredBootSnapTimerId);
+    deferredBootSnapTimerId = null;
+  }
+  const run = () => {
+    deferredBootSnapTimerId = null;
+    if (state.appData !== appData) return;
+    try {
+      persistLiveBootSnapshot(appData);
+    } catch {}
+  };
+  if (typeof requestIdleCallback === 'function') {
+    requestIdleCallback(run, { timeout: 1400 });
+  } else {
+    deferredBootSnapTimerId = setTimeout(run, 180);
   }
 }
 
@@ -487,6 +520,7 @@ const state = {
   newsVideoSubFilter: 'all',
   newsSearchQuery: '',
   newsSourceFilter: null,
+  newsVisibleLimit: 36,
   activeVideosSet: new Set(),
   lastWireSyncAt: null,
   isSyncingWire: false,
@@ -863,7 +897,9 @@ function restoreScrollForCurrentTab({ fallbackTop = 0 } = {}) {
   const saved = Number(state.tabScrollPositions[key]);
   const targetY = Number.isFinite(saved) && saved >= 0 ? saved : fallbackTop;
   requestAnimationFrame(() => {
-    window.scrollTo({ top: targetY, behavior: 'instant' });
+    if (Math.abs((window.scrollY || 0) - targetY) >= 1) {
+      window.scrollTo({ top: targetY, behavior: 'instant' });
+    }
   });
 }
 
@@ -2420,6 +2456,50 @@ function applyDeepLinkRouteToState(route, { openPlayerSheet = false } = {}) {
   return applied;
 }
 
+let filteredRawStreamMemo = { sig: '', rawRef: null, items: [] };
+function getFilteredNewsRawStream(reportersMap) {
+  const raw = state.appData?.news?.rawStream || [];
+  const p = state.prefs || {};
+  const disRep = Array.isArray(p.disabledReporterIds) ? p.disabledReporterIds.join(',') : '';
+  const disOut = Array.isArray(p.disabledOutlets) ? p.disabledOutlets.join(',') : '';
+  const firstId = raw[0]?.id || raw[0]?.url || '';
+  const lastId = raw.length > 0 ? raw[raw.length - 1]?.id || raw[raw.length - 1]?.url || '' : '';
+  const sig = `${raw.length}|${firstId}|${lastId}|${p.hideFluff ? 1 : 0}|${disRep}|${disOut}|${reportersMap ? reportersMap.size : 0}`;
+  if (filteredRawStreamMemo.sig === sig && filteredRawStreamMemo.rawRef === raw) {
+    return filteredRawStreamMemo.items;
+  }
+  const filtered = filterNewsByUserPrefs(raw, reportersMap, p);
+  filteredRawStreamMemo = { sig, rawRef: raw, items: filtered };
+  return filtered;
+}
+
+let newsLoadMoreObserver = null;
+function bindNewsLoadMoreObserver(mainEl) {
+  if (newsLoadMoreObserver) {
+    try {
+      newsLoadMoreObserver.disconnect();
+    } catch {}
+    newsLoadMoreObserver = null;
+  }
+  if (!mainEl || state.activeNavTab !== 'news' || typeof IntersectionObserver !== 'function') return;
+  const loadMoreBtn = mainEl.querySelector('[data-action="load-more-news"]');
+  if (!loadMoreBtn) return;
+  newsLoadMoreObserver = new IntersectionObserver(
+    entries => {
+      if (!entries.some(e => e.isIntersecting)) return;
+      if (state.activeNavTab !== 'news') return;
+      if (newsLoadMoreObserver) {
+        newsLoadMoreObserver.disconnect();
+        newsLoadMoreObserver = null;
+      }
+      state.newsVisibleLimit = Math.min(120, Math.max(36, Number(state.newsVisibleLimit) || 36) + 36);
+      requestBackgroundRender({ main: true });
+    },
+    { rootMargin: '600px 0px' }
+  );
+  newsLoadMoreObserver.observe(loadMoreBtn);
+}
+
 function renderMain({ isBackground = false, forceNewsApply = false, preserveScrollAnchor = false } = {}) {
   if (!state.appData) return;
   const mainEl = document.getElementById('mainView');
@@ -2479,11 +2559,7 @@ function renderMain({ isBackground = false, forceNewsApply = false, preserveScro
 
   let nextMainHtml = null;
   if (tab === 'home') {
-    const filteredRawItems = filterNewsByUserPrefs(
-      state.appData.news?.rawStream || [],
-      reportersMap,
-      state.prefs
-    );
+    const filteredRawItems = getFilteredNewsRawStream(reportersMap);
     const homeSimCapResult = simulateCapScenario(
       state.appData.cap,
       getCapMovesForYear(primaryCapYear),
@@ -2505,11 +2581,7 @@ function renderMain({ isBackground = false, forceNewsApply = false, preserveScro
       audioState: state.audioState
     });
   } else if (tab === 'news') {
-    const filteredRawItems = filterNewsByUserPrefs(
-      state.appData.news?.rawStream || [],
-      reportersMap,
-      state.prefs
-    );
+    const filteredRawItems = getFilteredNewsRawStream(reportersMap);
     nextMainHtml = renderNewsViewHtml({
       appData: state.appData,
       newsCategoryFilter: state.newsCategoryFilter,
@@ -2518,6 +2590,7 @@ function renderMain({ isBackground = false, forceNewsApply = false, preserveScro
       newsVideoSubFilter: state.newsVideoSubFilter,
       newsSearchQuery: state.newsSearchQuery,
       newsSourceFilter: state.newsSourceFilter,
+      newsVisibleLimit: state.newsVisibleLimit,
       filteredRawItems,
       reportersById: reportersMap,
       activeVideosSet: state.activeVideosSet,
@@ -2553,6 +2626,10 @@ function renderMain({ isBackground = false, forceNewsApply = false, preserveScro
       userCapMoves: activeYearMoves
     });
   } else if (tab === 'season') {
+    if (state.seasonSubTab === 'playoffs' && state.appData?.seasonal?.playoffPicture?._pendingRootingRefreshFn) {
+      const cb = state.appData.seasonal.playoffPicture._pendingRootingRefreshOnReady;
+      triggerPendingRootingGuideRefresh(state.appData, cb);
+    }
     const mcSimResult =
       state.seasonSubTab === 'playoffs' || state.seasonSubTab === 'schedule' || state.seasonSubTab === 'gamecast'
         ? getMonteCarloResult()
@@ -2799,6 +2876,7 @@ function renderMain({ isBackground = false, forceNewsApply = false, preserveScro
   }
 
   bindAllMountedInlineVideos();
+  bindNewsLoadMoreObserver(mainEl);
   // Anchor right-aligned weekly scroll tables (e.g. Weekly Snap Matrix W1..latest) to most recent week
   // on initial/explicit view renders, without overriding a user's horizontal scroll during background updates
   const rightAnchored = document.querySelectorAll('#mainView [data-scroll-anchor="right"]');
@@ -5098,7 +5176,7 @@ function bindEvents() {
   syncVisualViewportVars();
   const topHeaderEl = document.querySelector('.top-header');
   if (topHeaderEl && typeof ResizeObserver === 'function') {
-    const headerRo = new ResizeObserver(() => syncTopHeaderHeight());
+    const headerRo = new ResizeObserver(() => syncTopHeaderHeight({ force: true }));
     headerRo.observe(topHeaderEl);
   }
   if (window.visualViewport) {
@@ -5109,7 +5187,7 @@ function bindEvents() {
     'orientationchange',
     () =>
       setTimeout(() => {
-        syncTopHeaderHeight();
+        syncTopHeaderHeight({ force: true });
         syncVisualViewportVars();
         reanchorBottomFixedChrome(true);
       }, 120),
@@ -5118,7 +5196,7 @@ function bindEvents() {
   window.addEventListener(
     'pageshow',
     () => {
-      syncTopHeaderHeight();
+      syncTopHeaderHeight({ force: true });
       syncVisualViewportVars();
       reanchorBottomFixedChrome(true);
     },
@@ -5127,7 +5205,7 @@ function bindEvents() {
   document.addEventListener('visibilitychange', () => {
     if (!document.hidden) {
       setTimeout(() => {
-        syncTopHeaderHeight();
+        syncTopHeaderHeight({ force: true });
         syncVisualViewportVars();
         reanchorBottomFixedChrome(true);
       }, 80);
@@ -5975,6 +6053,7 @@ function bindEvents() {
         const reqCat = btn.getAttribute('data-category') || 'all';
         state.newsCategoryFilter = VALID_NEWS_CATEGORIES.has(reqCat) ? reqCat : 'all';
         state.newsTopicFilter = 'all';
+        state.newsVisibleLimit = 36;
         state.activeVideosSet.clear();
         renderMain();
         break;
@@ -5983,9 +6062,16 @@ function bindEvents() {
       case 'set-news-sort': {
         const nextSort = normalizeNewsSortMode(btn.getAttribute('data-sort-mode') || 'top');
         state.newsSortMode = nextSort;
+        state.newsVisibleLimit = 36;
         state.prefs.newsSortMode = nextSort;
         saveUserPrefs(state.prefs);
         renderMain();
+        break;
+      }
+
+      case 'load-more-news': {
+        state.newsVisibleLimit = Math.min(120, Math.max(36, Number(state.newsVisibleLimit) || 36) + 36);
+        renderMain({ preserveScrollAnchor: true });
         break;
       }
 
@@ -8484,62 +8570,59 @@ async function refreshLiveFeedsInBackground(forceFull = false, { forceFresh = fa
     const upstreamAnchorIso =
       state.appData.meta?._upstreamUpdatedAt || state.appData.meta?.updatedAt || '';
 
-    const triggerQuietPaint = () => {
+    const triggerQuietPaint = ({ affectedTabs = null } = {}) => {
       renderHeader();
+      syncNavUnreadBadge();
+      if (
+        Array.isArray(affectedTabs) &&
+        !affectedTabs.includes(state.activeNavTab) &&
+        !state.sheetMode
+      ) {
+        return;
+      }
       const curTag = document.activeElement?.tagName;
       const curTyping = curTag === 'INPUT' || curTag === 'TEXTAREA';
       if (!curTyping && !hasActivelyPlayingInlineMedia() && !state.jobStatus?.active) {
         requestBackgroundRender({
-          main: true,
+          main: !Array.isArray(affectedTabs) || affectedTabs.includes(state.activeNavTab),
           sheet: Boolean(state.sheetMode),
           preserveSheetScroll: true
         });
       }
     };
 
-    // Wave 1 (Parallel Fast Core): Kick off ESPN live scores/health/opponent-health, Live Stats/Power Rankings,
-    // upstream JSON freshness check, and podcasts SIMULTANEOUSLY instead of serially blocking health/scores
-    // behind 6 slow podcast RSS feeds, GitHub Raw checks, and 7 news wire channels!
+    // Wave 1A (Fast Lightweight Core): Fetch ESPN live scores/health/opponent-health & upstream `meta.json`
+    // FIRST so Wave 1A finishes fast without contending against 60+ Bluesky/ESPN-player/podcast sockets!
     const bgGameCtx = resolveGameNewsContext(state.appData, Date.now());
-    const espnPromise = hydrateLiveEspnOverlay(state.appData, {
+    const espnAppDataRef = state.appData;
+    const espnPromise = hydrateLiveEspnOverlay(espnAppDataRef, {
       skipPostReconcile: false,
-      forceOfficialRefresh: Boolean(forceFull || forceFresh)
+      forceOfficialRefresh: Boolean(forceFull || forceFresh),
+      deferRootingGuideRefresh: true,
+      onRootingGuideReady: () => {
+        if (state.appData !== espnAppDataRef) return;
+        invalidateMonteCarloCaches();
+        schedulePersistLiveBootSnapshotIdle(state.appData);
+        if (state.activeNavTab === 'season' && state.seasonSubTab === 'playoffs') {
+          triggerQuietPaint({ affectedTabs: ['season'] });
+        }
+      }
     }).catch(() => false);
     const upstreamPromise = (forceFull
       ? loadAll49ersData()
       : fetchFresherUpstreamData(upstreamAnchorIso)
     ).catch(() => null);
-    const podsPromise = hydrateLive49ersPodcasts(state.appData).catch(() => false);
-    const wirePromise = hydrateLiveMultiSourceBeatWire(state.appData, {
-      isGameLive: is49ersGameLiveWindow(state.appData) || Boolean(bgGameCtx.postGameImmediate),
-      workerBaseUrl: state.prefs?.workerBaseUrl || '',
-      bypassCooldowns: Boolean(forceFull || forceFresh)
-    }).catch(() => ({ totalAdded: 0, gameDayChanged: false, bySource: null }));
 
-    const liveStatsAppDataRef = state.appData;
-    const statsPromise = hydrateLiveStatsAndRankingsOverlay(liveStatsAppDataRef, {
-      force: Boolean(forceFull),
-      workerBaseUrl: state.prefs?.workerBaseUrl || '',
-      standingsByAbbr: liveStatsAppDataRef?._liveStandingsMap || null,
-      prefs: state.prefs
-    })
-      .then(statsRes => {
-        if (!statsRes?.changed || state.appData !== liveStatsAppDataRef) return;
-        invalidateMonteCarloCaches();
-        persistLiveBootSnapshot(state.appData);
-        triggerQuietPaint();
-      })
-      .catch(() => {});
-
-    // Flush Wave 1A (Health, Opponent Health, Matchup, Records, Playoffs) IMMEDIATELY (~0.8-1.5s)
-    // without waiting 4-8s for podcasts, GitHub Raw, or all 7 beat wire channels!
+    // Flush Wave 1A (Health, Opponent Health, Matchup, Records, Playoffs) IMMEDIATELY (~0.6-1.2s)
+    // and yield to main thread before starting heavy Wave 2 multi-channel wire/podcast/stats hydration!
     const espnMutated = await espnPromise;
     lastEspnOverlayPollMs = Date.now();
     if (espnMutated) {
+      await yieldToMainThread();
       syncHealthDeltaSnapshots(state.appData);
       pruneStalePlayoffOverrides(state.appData);
       invalidateMonteCarloCaches();
-      persistLiveBootSnapshot(state.appData);
+      schedulePersistLiveBootSnapshotIdle(state.appData);
       state.seasonState = evaluateSeasonState({
         now: new Date(),
         calendar: state.appData.meta?.calendar,
@@ -8561,7 +8644,31 @@ async function refreshLiveFeedsInBackground(forceFull = false, { forceFresh = fa
       }
     }
 
-    // Wave 2: Settle upstream check, podcasts, and 7-channel beat wire
+    // Wave 2 (Staggered after Wave 1A): Kick off 7-channel beat wire, podcasts, and live stats/power rankings
+    // after yielding to the browser so initial taps on Game & Season / News / Roster ALWAYS land instantly!
+    await yieldToMainThread();
+    const podsPromise = hydrateLive49ersPodcasts(state.appData).catch(() => false);
+    const wirePromise = hydrateLiveMultiSourceBeatWire(state.appData, {
+      isGameLive: is49ersGameLiveWindow(state.appData) || Boolean(bgGameCtx.postGameImmediate),
+      workerBaseUrl: state.prefs?.workerBaseUrl || '',
+      bypassCooldowns: Boolean(forceFull || forceFresh)
+    }).catch(() => ({ totalAdded: 0, gameDayChanged: false, bySource: null }));
+
+    const liveStatsAppDataRef = state.appData;
+    const statsPromise = hydrateLiveStatsAndRankingsOverlay(liveStatsAppDataRef, {
+      force: Boolean(forceFull),
+      workerBaseUrl: state.prefs?.workerBaseUrl || '',
+      standingsByAbbr: liveStatsAppDataRef?._liveStandingsMap || null,
+      prefs: state.prefs
+    })
+      .then(statsRes => {
+        if (!statsRes?.changed || state.appData !== liveStatsAppDataRef) return;
+        invalidateMonteCarloCaches();
+        schedulePersistLiveBootSnapshotIdle(state.appData);
+        triggerQuietPaint({ affectedTabs: ['home', 'season'] });
+      })
+      .catch(() => {});
+
     const [fresherBundle, podsMutated, wireResult] = await Promise.all([
       upstreamPromise,
       podsPromise,
@@ -8569,6 +8676,7 @@ async function refreshLiveFeedsInBackground(forceFull = false, { forceFresh = fa
     ]);
 
     if (fresherBundle) {
+      await yieldToMainThread();
       state.appData = mergeRuntimeStateIntoUpstreamBundle(state.appData, fresherBundle);
       hydrateCachedDailyMatchupIntel(state.appData);
       hydrateCachedDailyTopNewsBrief(state.appData);
@@ -8587,13 +8695,15 @@ async function refreshLiveFeedsInBackground(forceFull = false, { forceFresh = fa
     state.lastWireSyncAt = new Date().toISOString();
     lastWirePollMs = Date.now();
     state.appData._awaitingInitialLiveWireSync = false;
+    await yieldToMainThread();
     syncHealthDeltaSnapshots(state.appData);
     if (espnMutated || addedLivePosts > 0 || hasNewUpstreamData || gameDayChanged) {
-      persistLiveBootSnapshot(state.appData);
+      schedulePersistLiveBootSnapshotIdle(state.appData);
     }
 
     const briefHydratedChanged = hydrateCachedDailyTopNewsBrief(state.appData);
-    if (addedLivePosts > 0 || podsMutated || briefHydratedChanged || gameDayChanged) {
+    const anyWave2Delta = addedLivePosts > 0 || podsMutated || briefHydratedChanged || gameDayChanged;
+    if (anyWave2Delta) {
       hasNewUpstreamData = true;
     }
 
@@ -8604,7 +8714,22 @@ async function refreshLiveFeedsInBackground(forceFull = false, { forceFresh = fa
     });
 
     if (hasNewUpstreamData) {
-      triggerQuietPaint();
+      // Avoid interrupting unrelated tabs (e.g. Game & Season / Roster & Cap) when only news or podcasts updated
+      let affectedTabs = null;
+      if (!fresherBundle && !gameDayChanged) {
+        const tabSet = new Set();
+        if (addedLivePosts > 0 || briefHydratedChanged) {
+          tabSet.add('home');
+          tabSet.add('news');
+          if (state.seasonSubTab === 'health' || state.seasonSubTab === 'matchup') tabSet.add('season');
+        }
+        if (podsMutated) {
+          tabSet.add('home');
+          tabSet.add('audio');
+        }
+        if (tabSet.size > 0) affectedTabs = [...tabSet];
+      }
+      triggerQuietPaint({ affectedTabs });
     } else {
       renderHeader();
     }
@@ -9038,6 +9163,9 @@ async function bootOrRecoverAppData({ manual = false } = {}) {
 
     captureDeltaSnapshotsOnBoot(state.appData);
     pruneStalePlayoffOverrides(state.appData);
+    // Yield one macrotask right before initial renderMain() so any early tap on Game & Season / News / Roster
+    // updates `state.activeNavTab` BEFORE we render Home (rendering the user's chosen tab on the very first paint!).
+    await yieldToMainThread();
     renderNavTabs();
     renderHeader();
     renderMain();
@@ -9058,10 +9186,21 @@ async function bootOrRecoverAppData({ manual = false } = {}) {
       });
 
       // Real-time delta hydration (fresher GitHub Raw commits + live ESPN/Bluesky beat wire + 6 podcasts)
-      // Tracked in `initialLiveHydrationPromise` so Daily Brief & Matchup Intel never synthesize on stale pre-game snapshots
-      initialLiveHydrationPromise = refreshLiveFeedsInBackground(
-        Boolean(state.appData._restoredFromOfflineSnapshot)
-      ).finally(() => {
+      // Deferred past the first animation frame (~40ms) so initial paint & immediate user tab taps NEVER contend with
+      // 100+ background sockets on cold boot! Still tracked in `initialLiveHydrationPromise` for AI brief grounding.
+      const bootRestoredOffline = Boolean(state.appData._restoredFromOfflineSnapshot);
+      initialLiveHydrationPromise = new Promise(resolve => {
+        const launchBackgroundWaves = () => {
+          refreshLiveFeedsInBackground(bootRestoredOffline)
+            .catch(() => {})
+            .finally(resolve);
+        };
+        if (typeof requestAnimationFrame === 'function') {
+          requestAnimationFrame(() => setTimeout(launchBackgroundWaves, 40));
+        } else {
+          setTimeout(launchBackgroundWaves, 40);
+        }
+      }).finally(() => {
         initialLiveHydrationPromise = null;
       });
 

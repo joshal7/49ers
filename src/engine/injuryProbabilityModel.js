@@ -10568,6 +10568,72 @@ function resolveLastCompletedKickoffMs(appData = null, gameCtx = null) {
  * resolution, paywall blocking, canonical URL/lead deduplication, and player-scoped snippet
  * extraction used by BOTH `rankPlayerInjuryNews` and `rankPlayerOverviewMentions`.
  */
+const CANDIDATE_LOWER_BLOB_CACHE = new WeakMap();
+const DIRECT_POSTS_BY_STREAM_CACHE = new WeakMap();
+
+function getCandidateLowerSearchBlob(cand) {
+  if (!cand || typeof cand !== 'object') return '';
+  const t = cand.title || '';
+  const f = cand.fullText || '';
+  const s = cand.summary || '';
+  const h = cand.headline || '';
+  const cached = CANDIDATE_LOWER_BLOB_CACHE.get(cand);
+  if (cached && cached.t === t && cached.f === f && cached.s === s && cached.h === h) {
+    return cached.blob;
+  }
+  const blob = `${f} ${t} ${h} ${s} ${cand.externalTitle || ''} ${cand.externalDescription || ''} ${cand.playerSnippet || ''}`
+    .replace(/[’‘]/g, "'")
+    .toLowerCase();
+  CANDIDATE_LOWER_BLOB_CACHE.set(cand, { t, f, s, h, blob });
+  return blob;
+}
+
+function getDirectPostsForStream(stream) {
+  if (!Array.isArray(stream) || stream.length === 0) return [];
+  const firstRef = stream[0];
+  const lastRef = stream[stream.length - 1];
+  const cached = DIRECT_POSTS_BY_STREAM_CACHE.get(stream);
+  if (cached && cached.len === stream.length && cached.firstRef === firstRef && cached.lastRef === lastRef) {
+    return cached.posts;
+  }
+  const posts = stream.filter(
+    it =>
+      (it?.type === 'tweet' || it?.type === 'social') &&
+      isDirectSocialPostUrl(String(it?.url || ''))
+  );
+  DIRECT_POSTS_BY_STREAM_CACHE.set(stream, { len: stream.length, firstRef, lastRef, posts });
+  return posts;
+}
+
+function doesCandidatePotentiallyMatchPlayer(cand, playerMatcher, pidStr) {
+  if (!cand || typeof cand !== 'object') return false;
+  if (pidStr) {
+    if (cand.playerSnippets && typeof cand.playerSnippets === 'object' && cand.playerSnippets[pidStr]) {
+      return true;
+    }
+    if (Array.isArray(cand.mentionedPlayers)) {
+      for (const mp of cand.mentionedPlayers) {
+        if (String(mp?.id || '') === pidStr) return true;
+      }
+    }
+    const idStr = String(cand.id || '');
+    if (idStr.includes(`_${pidStr}_`)) return true;
+  }
+  const surname = playerMatcher.surname;
+  if (!surname || surname.length < 3) return true;
+  const blob = getCandidateLowerSearchBlob(cand);
+  if (blob.includes(surname)) return true;
+  if (playerMatcher.isDeebo && blob.includes('deebo')) return true;
+  if (playerMatcher.isCmc && blob.includes('cmc')) return true;
+  if (playerMatcher.compoundSurnameRaw && blob.includes(playerMatcher.compoundSurnameRaw.toLowerCase())) return true;
+  if (Array.isArray(cand.mentionedPlayers)) {
+    for (const mp of cand.mentionedPlayers) {
+      if (String(mp?.name || '').toLowerCase().includes(surname)) return true;
+    }
+  }
+  return false;
+}
+
 function collectScoredPlayerCandidates(
   player,
   { rawStream = [], appData = null, userPrefs = null, reportersById = null, nowMs = Date.now() },
@@ -10586,17 +10652,58 @@ function collectScoredPlayerCandidates(
     return 1;
   };
 
-  const combinedCandidates = [
-    ...(Array.isArray(rawStream) ? rawStream : []),
-    ...(Array.isArray(appData?.news?.rawStream) ? appData.news.rawStream : []),
-    ...(Array.isArray(player.recentNews) ? player.recentNews : [])
-  ].sort((a, b) => candidateTypePriority(a) - candidateTypePriority(b));
+  const pidStr = String(player.id || '');
+  const playerMatcher = getCompiledPlayerClauseMatcher(String(player.name || '').replace(/[’‘]/g, "'").trim());
+  const appRawStream = Array.isArray(appData?.news?.rawStream) ? appData.news.rawStream : [];
+  const passedRawStream = Array.isArray(rawStream) ? rawStream : [];
+  const playerRecent = Array.isArray(player.recentNews) ? player.recentNews : [];
 
-  const directPosts = combinedCandidates.filter(
-    it =>
-      (it?.type === 'tweet' || it?.type === 'social') &&
-      isDirectSocialPostUrl(String(it?.url || ''))
-  );
+  // Pre-filter candidates by fast O(1) surname/id match BEFORE sorting, ad-filtering, or X-link resolution!
+  // Also skip duplicating `rawStream` when it is the exact same array reference as `appData.news.rawStream`.
+  const seenRefs = new Set();
+  const filteredCandidates = [];
+  const collectStream = (arr, isPlayerOwned = false) => {
+    for (let i = 0; i < arr.length; i += 1) {
+      const cand = arr[i];
+      if (!cand || typeof cand !== 'object' || seenRefs.has(cand)) continue;
+      seenRefs.add(cand);
+      if (isPlayerOwned || doesCandidatePotentiallyMatchPlayer(cand, playerMatcher, pidStr)) {
+        filteredCandidates.push(cand);
+      }
+    }
+  };
+  collectStream(passedRawStream, false);
+  if (appRawStream !== passedRawStream) {
+    collectStream(appRawStream, false);
+  }
+  collectStream(playerRecent, true);
+
+  if (filteredCandidates.length === 0) return [];
+
+  const combinedCandidates =
+    filteredCandidates.length > 1
+      ? filteredCandidates.sort((a, b) => candidateTypePriority(a) - candidateTypePriority(b))
+      : filteredCandidates;
+
+  // Lazily build `directPosts` only if a matching tweet/Bluesky candidate actually needs X-link resolution
+  let directPosts = null;
+  const getDirectPosts = () => {
+    if (directPosts) return directPosts;
+    const baseDirect =
+      appRawStream.length > 0
+        ? getDirectPostsForStream(appRawStream)
+        : passedRawStream.length > 0
+          ? getDirectPostsForStream(passedRawStream)
+          : [];
+    const extraDirect = [];
+    for (const it of combinedCandidates) {
+      if ((it?.type === 'tweet' || it?.type === 'social') && isDirectSocialPostUrl(String(it?.url || ''))) {
+        extraDirect.push(it);
+      }
+    }
+    directPosts = extraDirect.length > 0 ? [...baseDirect, ...extraDirect] : baseDirect;
+    return directPosts;
+  };
 
   const precomputedPrefSets =
     userPrefs && typeof userPrefs === 'object'
@@ -10616,7 +10723,6 @@ function collectScoredPlayerCandidates(
   const seenLeadKeys = new Set();
   const seenCanonUrls = new Set();
   const scored = [];
-  const pidStr = String(player.id || '');
 
   for (const cand of combinedCandidates) {
     if (!cand || !isItemAllowedByUserPrefs(cand, reportersById, userPrefs, precomputedPrefSets)) {
@@ -10635,7 +10741,7 @@ function collectScoredPlayerCandidates(
             primaryPlayer: { name: player.name },
             title: cand.title || cand.headline || ''
           },
-          directPosts
+          getDirectPosts()
         )
       : cand.url;
     const safeUrl = sanitizeExternalUrl(rawUrl, null);

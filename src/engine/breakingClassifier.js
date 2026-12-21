@@ -459,8 +459,14 @@ const PURE_CELEBRATION_OR_HYPE_ONLY_REGEX =
 const NON_FILM_PODIUM_OR_RECAP_VIDEO_REGEX =
   /\b(press conference|media availability|locker room|podium|postgame interview|explains why|reveals (?:why|what)|discusses addition|pumped about|previews week \d+|ways to watch|highlights|reacts to|trade rumor|mailbag)\b/i;
 
+const FIRST_LEAD_SENTENCE_CACHE = new Map();
+
 export function extractFirstLeadSentence(text = '') {
-  const preMasked = String(text || '')
+  const raw = String(text || '');
+  if (!raw) return '';
+  const cached = FIRST_LEAD_SENTENCE_CACHE.get(raw);
+  if (cached !== undefined) return cached;
+  const preMasked = raw
     .replace(/(^|\n|:\s*)(\d{1,2})\.(?=\s+[A-Z])/g, '$1$2\u0000')
     .replace(/\s+/g, ' ')
     .trim();
@@ -475,7 +481,10 @@ export function extractFirstLeadSentence(text = '') {
     .replace(/(\d)\.(\d)/g, '$1\u0000$2');
   const m = masked.match(/^[\s\S]{10,240}?[.!?](?=\s+[A-Z0-9@"“‘#]|$)/);
   const picked = m ? m[0].trim() : masked.slice(0, 240).trim();
-  return picked.replace(/\u0000/g, '.');
+  const out = picked.replace(/\u0000/g, '.');
+  if (FIRST_LEAD_SENTENCE_CACHE.size >= 1600) FIRST_LEAD_SENTENCE_CACHE.clear();
+  FIRST_LEAD_SENTENCE_CACHE.set(raw, out);
+  return out;
 }
 
 function extractPrimaryClaimText(item = {}) {
@@ -2491,9 +2500,14 @@ function extractReferencedWeekNumbers(text = '') {
  * Returns true when `item` is a pre-game player availability / likely-to-play / active-inactive /
  * practice-status item for a game that has ALREADY completed (and should therefore be hidden).
  */
-export function isStaleCompletedGameAvailabilityItem(item = {}, appData = null, nowMs = Date.now()) {
+export function isStaleCompletedGameAvailabilityItem(
+  item = {},
+  appData = null,
+  nowMs = Date.now(),
+  precomputedCtx = null
+) {
   if (!item || !appData || typeof appData !== 'object') return false;
-  const ctx = resolveGameNewsContext(appData, nowMs);
+  const ctx = precomputedCtx || resolveGameNewsContext(appData, nowMs);
   if (!ctx.completedWeeks || ctx.completedWeeks.length === 0) return false;
   if (!isPreGamePlayAvailabilityItem(item) && !isEphemeralPreGamePreviewOrGuideItem(item)) return false;
 
@@ -2566,13 +2580,13 @@ export function filterOutCompletedGameAvailabilityItems(items = [], appData = nu
   if (!ctx.completedWeeks || ctx.completedWeeks.length === 0) return items;
 
   return items
-    .filter(it => !isStaleCompletedGameAvailabilityItem(it, appData, nowMs))
+    .filter(it => !isStaleCompletedGameAvailabilityItem(it, appData, nowMs, ctx))
     .map(it => {
       if (Array.isArray(it?.confirmingReports) && it.confirmingReports.length > 0) {
         return {
           ...it,
           confirmingReports: it.confirmingReports.filter(
-            cr => !isStaleCompletedGameAvailabilityItem(cr, appData, nowMs)
+            cr => !isStaleCompletedGameAvailabilityItem(cr, appData, nowMs, ctx)
           )
         };
       }
@@ -2837,14 +2851,24 @@ export function sortNewsWithBreakingPriority(
     teamConfig: ctx?.teamConfig || null
   });
 
+  const sortMetaByItem = new Map();
+  for (const item of afterReturnReconcile) {
+    sortMetaByItem.set(item, {
+      ms: resolveEffectivePublishTimestampMs(item, nowMs) || 0,
+      isX: isDirectXStatusUrl(item.url)
+    });
+  }
+
   afterReturnReconcile.sort((a, b) => {
       const aNeg = (a.breakingPriority || 0) < 0;
       const bNeg = (b.breakingPriority || 0) < 0;
       if (aNeg !== bNeg) return aNeg ? 1 : -1;
 
       const rankDiff = (b.storyRank || 0) - (a.storyRank || 0);
-      const aMs = resolveEffectivePublishTimestampMs(a, nowMs) || 0;
-      const bMs = resolveEffectivePublishTimestampMs(b, nowMs) || 0;
+      const aMeta = sortMetaByItem.get(a);
+      const bMeta = sortMetaByItem.get(b);
+      const aMs = aMeta ? aMeta.ms : 0;
+      const bMs = bMeta ? bMeta.ms : 0;
 
       // Within a near-tied StoryRank band on items published within 30m, honor First-Mover, breaking Trust-Tier & X-over-Bluesky
       if (Math.abs(rankDiff) < 1.2 && Math.abs(bMs - aMs) <= 30 * 60_000) {
@@ -2860,8 +2884,8 @@ export function sortNewsWithBreakingPriority(
             if (tierDiff !== 0) return tierDiff;
           }
         }
-        const aIsX = isDirectXStatusUrl(a.url);
-        const bIsX = isDirectXStatusUrl(b.url);
+        const aIsX = aMeta ? aMeta.isX : false;
+        const bIsX = bMeta ? bMeta.isX : false;
         if (aIsX !== bIsX) return aIsX ? -1 : 1;
       }
 
@@ -2883,8 +2907,8 @@ export function sortNewsWithBreakingPriority(
       if (aNeg !== bNeg) return aNeg ? 1 : -1;
       const rankDiff = (b.storyRank || 0) - (a.storyRank || 0);
       if (Math.abs(rankDiff) >= 0.35) return rankDiff;
-      const aMs = resolveEffectivePublishTimestampMs(a, nowMs) || 0;
-      const bMs = resolveEffectivePublishTimestampMs(b, nowMs) || 0;
+      const aMs = sortMetaByItem.get(a)?.ms ?? (resolveEffectivePublishTimestampMs(a, nowMs) || 0);
+      const bMs = sortMetaByItem.get(b)?.ms ?? (resolveEffectivePublishTimestampMs(b, nowMs) || 0);
       return bMs - aMs;
     });
   }
@@ -3922,93 +3946,100 @@ export function enforceSingleBreakingInjuryPerPlayer(
  *  - Stage 4: Definitively ruled OUT for the game OR cleared/returned to action
  *  - Stage 5: Confirmed diagnostic result (MRI/X-ray/not an ACL/no structural damage/specific tear/timeline)
  */
+const INJURY_PROGRESSION_CACHE = new Map();
+
 export function computeInjuryProgressionLevel(item = {}) {
+  if (!item || typeof item !== 'object') return 0;
+  const cacheKey = `${item.type || ''}|${item.url || ''}|${item.title || ''}|${item.headline || ''}|${item.fullText || ''}|${String(item.summary || '').slice(0, 64)}`;
+  const cached = INJURY_PROGRESSION_CACHE.get(cacheKey);
+  if (cached !== undefined) return cached;
+
   const lead = extractPrimaryClaimText(item);
   const full = `${lead} ${String(item?.fullText || item?.title || '').slice(0, 260)}`;
-  if (!full.trim() || isEditorialFeatureOrAnalysisArticle(item)) return 0;
-
-  const activeFull = stripNonActiveInjuryReferences(full);
-  if (!activeFull) return 0;
-
-  if (
-    isSpeculativeInjuryComparisonOnly(full) ||
-    (MINOR_OR_SPECULATIVE_INJURY_NOISE_REGEX.test(full) && !SERIOUS_INJURY_ESCALATION_REGEX.test(activeFull))
-  ) {
-    return 0;
+  let result = 0;
+  if (full.trim() && !isEditorialFeatureOrAnalysisArticle(item)) {
+    const activeFull = stripNonActiveInjuryReferences(full);
+    if (
+      activeFull &&
+      !isSpeculativeInjuryComparisonOnly(full) &&
+      !(MINOR_OR_SPECULATIVE_INJURY_NOISE_REGEX.test(full) && !SERIOUS_INJURY_ESCALATION_REGEX.test(activeFull))
+    ) {
+      if (MATERIAL_INJURY_DIAGNOSIS_REGEX.test(activeFull) && !DIAGNOSTIC_SCHEDULED_ONLY_REGEX.test(lead)) {
+        result = 5;
+      } else if (
+        /\b(ruled out(?:\s+for\s+(?:the\s+(?:rest|remainder)|tonight|today|the\s+game))?|downgraded to out|out for the (?:rest|remainder|game|night|day)|will not return|won['’]?t return|did not return(?!\s+(?:the\s+|a\s+|that\s+|his\s+)?(?:punt|kick|kickoff|fumble|interception))|done for the (?:day|night|game)|cleared to return|cleared concussion protocol)\b/i.test(
+          full
+        ) ||
+        matchesGuardedPlayerReturnToGame(full) ||
+        (/\bback on the field\b/i.test(full) &&
+          !TEAM_COMEBACK_BACK_IN_GAME_REGEX.test(full) &&
+          !getAllNflTeamSubjectBeforeReturnRegex().test(full))
+      ) {
+        result = 4;
+      } else if (/\b(doubtful to return|carted (?:off|to the locker room|away)|in an air cast|air cast|on crutches|walking boot|unlikely to return)\b/i.test(full)) {
+        result = 3;
+      } else {
+        const isRoutineHalftimeWalk =
+          ROUTINE_HALFTIME_OR_POSTGAME_LOCKER_ROOM_REGEX.test(full) &&
+          !INJURY_OR_MEDICAL_CONTEXT_REGEX.test(full.replace(/\b(?:locker\s+room|tunnel)\b/gi, ''));
+        if (
+          (/\b(questionable to return|probable to return|concussion (?:evaluation|protocol)|evaluated for (?:a )?concussion|(?:head(?:ed|ing)|going|went|walk(?:ed|ing)|taken|limp(?:ed|ing))\s+(?:off\s+)?(?:back\s+)?to the locker room)\b/i.test(
+            full
+          ) &&
+            !isRoutineHalftimeWalk) ||
+          (matchesInGameInjuryOrReturn(full) && Boolean(extractNamedInjuryBodyPart(full)))
+        ) {
+          result = 2;
+        } else if (matchesInGameInjuryOrReturn(full)) {
+          result = 1;
+        }
+      }
+    }
   }
-
-  if (MATERIAL_INJURY_DIAGNOSIS_REGEX.test(activeFull) && !DIAGNOSTIC_SCHEDULED_ONLY_REGEX.test(lead)) {
-    return 5;
-  }
-  if (
-    /\b(ruled out(?:\s+for\s+(?:the\s+(?:rest|remainder)|tonight|today|the\s+game))?|downgraded to out|out for the (?:rest|remainder|game|night|day)|will not return|won['’]?t return|did not return(?!\s+(?:the\s+|a\s+|that\s+|his\s+)?(?:punt|kick|kickoff|fumble|interception))|done for the (?:day|night|game)|cleared to return|cleared concussion protocol)\b/i.test(
-      full
-    ) ||
-    matchesGuardedPlayerReturnToGame(full) ||
-    (/\bback on the field\b/i.test(full) &&
-      !TEAM_COMEBACK_BACK_IN_GAME_REGEX.test(full) &&
-      !getAllNflTeamSubjectBeforeReturnRegex().test(full))
-  ) {
-    return 4;
-  }
-  if (/\b(doubtful to return|carted (?:off|to the locker room|away)|in an air cast|air cast|on crutches|walking boot|unlikely to return)\b/i.test(full)) {
-    return 3;
-  }
-  const isRoutineHalftimeWalk =
-    ROUTINE_HALFTIME_OR_POSTGAME_LOCKER_ROOM_REGEX.test(full) &&
-    !INJURY_OR_MEDICAL_CONTEXT_REGEX.test(full.replace(/\b(?:locker\s+room|tunnel)\b/gi, ''));
-  if (
-    (/\b(questionable to return|probable to return|concussion (?:evaluation|protocol)|evaluated for (?:a )?concussion|(?:head(?:ed|ing)|going|went|walk(?:ed|ing)|taken|limp(?:ed|ing))\s+(?:off\s+)?(?:back\s+)?to the locker room)\b/i.test(
-      full
-    ) &&
-      !isRoutineHalftimeWalk) ||
-    (matchesInGameInjuryOrReturn(full) && Boolean(extractNamedInjuryBodyPart(full)))
-  ) {
-    return 2;
-  }
-  if (matchesInGameInjuryOrReturn(full)) {
-    return 1;
-  }
-  return 0;
+  if (INJURY_PROGRESSION_CACHE.size >= 1400) INJURY_PROGRESSION_CACHE.clear();
+  INJURY_PROGRESSION_CACHE.set(cacheKey, result);
+  return result;
 }
 
+const INJURY_MILESTONE_BUCKET_CACHE = new Map();
+
 function resolveInjuryMilestoneBucket(text = '') {
-  const activeText = stripNonActiveInjuryReferences(text);
+  const raw = String(text || '');
+  if (!raw) return null;
+  const cached = INJURY_MILESTONE_BUCKET_CACHE.get(raw);
+  if (cached !== undefined) return cached;
+  const activeText = stripNonActiveInjuryReferences(raw);
   const t = String(activeText || '').toLowerCase();
-  if (!t || isSpeculativeInjuryComparisonOnly(text)) {
-    return null;
+  let bucket = null;
+  if (t && !isSpeculativeInjuryComparisonOnly(raw)) {
+    const tForIr = t.replace(NEGATED_ROSTER_MOVE_CLAUSE_REGEX, ' ');
+    if (
+      /\b(placed on injured reserve|placed on ir|season-ending|activated from ir|activated off ir|21-day|designate[sd]? [\s\S]{0,30}(?:for|to) return|practice window)\b/.test(
+        tForIr
+      )
+    ) {
+      bucket = 'ir_roster_move';
+    } else if (MATERIAL_INJURY_DIAGNOSIS_REGEX.test(t) && !DIAGNOSTIC_SCHEDULED_ONLY_REGEX.test(t)) {
+      bucket = 'diagnostic_result';
+    } else if (DIAGNOSTIC_SCHEDULED_ONLY_REGEX.test(t)) {
+      bucket = 'diagnostic_scheduled';
+    } else if (/\b(mri|x-ray|x-rays|ct scan|tests showed|initial tests|imaging)\b/.test(t)) {
+      bucket = 'diagnostic_result';
+    } else if (/\b(day-to-day|week-to-week|out multiple weeks|out several weeks|miss \d+|expected to miss)\b/.test(t)) {
+      bucket = 'recovery_timeline';
+    } else if (
+      /\b(questionable to return|doubtful to return|probable to return|ruled out(?:\s+for\s+(?:the\s+(?:rest|remainder)|tonight|today|the\s+game))?|downgraded to out|out for the (?:rest|remainder|game|night|day)|will not return|won['’]?t return|did not return|done for the (?:day|night|game)|returned to (?:the|tonight['’]?s|sunday['’]?s|monday['’]?s|tuesday['’]?s|wednesday['’]?s|thursday['’]?s|friday['’]?s|saturday['’]?s|today['’]?s)?\s*(?:game|action)|cleared to return|cleared concussion protocol|exited|left .*game|(?:headed|going|went|walked|taken) to the locker room|medical tent|carted (?:off|to the locker room)|air cast|suffered a|sustained a)\b/.test(
+        t
+      )
+    ) {
+      bucket = 'in_game_injury_status';
+    } else if (PRE_GAME_AVAILABILITY_NOISE_REGEX.test(t)) {
+      bucket = 'pre_game_availability';
+    }
   }
-  const tForIr = t.replace(NEGATED_ROSTER_MOVE_CLAUSE_REGEX, ' ');
-  if (
-    /\b(placed on injured reserve|placed on ir|season-ending|activated from ir|activated off ir|21-day|designate[sd]? [\s\S]{0,30}(?:for|to) return|practice window)\b/.test(
-      tForIr
-    )
-  ) {
-    return 'ir_roster_move';
-  }
-  if (MATERIAL_INJURY_DIAGNOSIS_REGEX.test(t) && !DIAGNOSTIC_SCHEDULED_ONLY_REGEX.test(t)) {
-    return 'diagnostic_result';
-  }
-  if (DIAGNOSTIC_SCHEDULED_ONLY_REGEX.test(t)) {
-    return 'diagnostic_scheduled';
-  }
-  if (/\b(mri|x-ray|x-rays|ct scan|tests showed|initial tests|imaging)\b/.test(t)) {
-    return 'diagnostic_result';
-  }
-  if (/\b(day-to-day|week-to-week|out multiple weeks|out several weeks|miss \d+|expected to miss)\b/.test(t)) {
-    return 'recovery_timeline';
-  }
-  if (
-    /\b(questionable to return|doubtful to return|probable to return|ruled out(?:\s+for\s+(?:the\s+(?:rest|remainder)|tonight|today|the\s+game))?|downgraded to out|out for the (?:rest|remainder|game|night|day)|will not return|won['’]?t return|did not return|done for the (?:day|night|game)|returned to (?:the|tonight['’]?s|sunday['’]?s|monday['’]?s|tuesday['’]?s|wednesday['’]?s|thursday['’]?s|friday['’]?s|saturday['’]?s|today['’]?s)?\s*(?:game|action)|cleared to return|cleared concussion protocol|exited|left .*game|(?:headed|going|went|walked|taken) to the locker room|medical tent|carted (?:off|to the locker room)|air cast|suffered a|sustained a)\b/.test(
-      t
-    )
-  ) {
-    return 'in_game_injury_status';
-  }
-  if (PRE_GAME_AVAILABILITY_NOISE_REGEX.test(t)) {
-    return 'pre_game_availability';
-  }
-  return null;
+  if (INJURY_MILESTONE_BUCKET_CACHE.size >= 1600) INJURY_MILESTONE_BUCKET_CACHE.clear();
+  INJURY_MILESTONE_BUCKET_CACHE.set(raw, bucket);
+  return bucket;
 }
 
 const CLUSTER_STOPWORDS = new Set([
@@ -4171,6 +4202,18 @@ const UNAMBIGUOUS_NFL_CITY_TO_ABBR = [
   ['las vegas', 'lv']
 ];
 
+const PRECOMPILED_NFL_NICK_MATCHERS = ALL_NFL_TEAMS.map(t => {
+  const abbr = String(t.abbr || '').toLowerCase();
+  const nick = String(t.nickname || '').toLowerCase();
+  return abbr && nick ? { abbr, nick, re: new RegExp(`\\b${escapeRegexToken(nick)}\\b`, 'i') } : null;
+}).filter(Boolean);
+
+const PRECOMPILED_NFL_CITY_MATCHERS = UNAMBIGUOUS_NFL_CITY_TO_ABBR.map(([city, abbr]) => ({
+  city,
+  abbr,
+  re: new RegExp(`\\b${escapeRegexToken(city)}\\b`, 'i')
+}));
+
 function extractNonActiveTeamAbbrsInText(text = '', activeTeam = null) {
   const lower = String(text || '').toLowerCase();
   if (!lower) return [];
@@ -4179,21 +4222,19 @@ function extractNonActiveTeamAbbrsInText(text = '', activeTeam = null) {
   const add = abbr => {
     if (abbr && abbr !== activeAbbr && !found.includes(abbr)) found.push(abbr);
   };
-  for (const t of ALL_NFL_TEAMS) {
-    const abbr = String(t.abbr || '').toLowerCase();
-    if (!abbr || abbr === activeAbbr) continue;
-    const nick = String(t.nickname || '').toLowerCase();
-    if (nick && new RegExp(`\\b${escapeRegexToken(nick)}\\b`, 'i').test(lower)) {
-      add(abbr);
+  for (const m of PRECOMPILED_NFL_NICK_MATCHERS) {
+    if (m.abbr === activeAbbr) continue;
+    if (lower.includes(m.nick) && m.re.test(lower)) {
+      add(m.abbr);
     }
   }
-  for (const [city, abbr] of UNAMBIGUOUS_NFL_CITY_TO_ABBR) {
-    if (abbr === activeAbbr || found.includes(abbr)) continue;
-    if (new RegExp(`\\b${escapeRegexToken(city)}\\b`, 'i').test(lower)) {
+  for (const m of PRECOMPILED_NFL_CITY_MATCHERS) {
+    if (m.abbr === activeAbbr || found.includes(m.abbr)) continue;
+    if (lower.includes(m.city) && m.re.test(lower)) {
       // Guard against college/non-NFL city refs (e.g., "Arizona State", "Colorado Springs")
-      if (city === 'arizona' && /\barizona\s+state\b/i.test(lower)) continue;
-      if (city === 'washington' && /\bwashington\s+(?:state|huskies|dc)\b/i.test(lower)) continue;
-      add(abbr);
+      if (m.city === 'arizona' && /\barizona\s+state\b/i.test(lower)) continue;
+      if (m.city === 'washington' && /\bwashington\s+(?:state|huskies|dc)\b/i.test(lower)) continue;
+      add(m.abbr);
     }
   }
   return found;
@@ -5992,6 +6033,31 @@ export function deduplicateAndGroupWireItems(
     return false;
   };
 
+  const isProtectedStandaloneVideo = it =>
+    (it.type === 'video' || Boolean(it.videoId) || Boolean(it.videoStreamUrl)) &&
+    Number(it.trustTier || 1) < 3 &&
+    !/grant cohn/i.test(`${it.author || ''} ${it.outletName || ''}`);
+
+  const computeClusterLeadCache = (leadObj, fallbackMs = 0) => {
+    const lText = extractPrimaryClaimText(leadObj);
+    return {
+      leadPreservedMatch: preserveFormat ? matchesPreservedFormat(leadObj) : false,
+      leadProtectedVideo: isProtectedStandaloneVideo(leadObj),
+      leadFilmOnly: Boolean(leadObj.filmOnlyScope),
+      leadUrl: canonicalComparableUrl(leadObj.url || ''),
+      leadExtUrl: canonicalComparableUrl(leadObj.externalUrl || ''),
+      leadIsBioBlurb: isPlayerBioWireBlurbItem(leadObj),
+      leadLeadText: lText,
+      leadPracticeBucket: resolvePracticeStatusBucket(lText),
+      leadReporterKey: String(leadObj.reporterId || leadObj.reporterName || leadObj.author || '')
+        .toLowerCase()
+        .trim(),
+      leadIsVideo: leadObj.type === 'video' || Boolean(leadObj.videoId) || Boolean(leadObj.videoStreamUrl),
+      leadIsArt: leadObj.type === 'article' || leadObj.type === 'post',
+      leadTimeMs: resolveEffectivePublishTimestampMs(leadObj, nowMs) || fallbackMs
+    };
+  };
+
   for (const item of threadAssembled) {
     if (!item || typeof item !== 'object') continue;
     const itemMs = resolveEffectivePublishTimestampMs(item, nowMs) || 0;
@@ -6026,27 +6092,28 @@ export function deduplicateAndGroupWireItems(
     const itemReporterKey = String(item.reporterId || item.reporterName || item.author || '').toLowerCase().trim();
     const itemPrimaryUrl = canonicalComparableUrl(item.url || '');
     const itemExternalUrl = canonicalComparableUrl(item.externalUrl || '');
+    const itemPreservedMatch = preserveFormat ? matchesPreservedFormat(item) : false;
+    const itemProtectedVideo = isProtectedStandaloneVideo(item);
+    const itemFilmOnly = Boolean(item.filmOnlyScope);
+    const itemIsVideo = item.type === 'video' || Boolean(item.videoId) || Boolean(item.videoStreamUrl);
+    const itemIsArt = item.type === 'article' || item.type === 'post';
 
     let matchedCluster = null;
     let bestSim = 0;
 
     for (const cl of clusters) {
       // Never cross-swallow a format-filtered item into a lead of a different media type
-      if (preserveFormat && matchesPreservedFormat(item) !== matchesPreservedFormat(cl.lead)) {
+      if (preserveFormat && itemPreservedMatch !== cl.leadPreservedMatch) {
         continue;
       }
 
       // Never swallow an authoritative/film/highlight standalone video or GIF clip card into a text article/tweet cluster (while still allowing Tier-3 vlog echoes to fold under higher-tier reports)
-      const isProtectedStandaloneVideo = it =>
-        (it.type === 'video' || Boolean(it.videoId) || Boolean(it.videoStreamUrl)) &&
-        Number(it.trustTier || 1) < 3 &&
-        !/grant cohn/i.test(`${it.author || ''} ${it.outletName || ''}`);
-      if (isProtectedStandaloneVideo(item) !== isProtectedStandaloneVideo(cl.lead)) {
+      if (itemProtectedVideo !== cl.leadProtectedVideo) {
         continue;
       }
 
       // Keep league-wide Film & Trench chart posts isolated from team-specific All/Tweets clusters
-      if (Boolean(item.filmOnlyScope) !== Boolean(cl.lead.filmOnlyScope)) {
+      if (itemFilmOnly !== cl.leadFilmOnly) {
         continue;
       }
 
@@ -6070,8 +6137,8 @@ export function deduplicateAndGroupWireItems(
       }
 
       // 0. Exact shared article URL (`tweet.externalUrl === article.url` or vice versa)
-      const leadUrl = canonicalComparableUrl(cl.lead.url || '');
-      const leadExtUrl = canonicalComparableUrl(cl.lead.externalUrl || '');
+      const leadUrl = cl.leadUrl;
+      const leadExtUrl = cl.leadExtUrl;
       if (
         (itemExternalUrl && (itemExternalUrl === leadUrl || itemExternalUrl === leadExtUrl)) ||
         (leadExtUrl && (leadExtUrl === itemPrimaryUrl || leadExtUrl === itemExternalUrl))
@@ -6137,7 +6204,7 @@ export function deduplicateAndGroupWireItems(
             tokSim.jaccard >= 0.2 ||
             tokSim.containment >= 0.38 ||
             (Boolean(itemInjInfo.bodyPart && cl.injInfo.bodyPart) &&
-              (itemIsBioBlurb || isPlayerBioWireBlurbItem(cl.lead))));
+              (itemIsBioBlurb || cl.leadIsBioBlurb)));
         if (withinTightInjuryWave || withinMediumInjuryWindow) {
           const injSimScore = withinTightInjuryWave ? 0.96 : 0.88;
           if (injSimScore > bestSim) {
@@ -6162,12 +6229,10 @@ export function deduplicateAndGroupWireItems(
 
       // 2b. Secondary ESPN/RotoWire player-wire paraphrase of a beat reporter's original tweet (or twin ESPN+RotoWire blurbs citing same reporter)
       //     (e.g. Matt Maiocco KNBR tweet + RotoWire/ESPN paraphrase citing Matt Maiocco, or Matt Barrows DNP tweet + ESPN bio blurb)
-      const leadIsBioBlurb = isPlayerBioWireBlurbItem(cl.lead);
-      const leadLeadText = extractPrimaryClaimText(cl.lead);
-      const leadPracticeBucket = resolvePracticeStatusBucket(leadLeadText);
-      const leadReporterKey = String(cl.lead.reporterId || cl.lead.reporterName || cl.lead.author || '')
-        .toLowerCase()
-        .trim();
+      const leadIsBioBlurb = cl.leadIsBioBlurb;
+      const leadLeadText = cl.leadLeadText;
+      const leadPracticeBucket = cl.leadPracticeBucket;
+      const leadReporterKey = cl.leadReporterKey;
       const statusOrEscalationConflict = hasPracticeOrEscalationConflict(
         itemPracticeBucket,
         leadPracticeBucket,
@@ -6210,8 +6275,7 @@ export function deduplicateAndGroupWireItems(
       //     vs 1:10 Jordan Watkins / 0:58 Jaden Dugger / 2:59 Brock Purdy player highlight cutups) MUST remain
       //     separate video cards rather than getting swallowed into text `confirmingReports`! Only merge two
       //     videos when they are syndicated twin uploads of the exact same clip (matching entities, ~same runtime, Jaccard >= 0.80).
-      const itemIsVideo = item.type === 'video' || Boolean(item.videoId) || Boolean(item.videoStreamUrl);
-      const leadIsVideo = cl.lead.type === 'video' || Boolean(cl.lead.videoId) || Boolean(cl.lead.videoStreamUrl);
+      const leadIsVideo = cl.leadIsVideo;
       if (itemIsVideo && leadIsVideo) {
         if (item.videoId && cl.lead.videoId && item.videoId === cl.lead.videoId) {
           matchedCluster = cl;
@@ -6319,8 +6383,7 @@ export function deduplicateAndGroupWireItems(
       //     (e.g. headline "makes honest admission about slow start" + summary "not playing his best... first sack"
       //      matching "Nick Bosa: I don't think I've played my best football").
       //     Requires non-entity, non-play-by-play content tokens to overlap so sharing player names or game stats never falsely bridges!
-      const itemIsArt = item.type === 'article' || item.type === 'post';
-      const leadIsArt = cl.lead.type === 'article' || cl.lead.type === 'post';
+      const leadIsArt = cl.leadIsArt;
       const sameSinglePlayer = Boolean(itemPrimaryPlayer && cl.primaryPlayer && itemPrimaryPlayer === cl.primaryPlayer);
       const bridgeWindowMs = itemIsArt && leadIsArt ? 24 * 3_600_000 : 12 * 3_600_000;
       if (
@@ -6361,7 +6424,7 @@ export function deduplicateAndGroupWireItems(
       //     Groups different pull-quotes from the exact same GM/Coach/Coordinator briefing (e.g. John Lynch on KNBR
       //     discussing Mike Evans' Achilles recovery / padded practice chance) within a tight 10h cycle while
       //     strictly blocking next-day updates, multi-player transcripts, different speakers, or status escalations!
-      const leadTimeMs = resolveEffectivePublishTimestampMs(cl.lead, nowMs) || cl.anchorMs;
+      const leadTimeMs = cl.leadTimeMs || cl.anchorMs;
       const withinBriefingCycle =
         !itemMs ||
         !leadTimeMs ||
@@ -6414,6 +6477,18 @@ export function deduplicateAndGroupWireItems(
         tokens: new Set(tokens),
         combinedUnigrams: new Set(combinedUnigrams),
         entities: new Set(entities),
+        leadPreservedMatch: itemPreservedMatch,
+        leadProtectedVideo: itemProtectedVideo,
+        leadFilmOnly: itemFilmOnly,
+        leadUrl: itemPrimaryUrl,
+        leadExtUrl: itemExternalUrl,
+        leadIsBioBlurb: itemIsBioBlurb,
+        leadLeadText: itemLeadText,
+        leadPracticeBucket: itemPracticeBucket,
+        leadReporterKey: itemReporterKey,
+        leadIsVideo: itemIsVideo,
+        leadIsArt: itemIsArt,
+        leadTimeMs: itemMs,
         lead: clonedLead,
         members: [item]
       });
@@ -6673,6 +6748,7 @@ export function deduplicateAndGroupWireItems(
       matchedCluster.leadTokens = new Set(tokens);
       matchedCluster.leadUnigrams = new Set(combinedUnigrams);
       matchedCluster.leadEntities = new Set(entities);
+      Object.assign(matchedCluster, computeClusterLeadCache(matchedCluster.lead, matchedCluster.anchorMs));
       if (sigKey) matchedCluster.sigKey = sigKey;
       if (itemInjInfo.isInjury) matchedCluster.injInfo = itemInjInfo;
       if (itemSagaInfo.isSaga) matchedCluster.sagaInfo = itemSagaInfo;
@@ -6994,21 +7070,31 @@ export function stripRedundantAuthorBoilerplate(rawText = '', authorName = '') {
   return normalizeMultilineSocialText(cleaned);
 }
 
+const CANONICAL_URL_CACHE = new Map();
+
 function canonicalComparableUrl(raw = '') {
   const s = String(raw || '').trim();
   if (!s) return '';
+  const cached = CANONICAL_URL_CACHE.get(s);
+  if (cached !== undefined) return cached;
+  let out;
   try {
     const u = new URL(s);
-    for (const k of [...u.searchParams.keys()]) {
-      if (/^(utm_|fbclid$|gclid$|ref$|s$)/i.test(k)) u.searchParams.delete(k);
+    if (u.search) {
+      for (const k of [...u.searchParams.keys()]) {
+        if (/^(utm_|fbclid$|gclid$|ref$|s$)/i.test(k)) u.searchParams.delete(k);
+      }
     }
     const host = u.hostname.toLowerCase().replace(/^www\./, '');
     const path = u.pathname.replace(/\/+$/, '');
     const qs = u.searchParams.toString();
-    return `${host}${path}${qs ? `?${qs}` : ''}`;
+    out = `${host}${path}${qs ? `?${qs}` : ''}`;
   } catch {
-    return s.toLowerCase().replace(/^https?:\/\/(?:www\.)?/, '').replace(/\/+$/, '');
+    out = s.toLowerCase().replace(/^https?:\/\/(?:www\.)?/, '').replace(/\/+$/, '');
   }
+  if (CANONICAL_URL_CACHE.size >= 2400) CANONICAL_URL_CACHE.clear();
+  CANONICAL_URL_CACHE.set(s, out);
+  return out;
 }
 
 export function isRedundantProfileSelfLink(externalUrl = '', itemUrl = '') {

@@ -68,6 +68,7 @@ import {
   pruneStalePlayoffRemainingGames,
   isRootingLeverageStale,
   computeRootingGuideLeverage,
+  computeRootingGuideLeverageAsync,
   reconcileAndDedupePlayoffGames,
   normalizeEspnClincherCode,
   projectSeedPathCardsForOdds,
@@ -827,6 +828,66 @@ function structuredCloneFallback(obj) {
     } catch {}
   }
   return JSON.parse(JSON.stringify(obj));
+}
+
+function yieldToMainLoop() {
+  if (typeof globalThis?.scheduler?.yield === 'function') {
+    return globalThis.scheduler.yield().catch(() => {});
+  }
+  return new Promise(resolve => setTimeout(resolve, 0));
+}
+
+/**
+ * Clones only the subtrees of `rawFiles` that `hydrateBundlePostLoad` mutates in place,
+ * sharing immutable multi-megabyte read-only payloads (`peerDirectory`, `positionalLeaderboards`,
+ * `draftPrep2027`, `draftClass2026`, `teamStats`, `cap`, `depthChart`, `reporters`, `podcastIndex`)
+ * by reference to cut synchronous pre-first-paint cloning by >80% across all 32 teams.
+ */
+function cloneMutableRawBundleForIdb(rawFiles) {
+  if (!rawFiles || typeof rawFiles !== 'object') return rawFiles;
+  const cloneRoster = rawFiles.roster
+    ? {
+        ...rawFiles.roster,
+        players: Array.isArray(rawFiles.roster.players)
+          ? structuredCloneFallback(rawFiles.roster.players)
+          : rawFiles.roster.players
+      }
+    : rawFiles.roster;
+  const cloneScheduleMatchup = rawFiles.scheduleMatchup
+    ? {
+        ...rawFiles.scheduleMatchup,
+        schedule: Array.isArray(rawFiles.scheduleMatchup.schedule)
+          ? structuredCloneFallback(rawFiles.scheduleMatchup.schedule)
+          : rawFiles.scheduleMatchup.schedule,
+        upcomingMatchup: rawFiles.scheduleMatchup.upcomingMatchup
+          ? structuredCloneFallback(rawFiles.scheduleMatchup.upcomingMatchup)
+          : rawFiles.scheduleMatchup.upcomingMatchup
+      }
+    : rawFiles.scheduleMatchup;
+  const cloneSeasonal = rawFiles.seasonal
+    ? {
+        ...rawFiles.seasonal,
+        playoffPicture: rawFiles.seasonal.playoffPicture
+          ? structuredCloneFallback(rawFiles.seasonal.playoffPicture)
+          : rawFiles.seasonal.playoffPicture,
+        completedTrades: Array.isArray(rawFiles.seasonal.completedTrades)
+          ? structuredCloneFallback(rawFiles.seasonal.completedTrades)
+          : rawFiles.seasonal.completedTrades,
+        tradeWarRoom: rawFiles.seasonal.tradeWarRoom
+          ? structuredCloneFallback(rawFiles.seasonal.tradeWarRoom)
+          : rawFiles.seasonal.tradeWarRoom
+      }
+    : rawFiles.seasonal;
+  return {
+    ...rawFiles,
+    meta: rawFiles.meta ? structuredCloneFallback(rawFiles.meta) : rawFiles.meta,
+    roster: cloneRoster,
+    news: rawFiles.news ? structuredCloneFallback(rawFiles.news) : rawFiles.news,
+    scheduleMatchup: cloneScheduleMatchup,
+    health: rawFiles.health ? structuredCloneFallback(rawFiles.health) : rawFiles.health,
+    seasonal: cloneSeasonal,
+    beatPodcasts: rawFiles.beatPodcasts ? structuredCloneFallback(rawFiles.beatPodcasts) : rawFiles.beatPodcasts
+  };
 }
 
 const LIVE_BOOT_SNAPSHOT_TTL_MS = 48 * 3_600_000;
@@ -2423,6 +2484,23 @@ export async function fetchJsonSafe(
   let lastErr = null;
   const retryableStatuses = new Set([408, 425, 429, 500, 502, 503, 504]);
 
+  // Consume one-shot speculative prefetch started by `index.html` while ES modules were downloading
+  if (!forceNoStore && typeof window !== 'undefined' && window.__EARLY_DATA_FETCHES__ && window.__EARLY_DATA_FETCHES__[pathUrl]) {
+    const earlyPromise = window.__EARLY_DATA_FETCHES__[pathUrl];
+    delete window.__EARLY_DATA_FETCHES__[pathUrl];
+    try {
+      const earlyRes = await Promise.race([
+        earlyPromise,
+        new Promise((_, reject) => setTimeout(() => reject(new Error('Early prefetch timeout')), timeoutMs))
+      ]);
+      if (earlyRes && earlyRes.ok) {
+        return await parseJsonSafeResponse(earlyRes);
+      }
+    } catch {
+      // Fall through cleanly to normal retry + CacheStorage + GitHub Raw fallback path
+    }
+  }
+
   for (let attempt = 1; attempt <= maxAttempts; attempt++) {
     try {
       // First attempt checks fresh network (`no-store` when refreshing upstream, `no-cache` on boot);
@@ -3558,14 +3636,9 @@ function hydrateBundlePostLoad(rawFiles) {
       }
     }
     const dedupedByUrl = dedupeRawStreamAtomically(mappedStream);
-    news.rawStream = sortNewsWithBreakingPriority(
-      filterOutOpposingTeamInjuryItems(
-        filterOutCompletedGameAvailabilityItems(dedupedByUrl, bootCtxStub),
-        bootCtxStub
-      ),
-      Date.now(),
-      { appData: bootCtxStub }
-    );
+    // Defer `sortNewsWithBreakingPriority` until AFTER `hydrateLiveBootSnapshotOnBoot` below so cold boot
+    // never runs two full 350-item classifier passes synchronously back-to-back!
+    news.rawStream = dedupedByUrl;
     // Repair any generic "<Team> Beat" labels in dailyTopNewsBrief / synthesisBriefs sources from normalized rawStream
     const streamByLowerUrl = new Map();
     for (const it of news.rawStream) {
@@ -4411,11 +4484,13 @@ export async function loadAll49ersData(basePrefix = null, { forceNoStore = false
       podcastIndex,
       beatPodcasts
     };
-    // Only clone the 5.3 MB raw bundle for IndexedDB persistence when `meta.updatedAt` actually changed
-    // (skips 80-250ms of synchronous main-thread structuredClone before first paint on warm opens!)
+    // Clone only mutable subtrees for IndexedDB persistence when `meta.updatedAt` changed
+    // (avoids cloning 3.5+ MB of read-only peerDirectory/draft/teamStats before first paint!)
+    // Yield once before synchronous bundle hydration so any early tap (e.g., Game & Season) lands first.
+    await yieldToMainLoop();
     const needsIdbPersist =
       typeof indexedDB !== 'undefined' && indexedDB && !isRawBundleAlreadyPersisted(rawFiles);
-    const pristineRawClone = needsIdbPersist ? structuredCloneFallback(rawFiles) : null;
+    const pristineRawClone = needsIdbPersist ? cloneMutableRawBundleForIdb(rawFiles) : null;
     const hydrated = hydrateBundlePostLoad(rawFiles);
     if (typeof indexedDB !== 'undefined' && indexedDB) {
       await Promise.race([
@@ -8355,6 +8430,7 @@ export async function hydrateLiveMultiSourceBeatWire(
     bySource.workerMediaEdge;
 
   // Atomic link-drop promotion/reconciliation + deduplication + Option A Semantic Triage Gate + StoryRank sort
+  // Yield cleanly between heavy post-processing phases so user clicks preempt background sync within <30ms!
   appData.news.rawStream = dedupeRawStreamAtomically(
     reconcileLinkDropTweetsWithArticles(appData.news.rawStream)
   );
@@ -8362,6 +8438,7 @@ export async function hydrateLiveMultiSourceBeatWire(
     workerBaseUrl,
     isGameLive
   }).catch(() => ({ hydratedFromCache: 0, classifiedLive: 0, promoFiltered: 0 }));
+  await yieldToMainLoop();
   const atomicallyDeduped = appData.news.rawStream;
   appData.news.rawStream = sortNewsWithBreakingPriority(
     filterOutOpposingTeamInjuryItems(
@@ -8376,6 +8453,7 @@ export async function hydrateLiveMultiSourceBeatWire(
   }
 
   // Align player play probabilities & IR return windows with corroborated current-week coaching/beat reports
+  await yieldToMainLoop();
   const healthAligned = reconcileRosterAndHealthWithNews(appData);
   const irOutlookStats = await hydrateLiveIrReturnOutlook(appData, { workerBaseUrl }).catch(() => ({
     fromCache: false,
@@ -10526,13 +10604,103 @@ export function syncPlayoffDerivedViewsAfterResim(
   }
 }
 
+export async function syncPlayoffDerivedViewsAfterResimAsync(
+  playoffPicture,
+  simIn,
+  freshMc,
+  activeTeam,
+  { reselectGames = false, yieldMs = 0 } = {}
+) {
+  if (!playoffPicture || !freshMc?.sfOdds) return false;
+  const sf = freshMc.teamOdds || freshMc.sfOdds;
+
+  if (Array.isArray(playoffPicture.seedPathCards)) {
+    playoffPicture.seedPathCards = projectSeedPathCardsForOdds(playoffPicture.seedPathCards, sf);
+  }
+
+  if (simIn && Array.isArray(playoffPicture.rootingLeverage)) {
+    const existingRows = playoffPicture.rootingLeverage;
+    const shouldFullSelect =
+      reselectGames ||
+      existingRows.length === 0 ||
+      playoffPicture.rootingSelectionVersion !== ROOTING_SELECTION_VERSION ||
+      isRootingLeverageStale(playoffPicture, { activeTeamAbbr: activeTeam?.abbr || '' });
+    const updatedRows = await computeRootingGuideLeverageAsync(
+      {
+        ...simIn,
+        targetTeam: activeTeam.abbr,
+        conference: activeTeam.conference
+      },
+      shouldFullSelect
+        ? null
+        : existingRows.map(r => ({
+            ...r,
+            id: r.gameId ?? r.id
+          })),
+      {
+        currentSim: freshMc,
+        iterations: freshMc?.iterations || getRecommendedPlayoffIterations((simIn.remainingGames || []).length),
+        seed: 492026,
+        fastAdaptive: false,
+        preserveOrder: !shouldFullSelect,
+        yieldMs
+      }
+    );
+    if (Array.isArray(updatedRows) && updatedRows.length > 0) {
+      playoffPicture.rootingLeverage = updatedRows.map(g => ({
+        ...g,
+        awayLogoUrl: g.awayLogoUrl || buildEspnTeamLogoUrl(g.away),
+        homeLogoUrl: g.homeLogoUrl || buildEspnTeamLogoUrl(g.home)
+      }));
+      playoffPicture.rootingSelectionVersion = ROOTING_SELECTION_VERSION;
+      return true;
+    }
+  }
+  return false;
+}
+
+export async function triggerPendingRootingGuideRefresh(appData, onReady = null) {
+  const pp = appData?.seasonal?.playoffPicture;
+  if (!pp || typeof pp._pendingRootingRefreshFn !== 'function') return false;
+  if (pp._pendingRootingRefreshPromise) {
+    return pp._pendingRootingRefreshPromise;
+  }
+  const fn = pp._pendingRootingRefreshFn;
+  pp._pendingRootingRefreshFn = null;
+  pp._pendingRootingRefreshPromise = Promise.resolve()
+    .then(() => fn())
+    .then(updated => {
+      if (updated && typeof onReady === 'function') {
+        try {
+          onReady();
+        } catch {}
+      }
+      return Boolean(updated);
+    })
+    .catch(() => false)
+    .finally(() => {
+      if (pp._pendingRootingRefreshPromise) {
+        pp._pendingRootingRefreshPromise = null;
+      }
+    });
+  return pp._pendingRootingRefreshPromise;
+}
+
 export async function hydrateLiveEspnOverlay(
   appData,
-  { skipPostReconcile = false, forceOfficialRefresh = false } = {}
+  {
+    skipPostReconcile = false,
+    forceOfficialRefresh = false,
+    deferRootingGuideRefresh = false,
+    onRootingGuideReady = null
+  } = {}
 ) {
   if (!appData?.meta || !appData?.scheduleMatchup) return false;
   const activeTeam = resolveTeamConfig(appData?.meta?.teamAbbr || getActiveTeamConfig());
   let mutated = false;
+  let needsBaselinePlayoffResim = false;
+  let pendingRootingReselectGames = false;
+  let pendingRootingRefresh = null;
   let standingsOrScoresChanged = false;
 
   const fetchCorsJson = async (url, timeoutMs = 7500) => {
@@ -12071,25 +12239,13 @@ export async function hydrateLiveEspnOverlay(
           }
         }
 
-        const freshMc = runPlayoffMonteCarlo({
-          ...simIn,
-          targetTeam: activeTeam.abbr,
-          conference: activeTeam.conference,
-          iterations: getRecommendedPlayoffIterations((simIn.remainingGames || []).length),
-          seed: 492026
-        });
-        if (freshMc?.sfOdds) {
-          const simNowIso = new Date().toISOString();
-          simIn.modelVersion = PLAYOFF_MODEL_VERSION;
-          simIn.lastSimulatedAt = simNowIso;
-          delete simIn._needsPlayoffResync;
-          appData.seasonal.playoffPicture.lastSimulatedAt = simNowIso;
-          appData.seasonal.playoffPicture.baselineSimulation = freshMc;
-          syncPlayoffDerivedViewsAfterResim(appData.seasonal.playoffPicture, simIn, freshMc, activeTeam, {
-            reselectGames: Boolean(prunedRemainingCount > 0 || standingsOrScoresChanged || rootingIsStale)
-          });
-          mutated = true;
-        }
+        // Defer the single baseline `runPlayoffMonteCarlo` until Step 5 (right after live injury adjustments)
+        // so we NEVER run two redundant 10,000-trial simulations back-to-back during the same ESPN overlay pass!
+        needsBaselinePlayoffResim = true;
+        pendingRootingReselectGames = Boolean(
+          pendingRootingReselectGames || prunedRemainingCount > 0 || standingsOrScoresChanged || rootingIsStale
+        );
+        mutated = true;
       }
     } catch {
       // Keep baseline simulation on error
@@ -14018,64 +14174,67 @@ export async function hydrateLiveEspnOverlay(
       }
 
       const needsModelUpgrade = simInInj.modelVersion !== PLAYOFF_MODEL_VERSION;
-      if (injuryRatingChanged || needsModelUpgrade) {
-        const confTeamsInj =
-          Array.isArray(simInInj.conferenceTeams) && simInInj.conferenceTeams.length > 0
-            ? simInInj.conferenceTeams
-            : simInInj.nfcTeams || [];
-        const otherStInj =
-          simInInj.otherConferenceStandings && Object.keys(simInInj.otherConferenceStandings).length > 0
-            ? simInInj.otherConferenceStandings
-            : simInInj.afcStandings || {};
-        const stMapInj = {};
-        const aggEpaInj = {};
-        for (const nt of confTeamsInj) {
-          const ab = normalizeTeamAbbrClient(nt.abbr);
-          stMapInj[ab] = { wins: nt.wins, losses: nt.losses, ties: nt.ties, pointDiff: nt.pointDiff, pointsFor: nt.pointsFor, pointsAgainst: nt.pointsAgainst, netEpaPerGame: nt.netEpaPerGame ?? null };
-          if (nt.netEpaPerGame != null) aggEpaInj[ab] = { netEpaPerGame: Number(nt.netEpaPerGame) };
-        }
-        for (const [rab, st] of Object.entries(otherStInj)) {
-          const ab = normalizeTeamAbbrClient(rab);
-          stMapInj[ab] = { wins: st.wins, losses: st.losses, ties: st.ties, pointDiff: st.pointDiff, pointsFor: st.pointsFor, pointsAgainst: st.pointsAgainst, netEpaPerGame: st.netEpaPerGame ?? null };
-          if (st.netEpaPerGame != null) aggEpaInj[ab] = { netEpaPerGame: Number(st.netEpaPerGame) };
-        }
-        const reRated = computeLeaguePowerRatings({
-          completedGames: simInInj.completedGames || [],
-          remainingGames: simInInj.remainingGames || [],
-          preseasonPriors: simInInj.preseasonPriors || {},
-          weeklyTeamStats: simInInj.weeklyTeamStats || null,
-          teamAggregateEpa: Object.keys(aggEpaInj).length > 0 ? aggEpaInj : null,
-          standingsByAbbr: stMapInj,
-          injuryAdjustmentsByTeam: simInInj.injuryAdjustmentsByTeam,
-          currentWeek: Number(appData.meta?.currentWeek || 0) || null
-        }).byAbbr;
-        for (const list of [confTeamsInj, ...(simInInj.nfcTeams && simInInj.nfcTeams !== confTeamsInj ? [simInInj.nfcTeams] : [])]) {
-          for (const nt of list) {
-            const lr = reRated[normalizeTeamAbbrClient(nt.abbr)];
+      if (injuryRatingChanged || needsModelUpgrade || needsBaselinePlayoffResim) {
+        if (injuryRatingChanged || needsModelUpgrade) {
+          const confTeamsInj =
+            Array.isArray(simInInj.conferenceTeams) && simInInj.conferenceTeams.length > 0
+              ? simInInj.conferenceTeams
+              : simInInj.nfcTeams || [];
+          const otherStInj =
+            simInInj.otherConferenceStandings && Object.keys(simInInj.otherConferenceStandings).length > 0
+              ? simInInj.otherConferenceStandings
+              : simInInj.afcStandings || {};
+          const stMapInj = {};
+          const aggEpaInj = {};
+          for (const nt of confTeamsInj) {
+            const ab = normalizeTeamAbbrClient(nt.abbr);
+            stMapInj[ab] = { wins: nt.wins, losses: nt.losses, ties: nt.ties, pointDiff: nt.pointDiff, pointsFor: nt.pointsFor, pointsAgainst: nt.pointsAgainst, netEpaPerGame: nt.netEpaPerGame ?? null };
+            if (nt.netEpaPerGame != null) aggEpaInj[ab] = { netEpaPerGame: Number(nt.netEpaPerGame) };
+          }
+          for (const [rab, st] of Object.entries(otherStInj)) {
+            const ab = normalizeTeamAbbrClient(rab);
+            stMapInj[ab] = { wins: st.wins, losses: st.losses, ties: st.ties, pointDiff: st.pointDiff, pointsFor: st.pointsFor, pointsAgainst: st.pointsAgainst, netEpaPerGame: st.netEpaPerGame ?? null };
+            if (st.netEpaPerGame != null) aggEpaInj[ab] = { netEpaPerGame: Number(st.netEpaPerGame) };
+          }
+          const reRated = computeLeaguePowerRatings({
+            completedGames: simInInj.completedGames || [],
+            remainingGames: simInInj.remainingGames || [],
+            preseasonPriors: simInInj.preseasonPriors || {},
+            weeklyTeamStats: simInInj.weeklyTeamStats || null,
+            teamAggregateEpa: Object.keys(aggEpaInj).length > 0 ? aggEpaInj : null,
+            standingsByAbbr: stMapInj,
+            injuryAdjustmentsByTeam: simInInj.injuryAdjustmentsByTeam,
+            currentWeek: Number(appData.meta?.currentWeek || 0) || null
+          }).byAbbr;
+          for (const list of [confTeamsInj, ...(simInInj.nfcTeams && simInInj.nfcTeams !== confTeamsInj ? [simInInj.nfcTeams] : [])]) {
+            for (const nt of list) {
+              const lr = reRated[normalizeTeamAbbrClient(nt.abbr)];
+              if (!lr) continue;
+              nt.powerRating = lr.powerRating;
+              nt.preseasonPriorSpread = lr.preseasonPriorSpread;
+              nt.preseasonPriorElo = lr.preseasonPriorElo;
+              nt.sosSpreadAdj = lr.sosSpreadAdj;
+              nt.remainingSosSpread = lr.remainingSosSpread;
+              nt.remainingSosRank = lr.remainingSosRank;
+              nt.qbInjuryEloAdj = lr.qbInjuryEloAdj;
+              nt.nonQbInjuryEloAdj = lr.nonQbInjuryEloAdj;
+              nt.nextGameEloDelta = lr.nextGameEloDelta;
+              if (lr.qbStatusNote) nt.qbStatusNote = lr.qbStatusNote;
+              else delete nt.qbStatusNote;
+            }
+          }
+          if (!simInInj.otherConferenceNextGameDeltas) simInInj.otherConferenceNextGameDeltas = {};
+          for (const rab of Object.keys(otherStInj)) {
+            const ab = normalizeTeamAbbrClient(rab);
+            const lr = reRated[ab];
             if (!lr) continue;
-            nt.powerRating = lr.powerRating;
-            nt.preseasonPriorSpread = lr.preseasonPriorSpread;
-            nt.preseasonPriorElo = lr.preseasonPriorElo;
-            nt.sosSpreadAdj = lr.sosSpreadAdj;
-            nt.remainingSosSpread = lr.remainingSosSpread;
-            nt.remainingSosRank = lr.remainingSosRank;
-            nt.qbInjuryEloAdj = lr.qbInjuryEloAdj;
-            nt.nonQbInjuryEloAdj = lr.nonQbInjuryEloAdj;
-            nt.nextGameEloDelta = lr.nextGameEloDelta;
-            if (lr.qbStatusNote) nt.qbStatusNote = lr.qbStatusNote;
-            else delete nt.qbStatusNote;
+            if (simInInj.afcRatings) simInInj.afcRatings[ab] = lr.powerRating;
+            if (simInInj.afcPowerRatings) simInInj.afcPowerRatings[ab] = lr.powerRating;
+            if (simInInj.otherConferencePowerRatings) simInInj.otherConferencePowerRatings[ab] = lr.powerRating;
+            simInInj.otherConferenceNextGameDeltas[ab] = lr.nextGameEloDelta;
           }
         }
-        if (!simInInj.otherConferenceNextGameDeltas) simInInj.otherConferenceNextGameDeltas = {};
-        for (const rab of Object.keys(otherStInj)) {
-          const ab = normalizeTeamAbbrClient(rab);
-          const lr = reRated[ab];
-          if (!lr) continue;
-          if (simInInj.afcRatings) simInInj.afcRatings[ab] = lr.powerRating;
-          if (simInInj.afcPowerRatings) simInInj.afcPowerRatings[ab] = lr.powerRating;
-          if (simInInj.otherConferencePowerRatings) simInInj.otherConferencePowerRatings[ab] = lr.powerRating;
-          simInInj.otherConferenceNextGameDeltas[ab] = lr.nextGameEloDelta;
-        }
+        await yieldToMainLoop();
         const reSim = runPlayoffMonteCarlo({
           ...simInInj,
           targetTeam: activeTeam.abbr,
@@ -14087,16 +14246,47 @@ export async function hydrateLiveEspnOverlay(
           const simTs = new Date().toISOString();
           simInInj.modelVersion = PLAYOFF_MODEL_VERSION;
           simInInj.lastSimulatedAt = simTs;
+          delete simInInj._needsPlayoffResync;
           appData.seasonal.playoffPicture.lastSimulatedAt = simTs;
           appData.seasonal.playoffPicture.baselineSimulation = reSim;
-          syncPlayoffDerivedViewsAfterResim(appData.seasonal.playoffPicture, simInInj, reSim, activeTeam, {
-            reselectGames: false
-          });
+          if (Array.isArray(appData.seasonal.playoffPicture.seedPathCards)) {
+            appData.seasonal.playoffPicture.seedPathCards = projectSeedPathCardsForOdds(
+              appData.seasonal.playoffPicture.seedPathCards,
+              reSim.teamOdds || reSim.sfOdds
+            );
+          }
+          pendingRootingRefresh = {
+            simIn: simInInj,
+            freshMc: reSim,
+            reselectGames: Boolean(pendingRootingReselectGames)
+          };
           mutated = true;
         }
       }
     } catch {
       // Non-fatal; keep existing simulation
+    }
+  }
+
+  if (pendingRootingRefresh && appData.seasonal?.playoffPicture) {
+    const rootingTask = () =>
+      syncPlayoffDerivedViewsAfterResimAsync(
+        appData.seasonal.playoffPicture,
+        pendingRootingRefresh.simIn,
+        pendingRootingRefresh.freshMc,
+        activeTeam,
+        {
+          reselectGames: pendingRootingRefresh.reselectGames,
+          yieldMs: deferRootingGuideRefresh ? 24 : 0
+        }
+      );
+    if (deferRootingGuideRefresh) {
+      // Queue lazily instead of pegging mobile CPU on Home/News/Matchup boot!
+      // Runs immediately if the user opens the Playoffs sub-tab, or quietly after idle settle.
+      appData.seasonal.playoffPicture._pendingRootingRefreshFn = rootingTask;
+      appData.seasonal.playoffPicture._pendingRootingRefreshOnReady = onRootingGuideReady;
+    } else {
+      await rootingTask().catch(() => false);
     }
   }
 

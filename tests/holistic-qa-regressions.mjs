@@ -44,7 +44,11 @@ import {
   resolvePlacedBeforeWeekFromDate,
   scopeBeatTextToPlayer
 } from '../src/engine/injuryProbabilityModel.js';
-import { runPlayoffMonteCarlo } from '../src/engine/playoffMonteCarlo.js';
+import {
+  computeRootingGuideLeverage,
+  computeRootingGuideLeverageAsync,
+  runPlayoffMonteCarlo
+} from '../src/engine/playoffMonteCarlo.js';
 import {
   WIRE_BLURB_SUMMARY_MAX_CHARS,
   deduplicateAndGroupWireItems,
@@ -4204,6 +4208,69 @@ test(
       !liveStatsSrc.includes("cache: 'default'"),
       'liveStatsService.js must never use browser default HTTP caching for live nflverse or ESPN statistics feeds'
     );
+  }
+);
+
+await testAsync(
+  'Boot & Tab Responsiveness invariants: speculative early JSON prefetch, modulepreload, non-blocking async rooting leverage parity & progressive News windowing',
+  async () => {
+    const htmlSrc = fs.readFileSync(path.join(rootDir, 'index.html'), 'utf8');
+    const dsSrc = fs.readFileSync(path.join(rootDir, 'src/services/dataService.js'), 'utf8');
+    const appSrc = fs.readFileSync(path.join(rootDir, 'src/app.js'), 'utf8');
+    const newsViewSrc = fs.readFileSync(path.join(rootDir, 'src/views/newsView.js'), 'utf8');
+
+    assert.ok(
+      htmlSrc.includes('__EARLY_DATA_FETCHES__') &&
+        htmlSrc.includes('rel="modulepreload"') &&
+        htmlSrc.includes('earlyTabTitles'),
+      'index.html must include modulepreload hints, speculative parallel JSON prefetch, and immediate early-tap header feedback'
+    );
+    assert.ok(
+      dsSrc.includes('window.__EARLY_DATA_FETCHES__') &&
+        dsSrc.includes('cloneMutableRawBundleForIdb') &&
+        dsSrc.includes('syncPlayoffDerivedViewsAfterResimAsync') &&
+        dsSrc.includes('deferRootingGuideRefresh'),
+      'dataService.js must consume speculative early JSON fetches, avoid cloning immutable multi-MB subtrees on boot, and support non-blocking async rooting leverage refresh'
+    );
+    assert.ok(
+      appSrc.includes('deferRootingGuideRefresh: true') &&
+        appSrc.includes('triggerPendingRootingGuideRefresh') &&
+        appSrc.includes('bindNewsLoadMoreObserver'),
+      'app.js must defer heavy rooting-guide simulation off boot, trigger it lazily on Playoffs tab, and wire progressive News load-more'
+    );
+    assert.ok(
+      newsViewSrc.includes('NEWS_VIEW_PIPELINE_MEMO') &&
+        newsViewSrc.includes('resolveFilterPool') &&
+        newsViewSrc.includes('data-action="load-more-news"'),
+      'newsView.js must lazily compute only the active filter pool, memoize by content signature, and render progressive load-more pagination'
+    );
+
+    // Verify 100% deterministic parity between synchronous `computeRootingGuideLeverage` and yielding `computeRootingGuideLeverageAsync`
+    const seasonal = JSON.parse(fs.readFileSync(path.join(rootDir, 'data/teams/49ers/seasonal.json'), 'utf8'));
+    const simIn = seasonal?.playoffPicture?.simulatorInputs;
+    if (simIn && Array.isArray(simIn.remainingGames) && simIn.remainingGames.length > 0) {
+      const sampleGames = simIn.remainingGames.slice(0, 3);
+      const syncRows = computeRootingGuideLeverage(simIn, sampleGames, { iterations: 512, seed: 492026 });
+      const asyncRows = await computeRootingGuideLeverageAsync(simIn, sampleGames, {
+        iterations: 512,
+        seed: 492026,
+        yieldMs: 0
+      });
+      assert.equal(asyncRows.length, syncRows.length, 'Async rooting leverage must return identical game count');
+      for (let i = 0; i < syncRows.length; i += 1) {
+        assert.equal(asyncRows[i].gameId, syncRows[i].gameId, `Async row ${i} gameId mismatch`);
+        assert.equal(
+          asyncRows[i].recommendedWinner,
+          syncRows[i].recommendedWinner,
+          `Async row ${i} recommendedWinner mismatch`
+        );
+        assert.equal(
+          asyncRows[i].primaryDeltaPct,
+          syncRows[i].primaryDeltaPct,
+          `Async row ${i} primaryDeltaPct mismatch`
+        );
+      }
+    }
   }
 );
 

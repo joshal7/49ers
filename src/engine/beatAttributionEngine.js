@@ -277,9 +277,11 @@ function registerReporterEntry(entry, outletNameById = null) {
     const last = enriched.name.trim().split(/\s+/).pop()?.toLowerCase();
     if (last && last.length >= 4) NON_REPORTER_PREFIX_WORDS.add(last);
   }
+  clearReporterResolveCache();
 }
 
 export function configureBeatAttributionForTeam(teamInput = null, reportersData = null, coaches = null) {
+  clearReporterResolveCache();
   const team = resolveTeamConfig(teamInput || getActiveTeamConfig());
   const reps = Array.isArray(reportersData?.reporters) ? reportersData.reporters : [];
   ACTIVE_TEAM_CONTEXT = { team, coaches: coaches || team.coachesSeed || null, reporters: reps };
@@ -344,6 +346,12 @@ function applyTeamBeatScope(entry, teamInput = null) {
   };
 }
 
+const REPORTER_RESOLVE_CACHE = new Map();
+
+function clearReporterResolveCache() {
+  REPORTER_RESOLVE_CACHE.clear();
+}
+
 export function getReporterDirectoryEntry(reporterId = '', teamInput = null) {
   const entry = BY_ID.get(String(reporterId || '').trim()) || null;
   return applyTeamBeatScope(entry, teamInput);
@@ -357,30 +365,40 @@ export function getReporterTrustTier(reporterId = '', teamInput = null) {
 export function resolveReporterFromNameOrHandle(candidate = '', teamInput = null) {
   const raw = String(candidate || '').trim();
   if (!raw) return null;
-  if (BY_ID.has(raw)) return applyTeamBeatScope(BY_ID.get(raw), teamInput);
+  const scopeAbbr = resolveTeamConfig(teamInput || ACTIVE_TEAM_CONTEXT?.team || getActiveTeamConfig())?.abbr || 'SF';
+  const cacheKey = `${scopeAbbr}|${raw}`;
+  if (REPORTER_RESOLVE_CACHE.has(cacheKey)) {
+    return REPORTER_RESOLVE_CACHE.get(cacheKey);
+  }
+  const store = val => {
+    if (REPORTER_RESOLVE_CACHE.size >= 1200) REPORTER_RESOLVE_CACHE.clear();
+    REPORTER_RESOLVE_CACHE.set(cacheKey, val);
+    return val;
+  };
+  if (BY_ID.has(raw)) return store(applyTeamBeatScope(BY_ID.get(raw), teamInput));
 
   const handleClean = raw.replace(/^@/, '').toLowerCase();
   if (BY_LOWER_HANDLE.has(handleClean)) {
-    return applyTeamBeatScope(BY_LOWER_HANDLE.get(handleClean), teamInput);
+    return store(applyTeamBeatScope(BY_LOWER_HANDLE.get(handleClean), teamInput));
   }
 
   const lower = raw.toLowerCase().replace(/\s+/g, ' ');
   if (BY_LOWER_NAME.has(lower)) {
-    return applyTeamBeatScope(BY_LOWER_NAME.get(lower), teamInput);
+    return store(applyTeamBeatScope(BY_LOWER_NAME.get(lower), teamInput));
   }
 
   for (const [fullLower, entry] of BY_LOWER_NAME.entries()) {
     if (fullLower.length >= 7 && lower.includes(fullLower)) {
-      return applyTeamBeatScope(entry, teamInput);
+      return store(applyTeamBeatScope(entry, teamInput));
     }
   }
 
   const tokenClean = lower.replace(/[^a-z]/g, '');
   if (UNIQUE_SURNAME_MAP.has(tokenClean)) {
-    return applyTeamBeatScope(UNIQUE_SURNAME_MAP.get(tokenClean), teamInput);
+    return store(applyTeamBeatScope(UNIQUE_SURNAME_MAP.get(tokenClean), teamInput));
   }
 
-  return null;
+  return store(null);
 }
 
 const SOCIAL_PREFIX_PATTERNS = [

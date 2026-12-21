@@ -4982,6 +4982,211 @@ export function computeRootingGuideLeverage(baseConfig, targetOrMaxCount = null,
 }
 
 /**
+ * Non-blocking async twin of `computeRootingGuideLeverage` for browser live-hydration paths.
+ * Computes the EXACT same deterministic two-stage marginal leverage math while yielding to the
+ * browser event loop between individual games so user taps & animations stay <50ms responsive.
+ */
+export async function computeRootingGuideLeverageAsync(baseConfig, targetOrMaxCount = null, options = {}) {
+  const {
+    iterations = null,
+    seed = 492026,
+    currentSim = null,
+    baselineSim = null,
+    preserveOrder = false,
+    fastAdaptive = false,
+    screenIterations = 2048,
+    minImpactPct = ROOTING_MIN_IMPACT_PCT,
+    minSwingPct = ROOTING_MIN_SWING_PCT,
+    minPerWeek = ROOTING_MIN_PER_WEEK,
+    maxPerWeek = ROOTING_MAX_PER_WEEK,
+    yieldMs = 0
+  } = options || {};
+
+  const yieldToBrowser = () => {
+    if (yieldMs <= 0 && typeof globalThis?.scheduler?.yield === 'function') {
+      return globalThis.scheduler.yield().catch(() => {});
+    }
+    return new Promise(resolve => setTimeout(resolve, Math.max(0, Number(yieldMs) || 0)));
+  };
+
+  const targetAbbr = normalizeTeamAbbr(baseConfig?.targetTeam || 'SF');
+  const activeConf = baseConfig?.conference
+    ? String(baseConfig.conference).toUpperCase() === 'AFC'
+      ? 'AFC'
+      : 'NFC'
+    : getConferenceForTeam(targetAbbr);
+  const otherConf = activeConf === 'AFC' ? 'NFC' : 'AFC';
+  const targetDivision = ALL_NFL_DIVISIONS[targetAbbr] || (activeConf === 'AFC' ? 'AFC East' : 'NFC West');
+  const confTeamList =
+    Array.isArray(baseConfig?.conferenceTeams) && baseConfig.conferenceTeams.length > 0
+      ? baseConfig.conferenceTeams
+      : baseConfig?.nfcTeams || [];
+  const confSet = new Set(confTeamList.map(t => normalizeTeamAbbr(t.abbr)));
+  const reconciled = reconcileAndDedupePlayoffGames(baseConfig?.completedGames, baseConfig?.remainingGames);
+  const cleanBaseConfig = {
+    ...baseConfig,
+    targetTeam: targetAbbr,
+    conference: activeConf,
+    completedGames: reconciled.completedGames,
+    remainingGames: reconciled.remainingGames
+  };
+
+  let candidateGames = [];
+  let explicitMaxTotal = null;
+  const isExplicitList = Array.isArray(targetOrMaxCount);
+
+  if (isExplicitList) {
+    const dedupedCandidates = reconcileAndDedupePlayoffGames(reconciled.completedGames, targetOrMaxCount);
+    const activeRemKeys = new Set(
+      reconciled.remainingGames.map(rg => canonicalPlayoffGameKey(rg)).filter(Boolean)
+    );
+    candidateGames =
+      activeRemKeys.size > 0
+        ? dedupedCandidates.remainingGames.filter(g => {
+            const ck = canonicalPlayoffGameKey(g);
+            return !ck || activeRemKeys.has(ck);
+          })
+        : dedupedCandidates.remainingGames;
+  } else {
+    if (targetOrMaxCount != null && Number.isFinite(Number(targetOrMaxCount)) && Number(targetOrMaxCount) > 0) {
+      explicitMaxTotal = Math.floor(Number(targetOrMaxCount));
+    }
+    const rem = reconciled.remainingGames;
+    const confRelevantRem = rem.filter(g => {
+      const h = normalizeTeamAbbr(g.home);
+      const a = normalizeTeamAbbr(g.away);
+      return confSet.has(h) || confSet.has(a);
+    });
+    const sortedWeeks = [...new Set(confRelevantRem.map(g => Number(g.week || 0)).filter(Boolean))].sort(
+      (a, b) => a - b
+    );
+    const nextTwoWeeks = new Set(sortedWeeks.slice(0, 2));
+    candidateGames = confRelevantRem.filter(g => nextTwoWeeks.has(Number(g.week)));
+  }
+
+  if (candidateGames.length === 0) return [];
+
+  const teamEloMap = buildTeamEloLookup(cleanBaseConfig, confTeamList);
+  const resolvedIterations =
+    iterations != null && Number.isFinite(Number(iterations)) && Number(iterations) > 0
+      ? Math.floor(Number(iterations))
+      : currentSim?.iterations ||
+        baselineSim?.iterations ||
+        getRecommendedPlayoffIterations(reconciled.remainingGames.length);
+
+  let gamesToRefine = candidateGames;
+  const screenPerWeekCap = maxPerWeek + 2;
+  if (!isExplicitList && candidateGames.length > screenPerWeekCap && resolvedIterations > screenIterations) {
+    await yieldToBrowser();
+    const screenBaseSim = runPlayoffMonteCarlo({
+      ...cleanBaseConfig,
+      forcedWinners: { ...(cleanBaseConfig.forcedWinners || {}) },
+      iterations: screenIterations,
+      seed
+    });
+    const screenBaseTarget = screenBaseSim?.teamOdds || screenBaseSim?.sfOdds;
+    const screened = [];
+    for (const g of candidateGames) {
+      await yieldToBrowser();
+      const homeSim = runPlayoffMonteCarlo({
+        ...cleanBaseConfig,
+        forcedWinners: { ...(cleanBaseConfig.forcedWinners || {}), [g.id]: 'HOME' },
+        iterations: screenIterations,
+        seed
+      });
+      await yieldToBrowser();
+      const awaySim = runPlayoffMonteCarlo({
+        ...cleanBaseConfig,
+        forcedWinners: { ...(cleanBaseConfig.forcedWinners || {}), [g.id]: 'AWAY' },
+        iterations: screenIterations,
+        seed
+      });
+      const ht = homeSim?.teamOdds || homeSim?.sfOdds;
+      const at = awaySim?.teamOdds || awaySim?.sfOdds;
+      if (!ht || !at) continue;
+      const row = buildRootingGuideRow({
+        g,
+        targetAbbr,
+        activeConf,
+        otherConf,
+        targetDivision,
+        confSet,
+        teamEloMap,
+        currentTarget: screenBaseTarget || ht,
+        homeTarget: ht,
+        awayTarget: at
+      });
+      screened.push({ row, origGame: { ...g, recommendedWinner: row.recommendedWinner, rootSide: row.rootSide } });
+    }
+    screened.sort(
+      (a, b) =>
+        b.row.maxSwingPct - a.row.maxSwingPct ||
+        b.row.expectedImpactScore - a.row.expectedImpactScore ||
+        b.row.totalLeverageScore - a.row.totalLeverageScore
+    );
+    const screenChosenRows = selectImpactfulTwoWeekRootingRows(
+      screened.map(s => s.row),
+      {
+        minImpactPct: Math.max(0.25, minImpactPct * 0.5),
+        minSwingPct: Math.max(0.4, minSwingPct * 0.5),
+        minPerWeek,
+        maxPerWeek: screenPerWeekCap,
+        maxTotal: null
+      }
+    );
+    const chosenIds = new Set(screenChosenRows.map(r => r.gameId));
+    gamesToRefine = screened.filter(s => chosenIds.has(s.row.gameId)).map(s => s.origGame);
+  }
+
+  let activeCurrentSim = currentSim;
+  if (!activeCurrentSim) {
+    await yieldToBrowser();
+    activeCurrentSim = runPlayoffMonteCarlo({
+      ...cleanBaseConfig,
+      forcedWinners: { ...(cleanBaseConfig.forcedWinners || {}) },
+      iterations: resolvedIterations,
+      seed
+    });
+  }
+
+  const results = [];
+  for (const g of gamesToRefine) {
+    await yieldToBrowser();
+    const row = evaluateSingleRootingGame(cleanBaseConfig, g, {
+      iterations: resolvedIterations,
+      seed,
+      currentSim: activeCurrentSim,
+      baselineSim,
+      fastAdaptive: fastAdaptive || (!isExplicitList && gamesToRefine !== candidateGames)
+    });
+    if (row) results.push(row);
+  }
+
+  if (preserveOrder) {
+    return results;
+  }
+
+  const sorted = results.sort(
+    (a, b) =>
+      b.maxSwingPct - a.maxSwingPct ||
+      b.expectedImpactScore - a.expectedImpactScore ||
+      b.totalLeverageScore - a.totalLeverageScore
+  );
+
+  if (!isExplicitList) {
+    return selectImpactfulTwoWeekRootingRows(sorted, {
+      minImpactPct,
+      minSwingPct,
+      minPerWeek,
+      maxPerWeek,
+      maxTotal: explicitMaxTotal
+    });
+  }
+
+  return sorted;
+}
+
+/**
  * Conference-shared exact batch computation of Rooting Guide leverage for ALL 16 clubs in a conference.
  * Because `runPlayoffMonteCarlo` computes `allTeamOdds` for every conference club simultaneously,
  * simulating each upcoming two-week game ONCE for HOME and ONCE for AWAY yields exact `10,000`-iteration

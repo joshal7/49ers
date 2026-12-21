@@ -1545,6 +1545,39 @@ function renderPresserTakeawaysStripHtml(takeaways = []) {
   `;
 }
 
+let NEWS_VIEW_PIPELINE_MEMO = {
+  baseSig: '',
+  prioritizedRaw: null,
+  assembledPrioritizedRaw: null,
+  teamScopedPrioritizedRaw: null,
+  byFilter: null
+};
+
+function computeNewsViewBaseSignature(items = [], appData = null, activeTeam = null, activeSort = 'top', shouldGroupSimilar = true, nowMs = Date.now()) {
+  const arr = Array.isArray(items) ? items : [];
+  let h = 2166136261 ^ arr.length;
+  for (let i = 0; i < arr.length; i += 1) {
+    const it = arr[i];
+    if (!it) continue;
+    const s = `${it.id || ''}|${it.url || ''}|${it.publishedAt || ''}|${it.breakingBadge || ''}|${it.category || ''}|${it._triagePending ? 1 : 0}|${it.aiTriage?.isBreaking ? 1 : 0}`;
+    for (let j = 0; j < s.length; j += 1) {
+      h ^= s.charCodeAt(j);
+      h = Math.imul(h, 16777619);
+    }
+  }
+  const sched = Array.isArray(appData?.scheduleMatchup?.schedule) ? appData.scheduleMatchup.schedule : [];
+  let completedCnt = 0;
+  let liveCnt = 0;
+  for (let i = 0; i < sched.length; i += 1) {
+    if (sched[i]?.completed) completedCnt += 1;
+    if (sched[i]?.isLive || sched[i]?.statusState === 'in') liveCnt += 1;
+  }
+  const um = appData?.scheduleMatchup?.upcomingMatchup;
+  const gdr = appData?.health?.gameDayRoster || um?.gameDayRoster;
+  const timeBucket = Math.floor((Number.isFinite(nowMs) ? nowMs : Date.now()) / 15_000);
+  return `${activeTeam?.abbr || 'SF'}|${activeSort}|${shouldGroupSimilar ? 1 : 0}|${timeBucket}|${sched.length}:${completedCnt}:${liveCnt}|${um?.week || ''}:${um?.dateIso || ''}|${gdr?.officialPosted ? 1 : 0}|${arr.length}|${h >>> 0}`;
+}
+
 export function renderNewsViewHtml({
   appData = null,
   newsCategoryFilter = 'all', // 'all' | 'tweets' | 'articles' | 'videos' | 'film' | 'roster'
@@ -1553,6 +1586,7 @@ export function renderNewsViewHtml({
   newsVideoSubFilter = 'all', // 'all' | 'highlights' | 'pressers' | 'micdup'
   newsSearchQuery = '',
   newsSourceFilter = null,
+  newsVisibleLimit = 36,
   filteredRawItems,
   activeVideosSet = new Set(),
   allEpisodes = [],
@@ -1574,105 +1608,151 @@ export function renderNewsViewHtml({
   const mutedCount =
     (userPrefs?.disabledReporterIds?.length || 0) + (userPrefs?.disabledOutlets?.length || 0);
 
-  const rawAfterAvailabilityHide = filterFreshVideosForCurrentSlate(
-    filterOutCompletedGameAvailabilityItems(filteredRawItems || [], appData, nowMs),
+  const activeTeamCfg = getActiveTeamConfig();
+  const baseSig = computeNewsViewBaseSignature(
+    filteredRawItems,
     appData,
+    activeTeamCfg,
+    activeSort,
+    shouldGroupSimilar,
     nowMs
   );
-  const activeTeamCfg = getActiveTeamConfig();
-  const prioritizedRaw = sortNewsWithBreakingPriority(
-    rawAfterAvailabilityHide.filter(i => {
-      if (isCommercialFantasyOrBettingFiller(i.title, i.summary, i.url)) return false;
-      if (isGenericLeagueWideRoundupWithoutTeam(i.title, i.summary, activeTeamCfg)) return false;
-      if (i.filmOnlyScope) {
-        const pubMs = Date.parse(i.publishedAt || '');
-        if (Number.isFinite(pubMs) && nowMs - pubMs > 14 * 86_400_000) return false;
-      }
-      if (i.type === 'video' && (i.videoId || i.videoStreamUrl)) return true;
-      return Boolean(sanitizeExternalUrl(i.url, null)) && !isPaywalledPublisher(i.outletName, i.url);
-    }),
-    nowMs,
-    { appData }
-  );
+
+  let prioritizedRaw;
+  let assembledPrioritizedRaw;
+  let teamScopedPrioritizedRaw;
+  let byFilterCache;
+
+  if (NEWS_VIEW_PIPELINE_MEMO.baseSig === baseSig && NEWS_VIEW_PIPELINE_MEMO.prioritizedRaw) {
+    prioritizedRaw = NEWS_VIEW_PIPELINE_MEMO.prioritizedRaw;
+    assembledPrioritizedRaw = NEWS_VIEW_PIPELINE_MEMO.assembledPrioritizedRaw;
+    teamScopedPrioritizedRaw = NEWS_VIEW_PIPELINE_MEMO.teamScopedPrioritizedRaw;
+    byFilterCache = NEWS_VIEW_PIPELINE_MEMO.byFilter;
+  } else {
+    const rawAfterAvailabilityHide = filterFreshVideosForCurrentSlate(
+      filterOutCompletedGameAvailabilityItems(filteredRawItems || [], appData, nowMs),
+      appData,
+      nowMs
+    );
+    prioritizedRaw = sortNewsWithBreakingPriority(
+      rawAfterAvailabilityHide.filter(i => {
+        if (isCommercialFantasyOrBettingFiller(i.title, i.summary, i.url)) return false;
+        if (isGenericLeagueWideRoundupWithoutTeam(i.title, i.summary, activeTeamCfg)) return false;
+        if (i.filmOnlyScope) {
+          const pubMs = Date.parse(i.publishedAt || '');
+          if (Number.isFinite(pubMs) && nowMs - pubMs > 14 * 86_400_000) return false;
+        }
+        if (i.type === 'video' && (i.videoId || i.videoStreamUrl)) return true;
+        return Boolean(sanitizeExternalUrl(i.url, null)) && !isPaywalledPublisher(i.outletName, i.url);
+      }),
+      nowMs,
+      { appData }
+    );
+    assembledPrioritizedRaw = assembleAuthorTweetThreads(prioritizedRaw, { nowMs });
+    teamScopedPrioritizedRaw = assembledPrioritizedRaw.filter(i => !i.filmOnlyScope);
+    byFilterCache = Object.create(null);
+    NEWS_VIEW_PIPELINE_MEMO = {
+      baseSig,
+      prioritizedRaw,
+      assembledPrioritizedRaw,
+      teamScopedPrioritizedRaw,
+      byFilter: byFilterCache
+    };
+  }
 
   const applySortAndBalance = list => {
     const sorted = sortNewsFeedByMode(list, activeSort, { nowMs, appData });
     return activeSort === 'latest' ? sorted : balanceFeedTopSalience(sorted, { nowMs, appData });
   };
 
-  const assembledPrioritizedRaw = assembleAuthorTweetThreads(prioritizedRaw, { nowMs });
-  const teamScopedPrioritizedRaw = assembledPrioritizedRaw.filter(i => !i.filmOnlyScope);
-  const dedupedRaw = applySortAndBalance(
-    deduplicateAndGroupWireItems(teamScopedPrioritizedRaw, { nowMs, appData, groupSimilarStories: shouldGroupSimilar })
-  );
-  const dedupedTweets = applySortAndBalance(
-    deduplicateAndGroupWireItems(
-      teamScopedPrioritizedRaw.filter(i => i.type === 'tweet' || i.type === 'social'),
-      { nowMs, preserveFormat: 'tweets', appData, groupSimilarStories: shouldGroupSimilar }
-    )
-  );
-  const dedupedArticles = applySortAndBalance(
-    deduplicateAndGroupWireItems(
-      teamScopedPrioritizedRaw.filter(i => i.type === 'article' || i.type === 'post'),
-      { nowMs, preserveFormat: 'articles', appData, groupSimilarStories: shouldGroupSimilar }
-    )
-  );
-  // Highlights & Videos: strictly non-film videos + native X/ESPN/beat video & GIF highlight clips (0% overlap with Film & Trench)
-  const rawHighlightsAndVideos = deduplicateAndGroupWireItems(
-    teamScopedPrioritizedRaw.filter(
-      i =>
-        (i.type === 'video' ||
-          Boolean(i.videoId) ||
-          Boolean(i.videoStreamUrl) ||
-          Boolean(i.isHighlightClip && (i.videoStreamUrl || i.externalVideoUrl))) &&
-        i.category !== 'film'
-    ),
-    { nowMs, preserveFormat: 'videos', appData, groupSimilarStories: shouldGroupSimilar }
-  );
-  const dedupedHighlightsAndVideos =
-    activeSort === 'latest'
-      ? sortNewsFeedByMode(rawHighlightsAndVideos, 'latest', { nowMs })
-      : rawHighlightsAndVideos.sort(
-          (a, b) =>
-            scoreHighlightAndTeamVideoSalience(b, appData, nowMs) -
-            scoreHighlightAndTeamVideoSalience(a, appData, nowMs)
-        );
-  // Film & Trench: All-22 film videos & beat GIF/video breakdowns + written film/trench/chart breakdowns (incl. league-wide analytics charts)
-  const dedupedFilmVideos = deduplicateAndGroupWireItems(
-    assembledPrioritizedRaw.filter(
-      i => i.category === 'film' && (i.type === 'video' || Boolean(i.videoId) || Boolean(i.videoStreamUrl))
-    ),
-    { nowMs, preserveFormat: 'videos', appData, groupSimilarStories: shouldGroupSimilar }
-  );
-  const dedupedFilmArticlesAndTweets = deduplicateAndGroupWireItems(
-    assembledPrioritizedRaw.filter(
-      i => i.category === 'film' && i.type !== 'video' && !i.videoId && !i.videoStreamUrl
-    ),
-    { nowMs, appData, groupSimilarStories: shouldGroupSimilar }
-  );
-  const sortedFilmRaw = sortNewsFeedByMode(
-    [...dedupedFilmVideos, ...dedupedFilmArticlesAndTweets],
-    activeSort,
-    { nowMs, appData }
-  );
-  // Keep Film & Trench team-first: cap league-wide `filmOnlyScope` charts to <=2 and rank direct team film ahead in Top sort
-  const directFilmItems = sortedFilmRaw.filter(i => !i.filmOnlyScope);
-  const cappedLeagueWideFilmItems = sortedFilmRaw.filter(i => Boolean(i.filmOnlyScope)).slice(0, 2);
-  const dedupedFilmAndTrench =
-    activeSort === 'latest'
-      ? sortNewsFeedByMode([...directFilmItems, ...cappedLeagueWideFilmItems], 'latest', { nowMs, appData })
-      : [...directFilmItems, ...cappedLeagueWideFilmItems];
-  // Trades & Roster: Trades, official roster moves, AND salient salary cap / contract news (excluding videos to avoid redundancy)
-  const dedupedTradesAndRoster = sortNewsFeedByMode(
-    deduplicateAndGroupWireItems(
-      teamScopedPrioritizedRaw.filter(
-        i => i.type !== 'video' && (i.category === 'roster' || i.category === 'cap' || isSalientCapOrContractItem(i))
-      ),
-      { nowMs, appData, groupSimilarStories: shouldGroupSimilar }
-    ),
-    activeSort,
-    { nowMs, appData }
-  );
+  // Lazily compute & memoize ONLY the active filter's deduplicated pool (avoids 6 wasted O(N^2) clustering passes!)
+  const resolveFilterPool = filterKey => {
+    if (byFilterCache[filterKey]) return byFilterCache[filterKey];
+    let pool = [];
+    if (filterKey === 'all') {
+      pool = applySortAndBalance(
+        deduplicateAndGroupWireItems(teamScopedPrioritizedRaw, { nowMs, appData, groupSimilarStories: shouldGroupSimilar })
+      );
+    } else if (filterKey === 'tweets') {
+      pool = applySortAndBalance(
+        deduplicateAndGroupWireItems(
+          teamScopedPrioritizedRaw.filter(i => i.type === 'tweet' || i.type === 'social'),
+          { nowMs, preserveFormat: 'tweets', appData, groupSimilarStories: shouldGroupSimilar }
+        )
+      );
+    } else if (filterKey === 'articles') {
+      pool = applySortAndBalance(
+        deduplicateAndGroupWireItems(
+          teamScopedPrioritizedRaw.filter(i => i.type === 'article' || i.type === 'post'),
+          { nowMs, preserveFormat: 'articles', appData, groupSimilarStories: shouldGroupSimilar }
+        )
+      );
+    } else if (filterKey === 'videos') {
+      // Highlights & Videos: strictly non-film videos + native X/ESPN/beat video & GIF highlight clips (0% overlap with Film & Trench)
+      const rawHighlightsAndVideos = deduplicateAndGroupWireItems(
+        teamScopedPrioritizedRaw.filter(
+          i =>
+            (i.type === 'video' ||
+              Boolean(i.videoId) ||
+              Boolean(i.videoStreamUrl) ||
+              Boolean(i.isHighlightClip && (i.videoStreamUrl || i.externalVideoUrl))) &&
+            i.category !== 'film'
+        ),
+        { nowMs, preserveFormat: 'videos', appData, groupSimilarStories: shouldGroupSimilar }
+      );
+      pool =
+        activeSort === 'latest'
+          ? sortNewsFeedByMode(rawHighlightsAndVideos, 'latest', { nowMs })
+          : rawHighlightsAndVideos.sort(
+              (a, b) =>
+                scoreHighlightAndTeamVideoSalience(b, appData, nowMs) -
+                scoreHighlightAndTeamVideoSalience(a, appData, nowMs)
+            );
+    } else if (filterKey === 'film') {
+      // Film & Trench: All-22 film videos & beat GIF/video breakdowns + written film/trench/chart breakdowns (incl. league-wide analytics charts)
+      const dedupedFilmVideos = deduplicateAndGroupWireItems(
+        assembledPrioritizedRaw.filter(
+          i => i.category === 'film' && (i.type === 'video' || Boolean(i.videoId) || Boolean(i.videoStreamUrl))
+        ),
+        { nowMs, preserveFormat: 'videos', appData, groupSimilarStories: shouldGroupSimilar }
+      );
+      const dedupedFilmArticlesAndTweets = deduplicateAndGroupWireItems(
+        assembledPrioritizedRaw.filter(
+          i => i.category === 'film' && i.type !== 'video' && !i.videoId && !i.videoStreamUrl
+        ),
+        { nowMs, appData, groupSimilarStories: shouldGroupSimilar }
+      );
+      const sortedFilmRaw = sortNewsFeedByMode(
+        [...dedupedFilmVideos, ...dedupedFilmArticlesAndTweets],
+        activeSort,
+        { nowMs, appData }
+      );
+      // Keep Film & Trench team-first: cap league-wide `filmOnlyScope` charts to <=2 and rank direct team film ahead in Top sort
+      const directFilmItems = sortedFilmRaw.filter(i => !i.filmOnlyScope);
+      const cappedLeagueWideFilmItems = sortedFilmRaw.filter(i => Boolean(i.filmOnlyScope)).slice(0, 2);
+      pool =
+        activeSort === 'latest'
+          ? sortNewsFeedByMode([...directFilmItems, ...cappedLeagueWideFilmItems], 'latest', { nowMs, appData })
+          : [...directFilmItems, ...cappedLeagueWideFilmItems];
+    } else {
+      // Trades & Roster: Trades, official roster moves, AND salient salary cap / contract news (excluding videos to avoid redundancy)
+      pool = sortNewsFeedByMode(
+        deduplicateAndGroupWireItems(
+          teamScopedPrioritizedRaw.filter(
+            i => i.type !== 'video' && (i.category === 'roster' || i.category === 'cap' || isSalientCapOrContractItem(i))
+          ),
+          { nowMs, appData, groupSimilarStories: shouldGroupSimilar }
+        ),
+        activeSort,
+        { nowMs, appData }
+      );
+    }
+    byFilterCache[filterKey] = pool;
+    return pool;
+  };
+
+  const baseActivePool = resolveFilterPool(activeFilter);
+  const dedupedRaw = activeFilter === 'all' ? baseActivePool : null;
 
   const syncAge = lastWireSyncAt ? formatRelativeAge(lastWireSyncAt) : 'now';
 
@@ -1731,20 +1811,6 @@ export function renderNewsViewHtml({
       </div>
     </div>
   `;
-
-  // Compute active list for search & catch-up watermark
-  const baseActivePool =
-    activeFilter === 'all'
-      ? dedupedRaw
-      : activeFilter === 'tweets'
-        ? dedupedTweets
-        : activeFilter === 'articles'
-          ? dedupedArticles
-          : activeFilter === 'videos'
-            ? dedupedHighlightsAndVideos
-            : activeFilter === 'film'
-              ? dedupedFilmAndTrench
-              : dedupedTradesAndRoster;
 
   const cleanSearchQuery = String(newsSearchQuery || '').trim();
   const cleanSourceFilter =
@@ -1806,8 +1872,14 @@ export function renderNewsViewHtml({
       `
       : '';
 
+    const hardCap = Math.min(120, items.length);
+    const effectiveLimit = hasActiveFeedSearch
+      ? hardCap
+      : Math.min(hardCap, Math.max(24, Number(newsVisibleLimit) || 36));
+    const remainingCount = Math.max(0, hardCap - effectiveLimit);
+
     const cardsHtml = items
-      .slice(0, 120)
+      .slice(0, effectiveLimit)
       .map((item, idx) => {
         const key = getItemReadKey(item);
         const isNewSinceVisit = catchUp.hasWatermark && catchUp.newItemKeys.has(key);
@@ -1831,7 +1903,16 @@ export function renderNewsViewHtml({
       })
       .join('');
 
-    return `${catchUpBarHtml}<div class="card wire-feed-stream ${isCompactMode ? 'wire-list-compact' : 'is-rich-stream'}">${cardsHtml}</div>`;
+    const loadMoreHtml =
+      remainingCount > 0
+        ? `<div class="news-load-more-row" style="display:flex;justify-content:center;padding:12px 0 4px">
+             <button type="button" class="btn-ghost btn-compact" data-action="load-more-news" data-remaining="${remainingCount}">
+               <span>Show more stories (${remainingCount} more)</span>
+             </button>
+           </div>`
+        : '';
+
+    return `${catchUpBarHtml}<div class="card wire-feed-stream ${isCompactMode ? 'wire-list-compact' : 'is-rich-stream'}">${cardsHtml}${loadMoreHtml}</div>`;
   };
 
   if (activeFilter === 'all') {

@@ -366,38 +366,63 @@ const PROMO_AD_URL_PATTERN =
  * ticket/merch store sales CTAs, and sportsbook deposit-bonus ads across all 32 NFL clubs,
  * while preserving genuine football journalism, odds/spreads coverage, and sponsored video shows.
  */
+const PROMO_AD_OBJ_CACHE = new WeakMap();
+
 export function isPromotionalAdvertisement(input = {}) {
   if (!input || typeof input !== 'object') return false;
-  const title = stripAggregatorBoilerplate(String(input.title || '').trim());
-  const fullText = stripAggregatorBoilerplate(String(input.fullText || '').trim());
-  const summary = stripAggregatorBoilerplate(String(input.summary || '').trim());
+  const rawT = input.title || '';
+  const rawF = input.fullText || '';
+  const rawS = input.summary || '';
+  const rawU = input.url || '';
+  const rawEu = input.externalUrl || '';
+  const rawExpLen = Array.isArray(input.expandedUrls) ? input.expandedUrls.length : 0;
+  const cached = PROMO_AD_OBJ_CACHE.get(input);
+  if (
+    cached &&
+    cached.t === rawT &&
+    cached.f === rawF &&
+    cached.s === rawS &&
+    cached.u === rawU &&
+    cached.eu === rawEu &&
+    cached.el === rawExpLen
+  ) {
+    return cached.res;
+  }
+  const cacheAndReturn = res => {
+    PROMO_AD_OBJ_CACHE.set(input, { t: rawT, f: rawF, s: rawS, u: rawU, eu: rawEu, el: rawExpLen, res });
+    return res;
+  };
+
+  const title = stripAggregatorBoilerplate(String(rawT).trim());
+  const fullText = stripAggregatorBoilerplate(String(rawF).trim());
+  const summary = stripAggregatorBoilerplate(String(rawS).trim());
   const urls = [
-    input.url,
-    input.externalUrl,
+    rawU,
+    rawEu,
     ...(Array.isArray(input.expandedUrls) ? input.expandedUrls : [])
   ]
     .map(u => String(u || '').trim())
     .filter(Boolean);
 
   for (const u of urls) {
-    if (PROMO_AD_URL_PATTERN.test(u)) return true;
+    if (PROMO_AD_URL_PATTERN.test(u)) return cacheAndReturn(true);
   }
 
   const lead = `${title} ${fullText}`.trim();
   const combined = `${lead} ${summary}`.trim();
-  if (!combined) return false;
+  if (!combined) return cacheAndReturn(false);
 
   for (const rx of PROMO_AD_HARD_TEXT_PATTERNS) {
-    if (rx.test(combined)) return true;
+    if (rx.test(combined)) return cacheAndReturn(true);
   }
 
   if (lead) {
     for (const rx of PROMO_AD_LEAD_ONLY_PATTERNS) {
-      if (rx.test(lead)) return true;
+      if (rx.test(lead)) return cacheAndReturn(true);
     }
   }
 
-  return false;
+  return cacheAndReturn(false);
 }
 
 /**

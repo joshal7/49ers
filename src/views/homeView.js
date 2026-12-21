@@ -317,6 +317,38 @@ const HOME_CARD_CTA_LABELS = {
   roster_depth: 'Full Roster'
 };
 
+let HOME_NEWS_PIPELINE_MEMO = {
+  sig: '',
+  value: null
+};
+
+function computeHomeNewsSignature(items = [], appData = null, activeTeam = null, groupSimilar = true, nowMs = Date.now()) {
+  const arr = Array.isArray(items) ? items : [];
+  let h = 2166136261 ^ arr.length;
+  for (let i = 0; i < arr.length; i += 1) {
+    const it = arr[i];
+    if (!it) continue;
+    const s = `${it.id || ''}|${it.url || ''}|${it.publishedAt || ''}|${it.breakingBadge || ''}|${it.category || ''}|${it._triagePending ? 1 : 0}|${it.aiTriage?.isBreaking ? 1 : 0}`;
+    for (let j = 0; j < s.length; j += 1) {
+      h ^= s.charCodeAt(j);
+      h = Math.imul(h, 16777619);
+    }
+  }
+  const sched = Array.isArray(appData?.scheduleMatchup?.schedule) ? appData.scheduleMatchup.schedule : [];
+  let completedCnt = 0;
+  let liveCnt = 0;
+  for (let i = 0; i < sched.length; i += 1) {
+    if (sched[i]?.completed) completedCnt += 1;
+    if (sched[i]?.isLive || sched[i]?.statusState === 'in') liveCnt += 1;
+  }
+  const um = appData?.scheduleMatchup?.upcomingMatchup;
+  const gdr = appData?.health?.gameDayRoster || um?.gameDayRoster;
+  const brief = appData?.news?.dailyTopNewsBrief;
+  const briefSig = brief ? `${brief.generatedAt || brief.publishedAt || ''}|${brief.source || ''}|${(brief.headline || '').slice(0, 32)}` : '';
+  const timeBucket = Math.floor((Number.isFinite(nowMs) ? nowMs : Date.now()) / 15_000);
+  return `${activeTeam?.abbr || 'SF'}|${groupSimilar ? 1 : 0}|${timeBucket}|${sched.length}:${completedCnt}:${liveCnt}|${um?.week || ''}:${um?.dateIso || ''}|${gdr?.officialPosted ? 1 : 0}|${briefSig}|${arr.length}|${h >>> 0}`;
+}
+
 function renderSingleDashboardCard({
   block,
   idx = 0,
@@ -343,85 +375,116 @@ function renderSingleDashboardCard({
   switch (block.id) {
     case 'news_briefs': {
       const nowHomeMs = Number.isFinite(nowMs) ? nowMs : Date.now();
-      const rawPrioritizedHomeStream = sortNewsWithBreakingPriority(
-        filterFreshVideosForCurrentSlate(
-          filterOutCompletedGameAvailabilityItems(
-            (filteredRawItems || appData?.news?.rawStream || []).filter(i => {
-              if (!i || i.filmOnlyScope) return false;
-              if (isCommercialFantasyOrBettingFiller(i.title, i.summary, i.url)) return false;
-              if (isGenericLeagueWideRoundupWithoutTeam(i.title, i.summary, activeTeam)) return false;
-              return true;
-            }),
+      const sourceItems = filteredRawItems || appData?.news?.rawStream || [];
+      const groupSimilarOnHome = userPrefs?.groupSimilarStories !== false;
+      const homeNewsSig = computeHomeNewsSignature(sourceItems, appData, activeTeam, groupSimilarOnHome, nowHomeMs);
+
+      let prioritizedHomeStream;
+      let rawList;
+      let dailyBrief;
+      let breakingAboveBrief;
+      let gameDayLiveMode;
+      let topWireItems;
+
+      if (HOME_NEWS_PIPELINE_MEMO.sig === homeNewsSig && HOME_NEWS_PIPELINE_MEMO.value) {
+        ({
+          prioritizedHomeStream,
+          rawList,
+          dailyBrief,
+          breakingAboveBrief,
+          gameDayLiveMode,
+          topWireItems
+        } = HOME_NEWS_PIPELINE_MEMO.value);
+      } else {
+        const rawPrioritizedHomeStream = sortNewsWithBreakingPriority(
+          filterFreshVideosForCurrentSlate(
+            filterOutCompletedGameAvailabilityItems(
+              sourceItems.filter(i => {
+                if (!i || i.filmOnlyScope) return false;
+                if (isCommercialFantasyOrBettingFiller(i.title, i.summary, i.url)) return false;
+                if (isGenericLeagueWideRoundupWithoutTeam(i.title, i.summary, activeTeam)) return false;
+                return true;
+              }),
+              appData,
+              nowHomeMs
+            ),
             appData,
             nowHomeMs
           ),
+          nowHomeMs,
+          { appData }
+        );
+        prioritizedHomeStream = assembleAuthorTweetThreads(rawPrioritizedHomeStream, { nowMs: nowHomeMs });
+        rawList = balanceFeedTopSalience(
+          deduplicateAndGroupWireItems(prioritizedHomeStream, {
+            nowMs: nowHomeMs,
+            appData,
+            groupSimilarStories: groupSimilarOnHome
+          }),
+          { nowMs: nowHomeMs, appData }
+        );
+        dailyBrief =
+          appData?.news?.dailyTopNewsBrief || resolveDeterministicDailyTopNewsBriefMemo(appData, rawList, nowHomeMs);
+        const part = partitionBreakingNewsAboveBrief(rawList, dailyBrief, nowHomeMs, {
           appData,
-          nowHomeMs
-        ),
-        nowHomeMs,
-        { appData }
-      );
-      const prioritizedHomeStream = assembleAuthorTweetThreads(rawPrioritizedHomeStream, { nowMs: nowHomeMs });
-      const groupSimilarOnHome = userPrefs?.groupSimilarStories !== false;
-      const rawList = balanceFeedTopSalience(
-        deduplicateAndGroupWireItems(prioritizedHomeStream, {
-          nowMs: nowHomeMs,
-          appData,
-          groupSimilarStories: groupSimilarOnHome
-        }),
-        { nowMs: nowHomeMs, appData }
-      );
-      const dailyBrief =
-        appData?.news?.dailyTopNewsBrief || resolveDeterministicDailyTopNewsBriefMemo(appData, rawList, nowHomeMs);
-      const {
-        breakingAboveBrief,
-        gameDayLiveMode
-      } = partitionBreakingNewsAboveBrief(rawList, dailyBrief, nowHomeMs, {
-        appData,
-        promoteAllGameDayNews: true,
-        requireAiPostGameBrief: true
-      });
-      const promotedIds = new Set();
-      const promotedUrls = new Set();
-      for (const it of breakingAboveBrief) {
-        if (it?.id) promotedIds.add(it.id);
-        if (it?.url) promotedUrls.add(it.url);
-        for (const mid of it?.threadMemberIds || []) if (mid) promotedIds.add(mid);
-        for (const mu of it?.threadMemberUrls || []) if (mu) promotedUrls.add(mu);
-      }
+          promoteAllGameDayNews: true,
+          requireAiPostGameBrief: true
+        });
+        breakingAboveBrief = part.breakingAboveBrief;
+        gameDayLiveMode = part.gameDayLiveMode;
+        const promotedIds = new Set();
+        const promotedUrls = new Set();
+        for (const it of breakingAboveBrief) {
+          if (it?.id) promotedIds.add(it.id);
+          if (it?.url) promotedUrls.add(it.url);
+          for (const mid of it?.threadMemberIds || []) if (mid) promotedIds.add(mid);
+          for (const mu of it?.threadMemberUrls || []) if (mu) promotedUrls.add(mu);
+        }
 
-      const rankHomeSalience = (a, b) => {
-        const srDiff = Number(b.storyRank || 0) - Number(a.storyRank || 0);
-        if (Math.abs(srDiff) >= 0.5) return srDiff;
-        const salDiff = computeNewsSalienceScore(b) - computeNewsSalienceScore(a);
-        if (Math.abs(salDiff) >= 1.5) return salDiff;
-        return new Date(b.publishedAt || 0).getTime() - new Date(a.publishedAt || 0).getTime();
-      };
-      const topWirePool = balanceFeedTopSalience(
-        deduplicateAndGroupWireItems(
-          prioritizedHomeStream.filter(
-            it =>
-              (it.type === 'tweet' || it.type === 'social' || it.type === 'article' || it.type === 'post') &&
-              sanitizeExternalUrl(it.url, null) &&
-              !isPaywalledPublisher(it.outletName, it.url) &&
-              !promotedIds.has(it.id) &&
-              !promotedUrls.has(it.url)
-          ),
-          { nowMs: nowHomeMs, appData, groupSimilarStories: groupSimilarOnHome }
-        ).sort(rankHomeSalience),
-        { nowMs: nowHomeMs, appData, maxConsecutiveInjuries: 2 }
-      );
-      // Anti-redundancy scrub & blend top 4 high-signal wire items (tweets + articles) into a tight scannable strip
-      const seenNormUrls = new Set();
-      const topWireItems = [];
-      for (const it of topWirePool) {
-        const normU = String(it.url || '').trim().toLowerCase().replace(/\/+$/, '');
-        const normExt = String(it.externalUrl || '').trim().toLowerCase().replace(/\/+$/, '');
-        if ((normU && seenNormUrls.has(normU)) || (normExt && seenNormUrls.has(normExt))) continue;
-        if (normU) seenNormUrls.add(normU);
-        if (normExt) seenNormUrls.add(normExt);
-        topWireItems.push(it);
-        if (topWireItems.length >= 4) break;
+        const rankHomeSalience = (a, b) => {
+          const srDiff = Number(b.storyRank || 0) - Number(a.storyRank || 0);
+          if (Math.abs(srDiff) >= 0.5) return srDiff;
+          const salDiff = computeNewsSalienceScore(b) - computeNewsSalienceScore(a);
+          if (Math.abs(salDiff) >= 1.5) return salDiff;
+          return new Date(b.publishedAt || 0).getTime() - new Date(a.publishedAt || 0).getTime();
+        };
+        // Reuse already-deduplicated `rawList` instead of running a second full O(N^2) `deduplicateAndGroupWireItems` pass!
+        const topWirePool = balanceFeedTopSalience(
+          rawList
+            .filter(
+              it =>
+                (it.type === 'tweet' || it.type === 'social' || it.type === 'article' || it.type === 'post') &&
+                sanitizeExternalUrl(it.url, null) &&
+                !isPaywalledPublisher(it.outletName, it.url) &&
+                !promotedIds.has(it.id) &&
+                !promotedUrls.has(it.url)
+            )
+            .sort(rankHomeSalience),
+          { nowMs: nowHomeMs, appData, maxConsecutiveInjuries: 2 }
+        );
+        // Anti-redundancy scrub & blend top 4 high-signal wire items (tweets + articles) into a tight scannable strip
+        const seenNormUrls = new Set();
+        topWireItems = [];
+        for (const it of topWirePool) {
+          const normU = String(it.url || '').trim().toLowerCase().replace(/\/+$/, '');
+          const normExt = String(it.externalUrl || '').trim().toLowerCase().replace(/\/+$/, '');
+          if ((normU && seenNormUrls.has(normU)) || (normExt && seenNormUrls.has(normExt))) continue;
+          if (normU) seenNormUrls.add(normU);
+          if (normExt) seenNormUrls.add(normExt);
+          topWireItems.push(it);
+          if (topWireItems.length >= 4) break;
+        }
+        HOME_NEWS_PIPELINE_MEMO = {
+          sig: homeNewsSig,
+          value: {
+            prioritizedHomeStream,
+            rawList,
+            dailyBrief,
+            breakingAboveBrief,
+            gameDayLiveMode,
+            topWireItems
+          }
+        };
       }
 
       const readKeysSet = new Set(Array.isArray(userPrefs?.readItemKeys) ? userPrefs.readItemKeys : []);

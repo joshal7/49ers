@@ -28,6 +28,12 @@
   <link rel="dns-prefetch" href="https://i.ytimg.com" />
   <link rel="dns-prefetch" href="https://is1-ssl.mzstatic.com" />
   <link rel="stylesheet" href="./src/styles.css?v=136" />
+  <link rel="modulepreload" href="./src/app.js?v=284" />
+  <link rel="modulepreload" href="./src/services/dataService.js" />
+  <link rel="modulepreload" href="./src/engine/breakingClassifier.js" />
+  <link rel="modulepreload" href="./src/engine/injuryProbabilityModel.js" />
+  <link rel="modulepreload" href="./src/views/homeView.js" />
+  <link rel="modulepreload" href="./src/views/seasonMatchupView.js" />
 </head>
 <body>
   <script>
@@ -48,9 +54,46 @@
         if (mt) mt.setAttribute('content', theme === 'light' ? colors.light : colors.dark);
         var ms = document.getElementById('metaStatusBarStyle');
         if (ms) ms.setAttribute('content', theme === 'light' ? 'default' : 'black');
+        // Speculatively start fetching the active team's static JSON bundle immediately in parallel with
+        // ES module download/parse so boot skips the ~500-1500ms module-then-JSON waterfall across all 32 teams.
+        var prefetchSlug = String(slug || '49ers').trim().toLowerCase();
+        if (
+          typeof fetch === 'function' &&
+          window.location &&
+          window.location.protocol !== 'file:' &&
+          /^[a-z0-9-]{4,}$/.test(prefetchSlug)
+        ) {
+          var base = './data/teams/' + prefetchSlug;
+          var earlyFiles = [
+            'meta.json',
+            'roster.json',
+            'depth-chart.json',
+            'cap.json',
+            'reporters.json',
+            'news.json',
+            'schedule-matchup.json',
+            'health.json',
+            'seasonal.json',
+            'podcasts/index.json',
+            'beat-podcasts.json'
+          ];
+          var earlyMap = (window.__EARLY_DATA_FETCHES__ = Object.create(null));
+          for (var ei = 0; ei < earlyFiles.length; ei += 1) {
+            var eUrl = base + '/' + earlyFiles[ei];
+            try {
+              earlyMap[eUrl] = fetch(eUrl, { cache: 'no-cache' });
+            } catch (fe) {}
+          }
+        }
       } catch (e) {}
       // Capture very early cold-boot taps on shell buttons before ES modules finish parsing & replay them in init()
       try {
+        var earlyTabTitles = {
+          news: 'News & Film',
+          season: 'Game & Season',
+          roster: 'Roster & Cap',
+          audio: 'Audio & AI'
+        };
         function onEarlyTap(ev) {
           if (window.__appEventsBound || window.__49ersDiagnostics) {
             document.removeEventListener('click', onEarlyTap, true);
@@ -67,6 +110,10 @@
             for (var i = 0; i < navBtns.length; i += 1) {
               navBtns[i].classList.toggle('active', navBtns[i].getAttribute('data-nav-tab') === nextTab);
             }
+            var hdr = document.querySelector('.top-header');
+            if (hdr) hdr.setAttribute('data-active-tab', nextTab || 'home');
+            var hTitle = document.getElementById('headerTitleText');
+            if (hTitle && earlyTabTitles[nextTab]) hTitle.textContent = earlyTabTitles[nextTab];
           }
         }
         window.__detachEarlyTap = function () {
@@ -328,6 +375,6 @@
   <!-- Subtle Quick-Bubble Popover for Football, Analytics & CBA Jargon -->
   <div id="jargonPopover" class="jargon-popover" hidden role="dialog" aria-label="Football &amp; Salary Cap Term Definition"></div>
 
-  <script type="module" src="./src/app.js?v=283"></script>
+  <script type="module" src="./src/app.js?v=284"></script>
 </body>
 </html>

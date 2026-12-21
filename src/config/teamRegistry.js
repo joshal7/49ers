@@ -2280,6 +2280,12 @@ export function resolveTeamFromHostname(hostname = '', search = '') {
 }
 
 let activeTeamSingleton = TEAM_REGISTRY.SF;
+let cachedLocResolved = false;
+let cachedLocTeam = null;
+let cachedLocHasExplicitTeam = false;
+let cachedGlobalSlugKey = '';
+let cachedGlobalSlugTeam = null;
+let popstateTeamListenerBound = false;
 
 export function setActiveTeamConfig(input) {
   activeTeamSingleton = resolveTeamConfig(input);
@@ -2288,14 +2294,32 @@ export function setActiveTeamConfig(input) {
 
 export function getActiveTeamConfig() {
   if (typeof globalThis !== 'undefined' && globalThis.__ACTIVE_TEAM_SLUG__) {
-    const resolved = getTeamBySlug(globalThis.__ACTIVE_TEAM_SLUG__);
-    if (resolved) return resolved;
+    const slugKey = String(globalThis.__ACTIVE_TEAM_SLUG__);
+    if (slugKey !== cachedGlobalSlugKey) {
+      cachedGlobalSlugKey = slugKey;
+      cachedGlobalSlugTeam = getTeamBySlug(slugKey);
+    }
+    if (cachedGlobalSlugTeam) return cachedGlobalSlugTeam;
   }
   if (typeof window !== 'undefined' && window.location) {
-    const fromLoc = resolveTeamFromHostname(window.location.hostname, window.location.search);
-    if (fromLoc && (window.location.hostname.endsWith('.joshal.com') || new URLSearchParams(window.location.search).has('team'))) {
-      activeTeamSingleton = fromLoc;
-      return fromLoc;
+    if (!cachedLocResolved) {
+      cachedLocResolved = true;
+      const host = window.location.hostname || '';
+      const search = window.location.search || '';
+      const isJoshalSub = host.endsWith('.joshal.com');
+      const hasQueryTeam = search.includes('team=') && new URLSearchParams(search).has('team');
+      cachedLocHasExplicitTeam = isJoshalSub || hasQueryTeam;
+      cachedLocTeam = cachedLocHasExplicitTeam ? resolveTeamFromHostname(host, search) : null;
+      if (!popstateTeamListenerBound && typeof window.addEventListener === 'function') {
+        popstateTeamListenerBound = true;
+        window.addEventListener('popstate', () => {
+          cachedLocResolved = false;
+        });
+      }
+    }
+    if (cachedLocHasExplicitTeam && cachedLocTeam) {
+      activeTeamSingleton = cachedLocTeam;
+      return cachedLocTeam;
     }
   }
   return activeTeamSingleton;
