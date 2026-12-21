@@ -59,7 +59,11 @@ import { classifySourceLensTag, extractPresserTakeaways } from '../src/engine/di
 import { formatCompletedGameRecapForPrompt } from '../src/engine/gameDayRosterEngine.js';
 import {
   PLAYOFF_MODEL_VERSION,
+  ROOTING_MIN_IMPACT_PCT,
+  ROOTING_MIN_SWING_PCT,
+  ROOTING_SELECTION_VERSION,
   canonicalPlayoffGameKey,
+  isImpactfulRootingGame,
   normalizeTeamAbbr
 } from '../src/engine/playoffMonteCarlo.js';
 import {
@@ -341,10 +345,24 @@ await test('2. All 32 teams have valid live 11-file 2026 JSON bundles with zero 
     assert.equal(rootKeys.size, rootingGames.length, `${team.abbr} rootingLeverage contains duplicate same-week games`);
     assert.equal(
       seasonal.playoffPicture?.rootingSelectionVersion,
-      2,
-      `${team.abbr} playoffPicture must stamp rootingSelectionVersion = 2`
+      ROOTING_SELECTION_VERSION,
+      `${team.abbr} playoffPicture must stamp rootingSelectionVersion = ${ROOTING_SELECTION_VERSION}`
     );
     const baseTeamOdds = seasonal.playoffPicture?.baselineSimulation?.teamOdds || seasonal.playoffPicture?.baselineSimulation?.sfOdds || {};
+    const baseOddsByAbbr = new Map(
+      (seasonal.playoffPicture?.baselineSimulation?.allTeamOdds || []).map(o => [normalizeTeamAbbr(o.abbr), o])
+    );
+    for (const ct of simIn?.conferenceTeams || []) {
+      const cAbbr = normalizeTeamAbbr(ct.abbr);
+      const oRow = baseOddsByAbbr.get(cAbbr);
+      if (oRow && oRow.isClinchedSeed1 === false) {
+        assert.notEqual(
+          String(ct.clincher || '').trim().toLowerCase(),
+          'z',
+          `${team.abbr} standings entry ${cAbbr} has unclinched #1 Bye (${oRow.seed1ByePct}%) and must not carry raw ESPN z`
+        );
+      }
+    }
     const rootByWk = new Map();
     for (const rg of rootingGames) {
       assert.equal(
@@ -374,19 +392,9 @@ await test('2. All 32 teams have valid live 11-file 2026 JSON bundles with zero 
       if (wkRows.length > 1) {
         for (const rg of wkRows) {
           if (rg.isTeamGame) continue;
-          const maxImpact = Math.max(
-            Math.abs(Number(rg.seed1WinDeltaPct || 0)),
-            Math.abs(Number(rg.divWinDeltaPct || 0)),
-            Math.abs(Number(rg.berthWinDeltaPct || 0)),
-            Math.abs(Number(rg.seed1LossDeltaPct || 0)),
-            Math.abs(Number(rg.divLossDeltaPct || 0)),
-            Math.abs(Number(rg.berthLossDeltaPct || 0)),
-            Math.abs(Number(rg.primaryDeltaPct || 0)),
-            Math.abs(Number(rg.primaryLossDeltaPct || 0))
-          );
           assert.ok(
-            maxImpact >= 1.0,
-            `${team.abbr} Week ${wk} non-team rooting game ${rg.matchupLabel} has sub-1% max metric impact (${maxImpact}%) and should have been filtered out`
+            isImpactfulRootingGame(rg),
+            `${team.abbr} Week ${wk} non-team rooting game ${rg.matchupLabel} falls below impactful threshold (>= ${ROOTING_MIN_IMPACT_PCT}% side or >= ${ROOTING_MIN_SWING_PCT}% swing; got +${rg.primaryDeltaPct}%/${rg.primaryLossDeltaPct}%, swing=${rg.maxSwingPct}%)`
           );
         }
       }

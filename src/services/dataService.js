@@ -61,6 +61,8 @@ import {
   isRootingLeverageStale,
   computeRootingGuideLeverage,
   reconcileAndDedupePlayoffGames,
+  normalizeEspnClincherCode,
+  projectSeedPathCardsForOdds,
   PLAYOFF_MODEL_VERSION,
   ROOTING_SELECTION_VERSION
 } from '../engine/playoffMonteCarlo.js';
@@ -305,6 +307,105 @@ export const LIVE_BLUESKY_NATIONAL_FILM_ACCOUNTS = [
   }
 ];
 
+export const LIVE_BLUESKY_NATIONAL_INSIDER_ACCOUNTS = [
+  {
+    actor: 'adamscheftermirror.bsky.social',
+    reporterId: 'adam_schefter',
+    reporterName: 'Adam Schefter',
+    authorHandle: '@AdamSchefter',
+    outletId: 'espn',
+    outletName: 'ESPN NFL Insider',
+    isNationalInsider: true
+  },
+  {
+    actor: 'rapsheet.bsky.social',
+    reporterId: 'ian_rapoport',
+    reporterName: 'Ian Rapoport',
+    authorHandle: '@RapSheet',
+    outletId: 'nfl_network',
+    outletName: 'NFL Network',
+    isNationalInsider: true
+  },
+  {
+    actor: 'tompelissero.bsky.social',
+    reporterId: 'tom_pelissero',
+    reporterName: 'Tom Pelissero',
+    authorHandle: '@TomPelissero',
+    outletId: 'nfl_network',
+    outletName: 'NFL Network',
+    isNationalInsider: true
+  },
+  {
+    actor: 'diannarussini.bsky.social',
+    reporterId: 'dianna_russini',
+    reporterName: 'Dianna Russini',
+    authorHandle: '@DMRussini',
+    outletId: 'nfl_network',
+    outletName: 'The Russini Report',
+    isNationalInsider: true
+  },
+  {
+    actor: 'profootballtalk.bsky.social',
+    reporterId: 'mike_florio',
+    reporterName: 'ProFootballTalk',
+    authorHandle: '@ProFootballTalk',
+    authorProfileUrl: 'https://x.com/ProFootballTalk',
+    outletId: 'nfl_network',
+    outletName: 'NBC ProFootballTalk',
+    isNationalInsider: true
+  },
+  {
+    actor: 'nfltraderumors.bsky.social',
+    reporterId: null,
+    reporterName: 'NFL Trade Rumors',
+    authorHandle: '@nfltrade_rumors',
+    authorProfileUrl: 'https://x.com/nfltrade_rumors',
+    outletId: 'nfl_trade_rumors',
+    outletName: 'NFL Trade Rumors',
+    isNationalInsider: true
+  },
+  {
+    actor: 'rotowire.bsky.social',
+    reporterId: null,
+    reporterName: 'RotoWire NFL',
+    authorHandle: '@RotoWireNFL',
+    authorProfileUrl: 'https://x.com/RotoWireNFL',
+    outletId: 'rotowire',
+    outletName: 'RotoWire NFL',
+    isNationalInsider: true
+  },
+  {
+    actor: 'insidenflnews.bsky.social',
+    reporterId: null,
+    reporterName: 'NFL Insider Wire',
+    authorHandle: '@NFL',
+    authorProfileUrl: 'https://x.com/NFL',
+    outletId: 'nfl_network',
+    outletName: 'NFL Insider Wire',
+    isNationalInsider: true
+  },
+  {
+    actor: 'nflnewsposter.bsky.social',
+    reporterId: null,
+    reporterName: 'NFL News Wire',
+    authorHandle: '@NFL',
+    authorProfileUrl: 'https://x.com/NFL',
+    outletId: 'nfl_network',
+    outletName: 'NFL News Wire',
+    isNationalInsider: true
+  },
+  {
+    actor: 'nflnewsreposterbot.bsky.social',
+    reporterId: null,
+    reporterName: 'NFL Beat & Insider Wire',
+    authorHandle: '@NFL',
+    authorProfileUrl: 'https://x.com/NFL',
+    outletId: 'nfl_network',
+    outletName: 'NFL Insider Wire',
+    isNationalInsider: true
+  }
+];
+
 export const LIVE_BLUESKY_BEAT_ACCOUNTS = [
   {
     actor: 'mattmaiocco.bsky.social',
@@ -397,82 +498,7 @@ export const LIVE_BLUESKY_BEAT_ACCOUNTS = [
     isNationalInsider: true
   },
   ...LIVE_BLUESKY_NATIONAL_FILM_ACCOUNTS,
-  {
-    actor: 'adamscheftermirror.bsky.social',
-    reporterId: 'adam_schefter',
-    reporterName: 'Adam Schefter',
-    authorHandle: '@AdamSchefter',
-    outletId: 'espn',
-    outletName: 'ESPN NFL Insider',
-    isNationalInsider: true
-  },
-  {
-    actor: 'rapsheet.bsky.social',
-    reporterId: 'ian_rapoport',
-    reporterName: 'Ian Rapoport',
-    authorHandle: '@RapSheet',
-    outletId: 'nfl_network',
-    outletName: 'NFL Network',
-    isNationalInsider: true
-  },
-  {
-    actor: 'tompelissero.bsky.social',
-    reporterId: 'tom_pelissero',
-    reporterName: 'Tom Pelissero',
-    authorHandle: '@TomPelissero',
-    outletId: 'nfl_network',
-    outletName: 'NFL Network',
-    isNationalInsider: true
-  },
-  {
-    actor: 'diannarussini.bsky.social',
-    reporterId: 'dianna_russini',
-    reporterName: 'Dianna Russini',
-    authorHandle: '@DMRussini',
-    outletId: 'nfl_network',
-    outletName: 'The Russini Report',
-    isNationalInsider: true
-  },
-  {
-    actor: 'profootballtalk.bsky.social',
-    reporterId: 'mike_florio',
-    reporterName: 'ProFootballTalk',
-    authorHandle: '@ProFootballTalk',
-    authorProfileUrl: 'https://x.com/ProFootballTalk',
-    outletId: 'nfl_network',
-    outletName: 'NBC ProFootballTalk',
-    isNationalInsider: true
-  },
-  {
-    actor: 'nfltraderumors.bsky.social',
-    reporterId: null,
-    reporterName: 'NFL Trade Rumors',
-    authorHandle: '@nfltrade_rumors',
-    authorProfileUrl: 'https://x.com/nfltrade_rumors',
-    outletId: 'nfl_trade_rumors',
-    outletName: 'NFL Trade Rumors',
-    isNationalInsider: true
-  },
-  {
-    actor: 'insidenflnews.bsky.social',
-    reporterId: null,
-    reporterName: 'NFL Insider Wire',
-    authorHandle: '@NFL',
-    authorProfileUrl: 'https://x.com/NFL',
-    outletId: 'nfl_network',
-    outletName: 'NFL Insider Wire',
-    isNationalInsider: true
-  },
-  {
-    actor: 'nflnewsreposterbot.bsky.social',
-    reporterId: null,
-    reporterName: 'NFL Beat & Insider Wire',
-    authorHandle: '@NFL',
-    authorProfileUrl: 'https://x.com/NFL',
-    outletId: 'nfl_network',
-    outletName: 'NFL Insider Wire',
-    isNationalInsider: true
-  }
+  ...LIVE_BLUESKY_NATIONAL_INSIDER_ACCOUNTS
 ];
 
 export const FLAGSHIP_PODCAST_SHOWS_CLIENT = [
@@ -1090,12 +1116,18 @@ export function persistLiveBootSnapshot(appData, nowMs = Date.now()) {
 
   const ppForSnap = appData.seasonal?.playoffPicture || null;
   const baseSimSnap = ppForSnap?.baselineSimulation || null;
+  const baseTeamOddsSnap = baseSimSnap?.teamOdds || baseSimSnap?.sfOdds || null;
   const playoffSnapshot =
-    baseSimSnap?.sfOdds && ppForSnap?.lastSimulatedAt
+    baseTeamOddsSnap && ppForSnap?.lastSimulatedAt
       ? {
           lastSimulatedAt: ppForSnap.lastSimulatedAt,
-          sfOdds: { ...baseSimSnap.sfOdds },
-          seedProbabilities: baseSimSnap.seedProbabilities ? { ...baseSimSnap.seedProbabilities } : null
+          rootingSelectionVersion: ppForSnap.rootingSelectionVersion ?? ROOTING_SELECTION_VERSION,
+          sfOdds: { ...baseTeamOddsSnap },
+          teamOdds: { ...baseTeamOddsSnap },
+          seedProbabilities: baseSimSnap.seedProbabilities ? { ...baseSimSnap.seedProbabilities } : null,
+          rootingLeverage: Array.isArray(ppForSnap.rootingLeverage)
+            ? ppForSnap.rootingLeverage.slice(0, 16).map(g => ({ ...g }))
+            : null
         }
       : null;
 
@@ -1768,15 +1800,48 @@ export function hydrateLiveBootSnapshotOnBoot(appData, nowMs = Date.now()) {
     // Restore live Playoff Odds baseline snapshot synchronously at T=0ms
     const pSnap = snap.playoffSnapshot;
     const ppBoot = appData.seasonal?.playoffPicture;
-    if (pSnap?.sfOdds && ppBoot?.baselineSimulation) {
+    if ((pSnap?.teamOdds || pSnap?.sfOdds) && ppBoot?.baselineSimulation) {
       const snapSimMs = Date.parse(pSnap.lastSimulatedAt || '') || 0;
       const staticSimMs = Date.parse(ppBoot.lastSimulatedAt || '') || 0;
-      if (!staticSimMs || snapSimMs >= staticSimMs) {
-        ppBoot.baselineSimulation.sfOdds = { ...ppBoot.baselineSimulation.sfOdds, ...pSnap.sfOdds };
+      const snapOdds = pSnap.teamOdds || pSnap.sfOdds;
+      if (!staticSimMs || snapSimMs > staticSimMs) {
+        const mergedOdds = {
+          ...(ppBoot.baselineSimulation.teamOdds || ppBoot.baselineSimulation.sfOdds || {}),
+          ...snapOdds
+        };
+        ppBoot.baselineSimulation.sfOdds = mergedOdds;
+        ppBoot.baselineSimulation.teamOdds = mergedOdds;
+        if (Array.isArray(ppBoot.baselineSimulation.allTeamOdds) && mergedOdds.abbr) {
+          const normMergedAbbr = normalizeTeamAbbrClient(mergedOdds.abbr);
+          ppBoot.baselineSimulation.allTeamOdds = ppBoot.baselineSimulation.allTeamOdds.map(row =>
+            normalizeTeamAbbrClient(row?.abbr) === normMergedAbbr ? { ...row, ...mergedOdds } : row
+          );
+        }
         if (pSnap.seedProbabilities) {
           ppBoot.baselineSimulation.seedProbabilities = { ...pSnap.seedProbabilities };
         }
+        if (
+          Array.isArray(pSnap.rootingLeverage) &&
+          pSnap.rootingLeverage.length > 0 &&
+          pSnap.rootingSelectionVersion === ROOTING_SELECTION_VERSION
+        ) {
+          const remKeysBoot = new Set(
+            (ppBoot.simulatorInputs?.remainingGames || []).map(rg => canonicalPlayoffGameKey(rg)).filter(Boolean)
+          );
+          const validSnapRooting = pSnap.rootingLeverage.filter(g => {
+            const ck = canonicalPlayoffGameKey(g);
+            return !ck || remKeysBoot.size === 0 || remKeysBoot.has(ck);
+          });
+          if (validSnapRooting.length > 0) {
+            ppBoot.rootingLeverage = validSnapRooting;
+            ppBoot.rootingSelectionVersion = ROOTING_SELECTION_VERSION;
+          }
+        }
+        if (Array.isArray(ppBoot.seedPathCards)) {
+          ppBoot.seedPathCards = projectSeedPathCardsForOdds(ppBoot.seedPathCards, mergedOdds);
+        }
         if (pSnap.lastSimulatedAt) ppBoot.lastSimulatedAt = pSnap.lastSimulatedAt;
+        if (ppBoot.simulatorInputs) ppBoot.simulatorInputs._needsPlayoffResync = true;
         mutated = true;
       }
     }
@@ -3767,6 +3832,9 @@ function hydrateBundlePostLoad(rawFiles) {
         if (freshBootMc?.sfOdds) {
           pp.baselineSimulation = freshBootMc;
           pp.lastSimulatedAt = pp.lastSimulatedAt || meta?.updatedAt || new Date().toISOString();
+          if (Array.isArray(pp.seedPathCards)) {
+            pp.seedPathCards = projectSeedPathCardsForOdds(pp.seedPathCards, freshBootMc.teamOdds || freshBootMc.sfOdds);
+          }
         }
         pp.rootingLeverage = computeRootingGuideLeverage(
           {
@@ -4730,12 +4798,12 @@ function getLiveBlueskyBeatAccountsForTeam(appData = null) {
       out.push(acct);
     }
   } else {
-    for (const acct of LIVE_BLUESKY_NATIONAL_FILM_ACCOUNTS) {
+    for (const acct of [...LIVE_BLUESKY_NATIONAL_FILM_ACCOUNTS, ...LIVE_BLUESKY_NATIONAL_INSIDER_ACCOUNTS]) {
       seen.add(String(acct.actor || '').toLowerCase());
       out.push(acct);
     }
   }
-  const DEAD_BSKY_ACTORS = new Set(['throwthedamball.bsky.social', 'derrikklassen.bsky.social']);
+  const DEAD_BSKY_ACTORS = new Set(['throwthedamball.bsky.social', 'derrikklassen.bsky.social', 'jasonotc.bsky.social']);
   for (const rep of reporters) {
     const actor = String(rep?.bskyHandle || '').trim();
     if (!actor || DEAD_BSKY_ACTORS.has(actor.toLowerCase()) || seen.has(actor.toLowerCase())) continue;
@@ -7693,6 +7761,136 @@ export async function hydrateLiveWorkerFilmWire(appData, { workerBaseUrl = '' } 
 }
 
 /**
+ * Dedicated 8-min Edge-Cached All-32-Team Live Highlights & National Articles Wire (`/api/media-wire`):
+ * Polls shared national free NFL RSS feeds (Yahoo Sports, FOX Sports, CBS Sports /nfl/news/,
+ * NBC PFT, NFL Trade Rumors, OverTheCap) + national highlight YouTube (`@NFL`, `@NFLFilms`,
+ * `@NFLonFOX`, `@NFLonCBS`, `@NFLNetwork`) + each club's own Official YouTube `UULF` feed.
+ * Feeds straight into `Similar stories` clustering so multi-outlet coverage raises SNR with zero bloat.
+ */
+export async function hydrateLiveWorkerMediaWire(appData, { workerBaseUrl = '' } = {}) {
+  if (!appData?.news || !Array.isArray(appData.news.rawStream)) return 0;
+  const activeTeam = resolveTeamConfig(appData?.meta?.teamAbbr || getActiveTeamConfig());
+  const effectiveWorkerBase = resolveAutoEdgeWorkerBaseUrl(workerBaseUrl);
+  if (!effectiveWorkerBase) return 0;
+  try {
+    const cleanBase = String(effectiveWorkerBase).trim().replace(/\/+$/, '');
+    const params = new URLSearchParams();
+    if (activeTeam.abbr !== 'SF' || isNflHubMode()) {
+      params.set('team', activeTeam.slug);
+    }
+    const qs = params.toString();
+    const mediaUrl = `${cleanBase}/api/media-wire${qs ? `?${qs}` : ''}`;
+    const res = await fetchSingleWithTimeout(mediaUrl, { cache: 'no-store' }, 5500);
+    if (!res.ok) return 0;
+    const payload = await res.json();
+    const rawItems = Array.isArray(payload?.items) ? payload.items : [];
+    if (rawItems.length === 0) return 0;
+
+    const rosterPlayers = appData.roster?.players || [];
+    const existingUrls = new Set(appData.news.rawStream.map(it => String(it.url || '').toLowerCase()).filter(Boolean));
+    const existingVidIds = new Set(appData.news.rawStream.map(it => it.videoId).filter(Boolean));
+    const nowMs = Date.now();
+    const discovered = [];
+
+    for (const raw of rawItems) {
+      if (!raw || typeof raw !== 'object') continue;
+      const type = raw.type === 'video' ? 'video' : 'article';
+      const url = sanitizeExternalUrl(raw.url, null);
+      const urlLow = url ? url.toLowerCase() : '';
+      if (!url || existingUrls.has(urlLow)) continue;
+      if (raw.videoId && existingVidIds.has(raw.videoId)) continue;
+
+      const title = stripAggregatorBoilerplate(cleanSensationalistText(raw.title || ''));
+      const summary = raw.summary ? stripAggregatorBoilerplate(cleanSensationalistText(raw.summary)) : '';
+      if (!title) continue;
+      if (isCommercialFantasyOrBettingFiller(title, summary, url)) continue;
+
+      const pubMs = raw.publishedAt ? Date.parse(raw.publishedAt) : nowMs;
+      const pubIso = Number.isFinite(pubMs) ? new Date(Math.min(nowMs, pubMs)).toISOString() : new Date().toISOString();
+      if (isStaleCompletedGameAvailabilityItem({ type, title, summary, publishedAt: pubIso }, appData)) continue;
+
+      const sig = scoreContentSignal(title, summary, { url, type });
+      if (sig.isClickbait) continue;
+
+      const mentioned = matchPlayersClient(`${title} ${summary}`, rosterPlayers, 8, {
+        allowUniqueSurnames: hasExplicit49ersEntity(`${title} ${summary}`)
+      });
+      if (isOpposingTeamOnlyInjuryOrRosterStory({ type, title, summary, mentionedPlayers: mentioned }, activeTeam)) {
+        continue;
+      }
+
+      const brk = classifyBreakingItem(
+        {
+          type,
+          title,
+          summary,
+          publishedAt: pubIso,
+          mentionedPlayers: mentioned,
+          author: raw.author || raw.outletName || '',
+          trustTier: Number(raw.trustTier) || 1
+        },
+        nowMs,
+        { appData }
+      );
+      const resolvedCat =
+        raw.category === 'roster'
+          ? 'roster'
+          : classifyNewsItemCategory({
+              type,
+              title,
+              summary,
+              videoId: raw.videoId,
+              author: raw.author || '',
+              outletName: raw.outletName || '',
+              mentionedPlayers: mentioned
+            });
+
+      existingUrls.add(urlLow);
+      if (raw.videoId) existingVidIds.add(raw.videoId);
+      discovered.push({
+        id: raw.id || `edge_media_${hashWireKey(url || raw.videoId || title)}`,
+        type,
+        category: type === 'video' && resolvedCat === 'film' ? 'beat' : resolvedCat,
+        title,
+        summary: summary.slice(0, 240),
+        videoId: raw.videoId || undefined,
+        embeddable: typeof raw.embeddable === 'boolean' ? raw.embeddable : true,
+        externalVideoUrl: raw.externalVideoUrl && /^https:\/\//i.test(raw.externalVideoUrl) ? raw.externalVideoUrl : undefined,
+        imageUrl: raw.imageUrl && /^https:\/\//i.test(raw.imageUrl) ? raw.imageUrl : '',
+        imageAlt: title,
+        channel: raw.channel || raw.outletName || undefined,
+        mentionedPlayers: mentioned,
+        publishedAt: pubIso,
+        url,
+        outletId: raw.outletId || 'national_news',
+        outletName: decodeHtmlEntities(raw.outletName || 'NFL News'),
+        reporterId: raw.reporterId || null,
+        reporterName: decodeHtmlEntities(raw.author || raw.outletName || 'NFL Beat'),
+        author: decodeHtmlEntities(raw.author || raw.outletName || 'NFL Beat'),
+        authorHandle: raw.authorHandle || '',
+        authorProfileUrl: sanitizeExternalUrl(raw.authorProfileUrl, url),
+        trustTier: Number(raw.trustTier) || 1,
+        wireSource: 'worker_edge_media_wire',
+        isBreaking: brk.isBreaking,
+        isInGameInjury: brk.isInGameInjury,
+        breakingBadge: brk.breakingBadge,
+        breakingPriority: brk.breakingPriority,
+        signalScore: Math.max(brk.isBreaking ? 92 : 78, sig.signalScore),
+        fluffScore: sig.fluffScore,
+        isClickbait: false
+      });
+    }
+
+    if (discovered.length > 0) {
+      appData.news.rawStream = [...discovered, ...appData.news.rawStream];
+    }
+    return discovered.length;
+  } catch {
+    return 0;
+  }
+}
+
+/**
  * Option A Live Edge Semantic Gatekeeper Client:
  * 1. Hydrates cached `aiTriage` verdicts from per-team `localStorage` (`0ms`).
  * 2. Sends ONLY unseen candidate items passing `needsSemanticTriage` (<=15/batch) to `POST /api/triage-wire`
@@ -7843,7 +8041,8 @@ export async function hydrateLiveMultiSourceBeatWire(
         officialRss: 0,
         officialVideosRss: 0,
         workerEdge: 0,
-        workerFilmEdge: 0
+        workerFilmEdge: 0,
+        workerMediaEdge: 0
       }
     };
   }
@@ -7878,6 +8077,7 @@ export async function hydrateLiveMultiSourceBeatWire(
   const officialVidDue = isDue('officialVideosRss', isGameLive ? 45_000 : 90_000);
   const workerEdgeDue = isDue('workerEdge', hasActiveInGameInjury ? 12_000 : isGameLive ? 15_000 : 40_000);
   const workerFilmDue = isDue('workerFilmEdge', 300_000);
+  const workerMediaDue = isDue('workerMediaEdge', 240_000);
   const liveHighlightsDue = isDue('liveGameHighlights', hasActiveInGameInjury ? 12_000 : isGameLive ? 18_000 : 60_000);
 
   const workerEdgePromise = workerEdgeDue
@@ -7885,6 +8085,9 @@ export async function hydrateLiveMultiSourceBeatWire(
     : Promise.resolve(0);
   const workerFilmPromise = workerFilmDue
     ? hydrateLiveWorkerFilmWire(appData, { workerBaseUrl }).catch(() => 0)
+    : Promise.resolve(0);
+  const workerMediaPromise = workerMediaDue
+    ? hydrateLiveWorkerMediaWire(appData, { workerBaseUrl }).catch(() => 0)
     : Promise.resolve(0);
 
   // Avoid duplicate CORS club RSS XML fetches when Edge Worker `/api/live-wire` already covered them on this cycle
@@ -7920,7 +8123,8 @@ export async function hydrateLiveMultiSourceBeatWire(
     clubRssFallbackPromise,
     workerEdgePromise,
     liveHighlightsDue ? hydrateLiveEspnGameHighlightsAndPlays(appData, { isGameLive }) : Promise.resolve(0),
-    workerFilmPromise
+    workerFilmPromise,
+    workerMediaPromise
   ]);
 
   const val = idx => (results[idx]?.status === 'fulfilled' ? Number(results[idx].value || 0) : 0);
@@ -7938,7 +8142,8 @@ export async function hydrateLiveMultiSourceBeatWire(
     officialVideosRss: clubFallback.vidAdded,
     workerEdge: val(6),
     liveGameHighlights: val(7),
-    workerFilmEdge: val(8)
+    workerFilmEdge: val(8),
+    workerMediaEdge: val(9)
   };
   const totalAdded =
     bySource.espnPlayerWire +
@@ -7950,7 +8155,8 @@ export async function hydrateLiveMultiSourceBeatWire(
     bySource.officialVideosRss +
     bySource.workerEdge +
     bySource.liveGameHighlights +
-    bySource.workerFilmEdge;
+    bySource.workerFilmEdge +
+    bySource.workerMediaEdge;
 
   // Atomic link-drop promotion/reconciliation + deduplication + Option A Semantic Triage Gate + StoryRank sort
   appData.news.rawStream = dedupeRawStreamAtomically(
@@ -10072,43 +10278,10 @@ export function syncPlayoffDerivedViewsAfterResim(
   { reselectGames = false } = {}
 ) {
   if (!playoffPicture || !freshMc?.sfOdds) return;
-  const sf = freshMc.sfOdds;
+  const sf = freshMc.teamOdds || freshMc.sfOdds;
 
   if (Array.isArray(playoffPicture.seedPathCards)) {
-    for (const card of playoffPicture.seedPathCards) {
-      if (!card) continue;
-      let nextPct = null;
-      if (/bye|#1\s*seed/i.test(card.target)) {
-        nextPct = sf.seed1ByePct;
-      } else if (/division|nfc\s*west|afc\s*west|nfc\s*north|afc\s*north|nfc\s*east|afc\s*east|nfc\s*south|afc\s*south/i.test(card.target)) {
-        nextPct = sf.winDivisionPct;
-      } else if (/playoff\s*berth|make\s*playoffs|seeds\s*#1/i.test(card.target)) {
-        nextPct = sf.makePlayoffsPct;
-      } else if (/wild\s*card/i.test(card.target)) {
-        nextPct = sf.wildCardPct;
-      }
-      if (nextPct !== null) {
-        const prevPct = card.currentProbPct ?? card.probabilityPct;
-        card.currentProbPct = nextPct;
-        card.probabilityPct = nextPct;
-        if (card.pathSummary) {
-          let summary = String(card.pathSummary);
-          if (prevPct != null && Number(prevPct) !== Number(nextPct)) {
-            summary = summary.replace(
-              new RegExp(`\\b${String(prevPct).replace('.', '\\.')}%`),
-              `${nextPct}%`
-            );
-          }
-          if (sf.projectedWins != null && Number.isFinite(Number(sf.projectedWins))) {
-            summary = summary.replace(/\bproject to \d+(?:\.\d+)? wins\b/i, `project to ${sf.projectedWins} wins`);
-          }
-          if (sf.wildCardPct != null && Number.isFinite(Number(sf.wildCardPct))) {
-            summary = summary.replace(/\(\d+(?:\.\d+)?% via Wild Card\b/i, `(${sf.wildCardPct}% via Wild Card`);
-          }
-          card.pathSummary = summary;
-        }
-      }
-    }
+    playoffPicture.seedPathCards = projectSeedPathCardsForOdds(playoffPicture.seedPathCards, sf);
   }
 
   if (simIn && Array.isArray(playoffPicture.rootingLeverage)) {
@@ -10116,6 +10289,7 @@ export function syncPlayoffDerivedViewsAfterResim(
     const shouldFullSelect =
       reselectGames ||
       existingRows.length === 0 ||
+      playoffPicture.rootingSelectionVersion !== ROOTING_SELECTION_VERSION ||
       isRootingLeverageStale(playoffPicture, { activeTeamAbbr: activeTeam?.abbr || '' });
     const updatedRows = computeRootingGuideLeverage(
       {
@@ -10133,7 +10307,7 @@ export function syncPlayoffDerivedViewsAfterResim(
         currentSim: freshMc,
         iterations: 10000,
         seed: 492026,
-        fastAdaptive: !shouldFullSelect,
+        fastAdaptive: false,
         preserveOrder: !shouldFullSelect
       }
     );
@@ -10362,7 +10536,7 @@ export async function hydrateLiveEspnOverlay(
         const homeRec = getStat('Home')?.displayValue || getStat('home')?.displayValue || '';
         const awayRec = getStat('Road')?.displayValue || getStat('Away')?.displayValue || getStat('away')?.displayValue || '';
         const streak = getStat('streak')?.displayValue || '';
-        const clincher = getStat('clincher')?.displayValue || '';
+        const clincher = normalizeEspnClincherCode(getStat('clincher')?.displayValue || '');
         teamRecords.set(abbr, {
           record,
           wins,
@@ -10425,7 +10599,11 @@ export async function hydrateLiveEspnOverlay(
             if (
               Number(nt.wins || 0) !== liveT.wins ||
               Number(nt.losses || 0) !== liveT.losses ||
-              Number(nt.ties || 0) !== liveT.ties
+              Number(nt.ties || 0) !== liveT.ties ||
+              Number(nt.pointDiff ?? 0) !== liveT.pd ||
+              (liveT.divRec && liveT.divRec !== '0-0' && nt.divRec !== liveT.divRec) ||
+              (liveT.confRec && liveT.confRec !== '0-0' && nt.confRec !== liveT.confRec) ||
+              (liveT.clincher && nt.clincher !== liveT.clincher)
             ) {
               standingsOrScoresChanged = true;
             }
@@ -10456,14 +10634,21 @@ export async function hydrateLiveEspnOverlay(
               nt.confTies = cParsed.t;
               nt.confRec = liveT.confRec;
             }
-            nt.powerRating = computeCalibratedTeamPowerRating({
-              wins: liveT.wins,
-              losses: liveT.losses,
-              ties: liveT.ties,
-              pointDiff: liveT.pd,
-              netEpaPerGame: nt.netEpaPerGame ?? null,
-              sosSpreadAdj: nt.sosSpreadAdj ?? 0
-            });
+            // IMPORTANT: Do NOT overwrite Hierarchical-Bayesian SRS + injury `powerRating` here!
+            // Step 3 (`computeLeaguePowerRatings`) owns all 32 teams' power ratings and recomputes
+            // `baselineSimulation` + `rootingLeverage` atomically whenever `standingsOrScoresChanged`
+            // is true; overwriting `nt.powerRating` here when no scores changed desyncs interactive
+            // Monte Carlo clicks from `baselineSimulation` & `rootingLeverage`!
+            if (!Number.isFinite(Number(nt.powerRating))) {
+              nt.powerRating = computeCalibratedTeamPowerRating({
+                wins: liveT.wins,
+                losses: liveT.losses,
+                ties: liveT.ties,
+                pointDiff: liveT.pd,
+                netEpaPerGame: nt.netEpaPerGame ?? null,
+                sosSpreadAdj: nt.sosSpreadAdj ?? 0
+              });
+            }
           }
         }
       };
@@ -10492,11 +10677,17 @@ export async function hydrateLiveEspnOverlay(
           const prevOther = simInputsRef.otherConferenceStandings?.[abbr] || simInputsRef.afcStandings[abbr];
           if (
             prevOther &&
-            (prevOther.wins !== liveT.wins || prevOther.losses !== liveT.losses || prevOther.ties !== liveT.ties)
+            (prevOther.wins !== liveT.wins ||
+              prevOther.losses !== liveT.losses ||
+              prevOther.ties !== liveT.ties ||
+              Number(prevOther.pointDiff ?? 0) !== liveT.pd ||
+              (liveT.clincher && prevOther.clincher !== liveT.clincher))
           ) {
             standingsOrScoresChanged = true;
           }
+          // Preserve EPA, preseason priors, SOS, and injury metadata from `prevOther` instead of wiping them!
           const standingObj = {
+            ...(prevOther || {}),
             wins: liveT.wins,
             losses: liveT.losses,
             ties: liveT.ties,
@@ -10510,22 +10701,31 @@ export async function hydrateLiveEspnOverlay(
             ...(liveT.clincher ? { clincher: liveT.clincher } : {}),
             ...(liveT.seed ? { playoffSeed: liveT.seed } : {})
           };
-          const ratingVal = computeCalibratedTeamPowerRating({
-            wins: liveT.wins,
-            losses: liveT.losses,
-            ties: liveT.ties,
-            pointDiff: liveT.pd
-          });
           simInputsRef.afcStandings[abbr] = standingObj;
-          simInputsRef.afcRatings[abbr] = ratingVal;
           if (simInputsRef.otherConferenceStandings && typeof simInputsRef.otherConferenceStandings === 'object') {
             simInputsRef.otherConferenceStandings[abbr] = standingObj;
           }
-          if (simInputsRef.otherConferencePowerRatings && typeof simInputsRef.otherConferencePowerRatings === 'object') {
-            simInputsRef.otherConferencePowerRatings[abbr] = ratingVal;
-          }
-          if (simInputsRef.afcPowerRatings && typeof simInputsRef.afcPowerRatings === 'object') {
-            simInputsRef.afcPowerRatings[abbr] = ratingVal;
+          // Only fill fallback rating if missing; Step 3 (`computeLeaguePowerRatings`) owns full ratings.
+          const existingOtherRating =
+            simInputsRef.otherConferencePowerRatings?.[abbr] ??
+            simInputsRef.afcPowerRatings?.[abbr] ??
+            simInputsRef.afcRatings?.[abbr];
+          if (!Number.isFinite(Number(existingOtherRating))) {
+            const ratingVal = computeCalibratedTeamPowerRating({
+              wins: liveT.wins,
+              losses: liveT.losses,
+              ties: liveT.ties,
+              pointDiff: liveT.pd,
+              netEpaPerGame: prevOther?.netEpaPerGame ?? null,
+              sosSpreadAdj: prevOther?.sosSpreadAdj ?? 0
+            });
+            simInputsRef.afcRatings[abbr] = ratingVal;
+            if (simInputsRef.otherConferencePowerRatings && typeof simInputsRef.otherConferencePowerRatings === 'object') {
+              simInputsRef.otherConferencePowerRatings[abbr] = ratingVal;
+            }
+            if (simInputsRef.afcPowerRatings && typeof simInputsRef.afcPowerRatings === 'object') {
+              simInputsRef.afcPowerRatings[abbr] = ratingVal;
+            }
           }
         }
       }

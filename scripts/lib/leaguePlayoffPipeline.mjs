@@ -33,6 +33,7 @@ import {
   deriveTeamSplitsFromCompletedGames,
   estimateTeamInjurySpreadAdjustments,
   extractEspnHomeSpreadLine,
+  normalizeEspnClincherCode,
   reconcileAndDedupePlayoffGames,
   runPlayoffMonteCarlo
 } from '../../src/engine/playoffMonteCarlo.js';
@@ -177,7 +178,7 @@ export function parseEspnStandingsToMap(standingsRaw) {
         getStat('away')?.displayValue ||
         '';
       const streak = getStat('streak')?.displayValue || '';
-      const clincher = getStat('clincher')?.displayValue || '';
+      const clincher = normalizeEspnClincherCode(getStat('clincher')?.displayValue || '');
       const record = getStat('overall')?.displayValue || `${wins}-${losses}${ties ? `-${ties}` : ''}`;
       const teamCfg = TEAM_BY_ABBR.get(abbr);
       map.set(abbr, {

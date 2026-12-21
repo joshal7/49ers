@@ -949,11 +949,19 @@ function renderSingleDashboardCard({
     }
 
     case 'playoff_picture': {
-      const sf = mcSimResult?.sfOdds || appData?.seasonal?.playoffPicture?.baselineSimulation?.sfOdds || {};
+      const sf =
+        mcSimResult?.teamOdds ||
+        mcSimResult?.sfOdds ||
+        appData?.seasonal?.playoffPicture?.baselineSimulation?.teamOdds ||
+        appData?.seasonal?.playoffPicture?.baselineSimulation?.sfOdds ||
+        {};
       const berthPct = sf.makePlayoffsPct ?? 0;
       const divPct = sf.winDivisionPct ?? 0;
       const byePct = sf.seed1ByePct ?? 0;
-      const baseSf = appData?.seasonal?.playoffPicture?.baselineSimulation?.sfOdds || {};
+      const baseSf =
+        appData?.seasonal?.playoffPicture?.baselineSimulation?.teamOdds ||
+        appData?.seasonal?.playoffPicture?.baselineSimulation?.sfOdds ||
+        {};
       const overrideCount = Object.keys(userPrefs?.playoffForcedWinners || {}).length;
       const berthDelta = overrideCount > 0 ? formatPlayoffOddsDeltaCue(berthPct, baseSf.makePlayoffsPct) : null;
       const divDelta = overrideCount > 0 ? formatPlayoffOddsDeltaCue(divPct, baseSf.winDivisionPct) : null;

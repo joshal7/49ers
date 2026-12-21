@@ -20,7 +20,7 @@ import {
   setCurrentNavigationContext
 } from './services/crossTeamLinkService.js';
 
-const RUNNING_APP_ASSET_VERSION = '277';
+const RUNNING_APP_ASSET_VERSION = '280';
 
 const ACTIVE_TEAM =
   typeof window !== 'undefined' && window.location
@@ -1566,6 +1566,33 @@ function getPlayoffSimCacheFingerprint() {
   return `${ACTIVE_TEAM.abbr}|${simStamp}|${activeRating}|${(inputs?.completedGames || []).length}|${rem.length}|${liveAndSpreadSig}`;
 }
 
+function getCoherentPlayoffBaseline() {
+  const pp = state.appData?.seasonal?.playoffPicture;
+  const inputs = pp?.simulatorInputs;
+  if (!inputs) return pp?.baselineSimulation || null;
+  // Normal path (0ms): static build & live ESPN Step 3/7b guarantee baselineSimulation matches inputs.
+  if (!inputs._needsPlayoffResync && pp?.baselineSimulation) {
+    return pp.baselineSimulation;
+  }
+  // Boot-race guard: if the user clicks a simulated game in the brief T=0..500ms window while
+  // boot snapshot patching is still waiting on live ESPN hydration, derive the exact 0-override
+  // baseline from the same `inputs` so simulated deltas can never drift from baseline.
+  const baseKey = `${getPlayoffSimCacheFingerprint()}|[]`;
+  if (monteCarloResultCache.has(baseKey)) {
+    return monteCarloResultCache.get(baseKey);
+  }
+  const baseRes = runPlayoffMonteCarlo({
+    ...inputs,
+    targetTeam: ACTIVE_TEAM.abbr,
+    conference: ACTIVE_TEAM.conference,
+    forcedWinners: {},
+    iterations: 10000,
+    seed: 492026
+  });
+  setLruCacheEntry(monteCarloResultCache, baseKey, baseRes, 32);
+  return baseRes;
+}
+
 function getMonteCarloResult() {
   const pp = state.appData?.seasonal?.playoffPicture;
   const inputs = pp?.simulatorInputs;
@@ -1691,6 +1718,27 @@ function patchDynamicRootingRowInDom(updatedRow, overrides) {
     lineEl.innerHTML = renderRootingGameImpactLineHtml(updatedRow, overrides);
     lineEl.style.opacity = '';
   }
+  const picked = overrides?.[targetId] || null;
+  const leverageSwing =
+    picked && typeof updatedRow.pickedDeltaPct === 'number' && Number.isFinite(updatedRow.pickedDeltaPct)
+      ? Math.abs(updatedRow.pickedDeltaPct)
+      : Math.max(
+          Math.abs(Number(updatedRow.primaryDeltaPct || 0)),
+          Math.abs(Number(updatedRow.primaryLossDeltaPct || 0))
+        );
+  const barEl = rowEl.querySelector('[data-rooting-leverage-bar]');
+  if (barEl) {
+    const fillEl = barEl.firstElementChild;
+    if (leverageSwing >= 0.5 && fillEl) {
+      const pct = Math.max(6, Math.min(100, Math.round((leverageSwing / 18) * 100)));
+      const tone = leverageSwing >= 8 ? 'var(--emerald)' : leverageSwing >= 3 ? 'var(--gold)' : 'var(--text-muted)';
+      barEl.style.display = '';
+      fillEl.style.width = `${pct}%`;
+      fillEl.style.background = tone;
+    } else {
+      barEl.style.display = 'none';
+    }
+  }
   for (const btn of rowEl.querySelectorAll('.team-pick-btn[data-side]')) {
     const side = btn.getAttribute('data-side');
     btn.classList.toggle('recommended', side === updatedRow.recommendedWinner);
@@ -1727,7 +1775,7 @@ function getDynamicRootingGuideState(mcSimResult) {
   }
 
   const runToken = ++dynamicRootingRunSeq;
-  const baselineSim = pp?.baselineSimulation || null;
+  const baselineSim = getCoherentPlayoffBaseline();
   const simConfig = {
     ...inputs,
     targetTeam: ACTIVE_TEAM.abbr,
@@ -1747,7 +1795,7 @@ function getDynamicRootingGuideState(mcSimResult) {
         seed: 492026,
         currentSim: mcSimResult,
         baselineSim,
-        fastAdaptive: true
+        fastAdaptive: false
       });
       if (exactPicked) return exactPicked;
     }
@@ -1765,6 +1813,7 @@ function getDynamicRootingGuideState(mcSimResult) {
     return { rows: workingRows, pending: false };
   }
 
+  const useFastAdaptive = queueIndices.length > 6;
   const job = { cacheKey, token: runToken, rows: workingRows, pending: true };
   activeDynamicRootingJob = job;
 
@@ -1791,7 +1840,7 @@ function getDynamicRootingGuideState(mcSimResult) {
       seed: 492026,
       currentSim: mcSimResult,
       baselineSim,
-      fastAdaptive: true
+      fastAdaptive: useFastAdaptive
     });
     if (runToken !== dynamicRootingRunSeq) return;
     if (updatedRow) {
@@ -2481,6 +2530,10 @@ function renderMain({ isBackground = false, forceNewsApply = false, preserveScro
       state.seasonSubTab === 'playoffs' || state.seasonSubTab === 'schedule' || state.seasonSubTab === 'gamecast'
         ? getMonteCarloResult()
         : null;
+    const baselineMcSimResult =
+      state.seasonSubTab === 'playoffs' && Object.keys(state.prefs.playoffForcedWinners || {}).length > 0
+        ? getCoherentPlayoffBaseline()
+        : null;
     const otherConfMcPair =
       state.seasonSubTab === 'playoffs' ? getOtherConferenceMonteCarloPair() : { baseline: null, active: null };
     const dynamicRootingState =
@@ -2508,6 +2561,7 @@ function renderMain({ isBackground = false, forceNewsApply = false, preserveScro
       draftSub: state.draftSubTab,
       appData: state.appData,
       mcSimResult,
+      baselineMcSimResult,
       otherConfMcSimResult: otherConfMcPair.active,
       otherConfBaselineSimResult: otherConfMcPair.baseline,
       playoffStandingsView: state.playoffStandingsView,
@@ -6704,7 +6758,16 @@ function bindEvents() {
         const pp = state.appData?.seasonal?.playoffPicture;
         const baseRows = Array.isArray(pp?.rootingLeverage) ? pp.rootingLeverage : [];
         const remGames = Array.isArray(pp?.simulatorInputs?.remainingGames) ? pp.simulatorInputs.remainingGames : [];
-        const combined = baseRows.length > 0 ? baseRows : remGames;
+        // `wins_out` forces ALL remaining regular-season games for the active club (not just the 2-week window);
+        // `best_case` and `chalk` operate on the visible Rooting Guide games so every pick corresponds to a toggle.
+        const combined =
+          preset === 'wins_out'
+            ? remGames.length > 0
+              ? remGames
+              : baseRows
+            : baseRows.length > 0
+              ? baseRows
+              : remGames;
         const ratingsMap = new Map();
         for (const t of pp?.simulatorInputs?.conferenceTeams || pp?.simulatorInputs?.nfcTeams || []) {
           if (t?.abbr && Number.isFinite(Number(t.powerRating))) ratingsMap.set(String(t.abbr).toUpperCase(), Number(t.powerRating));

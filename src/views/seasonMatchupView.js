@@ -62,7 +62,8 @@ import { formatCompactDollars } from '../engine/capSimulator.js';
 import {
   canonicalPlayoffGameKey,
   buildLeagueStandingsSnapshot,
-  computeSimulationRivalImpacts
+  computeSimulationRivalImpacts,
+  projectSeedPathCardsForOdds
 } from '../engine/playoffMonteCarlo.js';
 import { resolveConsistentPowerRankings } from '../engine/powerRankingsEngine.js';
 import {
@@ -713,6 +714,7 @@ export function renderSeasonMatchupViewHtml({
   draftSub = 'prep',
   appData,
   mcSimResult,
+  baselineMcSimResult = null,
   otherConfMcSimResult = null,
   otherConfBaselineSimResult = null,
   playoffStandingsView = 'picture',
@@ -860,6 +862,7 @@ export function renderSeasonMatchupViewHtml({
       renderPlayoffSimulator(appData, mcSimResult, forcedWinners, expandedRootingWeeks, userPrefs, {
         otherConfMcSimResult,
         otherConfBaselineSimResult,
+        baselineMcSimResult,
         playoffStandingsView,
         playoffStandingsConf,
         playoffSeedBarsExpanded,
@@ -3098,10 +3101,13 @@ function renderRootingGameRowHtml(g, forcedWinners, liveScoresMap = null) {
     g.away && g.home
       ? `${renderRootingMatchupTeam(g.away)} @ ${renderRootingMatchupTeam(g.home)}`
       : esc(g.matchupLabel);
-  const leverageSwing = Math.max(
-    Math.abs(Number(g.primaryDeltaPct || 0)),
-    Math.abs(Number(g.primaryLossDeltaPct || 0))
-  );
+  const leverageSwing =
+    picked && typeof g.pickedDeltaPct === 'number' && Number.isFinite(g.pickedDeltaPct)
+      ? Math.abs(g.pickedDeltaPct)
+      : Math.max(
+          Math.abs(Number(g.primaryDeltaPct || 0)),
+          Math.abs(Number(g.primaryLossDeltaPct || 0))
+        );
   const leverageBarPct = Math.max(6, Math.min(100, Math.round((leverageSwing / 18) * 100)));
   const leverageTone = leverageSwing >= 8 ? 'var(--emerald)' : leverageSwing >= 3 ? 'var(--gold)' : 'var(--text-muted)';
   return `
@@ -3115,11 +3121,7 @@ function renderRootingGameRowHtml(g, forcedWinners, liveScoresMap = null) {
         <div style="font-size:11.5px;color:var(--text-secondary)${g._isUpdating ? ';opacity:0.6' : ''}" data-rooting-impact-line>
           ${renderRootingGameImpactLineHtml(g, forcedWinners)}
         </div>
-        ${
-          leverageSwing >= 0.5
-            ? `<div class="rooting-leverage-bar" aria-hidden="true"><span style="width:${leverageBarPct}%;background:${leverageTone}"></span></div>`
-            : ''
-        }
+        <div class="rooting-leverage-bar" data-rooting-leverage-bar aria-hidden="true"${leverageSwing < 0.5 ? ' style="display:none"' : ''}><span style="width:${leverageBarPct}%;background:${leverageTone}"></span></div>
       </div>
       <div class="scenario-toggle-pair">
         <button type="button"
@@ -3444,8 +3446,12 @@ function renderPlayoffStandingsBodyHtml(
 
 function getScenarioShortLabel(targetText, divisionName) {
   const s = String(targetText || '');
-  if (/#1|bye/i.test(s)) return { text: '#1 Bye', tone: 'is-emerald' };
-  if (/division|west|north|east|south/i.test(s)) return { text: divisionName || 'Division', tone: 'is-gold' };
+  if (/bye|first[-\s]?round\s+bye|#1\s+(?:nfc|afc)\s+seed/i.test(s)) {
+    return { text: '#1 Bye', tone: 'is-emerald' };
+  }
+  if (/division|title|west|north|east|south/i.test(s)) {
+    return { text: divisionName || 'Division', tone: 'is-gold' };
+  }
   return { text: 'Berth', tone: 'is-primary' };
 }
 
@@ -3458,6 +3464,7 @@ function renderPlayoffSimulator(
   {
     otherConfMcSimResult = null,
     otherConfBaselineSimResult = null,
+    baselineMcSimResult = null,
     playoffStandingsView = 'picture',
     playoffStandingsConf = null,
     playoffSeedBarsExpanded = false,
@@ -3476,11 +3483,12 @@ function renderPlayoffSimulator(
     : 'picture';
 
   const pp = appData?.seasonal?.playoffPicture || {};
-  const sim = mcSimResult || pp.baselineSimulation || {};
+  const baselineSim = baselineMcSimResult || pp.baselineSimulation || {};
+  const sim = mcSimResult || baselineSim || {};
   const sf = sim.teamOdds || sim.sfOdds || {};
   const seeds = sf.seedDistribution || {};
   const overrideCount = Object.keys(forcedWinners || {}).length;
-  const baseSf = pp.baselineSimulation?.teamOdds || pp.baselineSimulation?.sfOdds || {};
+  const baseSf = baselineSim?.teamOdds || baselineSim?.sfOdds || {};
   // Only render +/- simulation delta chips when the user has actively picked >=1 simulated win
   const makeDelta = overrideCount > 0 ? formatPlayoffOddsDeltaCue(sf.makePlayoffsPct, baseSf.makePlayoffsPct) : null;
   const divDelta = overrideCount > 0 ? formatPlayoffOddsDeltaCue(sf.winDivisionPct, baseSf.winDivisionPct) : null;
@@ -3495,7 +3503,7 @@ function renderPlayoffSimulator(
   const standingsSnapshot = buildLeagueStandingsSnapshot(pp.simulatorInputs || {}, {
     primarySimResult: sim,
     otherConfSimResult: otherConfMcSimResult,
-    baselinePrimarySimResult: pp.baselineSimulation || sim,
+    baselinePrimarySimResult: baselineSim || sim,
     baselineOtherConfSimResult: otherConfBaselineSimResult || otherConfMcSimResult
   });
   const activeStanding = standingsSnapshot.byAbbr.get(activeTeam.abbr);
@@ -3506,7 +3514,7 @@ function renderPlayoffSimulator(
   const rivalImpacts =
     overrideCount > 0
       ? computeSimulationRivalImpacts({
-          baselineSim: pp.baselineSimulation,
+          baselineSim,
           activeSim: sim,
           otherBaselineSim: otherConfBaselineSimResult,
           otherActiveSim: otherConfMcSimResult,
@@ -3648,7 +3656,7 @@ function renderPlayoffSimulator(
   `
       : '';
 
-  const seedPathCards = pp.seedPathCards || [];
+  const seedPathCards = projectSeedPathCardsForOdds(pp.seedPathCards || [], sf);
 
   return `
     ${stickySimBarHtml}
@@ -3864,7 +3872,7 @@ function renderPlayoffSimulator(
       })}
 
       <div class="playoff-standings-footnote">
-        <span class="mono">z=Bye · y=Div · x=In</span>
+        <span class="mono">z=Bye · y=Div · x=In · e=Elim</span>
       </div>
     </section>
 

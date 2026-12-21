@@ -140,6 +140,106 @@ export function normalizeTeamAbbr(abbr) {
 }
 
 /**
+ * Normalizes ESPN / NFL standings clincher codes into our canonical display notation
+ * (`z` = #1 Seed Bye / HFA, `y` = Division Title, `x` = Playoff Berth, `e` = Eliminated).
+ *
+ * Note: ESPN's NFL standings API uses `*` for #1 Seed/HFA, `z` for Division Title,
+ * `y` for Wild Card, `x` for Playoff Berth, and `e` for Eliminated.
+ */
+export function normalizeEspnClincherCode(rawCode = '') {
+  const c = String(rawCode || '').trim().toLowerCase();
+  if (!c) return '';
+  if (c === '*') return 'z';
+  if (c === 'z') return 'y';
+  if (c === 'y' || c === 'x') return 'x';
+  if (c === 'e') return 'e';
+  return '';
+}
+
+/**
+ * Projects `seedPathCards` onto an active simulation's `teamOdds` without mutating the input array,
+ * keeping Playoff Odds KPIs, Seeding Scenarios copy, and Standings 100% mutually consistent
+ * both at baseline and while the user toggles simulated Rooting Guide picks.
+ */
+export function projectSeedPathCardsForOdds(seedPathCards = [], teamOdds = null) {
+  if (!Array.isArray(seedPathCards) || seedPathCards.length === 0) return [];
+  if (!teamOdds || typeof teamOdds !== 'object') return seedPathCards.map(c => (c ? { ...c } : c));
+  const sf = teamOdds;
+
+  return seedPathCards.map(card => {
+    if (!card || typeof card !== 'object') return card;
+    const nextCard = { ...card };
+    const targetStr = String(card.target || '');
+    let nextPct = null;
+    let kind = null;
+    if (/bye|first[-\s]?round\s+bye|#1\s+(?:nfc|afc)\s+seed/i.test(targetStr)) {
+      nextPct = sf.seed1ByePct;
+      kind = 'bye';
+    } else if (/division|title|nfc\s*west|afc\s*west|nfc\s*north|afc\s*north|nfc\s*east|afc\s*east|nfc\s*south|afc\s*south/i.test(targetStr)) {
+      nextPct = sf.winDivisionPct;
+      kind = 'div';
+    } else if (/playoff\s*berth|make\s*playoffs|seeds\s*#1/i.test(targetStr)) {
+      nextPct = sf.makePlayoffsPct;
+      kind = 'berth';
+    } else if (/wild\s*card/i.test(targetStr)) {
+      nextPct = sf.wildCardPct;
+      kind = 'wc';
+    }
+    if (nextPct !== null && nextPct !== undefined && Number.isFinite(Number(nextPct))) {
+      const prevPct = card.currentProbPct ?? card.probabilityPct;
+      nextCard.currentProbPct = nextPct;
+      nextCard.probabilityPct = nextPct;
+      if (card.pathSummary) {
+        let summary = String(card.pathSummary);
+        let replacedSpecific = false;
+        if (kind === 'bye') {
+          const updated = summary.replace(
+            /(\()\d+(?:\.\d+)?%(?=\s+#1\s+(?:NFC|AFC)\s+seed\s+probability)/i,
+            `$1${nextPct}%`
+          );
+          if (updated !== summary) {
+            summary = updated;
+            replacedSpecific = true;
+          }
+        } else if (kind === 'div') {
+          const updated = summary.replace(
+            /\b(hold\s+)\d+(?:\.\d+)?%(?=\s+probability\s+to\s+win\s+the\s+division)/i,
+            `$1${nextPct}%`
+          );
+          if (updated !== summary) {
+            summary = updated;
+            replacedSpecific = true;
+          }
+        } else if (kind === 'berth') {
+          const updated = summary.replace(
+            /\b(project\s+to\s+)\d+(?:\.\d+)?%(?=\s+overall\s+postseason\s+odds)/i,
+            `$1${nextPct}%`
+          );
+          if (updated !== summary) {
+            summary = updated;
+            replacedSpecific = true;
+          }
+        }
+        if (!replacedSpecific && prevPct != null && Number(prevPct) !== Number(nextPct)) {
+          summary = summary.replace(
+            new RegExp(`\\b${String(prevPct).replace('.', '\\.')}%`),
+            `${nextPct}%`
+          );
+        }
+        if (sf.projectedWins != null && Number.isFinite(Number(sf.projectedWins))) {
+          summary = summary.replace(/\bproject to \d+(?:\.\d+)? wins\b/i, `project to ${sf.projectedWins} wins`);
+        }
+        if (sf.wildCardPct != null && Number.isFinite(Number(sf.wildCardPct))) {
+          summary = summary.replace(/\(\d+(?:\.\d+)?% via Wild Card\b/i, `(${sf.wildCardPct}% via Wild Card`);
+        }
+        nextCard.pathSummary = summary;
+      }
+    }
+    return nextCard;
+  });
+}
+
+/**
  * Canonical deduplication key for an NFL game across mixed feed IDs (e.g. nflverse `2026_13_MIA_DEN`
  * vs. ESPN numeric event ID `401873085`). Because two clubs can never play each other twice in the
  * same NFL week, keying by `week:sortedTeamA_sortedTeamB` collapses both identical-order duplicates
@@ -3736,7 +3836,9 @@ export function runPlayoffMonteCarlo(config = {}) {
       isClinchedDivision = (divAllSims && exactClinch.div) || (divAllSims && /[yz*]/.test(clincherCode));
       isClinchedPlayoffs =
         isClinchedDivision || (poAllSims && exactClinch.playoffs) || (poAllSims && /[xyz*]/.test(clincherCode));
-      isClinchedSeed1 = (seed1AllSims && exactClinch.seed1) || (seed1AllSims && /[z*]/.test(clincherCode));
+      // Never trust raw `'z'` alone without mathematical proof because ESPN's API uses `'z'` for Division Title
+      // (while `'*'` is #1 Seed Bye and `exactClinch.seed1` proves every mathematical #1 seed clinch directly).
+      isClinchedSeed1 = (seed1AllSims && exactClinch.seed1) || (seed1AllSims && clincherCode === '*');
     }
 
     const guardedPct = (count, clinched) => {
@@ -3918,9 +4020,9 @@ function buildRootingGuideRow({
     divWinDelta = roundTenth(winTarget.winDivisionPct - Number(refTarget?.winDivisionPct ?? curDiv));
     playWinDelta = roundTenth(winTarget.makePlayoffsPct - Number(refTarget?.makePlayoffsPct ?? curPo));
 
-    byeSwing = Math.max(roundTenth(Math.abs(byeWinDelta)), Number(g.seed1SwingPct ?? 0));
-    divSwing = Math.max(roundTenth(Math.abs(divWinDelta)), Number(g.divSwingPct ?? 0));
-    playSwing = Math.max(roundTenth(Math.abs(playWinDelta)), Number(g.berthSwingPct ?? 0));
+    byeSwing = roundTenth(Math.abs(byeWinDelta));
+    divSwing = roundTenth(Math.abs(divWinDelta));
+    playSwing = roundTenth(Math.abs(playWinDelta));
   } else {
     rootSide =
       rootSide ||
@@ -4018,26 +4120,60 @@ function buildRootingGuideRow({
     if (!homeTarget && !awayTarget) {
       primaryMetric = pickedMetric;
       primaryDeltaPct = roundTenth(Math.max(0, pickedDeltaPct));
+      if (!isTargetTeamGame && pickedDeltaPct !== 0) {
+        rootSide = pickedDeltaPct > 0 ? pickedSide : pickedSide === 'HOME' ? 'AWAY' : 'HOME';
+      }
     }
   }
+
+  const finalRootFor = rootSide === 'HOME' ? home : away;
+  const finalRootAgainst = rootSide === 'HOME' ? away : home;
 
   const maxSwingPct = roundTenth(Math.max(byeSwing, divSwing, playSwing, byeGain, divGain, playGain));
 
   const homeElo = teamEloMap.get(home) || 1500;
   const awayElo = teamEloMap.get(away) || 1500;
   const isDivGame = Boolean(g.divGame ?? (ALL_NFL_DIVISIONS[home] === ALL_NFL_DIVISIONS[away]));
-  const pHome = winProbabilityHome(homeElo, awayElo, {
-    neutral: Boolean(g.neutral),
-    divGame: isDivGame,
-    homeRest: g.homeRest ?? 7,
-    awayRest: g.awayRest ?? 7
-  });
+  const rawSpreadLine = g.spreadLine ?? g.spread_line;
+  const marketEloDiff =
+    rawSpreadLine !== null &&
+    rawSpreadLine !== undefined &&
+    rawSpreadLine !== '' &&
+    Number.isFinite(Number(rawSpreadLine)) &&
+    Math.abs(Number(rawSpreadLine)) <= 35
+      ? Number(rawSpreadLine) * ELO_PER_SPREAD_POINT
+      : null;
+  const rawLiveWp = g.liveHomeWinProb;
+  const liveWpVal =
+    rawLiveWp !== null &&
+    rawLiveWp !== undefined &&
+    Number.isFinite(Number(rawLiveWp)) &&
+    Number(rawLiveWp) > 0 &&
+    Number(rawLiveWp) < 1
+      ? Math.max(0.005, Math.min(0.995, Number(rawLiveWp)))
+      : null;
+  let pHome;
+  if (liveWpVal !== null) {
+    pHome = liveWpVal;
+  } else {
+    const baseSit = computeGameSituationalElo({
+      neutral: Boolean(g.neutral),
+      divGame: isDivGame,
+      homeRest: g.homeRest ?? 7,
+      awayRest: g.awayRest ?? 7
+    });
+    let eloDiff = homeElo + baseSit - awayElo;
+    if (marketEloDiff !== null) {
+      eloDiff = (1 - NEXT_WEEK_MARKET_SPREAD_WEIGHT) * eloDiff + NEXT_WEEK_MARKET_SPREAD_WEIGHT * marketEloDiff;
+    }
+    pHome = 1 / (1 + Math.exp(-eloDiff * LN10_DIV_400));
+  }
   const homeWinProbPct = roundTenth(pHome * 100);
   const uncertaintyFactor = 4 * pHome * (1 - pHome);
   const expectedImpactScore = roundTenth(maxSwingPct * (0.55 + 0.45 * uncertaintyFactor));
 
-  const rootAgainstIsSameDiv = ALL_NFL_DIVISIONS[rootAgainst] === targetDivision;
-  const rootForIsOtherConf = !confSet.has(rootFor);
+  const rootAgainstIsSameDiv = ALL_NFL_DIVISIONS[finalRootAgainst] === targetDivision;
+  const rootForIsOtherConf = !confSet.has(finalRootFor);
   let leverageTag = 'Conf. Seeding';
   let leverageReason = `Shapes ${activeConf} conference tiebreakers for ${primaryMetric}`;
   if (isTargetTeamGame) {
@@ -4045,16 +4181,16 @@ function buildRootingGuideRow({
     leverageReason = `${targetAbbr} head-to-head result directly controls ${targetDivision} & #1 Seed Bye trajectory`;
   } else if (rootAgainstIsSameDiv) {
     leverageTag = `${targetDivision} Race`;
-    leverageReason = `Hands division rival ${rootAgainst} a loss in the ${targetDivision} crown & tiebreaker race`;
-  } else if (rootForIsOtherConf && confSet.has(rootAgainst)) {
+    leverageReason = `Hands division rival ${finalRootAgainst} a loss in the ${targetDivision} crown & tiebreaker race`;
+  } else if (rootForIsOtherConf && confSet.has(finalRootAgainst)) {
     leverageTag = 'Inter-Conf Help';
-    leverageReason = `${otherConf} club ${rootFor} hands ${activeConf} contender ${rootAgainst} a loss without adding an ${activeConf} rival win`;
+    leverageReason = `${otherConf} club ${finalRootFor} hands ${activeConf} contender ${finalRootAgainst} a loss without adding an ${activeConf} rival win`;
   } else if (primaryMetric === '#1 Seed Bye') {
     leverageTag = '#1 Bye Race';
-    leverageReason = `Drops ${activeConf} top-seed contender ${rootAgainst} in the #1 Seed Bye chase`;
+    leverageReason = `Drops ${activeConf} top-seed contender ${finalRootAgainst} in the #1 Seed Bye chase`;
   } else if (maxSwingPct <= 1.2) {
     leverageTag = 'SOV / Tiebreaker';
-    leverageReason = `Strengthens ${targetAbbr} Strength of Victory (SOV) & common-games tiebreaker vs. ${rootAgainst}`;
+    leverageReason = `Strengthens ${targetAbbr} Strength of Victory (SOV) & common-games tiebreaker vs. ${finalRootAgainst}`;
   }
 
   const gameId = g.id ?? g.gameId;
@@ -4069,9 +4205,9 @@ function buildRootingGuideRow({
     isTeamGame: isTargetTeamGame,
     is49ersGame: isTargetTeamGame,
     recommendedWinner: rootSide,
-    rootForTeam: rootFor,
-    rootAgainstTeam: rootAgainst,
-    rootFor,
+    rootForTeam: finalRootFor,
+    rootAgainstTeam: finalRootAgainst,
+    rootFor: finalRootFor,
     rootSide,
     homeWinProbPct,
     expectedImpactScore,
@@ -4101,10 +4237,11 @@ function buildRootingGuideRow({
   };
 }
 
-export const ROOTING_MIN_IMPACT_PCT = 1.0;
+export const ROOTING_MIN_IMPACT_PCT = 0.5;
+export const ROOTING_MIN_SWING_PCT = 0.8;
 export const ROOTING_MIN_PER_WEEK = 1;
 export const ROOTING_MAX_PER_WEEK = 8;
-export const ROOTING_SELECTION_VERSION = 2;
+export const ROOTING_SELECTION_VERSION = 3;
 
 /**
  * Returns a Rooting Guide game's largest absolute marginal shift (in percentage points)
@@ -4126,15 +4263,35 @@ export function getRootingGameMaxMetricImpact(row) {
 }
 
 /**
+ * Determines whether a Rooting Guide game meaningfully impacts the target club's playoff odds:
+ * either it is the target club's own game, its full win-vs-loss swing across #1 Bye / Division /
+ * Playoff Berth is >= `minSwingPct` (default `0.8%`), or either outcome moves a key metric by
+ * >= `minImpactPct` (default `0.5%`). Evaluating both total swing and single-sided impact ensures
+ * key contender games (e.g. a 65/35 matchup with +0.9%/-0.4% = 1.3% swing, or a 50/50 toss-up
+ * with +0.7%/-0.7% = 1.4% swing) are never dropped while filtering out <0.5% SOV noise.
+ */
+export function isImpactfulRootingGame(
+  row,
+  { minImpactPct = ROOTING_MIN_IMPACT_PCT, minSwingPct = ROOTING_MIN_SWING_PCT } = {}
+) {
+  if (!row || typeof row !== 'object') return false;
+  if (row.isTeamGame) return true;
+  if (getRootingGameMaxMetricImpact(row) >= minImpactPct) return true;
+  return Number(row.maxSwingPct || 0) >= minSwingPct;
+}
+
+/**
  * Selects upcoming Rooting Guide games across the next two NFL weeks dynamically based on
- * actual key-metric playoff impact (`>= minImpactPct`, default `1.0%`) with per-week lower/upper
- * bounds (`[minPerWeek, maxPerWeek]`, default `[1, 8]`) instead of a fixed game count or fixed 3-game
- * next-week cap. Always preserves the target club's own upcoming game in each week it plays.
+ * actual key-metric playoff impact (`maxMetricImpact >= minImpactPct` OR `maxSwingPct >= minSwingPct`,
+ * default `0.5%` / `0.8%`) with per-week lower/upper bounds (`[minPerWeek, maxPerWeek]`, default `[1, 8]`)
+ * instead of a fixed game count or fixed 3-game next-week cap. Always preserves the target club's
+ * own upcoming game in each week it plays.
  */
 export function selectImpactfulTwoWeekRootingRows(
   sorted,
   {
     minImpactPct = ROOTING_MIN_IMPACT_PCT,
+    minSwingPct = ROOTING_MIN_SWING_PCT,
     minPerWeek = ROOTING_MIN_PER_WEEK,
     maxPerWeek = ROOTING_MAX_PER_WEEK,
     maxTotal = null
@@ -4145,7 +4302,7 @@ export function selectImpactfulTwoWeekRootingRows(
     (a, b) => a - b
   );
   if (distinctWeeks.length === 0) {
-    const filtered = sorted.filter(r => r.isTeamGame || getRootingGameMaxMetricImpact(r) >= minImpactPct);
+    const filtered = sorted.filter(r => isImpactfulRootingGame(r, { minImpactPct, minSwingPct }));
     const chosen = (filtered.length >= minPerWeek ? filtered : sorted.slice(0, minPerWeek)).slice(0, maxPerWeek);
     return maxTotal != null ? chosen.slice(0, maxTotal) : chosen;
   }
@@ -4155,7 +4312,7 @@ export function selectImpactfulTwoWeekRootingRows(
     if (wkGames.length === 0) return [];
     const teamGames = wkGames.filter(r => r.isTeamGame);
     const otherImpactful = wkGames.filter(
-      r => !r.isTeamGame && getRootingGameMaxMetricImpact(r) >= minImpactPct
+      r => !r.isTeamGame && isImpactfulRootingGame(r, { minImpactPct, minSwingPct })
     );
     const combined = [...teamGames, ...otherImpactful].sort(
       (a, b) =>
@@ -4176,9 +4333,9 @@ export function selectImpactfulTwoWeekRootingRows(
           }
         }
       } else {
-        // Following week: only pad with a fallback if it has at least moderate (>=0.5%) impact
+        // Following week: only pad with a fallback if it has at least moderate (>=0.4% side / >=0.5% swing) impact
         const topCand = wkGames[0];
-        if (topCand && (getRootingGameMaxMetricImpact(topCand) >= 0.5 || Number(topCand.maxSwingPct || 0) >= 0.5)) {
+        if (topCand && (getRootingGameMaxMetricImpact(topCand) >= 0.4 || Number(topCand.maxSwingPct || 0) >= 0.5)) {
           chosen = [topCand];
         }
       }
@@ -4330,11 +4487,10 @@ export function evaluateSingleRootingGame(
       const dPo = roundTenth(hintTarget.makePlayoffsPct - currentTarget.makePlayoffsPct);
       const bestGain = Math.max(dBye, dDiv, dPo);
       const worstDrop = Math.min(dBye, dDiv, dPo);
-      const priorSwing = Number(game.maxSwingPct ?? 0);
       const needsOppositeCheck =
-        bestGain < 0 ||
-        worstDrop < -0.4 ||
-        (bestGain === 0 && (priorSwing >= 1.0 || worstDrop < 0));
+        bestGain <= 0.1 ||
+        worstDrop < 0 ||
+        (bestGain < 0.4 && !isTargetTeamGame);
       if (needsOppositeCheck) {
         const oppSide = hintSide === 'HOME' ? 'AWAY' : 'HOME';
         const oppSim = runPlayoffMonteCarlo({
@@ -4402,6 +4558,7 @@ export function computeRootingGuideLeverage(baseConfig, targetOrMaxCount = null,
     fastAdaptive = false,
     screenIterations = 1500,
     minImpactPct = ROOTING_MIN_IMPACT_PCT,
+    minSwingPct = ROOTING_MIN_SWING_PCT,
     minPerWeek = ROOTING_MIN_PER_WEEK,
     maxPerWeek = ROOTING_MAX_PER_WEEK
   } = options || {};
@@ -4518,7 +4675,8 @@ export function computeRootingGuideLeverage(baseConfig, targetOrMaxCount = null,
     const screenChosenRows = selectImpactfulTwoWeekRootingRows(
       screened.map(s => s.row),
       {
-        minImpactPct: Math.max(0.5, minImpactPct * 0.6),
+        minImpactPct: Math.max(0.25, minImpactPct * 0.5),
+        minSwingPct: Math.max(0.4, minSwingPct * 0.5),
         minPerWeek,
         maxPerWeek: screenPerWeekCap,
         maxTotal: null
@@ -4563,6 +4721,7 @@ export function computeRootingGuideLeverage(baseConfig, targetOrMaxCount = null,
   if (!isExplicitList) {
     return selectImpactfulTwoWeekRootingRows(sorted, {
       minImpactPct,
+      minSwingPct,
       minPerWeek,
       maxPerWeek,
       maxTotal: explicitMaxTotal
@@ -4583,6 +4742,7 @@ export function computeConferenceRootingLeverageBatch(
   {
     maxOut = null,
     minImpactPct = ROOTING_MIN_IMPACT_PCT,
+    minSwingPct = ROOTING_MIN_SWING_PCT,
     minPerWeek = ROOTING_MIN_PER_WEEK,
     maxPerWeek = ROOTING_MAX_PER_WEEK,
     iterations = 10000,
@@ -4690,6 +4850,7 @@ export function computeConferenceRootingLeverageBatch(
       targetAbbr,
       selectImpactfulTwoWeekRootingRows(rows, {
         minImpactPct,
+        minSwingPct,
         minPerWeek,
         maxPerWeek,
         maxTotal: maxOut
@@ -5284,7 +5445,13 @@ export function buildLeagueStandingsSnapshot(
       if (c === 'x') return 1;
       return 0;
     };
-    const srcClincher = String(src.clincher || '').trim();
+    const rawSrcClincher = String(src.clincher || '').trim().toLowerCase();
+    let srcClincher = rawSrcClincher === '*' ? 'z' : rawSrcClincher;
+    // Guard against legacy/un-normalized ESPN `'z'` (Division Title in ESPN's schema):
+    // never display `'z'` (#1 Seed Bye) when the real-life baseline `baseO` proves #1 Seed is NOT clinched.
+    if (srcClincher === 'z' && baseO && baseO.isClinchedSeed1 === false) {
+      srcClincher = baseO.isClinchedDivision ? 'y' : baseO.isClinchedPlayoffs ? 'x' : '';
+    }
     const derivedBaseClincher = baseO?.isClinchedSeed1
       ? 'z'
       : baseO?.isClinchedDivision

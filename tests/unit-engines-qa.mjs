@@ -29358,7 +29358,9 @@ await testAsync(
     const {
       selectImpactfulTwoWeekRootingRows,
       getRootingGameMaxMetricImpact,
+      isImpactfulRootingGame,
       ROOTING_MIN_IMPACT_PCT,
+      ROOTING_MIN_SWING_PCT,
       ROOTING_MAX_PER_WEEK
     } = await import('../src/engine/playoffMonteCarlo.js');
 
@@ -29389,14 +29391,14 @@ await testAsync(
       for (const rg of wkRows) {
         if (!rg.isTeamGame && wkRows.length > 1) {
           assert.ok(
-            getRootingGameMaxMetricImpact(rg) >= ROOTING_MIN_IMPACT_PCT,
-            `SF ${rg.matchupLabel} (Wk ${rg.week}) must have >= ${ROOTING_MIN_IMPACT_PCT}% impact (got ${getRootingGameMaxMetricImpact(rg)}%)`
+            isImpactfulRootingGame(rg),
+            `SF ${rg.matchupLabel} (Wk ${rg.week}) must meet impactful threshold (>= ${ROOTING_MIN_IMPACT_PCT}% side or >= ${ROOTING_MIN_SWING_PCT}% swing; got side=${getRootingGameMaxMetricImpact(rg)}%, swing=${rg.maxSwingPct}%)`
           );
         }
       }
     }
 
-    // Synthetic bounds check: 10 impactful games per week cap at ROOTING_MAX_PER_WEEK (8), and sub-1% noise is dropped
+    // Synthetic bounds check: 10 impactful games per week cap at ROOTING_MAX_PER_WEEK (8), and sub-threshold noise is dropped
     const synthGames = [];
     for (let i = 0; i < 10; i++) {
       synthGames.push({
@@ -29424,8 +29426,8 @@ await testAsync(
     const selW1 = sel.filter(r => r.week === 13);
     const selW2 = sel.filter(r => r.week === 14);
     assert.equal(selW1.length, ROOTING_MAX_PER_WEEK, 'Week 1 with 9 impactful games must cap at ROOTING_MAX_PER_WEEK (8)');
-    assert.equal(selW2.length, 5, 'Week 2 with 5 impactful games and 5 sub-1% games must return exactly 5 (not fixed 3)');
-    assert.ok(sel.every(r => r.isTeamGame || getRootingGameMaxMetricImpact(r) >= 1.0), 'Zero sub-1% non-team games may leak');
+    assert.equal(selW2.length, 5, 'Week 2 with 5 impactful games and 5 sub-threshold noise games must return exactly 5 (not fixed 3)');
+    assert.ok(sel.every(r => isImpactfulRootingGame(r)), 'Zero sub-threshold non-team noise games may leak');
 
     // Eliminated/low-impact lower-bound check: wk1 falls back to 1 game, wk2 with all <0.5% games is omitted cleanly
     const zeroImpactGames = [
@@ -41403,6 +41405,451 @@ await testAsync(
         swSrc.includes('const isMetaDataJson = Boolean(dataCacheKey && /\\/meta\\.json$/i.test(url.pathname))') &&
         swSrc.includes('if (cached && dataCacheKey && !isForcedNoStoreData && !isMetaDataJson)'),
       'sw.js must serve warm-cached non-meta.json /data/*.json via instant SWR while keeping meta.json & no-store Network-First'
+    );
+  }
+);
+
+await testAsync(
+  'Playoff Self-Consistency Scrub: Zero Elo Drift on Unchanged Live Poll, Expanded Swing-Aware Key Games (DET Wk16), Exact Click-to-Delta Parity, Dynamic Seeding Scenarios & ESPN Clincher Normalization (All 32 Teams)',
+  async () => {
+    const {
+      ROOTING_MIN_IMPACT_PCT,
+      ROOTING_MIN_SWING_PCT,
+      ROOTING_SELECTION_VERSION,
+      isImpactfulRootingGame,
+      normalizeEspnClincherCode,
+      projectSeedPathCardsForOdds,
+      buildLeagueStandingsSnapshot,
+      runPlayoffMonteCarlo,
+      evaluateSingleRootingGame
+    } = await import('../src/engine/playoffMonteCarlo.js');
+    const { hydrateLiveEspnOverlay } = await import('../src/services/dataService.js');
+    const { renderSeasonMatchupViewHtml } = await import('../src/views/seasonMatchupView.js');
+
+    // 1. ESPN Clincher Normalization & Defense-in-Depth in buildLeagueStandingsSnapshot
+    assert.equal(normalizeEspnClincherCode('*'), 'z', 'ESPN * (#1 Seed/HFA) maps to z');
+    assert.equal(normalizeEspnClincherCode('z'), 'y', 'ESPN z (Division) maps to y');
+    assert.equal(normalizeEspnClincherCode('y'), 'x', 'ESPN y (Wild Card) maps to x');
+    assert.equal(normalizeEspnClincherCode('x'), 'x', 'ESPN x (Playoffs) maps to x');
+    assert.equal(normalizeEspnClincherCode('e'), 'e', 'ESPN e (Eliminated) maps to e');
+    assert.equal(normalizeEspnClincherCode(''), '', 'Empty clincher stays empty');
+
+    const sfSeasonal = JSON.parse(fs.readFileSync(path.join(rootDir, 'data', 'teams', '49ers', 'seasonal.json'), 'utf8'));
+    const pp = sfSeasonal.playoffPicture;
+    const simIn = pp.simulatorInputs;
+    const baseSim = pp.baselineSimulation;
+    assert.equal(pp.rootingSelectionVersion, ROOTING_SELECTION_VERSION, '49ers seasonal.json must be synced to latest ROOTING_SELECTION_VERSION');
+
+    // Legacy raw ESPN 'z' on an unclinched #1 seed must downgrade to 'y' (Division), never 'z' (Bye)
+    const legacySimIn = structuredClone(simIn);
+    for (const t of legacySimIn.conferenceTeams) {
+      if (t.abbr === 'SF' || t.abbr === 'CAR') t.clincher = 'z';
+    }
+    const legacySnap = buildLeagueStandingsSnapshot(legacySimIn, {
+      primarySimResult: baseSim,
+      baselinePrimarySimResult: baseSim
+    });
+    const sfBaseOdds = baseSim.allTeamOdds.find(o => o.abbr === 'SF');
+    const carBaseOdds = baseSim.allTeamOdds.find(o => o.abbr === 'CAR');
+    if (sfBaseOdds && !sfBaseOdds.isClinchedSeed1 && sfBaseOdds.isClinchedDivision) {
+      assert.equal(legacySnap.byAbbr.get('SF')?.clincher, 'y', 'Unclinched #1 seed SF with legacy ESPN z must display y (Div), not z (Bye)');
+    }
+    if (carBaseOdds && !carBaseOdds.isClinchedSeed1 && carBaseOdds.isClinchedDivision) {
+      assert.equal(legacySnap.byAbbr.get('CAR')?.clincher, 'y', 'Unclinched #1 seed CAR (0% Bye) with legacy ESPN z must display y (Div), not z (Bye)');
+    }
+
+    // 2. Expanded Swing-Aware Selection: Games with >= 0.8% full swing OR >= 0.5% single-sided delta qualify (e.g. DET Week 16)
+    assert.ok(
+      isImpactfulRootingGame({ primaryDeltaPct: 0.7, primaryLossDeltaPct: -0.4, maxSwingPct: 1.1 }),
+      'Game with +0.7%/-0.4% (1.1% swing) must qualify as an impactful key game'
+    );
+    assert.ok(
+      isImpactfulRootingGame({ primaryDeltaPct: 0.4, primaryLossDeltaPct: -0.4, maxSwingPct: 0.8 }),
+      'Toss-up game with 0.8% full swing must qualify as an impactful key game'
+    );
+    assert.equal(
+      isImpactfulRootingGame({ primaryDeltaPct: 0.1, primaryLossDeltaPct: -0.1, maxSwingPct: 0.2 }),
+      false,
+      '0.2% SOV noise game must remain excluded'
+    );
+    // If Week 16 NYG@DET is still in remainingGames and has >= 0.8% swing for SF, it must be included in SF rootingLeverage
+    const nygDetRem = (simIn.remainingGames || []).find(
+      g => Number(g.week) === 16 && ((g.home === 'DET' && g.away === 'NYG') || (g.home === 'NYG' && g.away === 'DET'))
+    );
+    if (nygDetRem) {
+      assert.ok(
+        pp.rootingLeverage.some(r => String(r.gameId) === String(nygDetRem.id)),
+        'Week 16 NYG @ DET must appear in SF Rooting Guide when DET is in the #1 Bye race'
+      );
+    }
+
+    // 3. Exact 0.0% Click-to-Delta Self-Consistency for EVERY Rooting Guide game (both sides!) AND multi-pick dynamic updates
+    for (const rg of pp.rootingLeverage) {
+      const gid = rg.gameId;
+      const sideWin = rg.recommendedWinner;
+      const sideLoss = sideWin === 'HOME' ? 'AWAY' : 'HOME';
+      const simWin = runPlayoffMonteCarlo({ ...simIn, targetTeam: 'SF', conference: 'NFC', forcedWinners: { [gid]: sideWin }, iterations: 10000, seed: 492026 });
+      const simLoss = runPlayoffMonteCarlo({ ...simIn, targetTeam: 'SF', conference: 'NFC', forcedWinners: { [gid]: sideLoss }, iterations: 10000, seed: 492026 });
+      const metricKey = rg.primaryMetric === '#1 Seed Bye' ? 'seed1ByePct' : rg.primaryMetric === 'Playoff Berth' ? 'makePlayoffsPct' : 'winDivisionPct';
+      const actualWinDelta = Math.round((simWin.teamOdds[metricKey] - baseSim.teamOdds[metricKey]) * 10) / 10;
+      const actualLossDelta = Math.round((simLoss.teamOdds[metricKey] - baseSim.teamOdds[metricKey]) * 10) / 10;
+      assert.equal(
+        actualWinDelta,
+        rg.primaryDeltaPct,
+        `${rg.matchupLabel} advertised +${rg.primaryDeltaPct}% ${rg.primaryMetric} must match exact click delta (${actualWinDelta}%)`
+      );
+      assert.equal(
+        actualLossDelta,
+        rg.primaryLossDeltaPct,
+        `${rg.matchupLabel} advertised loss ${rg.primaryLossDeltaPct}% ${rg.primaryMetric} must match exact opposite click delta (${actualLossDelta}%)`
+      );
+      // Clicking a single pick must produce the EXACT same pickedDeltaPct in evaluateSingleRootingGame
+      const pickedRow = evaluateSingleRootingGame(
+        { ...simIn, targetTeam: 'SF', conference: 'NFC', forcedWinners: { [gid]: sideWin } },
+        rg,
+        { iterations: 10000, seed: 492026, currentSim: simWin, baselineSim: baseSim, fastAdaptive: false }
+      );
+      assert.equal(
+        pickedRow.pickedDeltaPct,
+        actualWinDelta,
+        `${rg.matchupLabel} evaluateSingleRootingGame pickedDeltaPct must equal exact click delta (${actualWinDelta}%)`
+      );
+    }
+
+    // 4. Multi-pick dynamic consistency: picking Pick 1 updates Pick 2's advertised delta, and clicking Pick 2 matches that updated delta exactly!
+    if (pp.rootingLeverage.length >= 2) {
+      const g1 = pp.rootingLeverage[0];
+      const g2 = pp.rootingLeverage[1];
+      const g1Side = g1.recommendedWinner === 'HOME' ? 'AWAY' : 'HOME'; // pick the upset to amplify downstream stakes
+      const sim1 = runPlayoffMonteCarlo({ ...simIn, targetTeam: 'SF', conference: 'NFC', forcedWinners: { [g1.gameId]: g1Side }, iterations: 10000, seed: 492026 });
+      const g2Updated = evaluateSingleRootingGame(
+        { ...simIn, targetTeam: 'SF', conference: 'NFC', forcedWinners: { [g1.gameId]: g1Side } },
+        g2,
+        { iterations: 10000, seed: 492026, currentSim: sim1, baselineSim: baseSim, fastAdaptive: false }
+      );
+      const sim12 = runPlayoffMonteCarlo({
+        ...simIn,
+        targetTeam: 'SF',
+        conference: 'NFC',
+        forcedWinners: { [g1.gameId]: g1Side, [g2.gameId]: g2Updated.recommendedWinner },
+        iterations: 10000,
+        seed: 492026
+      });
+      const mKey = g2Updated.primaryMetric === '#1 Seed Bye' ? 'seed1ByePct' : g2Updated.primaryMetric === 'Playoff Berth' ? 'makePlayoffsPct' : 'winDivisionPct';
+      const exactStep2Delta = Math.round((sim12.teamOdds[mKey] - sim1.teamOdds[mKey]) * 10) / 10;
+      assert.equal(
+        exactStep2Delta,
+        g2Updated.primaryDeltaPct,
+        `Clicking 2nd game (${g2.matchupLabel}) must match its dynamically updated advertised delta (${g2Updated.primaryDeltaPct}%)`
+      );
+    }
+
+    // 5. Critical Regression Guard: Unchanged periodic `hydrateLiveEspnOverlay` poll must NEVER overwrite `powerRating` or wipe `otherConferenceStandings` metadata!
+    const cloneApp = {
+      meta: { teamAbbr: 'SF', teamSlug: '49ers', teamRecord: '13-1', currentWeek: 15, updatedAt: new Date().toISOString() },
+      scheduleMatchup: { schedule: [], upcomingMatchup: { oppAbbr: 'KC', oppName: 'Kansas City Chiefs' } },
+      roster: { players: [] },
+      health: { practiceReport: [], injuryReport: [], irAndReserveTracker: [] },
+      seasonal: structuredClone(sfSeasonal)
+    };
+    const beforeRatings = new Map(
+      cloneApp.seasonal.playoffPicture.simulatorInputs.conferenceTeams.map(t => [t.abbr, t.powerRating])
+    );
+    const beforeAfcRatings = { ...cloneApp.seasonal.playoffPicture.simulatorInputs.otherConferencePowerRatings };
+    const beforeKcPrior = cloneApp.seasonal.playoffPicture.simulatorInputs.otherConferenceStandings?.KC?.preseasonPriorElo;
+    // Build a mock ESPN standings response matching current records (simulating an unchanged 60s background poll!)
+    const mockStandingsEntries = [
+      ...cloneApp.seasonal.playoffPicture.simulatorInputs.conferenceTeams.map(t => ({
+        team: { abbreviation: t.abbr },
+        stats: [
+          { name: 'wins', value: t.wins },
+          { name: 'losses', value: t.losses },
+          { name: 'ties', value: t.ties || 0 },
+          { name: 'pointsFor', value: t.pointsFor || 0 },
+          { name: 'pointsAgainst', value: t.pointsAgainst || 0 },
+          { name: 'pointDifferential', value: t.pointDiff || 0 },
+          { name: 'winPercent', value: (t.wins + 0.5 * (t.ties || 0)) / Math.max(1, t.wins + t.losses + (t.ties || 0)) },
+          { name: 'playoffSeed', value: t.playoffSeed || 1 },
+          { name: 'vs. Div.', displayValue: t.divRec || '0-0' },
+          { name: 'vs. Conf.', displayValue: t.confRec || '0-0' },
+          { name: 'clincher', displayValue: t.clincher === 'y' ? 'z' : t.clincher === 'z' ? '*' : t.clincher || '' }
+        ]
+      }))
+    ];
+    const mockAfcEntries = Object.entries(cloneApp.seasonal.playoffPicture.simulatorInputs.otherConferenceStandings || {}).map(([ab, st]) => ({
+      team: { abbreviation: ab },
+      stats: [
+        { name: 'wins', value: st.wins },
+        { name: 'losses', value: st.losses },
+        { name: 'ties', value: st.ties || 0 },
+        { name: 'pointsFor', value: st.pointsFor || 0 },
+        { name: 'pointsAgainst', value: st.pointsAgainst || 0 },
+        { name: 'pointDifferential', value: st.pointDiff || 0 },
+        { name: 'winPercent', value: (st.wins + 0.5 * (st.ties || 0)) / Math.max(1, st.wins + st.losses + (st.ties || 0)) },
+        { name: 'playoffSeed', value: st.playoffSeed || 1 },
+        { name: 'vs. Div.', displayValue: st.divRec || '0-0' },
+        { name: 'vs. Conf.', displayValue: st.confRec || '0-0' },
+        { name: 'clincher', displayValue: st.clincher === 'y' ? 'z' : st.clincher === 'z' ? '*' : st.clincher || '' }
+      ]
+    }));
+    const origFetch = globalThis.fetch;
+    try {
+      globalThis.fetch = async url => {
+        const u = String(url || '');
+        if (u.includes('/apis/v2/sports/football/nfl/standings')) {
+          return {
+            ok: true,
+            json: async () => ({
+              children: [
+                { name: 'National Football Conference', standings: { entries: mockStandingsEntries } },
+                { name: 'American Football Conference', standings: { entries: mockAfcEntries } }
+              ]
+            })
+          };
+        }
+        return { ok: false, status: 404, json: async () => null, text: async () => '' };
+      };
+      await hydrateLiveEspnOverlay(cloneApp, { skipPostReconcile: true });
+    } finally {
+      globalThis.fetch = origFetch;
+    }
+    for (const t of cloneApp.seasonal.playoffPicture.simulatorInputs.conferenceTeams) {
+      assert.equal(
+        t.powerRating,
+        beforeRatings.get(t.abbr),
+        `Unchanged periodic ESPN poll must NOT corrupt ${t.abbr} powerRating (was ${beforeRatings.get(t.abbr)}, got ${t.powerRating})`
+      );
+    }
+    assert.equal(
+      cloneApp.seasonal.playoffPicture.simulatorInputs.otherConferencePowerRatings?.KC,
+      beforeAfcRatings.KC,
+      'Unchanged periodic ESPN poll must NOT corrupt AFC powerRatings'
+    );
+    if (beforeKcPrior != null) {
+      assert.equal(
+        cloneApp.seasonal.playoffPicture.simulatorInputs.otherConferenceStandings?.KC?.preseasonPriorElo,
+        beforeKcPrior,
+        'Unchanged periodic ESPN poll must preserve otherConferenceStandings metadata (preseasonPriorElo/netEpa/etc.)'
+      );
+    }
+
+    // 6. Seeding Scenarios live projection & distinct short-label tags (#1 Bye, NFC West, Berth — never #1 Bye x3!)
+    const simFirst = pp.rootingLeverage[0]
+      ? runPlayoffMonteCarlo({
+          ...simIn,
+          targetTeam: 'SF',
+          conference: 'NFC',
+          forcedWinners: { [pp.rootingLeverage[0].gameId]: pp.rootingLeverage[0].recommendedWinner },
+          iterations: 10000,
+          seed: 492026
+        })
+      : baseSim;
+    const projectedCards = projectSeedPathCardsForOdds(pp.seedPathCards, simFirst.teamOdds);
+    assert.equal(projectedCards[0].currentProbPct, simFirst.teamOdds.seed1ByePct, 'Projected Bye scenario card must match active simulated #1 Bye %');
+    assert.ok(
+      projectedCards[0].pathSummary.includes(`${simFirst.teamOdds.seed1ByePct}%`),
+      `Projected Bye scenario copy must update to active simulated ${simFirst.teamOdds.seed1ByePct}%`
+    );
+    const renderedSimHtml = renderSeasonMatchupViewHtml({
+      seasonSub: 'playoffs',
+      appData: {
+        meta: { teamAbbr: 'SF', teamSlug: '49ers', currentWeek: 15 },
+        roster: { players: [] },
+        scheduleMatchup: { schedule: [] },
+        seasonal: sfSeasonal
+      },
+      mcSimResult: simFirst,
+      forcedWinners: pp.rootingLeverage[0] ? { [pp.rootingLeverage[0].gameId]: pp.rootingLeverage[0].recommendedWinner } : {}
+    });
+    assert.ok(renderedSimHtml.includes('>#1 Bye<'), 'Seeding Scenarios must render #1 Bye tag for Bye card');
+    assert.ok(renderedSimHtml.includes('>NFC West<'), 'Seeding Scenarios must render NFC West tag for Division card (not #1 Bye)');
+    assert.ok(renderedSimHtml.includes('>Berth<'), 'Seeding Scenarios must render Berth tag for Playoff Berth card (not #1 Bye)');
+    assert.ok(
+      renderedSimHtml.includes(`${simFirst.teamOdds.seed1ByePct}% #1 NFC seed probability`),
+      'Rendered Seeding Scenarios copy must reflect active simulated #1 Bye probability'
+    );
+  }
+);
+
+await testAsync(
+  'Highlights, Articles, Tweets & All News diversity upgrade (all 32 teams): /api/media-wire SNR gates, Similar stories clustering & 32-team Bluesky insider parity',
+  async () => {
+    const { parseAndFilterEdgeMediaWireFeeds } = await import('../worker/nfl-teams-worker.js');
+    const { LIVE_BLUESKY_NATIONAL_INSIDER_ACCOUNTS } = await import('../src/services/dataService.js');
+    const { NATIONAL_NEWS_ARTICLE_RSS_FEEDS, NATIONAL_YOUTUBE_FEEDS } = await import('../scripts/lib/teamMediaFeeds.mjs');
+    const { getTeamByAbbr } = await import('../src/config/teamRegistry.js');
+
+    const nowMs = Date.parse('2026-12-20T22:00:00.000Z');
+    const pubRecent = new Date(nowMs - 8 * 3_600_000).toISOString();
+
+    // 1. Registry completeness for new high-SNR national feeds & broadcast YouTube channels
+    for (const id of ['nbc_pft', 'nfl_trade_rumors', 'yahoo_nfl', 'fox_sports_nfl', 'cbs_sports_nfl', 'overthecap']) {
+      assert.ok(NATIONAL_NEWS_ARTICLE_RSS_FEEDS.some(f => f.id === id), `NATIONAL_NEWS_ARTICLE_RSS_FEEDS must include ${id}`);
+    }
+    for (const id of ['nfl_official', 'nfl_films', 'nfl_on_fox', 'nfl_on_cbs', 'nfl_network']) {
+      assert.ok(NATIONAL_YOUTUBE_FEEDS.some(f => f.id === id && f.category === 'highlights'), `NATIONAL_YOUTUBE_FEEDS must include highlight channel ${id}`);
+    }
+
+    // 2. Shared Bluesky National Insider parity across all 32 teams (no dead handles)
+    const insiderActors = new Set(LIVE_BLUESKY_NATIONAL_INSIDER_ACCOUNTS.map(a => a.actor));
+    for (const req of ['adamscheftermirror.bsky.social', 'rapsheet.bsky.social', 'diannarussini.bsky.social', 'profootballtalk.bsky.social', 'nfltraderumors.bsky.social', 'rotowire.bsky.social', 'nflnewsposter.bsky.social']) {
+      assert.ok(insiderActors.has(req), `LIVE_BLUESKY_NATIONAL_INSIDER_ACCOUNTS must include ${req}`);
+    }
+    assert.ok(!insiderActors.has('jasonotc.bsky.social'), 'Dead HTTP 400 handle jasonotc.bsky.social must stay excluded');
+
+    // 3. Edge `/api/media-wire` strict SNR filtering (CBS betting/Kalshi strip, Yahoo fantasy strip, OverTheCap cap routing, YouTube non-NFL/Shorts strip & 0 cross-team leaks)
+    const rssFixtures = [
+      {
+        ...NATIONAL_NEWS_ARTICLE_RSS_FEEDS.find(f => f.id === 'cbs_sports_nfl'),
+        xml: `<rss><channel>
+          <item>
+            <title>Use BetMGM bonus code CBSSPORTS for Lions vs. Vikings</title>
+            <link>https://www.cbssports.com/betting/news/use-betmgm-bonus-code-lions/</link>
+            <pubDate>${pubRecent}</pubDate>
+            <description>Promo code bonus bets for Sunday Night Football.</description>
+          </item>
+          <item>
+            <title>Lions RB Jahmyr Gibbs cleared to return ahead of Vikings showdown</title>
+            <link>https://www.cbssports.com/nfl/news/lions-jahmyr-gibbs-cleared-return-vikings/</link>
+            <pubDate>${pubRecent}</pubDate>
+            <description>Detroit gets its Pro Bowl back on the field for Week 15.</description>
+          </item>
+        </channel></rss>`
+      },
+      {
+        ...NATIONAL_NEWS_ARTICLE_RSS_FEEDS.find(f => f.id === 'yahoo_nfl'),
+        xml: `<rss><channel>
+          <item>
+            <title>Fantasy Football Week 15 Booms and Busts: Lions offense</title>
+            <link>https://sports.yahoo.com/fantasy/article/fantasy-football-week-15-lions/</link>
+            <pubDate>${pubRecent}</pubDate>
+            <description>Start/sit fantasy rankings for Week 15.</description>
+          </item>
+          <item>
+            <title>49ers clinch NFC West as Brock Purdy powers prime-time win over Chargers</title>
+            <link>https://sports.yahoo.com/nfl/articles/49ers-clinch-nfc-west-brock-purdy/</link>
+            <pubDate>${pubRecent}</pubDate>
+            <description>San Francisco locks up the division behind Purdy's 3-TD night.</description>
+          </item>
+        </channel></rss>`
+      },
+      {
+        ...NATIONAL_NEWS_ARTICLE_RSS_FEEDS.find(f => f.id === 'overthecap'),
+        xml: `<rss><channel>
+          <item>
+            <title>2027 Lions Compensatory Pick Scenarios</title>
+            <link>https://overthecap.com/2027-lions-compensatory-pick-scenarios</link>
+            <pubDate>${pubRecent}</pubDate>
+            <description>Projecting Detroit's 2027 NFL Draft compensatory picks and cap space.</description>
+          </item>
+        </channel></rss>`
+      }
+    ];
+    const ytFixtures = [
+      {
+        id: 'nfl_on_fox',
+        name: 'NFL on FOX',
+        handle: '@NFLonFOX',
+        category: 'highlights',
+        embeddable: true,
+        trustTier: 1,
+        xml: `<feed>
+          <entry>
+            <yt:videoId>vidSfFox1</yt:videoId>
+            <title>49ers vs. Chargers Week 15 Full Game Highlights &amp; Postgame</title>
+            <published>${pubRecent}</published>
+            <media:description>Brock Purdy leads San Francisco past LA.</media:description>
+          </entry>
+          <entry>
+            <yt:videoId>vidNbaNoise</yt:videoId>
+            <title>Lakers vs Warriors NBA Highlights #shorts</title>
+            <published>${pubRecent}</published>
+            <media:description>NBA highlight clip.</media:description>
+          </entry>
+        </feed>`
+      }
+    ];
+
+    const sfMedia = parseAndFilterEdgeMediaWireFeeds({
+      youtubeFeeds: ytFixtures,
+      rssFeeds: rssFixtures,
+      team: getTeamByAbbr('SF'),
+      rosterPlayers: [{ name: 'Brock Purdy', capHit2026: 40, primarySnapPct: 98 }],
+      nowMs
+    });
+    assert.ok(sfMedia.some(x => x.url.includes('49ers-clinch-nfc-west-brock-purdy')), 'SF must receive clean Yahoo Sports NFL article');
+    assert.ok(sfMedia.some(x => x.videoId === 'vidSfFox1'), 'SF must receive NFL on FOX 49ers highlight video');
+    assert.ok(!sfMedia.some(x => x.videoId === 'vidNbaNoise'), 'Non-NFL NBA/#shorts video must be rejected');
+    assert.ok(!sfMedia.some(x => x.url.includes('lions')), 'SF must NEVER receive Lions articles (0 cross-team leaks)');
+
+    const detMedia = parseAndFilterEdgeMediaWireFeeds({
+      youtubeFeeds: ytFixtures,
+      rssFeeds: rssFixtures,
+      team: getTeamByAbbr('DET'),
+      rosterPlayers: [{ name: 'Jahmyr Gibbs', capHit2026: 12, primarySnapPct: 75 }],
+      nowMs
+    });
+    assert.ok(detMedia.some(x => x.url.includes('lions-jahmyr-gibbs-cleared-return-vikings')), 'DET must receive clean CBS Sports /nfl/news/ article');
+    assert.ok(!detMedia.some(x => x.url.includes('/betting/news/')), 'CBS Sports /betting/news/ promo spam must be blocked');
+    assert.ok(!detMedia.some(x => x.url.includes('/fantasy/article/')), 'Yahoo /fantasy/article/ filler must be blocked');
+    const otcItem = detMedia.find(x => x.outletId === 'overthecap');
+    assert.ok(otcItem && otcItem.category === 'roster', 'OverTheCap Lions comp-pick/cap article must route with category=roster');
+    assert.ok(!detMedia.some(x => x.videoId === 'vidSfFox1'), 'DET must NEVER receive 49ers highlight video');
+
+    // 4. Multi-outlet coverage of the exact same breaking story still collapses into 1 lead card + Similar stories (high SNR!)
+    const multiOutletClustered = deduplicateAndGroupWireItems(
+      [
+        {
+          id: 'espn_gibbs',
+          type: 'article',
+          category: 'injury',
+          outletId: 'espn',
+          outletName: 'ESPN',
+          trustTier: 1,
+          publishedAt: new Date(nowMs - 30 * 60_000).toISOString(),
+          url: 'https://www.espn.com/nfl/story/_/id/99999/lions-jahmyr-gibbs-cleared-return',
+          title: 'Lions RB Jahmyr Gibbs cleared to return vs. Vikings',
+          summary: 'Detroit running back Jahmyr Gibbs has been cleared to play against Minnesota.',
+          mentionedPlayers: [{ name: 'Jahmyr Gibbs', position: 'RB' }]
+        },
+        {
+          id: 'cbs_gibbs',
+          type: 'article',
+          category: 'injury',
+          outletId: 'cbs_sports_nfl',
+          outletName: 'CBS Sports NFL',
+          trustTier: 1,
+          publishedAt: new Date(nowMs - 25 * 60_000).toISOString(),
+          url: 'https://www.cbssports.com/nfl/news/lions-jahmyr-gibbs-cleared-return-vikings/',
+          title: 'Lions RB Jahmyr Gibbs cleared to return ahead of Vikings showdown',
+          summary: 'Jahmyr Gibbs has been cleared to return for Detroit vs. Minnesota.',
+          mentionedPlayers: [{ name: 'Jahmyr Gibbs', position: 'RB' }]
+        },
+        {
+          id: 'yahoo_gibbs',
+          type: 'article',
+          category: 'injury',
+          outletId: 'yahoo_nfl',
+          outletName: 'Yahoo Sports NFL',
+          trustTier: 1,
+          publishedAt: new Date(nowMs - 20 * 60_000).toISOString(),
+          url: 'https://sports.yahoo.com/nfl/articles/lions-jahmyr-gibbs-cleared-return-vikings',
+          title: 'Jahmyr Gibbs cleared to return for Lions against Vikings',
+          summary: 'Detroit gets Jahmyr Gibbs back in the lineup for Vikings matchup.',
+          mentionedPlayers: [{ name: 'Jahmyr Gibbs', position: 'RB' }]
+        }
+      ],
+      { nowMs, groupSimilarStories: true }
+    );
+    assert.equal(
+      multiOutletClustered.length,
+      1,
+      `Multi-outlet ESPN + CBS + Yahoo coverage of the same story must cluster into 1 lead card (got ${multiOutletClustered.length})`
+    );
+    assert.equal(
+      multiOutletClustered[0].confirmingReports.length,
+      2,
+      'Clustered lead card must retain the 2 confirming outlets inside Similar stories'
     );
   }
 );
