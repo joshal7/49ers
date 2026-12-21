@@ -1645,7 +1645,9 @@ function renderUpcomingMatchup(appData, matchupStatsUnit = 'offense', userPrefs 
               </div>
             </details>
           `
-          : `<div class="subcard-panel" style="font-size:12.5px;margin-bottom:10px">No active-roster ${esc(um.oppName)} players currently carry an injury designation for Week ${um.week || ''}.</div>`
+          : oppHealth._needsHydrationForOpp
+            ? `<div class="subcard-panel" style="font-size:12.5px;margin-bottom:10px;color:var(--text-muted)" data-opp-health-syncing>Syncing ${esc(um.oppName)} injury report…</div>`
+            : `<div class="subcard-panel" style="font-size:12.5px;margin-bottom:10px">No active-roster ${esc(um.oppName)} players currently carry an injury designation for Week ${um.week || ''}.</div>`
       }
 
       ${

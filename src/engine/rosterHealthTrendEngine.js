@@ -633,6 +633,141 @@ function canonicalHealthTeamAbbr(raw = '') {
   return TEAM_HEALTH_ABBR_ALIASES[up] || up;
 }
 
+function normHealthPlayerNameKey(name = '') {
+  return String(name || '')
+    .toLowerCase()
+    .replace(/\b(?:jr|sr|ii|iii|iv|v)\.?$/i, '')
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim();
+}
+
+/**
+ * Computes an opposing team's live Impact-Weighted Health score using the EXACT SAME
+ * `buildWeeklyImpactHealthModel` engine and weights as that team's own `<team>.joshal.com` Health tab,
+ * reconciling live ESPN/official opponent injuries & IR onto the opponent's roster & depth chart.
+ */
+export function computeOpponentImpactWeightedHealthScore({
+  oppAbbr = '',
+  oppHealth = null,
+  oppRoster = null,
+  oppDepthChart = null,
+  oppHealthBundle = null,
+  currentWeek = null
+} = {}) {
+  const abbrKey = canonicalHealthTeamAbbr(oppAbbr || oppHealth?.teamAbbr || '');
+  const basePlayers = Array.isArray(oppRoster?.players) ? oppRoster.players : [];
+  if (!abbrKey || basePlayers.length === 0 || !oppHealth) return null;
+
+  const liveInjById = new Map();
+  const liveInjByName = new Map();
+  for (const row of Array.isArray(oppHealth.injuryReport) ? oppHealth.injuryReport : []) {
+    if (!row) continue;
+    const pid = String(row.playerId ?? row.id ?? '').trim();
+    const nk = normHealthPlayerNameKey(row.name || '');
+    if (pid) liveInjById.set(pid, row);
+    if (nk) liveInjByName.set(nk, row);
+  }
+
+  const liveIrById = new Map();
+  const liveIrByName = new Map();
+  for (const row of Array.isArray(oppHealth.irReserve) ? oppHealth.irReserve : []) {
+    if (!row) continue;
+    const pid = String(row.playerId ?? row.id ?? '').trim();
+    const nk = normHealthPlayerNameKey(row.name || '');
+    if (pid) liveIrById.set(pid, row);
+    if (nk) liveIrByName.set(nk, row);
+  }
+
+  const hasLiveInjuryOverlay =
+    Boolean(oppHealth._liveHealthOverlayApplied) ||
+    liveInjById.size > 0 ||
+    liveInjByName.size > 0 ||
+    liveIrById.size > 0 ||
+    liveIrByName.size > 0;
+
+  const patchedPlayers = basePlayers.map(p => {
+    if (!p) return p;
+    const pid = String(p.id ?? p.playerId ?? '').trim();
+    const nk = normHealthPlayerNameKey(p.name || '');
+    const injHit = (pid && liveInjById.get(pid)) || (nk && liveInjByName.get(nk)) || null;
+    const irHit = (pid && liveIrById.get(pid)) || (nk && liveIrByName.get(nk)) || null;
+    if (irHit && !injHit) {
+      return {
+        ...p,
+        rosterBucket: 'ir',
+        health: {
+          ...(p.health || {}),
+          status: 'IR',
+          playProbabilityPct: 0,
+          playBadgeLabel: '0% • IR'
+        }
+      };
+    }
+    if (injHit) {
+      const prob = Number.isFinite(Number(injHit.playProbabilityPct))
+        ? Number(injHit.playProbabilityPct)
+        : Number(p.health?.playProbabilityPct ?? 75);
+      return {
+        ...p,
+        rosterBucket: injHit.isIrReturnWindow ? 'ir' : 'active',
+        health: {
+          ...(p.health || {}),
+          status: injHit.gameStatus || injHit.status || p.health?.status || 'Questionable',
+          playProbabilityPct: prob,
+          playBadgeLabel: injHit.playBadgeLabel || p.health?.playBadgeLabel || `${Math.round(prob)}%`,
+          wed: injHit.wed ?? p.health?.wed ?? '-',
+          thu: injHit.thu ?? p.health?.thu ?? '-',
+          fri: injHit.fri ?? p.health?.fri ?? '-'
+        }
+      };
+    }
+    if (hasLiveInjuryOverlay && p.rosterBucket === 'active') {
+      return {
+        ...p,
+        health: {
+          ...(p.health || {}),
+          status: 'Active',
+          playProbabilityPct: 98,
+          playBadgeLabel: '98% • Full Go'
+        }
+      };
+    }
+    return p;
+  });
+
+  const resolvedWeek = Number(currentWeek || oppHealthBundle?.week || 0) || null;
+  const oppPracticeReport = (Array.isArray(oppHealth.injuryReport) ? oppHealth.injuryReport : []).map(r => ({
+    ...r,
+    playerId: r.playerId ?? r.id ?? null
+  }));
+  const oppIrList = Array.isArray(oppHealth.irReserve)
+    ? oppHealth.irReserve
+    : Array.isArray(oppHealthBundle?.irAndReserveTracker)
+      ? oppHealthBundle.irAndReserveTracker
+      : [];
+
+  const model = buildWeeklyImpactHealthModel(
+    {
+      meta: { teamAbbr: abbrKey, currentWeek: resolvedWeek },
+      roster: { players: patchedPlayers },
+      depthChart: oppDepthChart || { units: [] },
+      health: {
+        ...(oppHealthBundle || {}),
+        week: resolvedWeek || oppHealthBundle?.week || null,
+        practiceReport: oppPracticeReport,
+        irAndReserveTracker: oppIrList,
+        leagueHealthBenchmark: null
+      },
+      scheduleMatchup: null
+    },
+    { teamAbbr: abbrKey }
+  );
+
+  if (!model?.latest || !Number.isFinite(model.latest.score) || model.poolSize <= 0) return null;
+  const exact = round1(model.latest.score);
+  return { exact, pct: Math.round(exact) };
+}
+
 /**
  * Single source of truth for Impact-Weighted Health (%) across the Health tab,
  * 32-Team Health Leaderboard, Matchup Opponent Health scorecard, and Home summary.
@@ -697,6 +832,26 @@ export function resolveTeamImpactWeightedHealth(
         leagueSize: model.leagueSize,
         statusTier: model.statusTier,
         source: 'live_impact_model'
+      };
+    }
+  } else {
+    const um = appData?.scheduleMatchup?.upcomingMatchup || null;
+    const oppHealthObj = um?.opponentHealth || null;
+    const umOppKey = canonicalHealthTeamAbbr(um?.oppAbbr || oppHealthObj?.teamAbbr || '');
+    const liveOppExact = Number(oppHealthObj?.impactWeightedHealthScore);
+    if (abbrKey && umOppKey === abbrKey && Number.isFinite(liveOppExact) && liveOppExact > 0) {
+      const exact = round1(liveOppExact);
+      const { leagueRank, leagueSize, nflAvg } = computeRankFromBench(abbrKey, exact);
+      const vsNflAvg = round1(exact - nflAvg);
+      return {
+        pct: Math.round(exact),
+        exact,
+        nflAvg,
+        vsNflAvg,
+        leagueRank,
+        leagueSize,
+        statusTier: classifyHealthVsLeagueTier(vsNflAvg),
+        source: 'live_opponent_impact_model'
       };
     }
   }

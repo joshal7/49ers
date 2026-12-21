@@ -790,7 +790,9 @@ function renderSingleDashboardCard({
                     .join('')}
                 </div>`;
                 })()
-              : `<div class="home-status-note" data-home-opp-health-all-clear>Active starters cleared (${homeOppSummary.activeStartersHealthy}/${homeOppSummary.totalStarters}) • ${homeOppSummary.irCount} on IR</div>`
+              : oppHealth._needsHydrationForOpp
+                ? `<div class="home-status-note" data-home-opp-health-syncing>Syncing ${esc(um.oppName || 'opponent')} injury report…</div>`
+                : `<div class="home-status-note" data-home-opp-health-all-clear>Active starters cleared (${homeOppSummary.activeStartersHealthy}/${homeOppSummary.totalStarters}) • ${homeOppSummary.irCount} on IR</div>`
           }
         </div>
       `;
