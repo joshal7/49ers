@@ -41263,6 +41263,160 @@ await testAsync(
   }
 );
 
+await testAsync(
+  'Site-wide consolidation & startup audit (v276, all 32 teams): unified betting/cap parity, canonical team abbr normalization, ESPN event summary cache dedup, parallel overlay/PR prefetch, 5.3MB clone skip & SW warm JSON SWR',
+  async () => {
+    const { resolveUpcomingMatchupBetting, fetchCachedEspnEventSummary } = await import('../src/services/dataService.js');
+    const { renderHomeDashboardHtml } = await import('../src/views/homeView.js');
+    const { renderSeasonMatchupViewHtml } = await import('../src/views/seasonMatchupView.js');
+    const { setActiveTeamConfig, getTeamByAbbr } = await import('../src/config/teamRegistry.js');
+    const { resolveTeamImpactWeightedHealth } = await import('../src/engine/rosterHealthTrendEngine.js');
+
+    // 1. Unified resolveUpcomingMatchupBetting matches identically between Home & Matchup (even when raw restAdvantage is missing)
+    try {
+      for (const [abbr, slug] of [
+        ['SF', '49ers'],
+        ['KC', 'chiefs']
+      ]) {
+        setActiveTeamConfig(abbr);
+        const dir = path.join(rootDir, 'data', 'teams', slug);
+        const appData = {
+          meta: JSON.parse(fs.readFileSync(path.join(dir, 'meta.json'), 'utf8')),
+          roster: JSON.parse(fs.readFileSync(path.join(dir, 'roster.json'), 'utf8')),
+          depthChart: JSON.parse(fs.readFileSync(path.join(dir, 'depth-chart.json'), 'utf8')),
+          cap: JSON.parse(fs.readFileSync(path.join(dir, 'cap.json'), 'utf8')),
+          health: JSON.parse(fs.readFileSync(path.join(dir, 'health.json'), 'utf8')),
+          scheduleMatchup: JSON.parse(fs.readFileSync(path.join(dir, 'schedule-matchup.json'), 'utf8')),
+          news: JSON.parse(fs.readFileSync(path.join(dir, 'news.json'), 'utf8')),
+          seasonal: JSON.parse(fs.readFileSync(path.join(dir, 'seasonal.json'), 'utf8')),
+          reporters: JSON.parse(fs.readFileSync(path.join(dir, 'reporters.json'), 'utf8')),
+          beatPodcasts: JSON.parse(fs.readFileSync(path.join(dir, 'beat-podcasts.json'), 'utf8')),
+          podcasts: JSON.parse(fs.readFileSync(path.join(dir, 'podcasts', 'index.json'), 'utf8'))
+        };
+        const um = appData.scheduleMatchup?.upcomingMatchup;
+        if (um && !um.isTbd) {
+          // Strip raw restAdvantage to prove both Home and Matchup compute the exact same derived restAdvantage via resolveUpcomingMatchupBetting
+          if (um.betting) um.betting.restAdvantage = '';
+          const resolvedBet = resolveUpcomingMatchupBetting(appData, getTeamByAbbr(abbr));
+          const homeHtml = renderHomeDashboardHtml({
+            orderedBlocks: [
+              { id: 'upcoming_matchup', title: 'Upcoming Matchup & Health', tab: 'season', sub: 'matchup' },
+              { id: 'salary_cap', title: 'Salary Cap', tab: 'roster', sub: 'cap' }
+            ],
+            appData,
+            simCapResult: { activeMoveCount: 0, years: [{ year: 2026, teamCapSpace: -999, deadMoneyTotal: 999 }, { year: 2027, teamCapSpace: -999 }] }
+          });
+          const matchupHtml = renderSeasonMatchupViewHtml({
+            seasonSub: 'matchup',
+            appData,
+            activeVideosSet: new Set()
+          });
+          if (resolvedBet.spread) {
+            assert.ok(homeHtml.includes(resolvedBet.spread), `${abbr}: Home must render resolved spread "${resolvedBet.spread}"`);
+            assert.ok(matchupHtml.includes(resolvedBet.spread), `${abbr}: Matchup must render identical resolved spread "${resolvedBet.spread}"`);
+          }
+          if (resolvedBet.restAdvantage) {
+            assert.ok(homeHtml.includes(resolvedBet.restAdvantage), `${abbr}: Home must render derived restAdvantage "${resolvedBet.restAdvantage}"`);
+            assert.ok(matchupHtml.includes(resolvedBet.restAdvantage), `${abbr}: Matchup must render identical derived restAdvantage "${resolvedBet.restAdvantage}"`);
+          }
+          // Home salary_cap must NOT apply dummy simCapResult when activeMoveCount === 0 (matches rosterCapView.js)
+          assert.ok(!homeHtml.includes('-$999'), `${abbr}: Home salary_cap must ignore simCapResult when activeMoveCount === 0`);
+        }
+      }
+    } finally {
+      setActiveTeamConfig('SF');
+    }
+
+    // 2. rosterHealthTrendEngine normalizes all legacy ESPN/NFL team abbreviations via canonical normalizeAnyTeamAbbr
+    const legacyBench = {
+      health: {
+        leagueHealthBenchmark: {
+          currentWeek: 15,
+          leagueAvgCurrent: 86,
+          teamScoresCurrent: {
+            WAS: 88.2,
+            JAX: 84.1,
+            LAR: 91.4,
+            LV: 80.3
+          }
+        }
+      }
+    };
+    assert.equal(resolveTeamImpactWeightedHealth(legacyBench, { teamAbbr: 'WSH', isOwnTeam: false }).exact, 88.2, 'WSH -> WAS via normalizeAnyTeamAbbr');
+    assert.equal(resolveTeamImpactWeightedHealth(legacyBench, { teamAbbr: 'JAC', isOwnTeam: false }).exact, 84.1, 'JAC -> JAX via normalizeAnyTeamAbbr');
+    assert.equal(resolveTeamImpactWeightedHealth(legacyBench, { teamAbbr: 'LA', isOwnTeam: false }).exact, 91.4, 'LA -> LAR via normalizeAnyTeamAbbr');
+    assert.equal(resolveTeamImpactWeightedHealth(legacyBench, { teamAbbr: 'OAK', isOwnTeam: false }).exact, 80.3, 'OAK -> LV via normalizeAnyTeamAbbr');
+
+    // 3. fetchCachedEspnEventSummary deduplicates concurrent in-flight AND repeat calls within 90s TTL
+    const origFetch = globalThis.fetch;
+    let fetchHits = 0;
+    try {
+      globalThis.fetch = async () => {
+        fetchHits += 1;
+        await new Promise(r => setTimeout(r, 15));
+        return {
+          ok: true,
+          status: 200,
+          headers: new Headers({ 'content-type': 'application/json' }),
+          text: async () => JSON.stringify({ header: { id: '999999888' }, pickcenter: [{ details: 'SF -3.5', overUnder: 47.5 }] })
+        };
+      };
+      const [r1, r2] = await Promise.all([
+        fetchCachedEspnEventSummary('999999888', { timeoutMs: 2000 }),
+        fetchCachedEspnEventSummary('999999888', { timeoutMs: 2000 })
+      ]);
+      assert.equal(fetchHits, 1, 'Concurrent fetchCachedEspnEventSummary calls for the same gameId must coalesce into 1 network request');
+      assert.equal(r1?.header?.id, '999999888');
+      assert.equal(r2?.header?.id, '999999888');
+      const r3 = await fetchCachedEspnEventSummary('999999888', { timeoutMs: 2000 });
+      assert.equal(fetchHits, 1, 'Repeat fetchCachedEspnEventSummary call within 90s TTL must hit memory cache (0 extra requests)');
+      assert.equal(r3?.pickcenter?.[0]?.details, 'SF -3.5');
+    } finally {
+      globalThis.fetch = origFetch;
+    }
+
+    // 4. Static architecture & startup optimization invariants across dataService, liveStatsService, sw.js, homeView & seasonMatchupView
+    const dataSvcSrc = fs.readFileSync(path.join(rootDir, 'src/services/dataService.js'), 'utf8');
+    const liveStatsSrc = fs.readFileSync(path.join(rootDir, 'src/services/liveStatsService.js'), 'utf8');
+    const swSrc = fs.readFileSync(path.join(rootDir, 'sw.js'), 'utf8');
+    const homeViewSrc = fs.readFileSync(path.join(rootDir, 'src/views/homeView.js'), 'utf8');
+    const matchupViewSrc = fs.readFileSync(path.join(rootDir, 'src/views/seasonMatchupView.js'), 'utf8');
+
+    assert.ok(
+      dataSvcSrc.includes('!isRawBundleAlreadyPersisted(rawFiles)'),
+      'dataService.js must skip 5.3MB structuredCloneFallback(rawFiles) on warm boot when IndexedDB stamp already matches'
+    );
+    const prefetchIdx = dataSvcSrc.indexOf('const prefetchedNextGameSummaryPromise =');
+    const oppGuardIdx = dataSvcSrc.indexOf('if (weekAdvanced || coachingNeedsRebuild || oppHealthNeedsRosterFetch)');
+    assert.ok(
+      prefetchIdx > 0 && oppGuardIdx > prefetchIdx,
+      'dataService.js must launch prefetchedNextGameSummaryPromise BEFORE `if (weekAdvanced || coachingNeedsRebuild || oppHealthNeedsRosterFetch)` so it runs in parallel AND stays in scope'
+    );
+    assert.ok(
+      liveStatsSrc.includes("import { fetchCachedEspnEventSummary } from './dataService.js'") &&
+        liveStatsSrc.includes('await fetchCachedEspnEventSummary(gid'),
+      'liveStatsService.js must reuse fetchCachedEspnEventSummary instead of issuing duplicate ESPN event summary fetches'
+    );
+    const prStartIdx = liveStatsSrc.indexOf('const prPromise = hydrateLivePowerRankingsIfDue(');
+    const nflverseAwaitIdx = liveStatsSrc.indexOf('await loadOrGetLeagueNflverseSnapshot(');
+    assert.ok(
+      prStartIdx > 0 && nflverseAwaitIdx > prStartIdx,
+      'liveStatsService.js must launch hydrateLivePowerRankingsIfDue in parallel BEFORE awaiting loadOrGetLeagueNflverseSnapshot'
+    );
+    assert.ok(
+      homeViewSrc.includes('resolveUpcomingMatchupBetting(appData,') &&
+        matchupViewSrc.includes('resolveUpcomingMatchupBetting(appData,'),
+      'Both homeView.js and seasonMatchupView.js must consume shared resolveUpcomingMatchupBetting'
+    );
+    assert.ok(
+      swSrc.includes("const isForcedNoStoreData = Boolean(dataCacheKey && event.request.cache === 'no-store')") &&
+        swSrc.includes('const isMetaDataJson = Boolean(dataCacheKey && /\\/meta\\.json$/i.test(url.pathname))') &&
+        swSrc.includes('if (cached && dataCacheKey && !isForcedNoStoreData && !isMetaDataJson)'),
+      'sw.js must serve warm-cached non-meta.json /data/*.json via instant SWR while keeping meta.json & no-store Network-First'
+    );
+  }
+);
+
 console.log(`\n======================================================`);
 console.log(`UNIT & DATA QA SUMMARY: ${passed} Passed, ${failed} Failed`);
 console.log(`======================================================\n`);

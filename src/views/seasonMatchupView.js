@@ -36,7 +36,7 @@ import {
   formatStadiumAltitudeLabel,
   resolveNflStadiumMeta
 } from '../config/nflStadiums.js';
-import { computeMatchupBettingFields } from '../services/dataService.js';
+import { resolveUpcomingMatchupBetting } from '../services/dataService.js';
 import {
   TEAM_PLAYER_STATS_CATEGORIES,
   buildTeamPlayerStatsModel,
@@ -1374,29 +1374,7 @@ function renderUpcomingMatchup(appData, matchupStatsUnit = 'offense', userPrefs 
       </div>
 
       ${(() => {
-        const umStNorm = String(um.seasonType || '').toUpperCase();
-        const matchedSchedGame = (appData?.scheduleMatchup?.schedule || []).find(
-          g =>
-            g &&
-            !g.isByeWeek &&
-            ((um.gameId && String(g.id) === String(um.gameId)) ||
-              (Number(g.week) === Number(um.week) &&
-                (!umStNorm || String(g.seasonType || 'REG').toUpperCase() === umStNorm)))
-        );
-        const resolvedBet = computeMatchupBettingFields({
-          teamAbbr: activeTeamMatchup.abbr || 'SF',
-          oppAbbr: um.oppAbbr || matchedSchedGame?.opponent?.abbr || 'OPP',
-          isHome: (um.homeAway || matchedSchedGame?.homeAway || 'home') !== 'away',
-          spreadRaw: bet.spread || '',
-          overUnderRaw: bet.overUnder ?? null,
-          openingSpreadRaw: bet.openingSpread || '',
-          moneylineRaw: bet.moneyline || '',
-          restAdvantageRaw: bet.restAdvantage || '',
-          restAdvantageDays: matchedSchedGame?.restAdvantageDays ?? null,
-          schedule: appData?.scheduleMatchup?.schedule || [],
-          nextGame: matchedSchedGame || um,
-          completedGames: appData?.seasonal?.playoffPicture?.simulatorInputs?.completedGames || []
-        });
+        const resolvedBet = resolveUpcomingMatchupBetting(appData, activeTeamMatchup);
         return `
           <div class="kpi-grid" style="grid-template-columns:0.82fr 0.8fr 1.38fr">
             <div class="kpi-box"><div class="kpi-label">Spread</div><div class="kpi-val mono" style="color:var(--emerald)">${esc(resolvedBet.spread)}</div></div>

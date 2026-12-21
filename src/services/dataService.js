@@ -172,6 +172,7 @@ import {
   getActiveTeamConfig,
   hasCrossOpponentCoachLeak,
   isNflHubMode,
+  normalizeAnyTeamAbbr,
   resolveTeamConfig,
   resolveTeamDataBasePath
 } from '../config/teamRegistry.js';
@@ -2068,6 +2069,79 @@ export function computeMatchupBettingFields({
   };
 }
 
+/**
+ * Single source of truth for Upcoming Matchup betting & rest advantage fields shared across
+ * both Home (`homeView.js`) and Matchup (`seasonMatchupView.js`) for all 32 NFL teams.
+ */
+export function resolveUpcomingMatchupBetting(appData, activeTeam = getActiveTeamConfig()) {
+  const um = appData?.scheduleMatchup?.upcomingMatchup || {};
+  const bet = um.betting || {};
+  const umStNorm = String(um.seasonType || '').toUpperCase();
+  const sched = Array.isArray(appData?.scheduleMatchup?.schedule) ? appData.scheduleMatchup.schedule : [];
+  const matchedSchedGame = sched.find(
+    g =>
+      g &&
+      !g.isByeWeek &&
+      ((um.gameId && String(g.id) === String(um.gameId)) ||
+        (Number(g.week) === Number(um.week) &&
+          (!umStNorm || String(g.seasonType || 'REG').toUpperCase() === umStNorm)))
+  );
+  return computeMatchupBettingFields({
+    teamAbbr: activeTeam?.abbr || 'SF',
+    oppAbbr: um.oppAbbr || matchedSchedGame?.opponent?.abbr || 'OPP',
+    isHome: (um.homeAway || matchedSchedGame?.homeAway || 'home') !== 'away',
+    spreadRaw: bet.spread || '',
+    overUnderRaw: bet.overUnder ?? null,
+    openingSpreadRaw: bet.openingSpread || '',
+    moneylineRaw: bet.moneyline || '',
+    restAdvantageRaw: bet.restAdvantage || '',
+    restAdvantageDays: matchedSchedGame?.restAdvantageDays ?? null,
+    schedule: sched,
+    nextGame: matchedSchedGame || um,
+    completedGames: appData?.seasonal?.playoffPicture?.simulatorInputs?.completedGames || []
+  });
+}
+
+const ESPN_EVENT_SUMMARY_CACHE_TTL_MS = 90_000;
+const espnEventSummaryCache = new Map();
+
+/**
+ * Deduplicating in-memory cache (90s TTL + in-flight promise sharing) for ESPN
+ * `summary?event=<gameId>` requests shared between `hydrateLiveEspnOverlay` and
+ * `liveStatsService.js`, eliminating duplicate boxscore/pickcenter network fetches on boot.
+ */
+export async function fetchCachedEspnEventSummary(gameId, { timeoutMs = 8000, force = false } = {}) {
+  const gid = String(gameId || '').trim();
+  if (!gid || gid.startsWith('post_')) return null;
+  const now = Date.now();
+  const cached = espnEventSummaryCache.get(gid);
+  if (!force && cached) {
+    if (cached.promise) return cached.promise;
+    if (now - cached.ts < ESPN_EVENT_SUMMARY_CACHE_TTL_MS) return cached.data;
+  }
+  const url = `https://site.web.api.espn.com/apis/site/v2/sports/football/nfl/summary?event=${encodeURIComponent(gid)}`;
+  const promise = fetchSingleWithTimeout(url, { cache: 'no-store' }, timeoutMs)
+    .then(async res => {
+      if (!res || !res.ok) return null;
+      return parseJsonSafeResponse(res);
+    })
+    .catch(() => null)
+    .then(data => {
+      if (data) {
+        espnEventSummaryCache.set(gid, { ts: Date.now(), data, promise: null });
+        if (espnEventSummaryCache.size > 24) {
+          const oldestKey = espnEventSummaryCache.keys().next().value;
+          if (oldestKey) espnEventSummaryCache.delete(oldestKey);
+        }
+      } else {
+        espnEventSummaryCache.delete(gid);
+      }
+      return data;
+    });
+  espnEventSummaryCache.set(gid, { ts: now, data: null, promise });
+  return promise;
+}
+
 const OFFLINE_BUNDLE_IDB_NAME = '49ers_faithful_data_cache_v1';
 const OFFLINE_BUNDLE_STORE = 'bundles';
 const OFFLINE_BUNDLE_KEY = 'latest_v1';
@@ -2106,6 +2180,23 @@ function openOfflineBundleDb() {
 }
 
 const lastPersistedBundleUpdatedAtByKey = new Map();
+
+function isRawBundleAlreadyPersisted(rawFiles) {
+  const bundleKey = getOfflineBundleKey(rawFiles?.meta?.teamAbbr || getActiveTeamConfig());
+  const nextUpdatedAt = String(rawFiles?.meta?.updatedAt || '');
+  if (!nextUpdatedAt) return false;
+  if (lastPersistedBundleUpdatedAtByKey.get(bundleKey) === nextUpdatedAt) return true;
+  const store = getSafeLocalStorage();
+  if (store) {
+    try {
+      if (store.getItem(`joshal_idb_bundle_stamp_${bundleKey}`) === nextUpdatedAt) {
+        lastPersistedBundleUpdatedAtByKey.set(bundleKey, nextUpdatedAt);
+        return true;
+      }
+    } catch {}
+  }
+  return false;
+}
 
 async function saveLastKnownGoodRawBundle(rawFiles) {
   const bundleKey = getOfflineBundleKey(rawFiles?.meta?.teamAbbr || getActiveTeamConfig());
@@ -4243,9 +4334,11 @@ export async function loadAll49ersData(basePrefix = null, { forceNoStore = false
       podcastIndex,
       beatPodcasts
     };
-    // Snapshot pristine unmutated rawFiles BEFORE `hydrateBundlePostLoad` mutates it with live/game-day overlays
-    const pristineRawClone =
-      typeof indexedDB !== 'undefined' && indexedDB ? structuredCloneFallback(rawFiles) : null;
+    // Only clone the 5.3 MB raw bundle for IndexedDB persistence when `meta.updatedAt` actually changed
+    // (skips 80-250ms of synchronous main-thread structuredClone before first paint on warm opens!)
+    const needsIdbPersist =
+      typeof indexedDB !== 'undefined' && indexedDB && !isRawBundleAlreadyPersisted(rawFiles);
+    const pristineRawClone = needsIdbPersist ? structuredCloneFallback(rawFiles) : null;
     const hydrated = hydrateBundlePostLoad(rawFiles);
     if (typeof indexedDB !== 'undefined' && indexedDB) {
       await Promise.race([
@@ -9248,9 +9341,8 @@ function normPlayerNameKey(s = '') {
 
 function normalizeTeamAbbrClient(abbr = '') {
   const clean = String(abbr || '').toUpperCase().trim();
-  if (clean === 'WSH') return 'WAS';
-  if (clean === 'LA') return 'LAR';
-  return clean;
+  if (!clean || clean === 'TBD' || clean === 'BYE') return clean;
+  return normalizeAnyTeamAbbr(clean) || clean;
 }
 
 function extractBodyPartSafe(shortComment = '') {
@@ -10461,6 +10553,8 @@ export async function hydrateLiveEspnOverlay(
   }
 
   let weekAdvancedFlag = false;
+  let prefetchedCompBundlePromise = null;
+  let preCompGameId = '';
   const preOverlayHealthWeek = Number(appData.health?.week || 0);
   let nextGameKickoffIso =
     appData.scheduleMatchup?.upcomingMatchup?.kickoffIso ||
@@ -10724,6 +10818,42 @@ export async function hydrateLiveEspnOverlay(
             oppAbbr
           )
       );
+
+      // Kick off independent upcoming-game summary (betting/weather/broadcast) and recent completed/live
+      // game summary + core roster IN PARALLEL with the opponent fetch batch (collapses 3 serial round-trips into 1!)
+      const prefetchedNextGameSummaryPromise =
+        nextGame.id && !String(nextGame.id).startsWith('post_')
+          ? fetchCachedEspnEventSummary(nextGame.id, { timeoutMs: 7500 })
+          : Promise.resolve(null);
+      const nowPreCompMs = Date.now();
+      const preTargetCompGame = Array.isArray(appData.scheduleMatchup?.schedule)
+        ? appData.scheduleMatchup.schedule
+            .filter(g => {
+              if (!g?.id || g.isByeWeek) return false;
+              if (g.statusState === 'in') return true;
+              if (!g.completed) return false;
+              const ko = g.dateIso ? Date.parse(g.dateIso) : NaN;
+              return Number.isFinite(ko) && ko <= nowPreCompMs + 6 * 3_600_000;
+            })
+            .sort((a, b) => (Date.parse(b.dateIso || '') || 0) - (Date.parse(a.dateIso || '') || 0))[0] || null
+        : null;
+      const preCompKickoffMs = preTargetCompGame?.dateIso ? Date.parse(preTargetCompGame.dateIso) : NaN;
+      const shouldPrefetchCompGame = Boolean(
+        preTargetCompGame?.id &&
+          (preTargetCompGame.statusState === 'in' ||
+            (Number.isFinite(preCompKickoffMs) && nowPreCompMs - preCompKickoffMs <= 6.8 * 86_400_000))
+      );
+      preCompGameId = shouldPrefetchCompGame ? String(preTargetCompGame.id) : '';
+      prefetchedCompBundlePromise = shouldPrefetchCompGame
+        ? Promise.all([
+            fetchCachedEspnEventSummary(preCompGameId, { timeoutMs: 7500 }),
+            preTargetCompGame.completed
+              ? fetchCorsJson(
+                  `https://sports.core.api.espn.com/v2/sports/football/leagues/nfl/events/${encodeURIComponent(preCompGameId)}/competitions/${encodeURIComponent(preCompGameId)}/competitors/${encodeURIComponent(String(activeTeam.espnId || 25))}/roster`
+                ).catch(() => null)
+              : Promise.resolve(null)
+          ])
+        : null;
 
       if (weekAdvanced || coachingNeedsRebuild || oppHealthNeedsRosterFetch) {
         if (weekAdvanced) {
@@ -11055,9 +11185,7 @@ export async function hydrateLiveEspnOverlay(
       }
 
       if (nextGame.id && !String(nextGame.id).startsWith('post_')) {
-        const summaryRaw = await fetchCorsJson(
-          `https://site.web.api.espn.com/apis/site/v2/sports/football/nfl/summary?event=${encodeURIComponent(nextGame.id)}`
-        ).catch(() => null);
+        const summaryRaw = await prefetchedNextGameSummaryPromise;
         const pc = summaryRaw?.pickcenter?.[0] || null;
         if (um.betting || pc) {
           const activeCfgBet = getActiveTeamConfig();
@@ -11142,16 +11270,17 @@ export async function hydrateLiveEspnOverlay(
     ) {
       const overlayTeam = resolveTeamConfig(appData?.meta?.teamAbbr || getActiveTeamConfig());
       const evIdEnc = encodeURIComponent(String(targetGame.id));
-      const [compSummaryRaw, compCoreRosterRaw] = await Promise.all([
-        fetchCorsJson(`https://site.web.api.espn.com/apis/site/v2/sports/football/nfl/summary?event=${evIdEnc}`).catch(
-          () => null
-        ),
-        targetGame.completed
-          ? fetchCorsJson(
-              `https://sports.core.api.espn.com/v2/sports/football/leagues/nfl/events/${evIdEnc}/competitions/${evIdEnc}/competitors/${encodeURIComponent(String(overlayTeam.espnId || 25))}/roster`
-            ).catch(() => null)
-          : Promise.resolve(null)
-      ]);
+      const [compSummaryRaw, compCoreRosterRaw] =
+        prefetchedCompBundlePromise && preCompGameId === String(targetGame.id)
+          ? await prefetchedCompBundlePromise
+          : await Promise.all([
+              fetchCachedEspnEventSummary(targetGame.id, { timeoutMs: 7500 }),
+              targetGame.completed
+                ? fetchCorsJson(
+                    `https://sports.core.api.espn.com/v2/sports/football/leagues/nfl/events/${evIdEnc}/competitions/${evIdEnc}/competitors/${encodeURIComponent(String(overlayTeam.espnId || 25))}/roster`
+                  ).catch(() => null)
+                : Promise.resolve(null)
+            ]);
 
       const liveOnFieldJerseyById = new Map();
       const liveOnFieldJerseyByNorm = new Map();

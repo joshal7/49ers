@@ -29,6 +29,7 @@ import {
 import { iconSvg, blockIconName } from './icons.js';
 import { getActiveTeamConfig } from '../config/teamRegistry.js';
 import { buildCrossTeamLinkAttrs } from '../services/crossTeamLinkService.js';
+import { resolveUpcomingMatchupBetting } from '../services/dataService.js';
 import { formatCompactDollars } from '../engine/capSimulator.js';
 import { resolveConsistentPowerRankings } from '../engine/powerRankingsEngine.js';
 import {
@@ -653,6 +654,11 @@ function renderSingleDashboardCard({
         : um.completed
           ? `${um.statusDetail || 'Final'}${um.seasonConcluded ? ' • Season Complete' : ''}`
           : um.kickoffDisplay;
+      const homeResolvedBet = !um.completed ? resolveUpcomingMatchupBetting(appData, activeTeam) : null;
+      const homeRestText =
+        homeResolvedBet?.restAdvantage && !/^Even Rest/i.test(homeResolvedBet.restAdvantage)
+          ? homeResolvedBet.restAdvantage
+          : '';
       bodyHtml = `
         <div class="matchup-scoreboard">
           ${awayTeamCol}
@@ -667,11 +673,11 @@ function renderSingleDashboardCard({
         <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:7px">
           <div class="inline-icon-meta">
             ${iconSvg('stadium', 14)}
-            <span>${esc(homeKickoffSub)}${!um.completed && um.betting?.restAdvantage ? ` • <strong>${esc(um.betting.restAdvantage)}</strong>` : ''}</span>
+            <span>${esc(homeKickoffSub)}${!um.completed && homeRestText ? ` • <strong>${esc(homeRestText)}</strong>` : ''}</span>
           </div>
           ${
             !um.completed
-              ? `<span class="badge badge-positive mono">${esc(um.betting?.spread || 'Pick')} • O/U ${esc(um.betting?.overUnder || '—')}</span>`
+              ? `<span class="badge badge-positive mono">${esc(homeResolvedBet?.spread && homeResolvedBet.spread !== 'TBD' ? homeResolvedBet.spread : 'Pick')} • O/U ${esc(homeResolvedBet?.overUnder != null && homeResolvedBet.overUnder !== 'TBD' ? String(homeResolvedBet.overUnder) : '—')}</span>`
               : `<span class="badge badge-neutral mono">Final</span>`
           }
         </div>
@@ -1100,13 +1106,23 @@ function renderSingleDashboardCard({
     }
 
     case 'salary_cap': {
-      const sum = simCapResult?.summary || {};
+      const activeMoveCount = Number(simCapResult?.moveCount || 0);
+      const sum = activeMoveCount > 0 ? simCapResult?.summary || {} : {};
       const baseYr = String(simCapResult?.baseYear || appData?.meta?.seasonYear || '2026');
       const nextYr = String(Number(baseYr) + 1);
       const yCur = appData?.cap?.years?.[baseYr] || appData?.cap?.years?.['2026'] || {};
+      const yNext = appData?.cap?.years?.[nextYr] || {};
       const ceiling = Math.max(1, Number(yCur.capCeiling || 304000000));
-      const openSpace = Math.max(0, Number(sum.updatedCapSpace ?? yCur.teamCapSpace ?? 0));
-      const deadCap = Math.max(0, Number(yCur.deadMoneyTotal || 0) + Number(sum.baseYearDeadMoneyAdded || 0));
+      const grossCapVal =
+        activeMoveCount > 0 && sum.updatedCapSpace !== undefined
+          ? Number(sum.updatedCapSpace)
+          : Number(yCur.teamCapSpace ?? simCapResult?.summary?.updatedCapSpace ?? 0);
+      const nextCapVal =
+        activeMoveCount > 0 && sum.updatedNextYearCapSpace !== undefined
+          ? Number(sum.updatedNextYearCapSpace)
+          : Number(yNext.teamCapSpace ?? simCapResult?.summary?.updatedNextYearCapSpace ?? 0);
+      const openSpace = Math.max(0, grossCapVal);
+      const deadCap = Math.max(0, Number(yCur.deadMoneyTotal || 0) + (activeMoveCount > 0 ? Number(sum.baseYearDeadMoneyAdded || 0) : 0));
       const activeUsed = Math.max(0, ceiling - openSpace - deadCap);
       const activePct = Math.min(100, (activeUsed / ceiling) * 100);
       const deadPct = Math.min(100 - activePct, (deadCap / ceiling) * 100);
@@ -1116,7 +1132,7 @@ function renderSingleDashboardCard({
         <div class="kpi-grid">
           <div class="kpi-box">
             <div class="kpi-label">${esc(baseYr)} Gross Space</div>
-            <div class="kpi-val mono" style="color:${(sum.updatedCapSpace ?? yCur.teamCapSpace ?? 0) >= 0 ? 'var(--emerald)' : 'var(--crimson)'}">${formatCompactDollars(sum.updatedCapSpace ?? yCur.teamCapSpace)}</div>
+            <div class="kpi-val mono" style="color:${grossCapVal >= 0 ? 'var(--emerald)' : 'var(--crimson)'}">${formatCompactDollars(grossCapVal)}</div>
           </div>
           <div class="kpi-box">
             <div class="kpi-label">${esc(baseYr)} ${jargonTerm('Dead Cap', 'dead_money')}</div>
@@ -1124,7 +1140,7 @@ function renderSingleDashboardCard({
           </div>
           <div class="kpi-box">
             <div class="kpi-label">${esc(nextYr)} Projected</div>
-            <div class="kpi-val mono" style="color:${(sum.updatedNextYearCapSpace ?? 0) >= 0 ? 'var(--emerald)' : 'var(--crimson)'}">${formatCompactDollars(sum.updatedNextYearCapSpace)}</div>
+            <div class="kpi-val mono" style="color:${nextCapVal >= 0 ? 'var(--emerald)' : 'var(--crimson)'}">${formatCompactDollars(nextCapVal)}</div>
           </div>
         </div>
         <div class="cap-alloc-wrap">

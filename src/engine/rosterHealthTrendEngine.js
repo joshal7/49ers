@@ -10,6 +10,8 @@
  * players, backup QBs, specialists, and low-snap camp-body IR attrition.
  */
 
+import { normalizeAnyTeamAbbr } from '../config/teamRegistry.js';
+
 const SPECIALIST_POSITIONS = new Set(['K', 'P', 'LS', 'PK']);
 
 const POSITION_IMPACT_WEIGHTS = {
@@ -622,15 +624,10 @@ export function computeAll32LeagueHealthBenchmarks(teamBundles = [], { seasonYea
   };
 }
 
-const TEAM_HEALTH_ABBR_ALIASES = {
-  WSH: 'WAS',
-  JAC: 'JAX',
-  LA: 'LAR'
-};
-
 function canonicalHealthTeamAbbr(raw = '') {
   const up = String(raw || '').trim().toUpperCase();
-  return TEAM_HEALTH_ABBR_ALIASES[up] || up;
+  if (!up) return '';
+  return normalizeAnyTeamAbbr(up) || up;
 }
 
 function normHealthPlayerNameKey(name = '') {
