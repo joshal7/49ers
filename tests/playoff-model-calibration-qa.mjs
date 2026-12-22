@@ -480,7 +480,22 @@ test('Randomized Sobol QMC + Game-Keyed Sampler: cuts multi-seed variance, elimi
   }
 
   // Unrelated opposite-conference game completion must not shift NFC odds via PRNG stream misalignment
-  const afcOnly = (simIn.remainingGames || []).find(g => AFC_DIVISIONS[g.home] && AFC_DIVISIONS[g.away]);
+  // (avoid picking the sole remaining game of `minRemainingWeek`, e.g. MNF NE@KC, which legitimately advances
+  //  the `isNextWeekGame` immediate-injury delta window for the entire following week).
+  const remList = simIn.remainingGames || [];
+  const wkCounts = new Map();
+  for (const g of remList) {
+    const wk = Number(g.week || 0);
+    if (wk > 0) wkCounts.set(wk, (wkCounts.get(wk) || 0) + 1);
+  }
+  const minRemWk = wkCounts.size > 0 ? Math.min(...wkCounts.keys()) : 0;
+  const afcOnly =
+    remList.find(
+      g =>
+        AFC_DIVISIONS[g.home] &&
+        AFC_DIVISIONS[g.away] &&
+        (Number(g.week || 0) !== minRemWk || (wkCounts.get(minRemWk) || 0) > 1)
+    ) || remList.find(g => AFC_DIVISIONS[g.home] && AFC_DIVISIONS[g.away]);
   if (afcOnly) {
     const simMinusAfc = {
       ...simIn,

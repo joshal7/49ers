@@ -63,6 +63,7 @@ import {
   canonicalPlayoffGameKey,
   buildLeagueStandingsSnapshot,
   computeSimulationRivalImpacts,
+  isNeutralRivalClashRow,
   projectSeedPathCardsForOdds
 } from '../engine/playoffMonteCarlo.js';
 import { resolveConsistentPowerRankings } from '../engine/powerRankingsEngine.js';
@@ -3098,6 +3099,16 @@ export function renderRootingGameImpactLineHtml(g, forcedWinners) {
       ? g.primaryLossDeltaPct
       : null;
   const metric = g.primaryMetric || '#1 Seed Bye';
+  if (isNeutralRivalClashRow(g)) {
+    if (deltaVal > 0) {
+      return `Lean <strong style="color:var(--emerald)">${esc(g.rootForTeam)}</strong> • <span class="mono" data-rooting-delta-text>+${deltaVal}% ${esc(metric)}</span>${tagHtml}`;
+    }
+    if (lossVal !== null && lossVal < 0) {
+      return `Lean <strong style="color:var(--emerald)">${esc(g.rootForTeam)}</strong> • <span class="mono" data-rooting-delta-text>avoids ${lossVal}% ${esc(metric)}</span>${tagHtml}`;
+    }
+    return `Toss-up • <span class="mono" data-rooting-delta-text>0% ${esc(metric)}</span>${tagHtml}`;
+  }
+
   const impactSpan =
     deltaVal > 0
       ? `<span class="mono" data-rooting-delta-text>+${deltaVal}% ${esc(metric)}</span>`
@@ -3143,6 +3154,7 @@ function renderRootingGameRowHtml(g, forcedWinners, liveScoresMap = null) {
         );
   const leverageBarPct = Math.max(6, Math.min(100, Math.round((leverageSwing / 18) * 100)));
   const leverageTone = leverageSwing >= 8 ? 'var(--emerald)' : leverageSwing >= 3 ? 'var(--gold)' : 'var(--text-muted)';
+  const highlightRec = !isNeutralRivalClashRow(g);
   return `
     <div class="scenario-game-row" data-rooting-game-id="${esc(g.gameId)}">
       <div style="min-width:0;flex:1">
@@ -3154,18 +3166,18 @@ function renderRootingGameRowHtml(g, forcedWinners, liveScoresMap = null) {
         <div style="font-size:11.5px;color:var(--text-secondary)${g._isUpdating ? ';opacity:0.6' : ''}" data-rooting-impact-line>
           ${renderRootingGameImpactLineHtml(g, forcedWinners)}
         </div>
-        <div class="rooting-leverage-bar" data-rooting-leverage-bar aria-hidden="true"${leverageSwing < 0.5 ? ' style="display:none"' : ''}><span style="width:${leverageBarPct}%;background:${leverageTone}"></span></div>
+        <div class="rooting-leverage-bar" data-rooting-leverage-bar aria-hidden="true"${leverageSwing < 0.5 || (!picked && !highlightRec) ? ' style="display:none"' : ''}><span style="width:${leverageBarPct}%;background:${leverageTone}"></span></div>
       </div>
       <div class="scenario-toggle-pair">
         <button type="button"
-                class="team-pick-btn mono ${picked === 'AWAY' ? 'selected' : ''} ${g.recommendedWinner === 'AWAY' ? 'recommended' : ''}"
+                class="team-pick-btn mono ${picked === 'AWAY' ? 'selected' : ''} ${highlightRec && g.recommendedWinner === 'AWAY' ? 'recommended' : ''}"
                 style="display:inline-flex;align-items:center;gap:5px"
                 data-action="toggle-playoff-winner" data-game-id="${esc(g.gameId)}" data-side="AWAY">
           ${renderTeamLogoHtml(g.away, g.awayLogoUrl, 16)}
           <span>${esc(g.away)}</span>
         </button>
         <button type="button"
-                class="team-pick-btn mono ${picked === 'HOME' ? 'selected' : ''} ${g.recommendedWinner === 'HOME' ? 'recommended' : ''}"
+                class="team-pick-btn mono ${picked === 'HOME' ? 'selected' : ''} ${highlightRec && g.recommendedWinner === 'HOME' ? 'recommended' : ''}"
                 style="display:inline-flex;align-items:center;gap:5px"
                 data-action="toggle-playoff-winner" data-game-id="${esc(g.gameId)}" data-side="HOME">
           ${renderTeamLogoHtml(g.home, g.homeLogoUrl, 16)}

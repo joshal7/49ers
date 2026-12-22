@@ -61,8 +61,10 @@ import {
   PLAYOFF_MODEL_VERSION,
   ROOTING_MIN_IMPACT_PCT,
   ROOTING_MIN_SWING_PCT,
+  ROOTING_RIVAL_CLASH_MIN_SWING_PCT,
   ROOTING_SELECTION_VERSION,
   canonicalPlayoffGameKey,
+  isDirectImpactRootingGame,
   isImpactfulRootingGame,
   normalizeTeamAbbr
 } from '../src/engine/playoffMonteCarlo.js';
@@ -394,8 +396,19 @@ await test('2. All 32 teams have valid live 11-file 2026 JSON bundles with zero 
           if (rg.isTeamGame) continue;
           assert.ok(
             isImpactfulRootingGame(rg),
-            `${team.abbr} Week ${wk} non-team rooting game ${rg.matchupLabel} falls below impactful threshold (>= ${ROOTING_MIN_IMPACT_PCT}% side or >= ${ROOTING_MIN_SWING_PCT}% swing; got +${rg.primaryDeltaPct}%/${rg.primaryLossDeltaPct}%, swing=${rg.maxSwingPct}%)`
+            `${team.abbr} Week ${wk} non-team rooting game ${rg.matchupLabel} falls below impactful threshold (>= ${ROOTING_MIN_IMPACT_PCT}% side, >= ${ROOTING_MIN_SWING_PCT}% swing, or symmetric rival clash >= ${ROOTING_RIVAL_CLASH_MIN_SWING_PCT}%; got +${rg.primaryDeltaPct}%/${rg.primaryLossDeltaPct}%, swing=${rg.maxSwingPct}%, rivalClash=${Boolean(rg.isRivalClash)})`
           );
+          if (!isDirectImpactRootingGame(rg)) {
+            assert.equal(
+              Boolean(rg.isRivalClash),
+              true,
+              `${team.abbr} Week ${wk} low-margin rooting game ${rg.matchupLabel} must carry isRivalClash metadata`
+            );
+            assert.ok(
+              Number(rg.rivalClashSwingPct || 0) >= ROOTING_RIVAL_CLASH_MIN_SWING_PCT,
+              `${team.abbr} Week ${wk} rival-clash ${rg.matchupLabel} rivalClashSwingPct (${rg.rivalClashSwingPct}%) must be >= ${ROOTING_RIVAL_CLASH_MIN_SWING_PCT}%`
+            );
+          }
         }
       }
     }

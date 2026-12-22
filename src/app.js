@@ -20,7 +20,7 @@ import {
   setCurrentNavigationContext
 } from './services/crossTeamLinkService.js';
 
-const RUNNING_APP_ASSET_VERSION = '284';
+const RUNNING_APP_ASSET_VERSION = '285';
 
 const ACTIVE_TEAM =
   typeof window !== 'undefined' && window.location
@@ -66,6 +66,7 @@ import {
   runPlayoffMonteCarlo,
   getRecommendedPlayoffIterations,
   evaluateSingleRootingGame,
+  isNeutralRivalClashRow,
   buildOtherConferenceSimulatorConfig
 } from './engine/playoffMonteCarlo.js';
 import { filterNewsByUserPrefs } from './engine/antiFluffFilter.js';
@@ -1773,9 +1774,10 @@ function patchDynamicRootingRowInDom(updatedRow, overrides) {
           Math.abs(Number(updatedRow.primaryLossDeltaPct || 0))
         );
   const barEl = rowEl.querySelector('[data-rooting-leverage-bar]');
+  const highlightRec = !isNeutralRivalClashRow(updatedRow);
   if (barEl) {
     const fillEl = barEl.firstElementChild;
-    if (leverageSwing >= 0.5 && fillEl) {
+    if (leverageSwing >= 0.5 && (picked || highlightRec) && fillEl) {
       const pct = Math.max(6, Math.min(100, Math.round((leverageSwing / 18) * 100)));
       const tone = leverageSwing >= 8 ? 'var(--emerald)' : leverageSwing >= 3 ? 'var(--gold)' : 'var(--text-muted)';
       barEl.style.display = '';
@@ -1787,7 +1789,7 @@ function patchDynamicRootingRowInDom(updatedRow, overrides) {
   }
   for (const btn of rowEl.querySelectorAll('.team-pick-btn[data-side]')) {
     const side = btn.getAttribute('data-side');
-    btn.classList.toggle('recommended', side === updatedRow.recommendedWinner);
+    btn.classList.toggle('recommended', highlightRec && side === updatedRow.recommendedWinner);
   }
 }
 

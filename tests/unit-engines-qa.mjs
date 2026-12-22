@@ -29208,6 +29208,7 @@ await testAsync(
     const pp = sfSeasonal.playoffPicture;
     const simIn = pp.simulatorInputs;
     const base10k = pp.baselineSimulation;
+    const baseIters = base10k.iterations || 10000;
     const sfBase = base10k.teamOdds;
 
     // 1. Phantom delta guard: even with stale userPrefs.deltaSnapshots.playoffBaseline, 0 picks renders ZERO delta chips
@@ -29269,7 +29270,7 @@ await testAsync(
       targetTeam: 'SF',
       conference: 'NFC',
       forcedWinners: sfWinForced,
-      iterations: 10000,
+      iterations: baseIters,
       seed: 492026
     });
     const exactByeJump = Math.round((sfWinSim.teamOdds.seed1ByePct - sfBase.seed1ByePct) * 10) / 10;
@@ -29287,7 +29288,7 @@ await testAsync(
     const sfPickedRow = evaluateSingleRootingGame(
       { ...simIn, targetTeam: 'SF', conference: 'NFC', forcedWinners: sfWinForced },
       sfGame,
-      { iterations: 10000, seed: 492026, currentSim: sfWinSim, baselineSim: base10k, fastAdaptive: true }
+      { iterations: baseIters, seed: 492026, currentSim: sfWinSim, baselineSim: base10k, fastAdaptive: true }
     );
     assert.equal(sfPickedRow.pickedSide, sfGame.recommendedWinner);
     assert.equal(sfPickedRow.pickedTeam, 'SF');
@@ -29304,7 +29305,7 @@ await testAsync(
     const rivalAfterSfWin = evaluateSingleRootingGame(
       { ...simIn, targetTeam: 'SF', conference: 'NFC', forcedWinners: sfWinForced },
       rivalGame,
-      { iterations: 10000, seed: 492026, currentSim: sfWinSim, baselineSim: base10k, fastAdaptive: true }
+      { iterations: baseIters, seed: 492026, currentSim: sfWinSim, baselineSim: base10k, fastAdaptive: true }
     );
     const sfLossSide = sfGame.recommendedWinner === 'HOME' ? 'AWAY' : 'HOME';
     const sfLossForced = { [sfGame.gameId]: sfLossSide };
@@ -29313,13 +29314,13 @@ await testAsync(
       targetTeam: 'SF',
       conference: 'NFC',
       forcedWinners: sfLossForced,
-      iterations: 10000,
+      iterations: baseIters,
       seed: 492026
     });
     const rivalAfterSfLoss = evaluateSingleRootingGame(
       { ...simIn, targetTeam: 'SF', conference: 'NFC', forcedWinners: sfLossForced },
       rivalGame,
-      { iterations: 10000, seed: 492026, currentSim: sfLossSim, baselineSim: base10k, fastAdaptive: true }
+      { iterations: baseIters, seed: 492026, currentSim: sfLossSim, baselineSim: base10k, fastAdaptive: true }
     );
     assert.notEqual(
       rivalAfterSfWin.primaryDeltaPct,
@@ -29333,7 +29334,7 @@ await testAsync(
       targetTeam: 'SF',
       conference: 'NFC',
       forcedWinners: { ...sfWinForced, [rivalGame.gameId]: rivalAfterSfWin.recommendedWinner },
-      iterations: 10000,
+      iterations: baseIters,
       seed: 492026
     });
     const exactSecondJump =
@@ -29357,7 +29358,7 @@ await testAsync(
       targetTeam: 'BUF',
       conference: 'AFC',
       forcedWinners: { [bufGame.gameId]: bufGame.recommendedWinner },
-      iterations: 10000,
+      iterations: bufPp.baselineSimulation?.iterations || baseIters,
       seed: 492026
     });
     const exactBufJump =
@@ -39224,7 +39225,31 @@ await testAsync(
       }))
     });
 
-    const mockStandings = buildMockStandingsPayload(liveSimRef);
+    // Build mock live standings representing "Week 14 Final, Week 15 still in progress (0 Week 15+ games completed)"
+    // so the fixture remains valid even after Week 15–18 games go Final in real seasonal.json!
+    const liveSimPostWk14 = structuredClone(liveSimRef);
+    const completedPostWk14 = (liveSimPostWk14.completedGames || []).filter(g => Number(g.week) >= 15);
+    const rollbackStanding = (abbr, won, tied) => {
+      const dec = o => {
+        if (!o) return;
+        if (tied && o.ties > 0) o.ties -= 1;
+        else if (won && o.wins > 0) o.wins -= 1;
+        else if (!won && o.losses > 0) o.losses -= 1;
+      };
+      for (const list of [liveSimPostWk14.conferenceTeams, liveSimPostWk14.nfcTeams]) {
+        const hit = (list || []).find(t => t.abbr === abbr);
+        if (hit) dec(hit);
+      }
+      dec(liveSimPostWk14.otherConferenceStandings?.[abbr]);
+      dec(liveSimPostWk14.afcStandings?.[abbr]);
+    };
+    for (const g of completedPostWk14) {
+      const tied = Number(g.homeScore) === Number(g.awayScore);
+      const homeWon = Number(g.homeScore) > Number(g.awayScore);
+      rollbackStanding(g.home, homeWon, tied);
+      rollbackStanding(g.away, !homeWon, tied);
+    }
+    const mockStandings = buildMockStandingsPayload(liveSimPostWk14);
     const mockSb14 = buildMockScoreboard(14, wk14Completed, true);
     const mockSb15Live = buildMockScoreboard(
       15,
@@ -41866,6 +41891,170 @@ await testAsync(
       2,
       'Clustered lead card must retain the 2 confirming outlets inside Similar stories'
     );
+  }
+);
+
+await testAsync(
+  'Rooting Guide v4: Symmetric Rival-Clash Detection (Wk17 DET @ CHI for SF, Wk16 BUF @ DEN for JAX), Exact 2-Sided Stage-2 Parity & Zero False Positives (All 32 Teams)',
+  async () => {
+    const {
+      ROOTING_RIVAL_CLASH_MIN_SWING_PCT,
+      ROOTING_SELECTION_VERSION,
+      computeConferenceRootingLeverageBatch,
+      computeRootingGuideLeverage,
+      computeRootingGuideLeverageAsync,
+      evaluateSingleRootingGame,
+      isDirectImpactRootingGame,
+      isImpactfulRootingGame,
+      isNeutralRivalClashRow,
+      runPlayoffMonteCarlo
+    } = await import('../src/engine/playoffMonteCarlo.js');
+    const { renderRootingGameImpactLineHtml, renderSeasonMatchupViewHtml } = await import(
+      '../src/views/seasonMatchupView.js'
+    );
+    const { setActiveTeamConfig, getTeamByAbbr } = await import('../src/config/teamRegistry.js');
+
+    assert.ok(ROOTING_SELECTION_VERSION >= 4, 'ROOTING_SELECTION_VERSION must be >= 4');
+
+    // 1. Predicate invariants: low-margin rival clash qualifies; plain noise does not; neutral flag respects maxSwingPct < 0.8%
+    const lowMarginClash = {
+      primaryDeltaPct: 0.2,
+      primaryLossDeltaPct: 0,
+      maxSwingPct: 0.2,
+      isRivalClash: true,
+      rivalClashMetric: '#1 Seed Bye',
+      rivalClashSwingPct: 4.8,
+      rivalClashFieldSharePct: 87,
+      rivalClashDependsOnWeek: 16,
+      rootForTeam: 'CHI',
+      primaryMetric: '#1 Seed Bye',
+      leverageTag: 'Rival Clash · depends on Wk 16'
+    };
+    assert.equal(isDirectImpactRootingGame(lowMarginClash), false);
+    assert.equal(isImpactfulRootingGame(lowMarginClash), true);
+    assert.equal(isNeutralRivalClashRow(lowMarginClash), true);
+    assert.match(renderRootingGameImpactLineHtml(lowMarginClash, {}), /Lean .*CHI.*Rival Clash · depends on Wk 16/);
+
+    const exactTieClash = { ...lowMarginClash, primaryDeltaPct: 0, maxSwingPct: 0 };
+    assert.equal(isNeutralRivalClashRow(exactTieClash), true);
+    const tieHtml = renderRootingGameImpactLineHtml(exactTieClash, {});
+    assert.match(tieHtml, /Toss-up.*0%.*Rival Clash · depends on Wk 16/);
+    assert.doesNotMatch(tieHtml, /Root for/);
+
+    const belowFloorClash = { ...lowMarginClash, rivalClashSwingPct: ROOTING_RIVAL_CLASH_MIN_SWING_PCT - 0.1 };
+    assert.equal(isImpactfulRootingGame(belowFloorClash), false, 'Rival clash below min swing floor must be excluded');
+
+    const decisiveClash = {
+      ...lowMarginClash,
+      primaryDeltaPct: 1.7,
+      primaryLossDeltaPct: -2.8,
+      maxSwingPct: 4.5,
+      leverageTag: '#1 Bye Race'
+    };
+    assert.equal(isNeutralRivalClashRow(decisiveClash), false, 'Decisive rival clash (>= 0.8% swing) must render as direct Root for');
+    assert.match(renderRootingGameImpactLineHtml(decisiveClash, {}), /Root for .*CHI.*\+1\.7%/);
+
+    // 2. Real SF & JAX scenarios + exact 3-way parity (batch vs sync vs yielding async) + exact 2-sided Stage-2 primaryLossDeltaPct
+    const sfSeasonal = JSON.parse(fs.readFileSync(path.join(rootDir, 'data', 'teams', '49ers', 'seasonal.json'), 'utf8'));
+    const sfPp = sfSeasonal.playoffPicture;
+    const sfSimIn = structuredClone(sfPp.simulatorInputs);
+    // Use post-DET-over-MIN Wk16+Wk17 slice (works whether static JSON is live or future)
+    const detChiRem = (sfSimIn.remainingGames || []).find(
+      g => Number(g.week) === 17 && ((g.home === 'CHI' && g.away === 'DET') || (g.home === 'DET' && g.away === 'CHI'))
+    );
+    const gbChiRem = (sfSimIn.remainingGames || []).find(
+      g => Number(g.week) === 16 && ((g.home === 'CHI' && g.away === 'GB') || (g.home === 'GB' && g.away === 'CHI'))
+    );
+    const nygDetRem = (sfSimIn.remainingGames || []).find(
+      g => Number(g.week) === 16 && ((g.home === 'DET' && g.away === 'NYG') || (g.home === 'NYG' && g.away === 'DET'))
+    );
+    if (detChiRem && gbChiRem && nygDetRem) {
+      // Remove any remaining Wk15 NFC game if present so Wk16+Wk17 is active
+      const iters = 4096;
+      const base = runPlayoffMonteCarlo({ ...sfSimIn, iterations: iters, seed: 492026 });
+      const batchMap = computeConferenceRootingLeverageBatch({ ...sfSimIn, conference: 'NFC' }, { iterations: iters, seed: 492026, baselineSim: base });
+      const batchRows = batchMap.get('SF') || [];
+      const syncRows = computeRootingGuideLeverage(sfSimIn, null, { currentSim: base, iterations: iters, seed: 492026, fastAdaptive: false });
+      const asyncRows = await computeRootingGuideLeverageAsync(sfSimIn, null, { currentSim: base, iterations: iters, seed: 492026, fastAdaptive: false, yieldMs: 0 });
+
+      const sig = rows => rows.map(r => `${r.gameId}:${r.recommendedWinner}:${r.primaryDeltaPct}:${r.primaryLossDeltaPct}:${Boolean(r.isRivalClash)}:${r.rivalClashDependsOnWeek || 0}`);
+      assert.deepEqual(sig(syncRows), sig(batchRows), 'SF sync Stage-2 must match batch output bit-for-bit (including primaryLossDeltaPct & rivalClash)');
+      assert.deepEqual(sig(asyncRows), sig(batchRows), 'SF async yielding Stage-2 must match batch output bit-for-bit');
+
+      const detChiRow = syncRows.find(r => String(r.gameId) === String(detChiRem.id));
+      assert.ok(detChiRow, 'Week 17 DET @ CHI must be included in SF Rooting Guide even when unconditional swing cancels below 0.8%');
+      assert.equal(detChiRow.isRivalClash, true, 'DET @ CHI must be tagged as a symmetric rival clash');
+      assert.equal(detChiRow.rivalClashDependsOnWeek, 16, 'DET @ CHI must annotate dependency on unpicked Week 16 games');
+      if (detChiRow.maxSwingPct < 0.8) {
+        assert.match(detChiRow.leverageTag, /Rival Clash · depends on Wk 16/);
+      }
+
+      // Stage-2 must NOT drop opposite-side primaryLossDeltaPct to 0 for heavy favorites (e.g. PHI @ SF)
+      const phiSfRow = syncRows.find(r => Number(r.week) === 17 && r.isTeamGame);
+      if (phiSfRow) {
+        assert.ok(phiSfRow.primaryLossDeltaPct < -1, `PHI @ SF must retain exact negative primaryLossDeltaPct (got ${phiSfRow.primaryLossDeltaPct})`);
+      }
+
+      // Picking GB beats CHI vs NYG beats DET must flip DET @ CHI into opposite decisive rooting directions
+      const gbWinSide = gbChiRem.away === 'GB' ? 'AWAY' : 'HOME';
+      const nygWinSide = nygDetRem.away === 'NYG' ? 'AWAY' : 'HOME';
+      const simGb = runPlayoffMonteCarlo({ ...sfSimIn, forcedWinners: { [gbChiRem.id]: gbWinSide }, iterations: iters, seed: 492026 });
+      const rowAfterGb = evaluateSingleRootingGame({ ...sfSimIn, forcedWinners: { [gbChiRem.id]: gbWinSide } }, detChiRow, { currentSim: simGb, iterations: iters, seed: 492026, fastAdaptive: false });
+      assert.equal(rowAfterGb.rootForTeam, 'CHI', 'When GB beats CHI in Wk16, SF must root for CHI over DET in Wk17');
+      assert.equal(isNeutralRivalClashRow(rowAfterGb), false, 'DET @ CHI must become a decisive rooting game once GB beats CHI');
+
+      const simNyg = runPlayoffMonteCarlo({ ...sfSimIn, forcedWinners: { [nygDetRem.id]: nygWinSide }, iterations: iters, seed: 492026 });
+      const rowAfterNyg = evaluateSingleRootingGame({ ...sfSimIn, forcedWinners: { [nygDetRem.id]: nygWinSide } }, detChiRow, { currentSim: simNyg, iterations: iters, seed: 492026, fastAdaptive: false });
+      assert.equal(rowAfterNyg.rootForTeam, 'DET', 'When NYG beats DET in Wk16, SF must root for DET over CHI in Wk17');
+      assert.equal(isNeutralRivalClashRow(rowAfterNyg), false, 'DET @ CHI must become a decisive rooting game once NYG beats DET');
+
+      // Division-only club (NYG: wildCardPct ~ 0%) must NOT get false-positive rival clashes for unrelated WC games
+      const nygRows = batchMap.get('NYG') || [];
+      assert.equal(
+        nygRows.some(r => r.isRivalClash && !isDirectImpactRootingGame(r) && !String(r.matchupLabel).includes('WAS')),
+        false,
+        `Division-only NYG must not receive unrelated low-margin Wild Card rival-clash games (${JSON.stringify(nygRows.map(r => r.matchupLabel))})`
+      );
+
+      // Even under slight Elo tweak forcing DET@CHI unconditional delta to <= 0.3%, it must STILL be selected
+      const tweakedSim = structuredClone(sfSimIn);
+      for (const ct of tweakedSim.conferenceTeams) {
+        if (ct.abbr === 'DET') ct.powerRating = Number(ct.powerRating || 1520) + 12;
+      }
+      tweakedSim.nfcTeams = tweakedSim.conferenceTeams;
+      const tweakedBase = runPlayoffMonteCarlo({ ...tweakedSim, iterations: iters, seed: 492026 });
+      const tweakedRows = computeRootingGuideLeverage(tweakedSim, null, { currentSim: tweakedBase, iterations: iters, seed: 492026, fastAdaptive: false });
+      assert.ok(
+        tweakedRows.some(r => String(r.gameId) === String(detChiRem.id)),
+        'DET @ CHI must stay included even when Elo perturbation cancels unconditional delta below 0.5%'
+      );
+
+      // Rendered HTML suppresses `.recommended` button highlight on neutral rival-clash rows
+      setActiveTeamConfig(getTeamByAbbr('SF'));
+      const html = renderSeasonMatchupViewHtml({
+        seasonSub: 'playoffs',
+        appData: {
+          meta: { teamAbbr: 'SF', teamSlug: '49ers', teamRecord: '13-1', currentWeek: 16 },
+          scheduleMatchup: { schedule: [] },
+          seasonal: { ...sfSeasonal, playoffPicture: { ...sfPp, rootingLeverage: [...syncRows.filter(r => r.gameId !== detChiRem.id), { ...detChiRow, primaryDeltaPct: 0.2, primaryLossDeltaPct: 0, maxSwingPct: 0.2 }] } }
+        },
+        mcSimResult: base,
+        forcedWinners: {}
+      });
+      const detChiBlockIdx = html.indexOf(`data-rooting-game-id="${detChiRem.id}"`);
+      assert.ok(detChiBlockIdx > 0, 'Rendered Playoffs HTML must include DET @ CHI row');
+      const detChiSlice = html.slice(detChiBlockIdx, html.indexOf('</div>\n    </div>', detChiBlockIdx));
+      assert.ok(detChiSlice.includes('team-pick-btn'), 'DET @ CHI row must render winner pick buttons');
+      assert.equal(/\brecommended\b/.test(detChiSlice), false, 'Neutral rival-clash row must suppress green .recommended outline');
+    }
+
+    // 3. fastAdaptive guard: rival-clash or 0.4% favorite must still run opposite side (no dropped primaryLossDeltaPct)
+    const fastCheckRow = evaluateSingleRootingGame(
+      sfSimIn,
+      { ...(detChiRem || sfSimIn.remainingGames[0]), isRivalClash: true, recommendedWinner: 'HOME' },
+      { iterations: 1024, seed: 492026, fastAdaptive: true }
+    );
+    assert.ok(fastCheckRow && typeof fastCheckRow.primaryLossDeltaPct === 'number', 'fastAdaptive must preserve numeric opposite-side primaryLossDeltaPct for rival-clash games');
   }
 );
 

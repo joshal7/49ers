@@ -4184,6 +4184,167 @@ function defaultZeroImpactMetric(currentTarget, targetDivision) {
   return '#1 Seed Bye';
 }
 
+function buildOddsByAbbrMap(allTeamOdds) {
+  const map = new Map();
+  if (!Array.isArray(allTeamOdds)) return map;
+  for (const o of allTeamOdds) {
+    if (!o || !o.abbr) continue;
+    map.set(normalizeTeamAbbr(o.abbr), o);
+  }
+  return map;
+}
+
+/**
+ * Returns the earliest unplayed, unpicked week strictly before `gameWeek` in which either `home`
+ * or `away` still plays. Used to annotate low-margin Week N+1 rival-clash rows whose rooting
+ * direction hinges on earlier-week outcomes (e.g., Week 17 DET @ CHI depending on Week 16).
+ */
+function findEarlierUnpickedWeekForMatchup(remainingGames, forcedWinners, gameWeek, home, away) {
+  const gw = Number(gameWeek || 0);
+  if (!gw || !Array.isArray(remainingGames) || remainingGames.length === 0) return null;
+  const forced = forcedWinners || {};
+  let earliest = null;
+  for (const rg of remainingGames) {
+    const rw = Number(rg?.week || 0);
+    if (!rw || rw >= gw) continue;
+    const rid = String(rg.id ?? rg.gameId ?? '');
+    if (rid && (forced[rid] === 'HOME' || forced[rid] === 'AWAY')) continue;
+    const rh = normalizeTeamAbbr(rg.home);
+    const ra = normalizeTeamAbbr(rg.away);
+    if (rh === home || ra === home || rh === away || ra === away) {
+      if (earliest === null || rw < earliest) earliest = rw;
+    }
+  }
+  return earliest;
+}
+
+/**
+ * Detects whether an intra-conference game between two rivals (`home` vs `away`, neither the
+ * target club) is a symmetric "rival clash" for an active, unclinched playoff race of `target`.
+ *
+ * Why this exists: first-order unconditional marginal swing `|P(T | HOME) - P(T | AWAY)|` cancels
+ * out to near zero whenever two equal-tier rivals play head-to-head (e.g., two 11-3 #1-seed
+ * contenders meeting in Week 17: whoever wins simply inherits the other's threat, even though
+ * every single Week 16 branch swings `target` sharply in opposite directions). Because
+ * `runPlayoffMonteCarlo` already returns `allTeamOdds` for every conference club, this costs
+ * zero extra simulations while preventing zero-sum rival clashes from being silently dropped.
+ */
+function evaluateRivalClash({
+  targetBase,
+  homeBase,
+  homeWhenHomeWins,
+  homeWhenAwayWins,
+  awayBase,
+  awayWhenHomeWins,
+  awayWhenAwayWins,
+  targetDivision,
+  homeDivision,
+  awayDivision,
+  isTargetTeamGame,
+  isSameConferenceGame,
+  minSwingPct = ROOTING_RIVAL_CLASH_MIN_SWING_PCT,
+  minFieldShare = ROOTING_RIVAL_CLASH_MIN_FIELD_SHARE,
+  minWcSwingPct = ROOTING_RIVAL_CLASH_MIN_WC_SWING_PCT
+}) {
+  if (
+    isTargetTeamGame ||
+    !isSameConferenceGame ||
+    !targetBase ||
+    !homeBase ||
+    !awayBase ||
+    !homeWhenHomeWins ||
+    !homeWhenAwayWins ||
+    !awayWhenHomeWins ||
+    !awayWhenAwayWins
+  ) {
+    return null;
+  }
+
+  let best = null;
+  const consider = cand => {
+    if (!cand) return;
+    if (!best || cand.fieldShare > best.fieldShare || (cand.fieldShare === best.fieldShare && cand.priority > best.priority)) {
+      best = cand;
+    }
+  };
+
+  // 1. #1 Seed Bye (1-slot conference-wide zero-sum race)
+  const tBye = Number(targetBase.seed1ByePct || 0);
+  const hBye = Number(homeBase.seed1ByePct || 0);
+  const aBye = Number(awayBase.seed1ByePct || 0);
+  if (tBye >= 1.0 && tBye <= 99.0 && hBye >= 0.5 && aBye >= 0.5) {
+    const hGain = Number(homeWhenHomeWins.seed1ByePct || 0) - Number(homeWhenAwayWins.seed1ByePct || 0);
+    const aGain = Number(awayWhenAwayWins.seed1ByePct || 0) - Number(awayWhenHomeWins.seed1ByePct || 0);
+    const minSwing = Math.min(hGain, aGain);
+    const fieldShare = minSwing / Math.max(1, 100 - tBye);
+    if (minSwing >= minSwingPct && fieldShare >= minFieldShare) {
+      consider({
+        metric: '#1 Seed Bye',
+        minSwingPct: roundTenth(minSwing),
+        fieldShare,
+        fieldSharePct: Math.min(100, Math.round(fieldShare * 100)),
+        priority: 3
+      });
+    }
+  }
+
+  // 2. Division Title (1-slot intra-division zero-sum race)
+  const sameDiv = Boolean(targetDivision && homeDivision === targetDivision && awayDivision === targetDivision);
+  const tDiv = Number(targetBase.winDivisionPct || 0);
+  const hDiv = Number(homeBase.winDivisionPct || 0);
+  const aDiv = Number(awayBase.winDivisionPct || 0);
+  if (sameDiv && tDiv >= 1.0 && tDiv <= 99.0 && hDiv >= 0.5 && aDiv >= 0.5) {
+    const hGain = Number(homeWhenHomeWins.winDivisionPct || 0) - Number(homeWhenAwayWins.winDivisionPct || 0);
+    const aGain = Number(awayWhenAwayWins.winDivisionPct || 0) - Number(awayWhenHomeWins.winDivisionPct || 0);
+    const minSwing = Math.min(hGain, aGain);
+    const fieldShare = minSwing / Math.max(1, 100 - tDiv);
+    if (minSwing >= minSwingPct && fieldShare >= minFieldShare) {
+      consider({
+        metric: targetDivision,
+        minSwingPct: roundTenth(minSwing),
+        fieldShare,
+        fieldSharePct: Math.min(100, Math.round(fieldShare * 100)),
+        priority: tDiv < 50 ? 4 : 2
+      });
+    }
+  }
+
+  // 3. Wild Card Bubble (3-slot race — require all three clubs to genuinely contend for Wild Card spots,
+  //    excluding division-only teams with wildCardPct ~ 0% and ~95%+ postseason locks).
+  const tPo = Number(targetBase.makePlayoffsPct || 0);
+  const hPo = Number(homeBase.makePlayoffsPct || 0);
+  const aPo = Number(awayBase.makePlayoffsPct || 0);
+  const tWc = Number(targetBase.wildCardPct || 0);
+  const hWc = Number(homeBase.wildCardPct || 0);
+  const aWc = Number(awayBase.wildCardPct || 0);
+  if (
+    tPo >= 1.0 &&
+    tPo <= 90.0 &&
+    tWc >= 2.0 &&
+    hPo >= 1.0 &&
+    hPo <= 95.0 &&
+    hWc >= 5.0 &&
+    aPo >= 1.0 &&
+    aPo <= 95.0 &&
+    aWc >= 5.0
+  ) {
+    const hGain = Number(homeWhenHomeWins.makePlayoffsPct || 0) - Number(homeWhenAwayWins.makePlayoffsPct || 0);
+    const aGain = Number(awayWhenAwayWins.makePlayoffsPct || 0) - Number(awayWhenHomeWins.makePlayoffsPct || 0);
+    const minSwing = Math.min(hGain, aGain);
+    if (minSwing >= minWcSwingPct) {
+      consider({
+        metric: 'Playoff Berth',
+        minSwingPct: roundTenth(minSwing),
+        fieldShare: minSwing / 100,
+        fieldSharePct: Math.min(100, Math.round(minSwing)),
+        priority: 1
+      });
+    }
+  }
+
+  return best;
+}
+
 function buildRootingGuideRow({
   g,
   targetAbbr,
@@ -4195,6 +4356,16 @@ function buildRootingGuideRow({
   currentTarget,
   homeTarget = null,
   awayTarget = null,
+  homeBase = null,
+  homeWhenHomeWins = null,
+  homeWhenAwayWins = null,
+  awayBase = null,
+  awayWhenHomeWins = null,
+  awayWhenAwayWins = null,
+  priorUnpickedWeek = null,
+  rivalClashMinSwingPct = ROOTING_RIVAL_CLASH_MIN_SWING_PCT,
+  rivalClashMinFieldShare = ROOTING_RIVAL_CLASH_MIN_FIELD_SHARE,
+  rivalClashMinWcSwingPct = ROOTING_RIVAL_CLASH_MIN_WC_SWING_PCT,
   forcedSideHint = null,
   pickedSide = null,
   withoutTarget = null
@@ -4409,6 +4580,49 @@ function buildRootingGuideRow({
   const uncertaintyFactor = 4 * pHome * (1 - pHome);
   const expectedImpactScore = roundTenth(maxSwingPct * (0.55 + 0.45 * uncertaintyFactor));
 
+  const rivalClashMeta =
+    pickedSide && !homeTarget && !awayTarget
+      ? g?.isRivalClash
+        ? {
+            metric: g.rivalClashMetric || primaryMetric,
+            minSwingPct: Number(g.rivalClashSwingPct || 0),
+            fieldSharePct: Number(g.rivalClashFieldSharePct || 0)
+          }
+        : null
+      : evaluateRivalClash({
+          targetBase: pickedSide && withoutTarget ? withoutTarget : currentTarget,
+          homeBase,
+          homeWhenHomeWins,
+          homeWhenAwayWins,
+          awayBase,
+          awayWhenHomeWins,
+          awayWhenAwayWins,
+          targetDivision,
+          homeDivision: ALL_NFL_DIVISIONS[home] || '',
+          awayDivision: ALL_NFL_DIVISIONS[away] || '',
+          isTargetTeamGame,
+          isSameConferenceGame: confSet.has(home) && confSet.has(away),
+          minSwingPct: rivalClashMinSwingPct,
+          minFieldShare: rivalClashMinFieldShare,
+          minWcSwingPct: rivalClashMinWcSwingPct
+        });
+  const resolvedDependsOnWeek =
+    priorUnpickedWeek != null && Number(priorUnpickedWeek) > 0
+      ? Number(priorUnpickedWeek)
+      : pickedSide && g?.rivalClashDependsOnWeek
+        ? Number(g.rivalClashDependsOnWeek)
+        : null;
+  if (rivalClashMeta && !pickedSide && primaryDeltaPct === 0 && primarySwingPct === 0 && rivalClashMeta.metric) {
+    primaryMetric = rivalClashMeta.metric;
+  }
+
+  const isNeutralRivalClash = Boolean(
+    rivalClashMeta &&
+      !isTargetTeamGame &&
+      maxSwingPct < ROOTING_MIN_SWING_PCT &&
+      Math.abs(pickedDeltaPct ?? 0) < ROOTING_MIN_SWING_PCT
+  );
+
   const rootAgainstIsSameDiv = ALL_NFL_DIVISIONS[finalRootAgainst] === targetDivision;
   const rootForIsOtherConf = !confSet.has(finalRootFor);
   let leverageTag = 'Conf. Seeding';
@@ -4416,6 +4630,11 @@ function buildRootingGuideRow({
   if (isTargetTeamGame) {
     leverageTag = 'Direct Control';
     leverageReason = `${targetAbbr} head-to-head result directly controls ${targetDivision} & #1 Seed Bye trajectory`;
+  } else if (isNeutralRivalClash) {
+    leverageTag = resolvedDependsOnWeek ? `Rival Clash · depends on Wk ${resolvedDependsOnWeek}` : 'Rival Clash';
+    leverageReason = resolvedDependsOnWeek
+      ? `${away} & ${home} are both direct ${rivalClashMeta.metric} rivals — rooting direction depends on Week ${resolvedDependsOnWeek}`
+      : `Head-to-head clash between direct ${rivalClashMeta.metric} rivals ${away} & ${home} (either winner stays in the chase)`;
   } else if (rootAgainstIsSameDiv) {
     leverageTag = `${targetDivision} Race`;
     leverageReason = `Hands division rival ${finalRootAgainst} a loss in the ${targetDivision} crown & tiebreaker race`;
@@ -4434,6 +4653,15 @@ function buildRootingGuideRow({
   return {
     ...(g.awayLogoUrl ? { awayLogoUrl: g.awayLogoUrl } : {}),
     ...(g.homeLogoUrl ? { homeLogoUrl: g.homeLogoUrl } : {}),
+    ...(rivalClashMeta
+      ? {
+          isRivalClash: true,
+          rivalClashMetric: rivalClashMeta.metric,
+          rivalClashSwingPct: rivalClashMeta.minSwingPct,
+          rivalClashFieldSharePct: rivalClashMeta.fieldSharePct,
+          ...(resolvedDependsOnWeek ? { rivalClashDependsOnWeek: resolvedDependsOnWeek } : {})
+        }
+      : {}),
     gameId,
     week: g.week,
     matchupLabel: `${away} @ ${home}`,
@@ -4476,9 +4704,12 @@ function buildRootingGuideRow({
 
 export const ROOTING_MIN_IMPACT_PCT = 0.5;
 export const ROOTING_MIN_SWING_PCT = 0.8;
+export const ROOTING_RIVAL_CLASH_MIN_SWING_PCT = 1.5;
+export const ROOTING_RIVAL_CLASH_MIN_FIELD_SHARE = 0.15;
+export const ROOTING_RIVAL_CLASH_MIN_WC_SWING_PCT = 15.0;
 export const ROOTING_MIN_PER_WEEK = 1;
 export const ROOTING_MAX_PER_WEEK = 8;
-export const ROOTING_SELECTION_VERSION = 3;
+export const ROOTING_SELECTION_VERSION = 4;
 
 /**
  * Returns a Rooting Guide game's largest absolute marginal shift (in percentage points)
@@ -4500,14 +4731,10 @@ export function getRootingGameMaxMetricImpact(row) {
 }
 
 /**
- * Determines whether a Rooting Guide game meaningfully impacts the target club's playoff odds:
- * either it is the target club's own game, its full win-vs-loss swing across #1 Bye / Division /
- * Playoff Berth is >= `minSwingPct` (default `0.8%`), or either outcome moves a key metric by
- * >= `minImpactPct` (default `0.5%`). Evaluating both total swing and single-sided impact ensures
- * key contender games (e.g. a 65/35 matchup with +0.9%/-0.4% = 1.3% swing, or a 50/50 toss-up
- * with +0.7%/-0.7% = 1.4% swing) are never dropped while filtering out <0.5% SOV noise.
+ * Returns true when a Rooting Guide game directly moves the target club's own odds above threshold
+ * (or is the target club's own game), without relying on symmetric rival-clash inclusion.
  */
-export function isImpactfulRootingGame(
+export function isDirectImpactRootingGame(
   row,
   { minImpactPct = ROOTING_MIN_IMPACT_PCT, minSwingPct = ROOTING_MIN_SWING_PCT } = {}
 ) {
@@ -4518,17 +4745,49 @@ export function isImpactfulRootingGame(
 }
 
 /**
+ * Returns true when a Rooting Guide row is a symmetric two-rival clash whose unconditional marginal
+ * swing on the target club currently cancels below direct-impact thresholds (so UI copy and button
+ * recommendation borders should label it as a lean/toss-up rather than an emphatic rooting edge).
+ */
+export function isNeutralRivalClashRow(
+  row,
+  { minSwingPct = ROOTING_MIN_SWING_PCT } = {}
+) {
+  return Boolean(row?.isRivalClash && !row?.isTeamGame && Number(row.maxSwingPct || 0) < minSwingPct);
+}
+
+/**
+ * Determines whether a Rooting Guide game meaningfully impacts the target club's playoff odds:
+ * either it directly shifts the target club's #1 Bye / Division / Playoff Berth odds above
+ * `minSwingPct` (default `0.8%`) or `minImpactPct` (default `0.5%`), OR it is a symmetric
+ * head-to-head clash between two direct rivals (`isRivalClash`) whose opposing unconditional
+ * swings cancel out (e.g., two 11-3 #1-seed contenders playing in Week 17).
+ */
+export function isImpactfulRootingGame(
+  row,
+  {
+    minImpactPct = ROOTING_MIN_IMPACT_PCT,
+    minSwingPct = ROOTING_MIN_SWING_PCT,
+    minRivalClashSwingPct = ROOTING_RIVAL_CLASH_MIN_SWING_PCT
+  } = {}
+) {
+  if (isDirectImpactRootingGame(row, { minImpactPct, minSwingPct })) return true;
+  return Boolean(row?.isRivalClash && Number(row.rivalClashSwingPct || 0) >= minRivalClashSwingPct);
+}
+
+/**
  * Selects upcoming Rooting Guide games across the next two NFL weeks dynamically based on
- * actual key-metric playoff impact (`maxMetricImpact >= minImpactPct` OR `maxSwingPct >= minSwingPct`,
- * default `0.5%` / `0.8%`) with per-week lower/upper bounds (`[minPerWeek, maxPerWeek]`, default `[1, 8]`)
- * instead of a fixed game count or fixed 3-game next-week cap. Always preserves the target club's
- * own upcoming game in each week it plays.
+ * actual key-metric playoff impact (`maxMetricImpact >= minImpactPct` OR `maxSwingPct >= minSwingPct`
+ * OR symmetric rival-clash inclusion `isRivalClash`) with per-week lower/upper bounds
+ * (`[minPerWeek, maxPerWeek]`, default `[1, 8]`) instead of a fixed game count or fixed 3-game
+ * next-week cap. Always preserves the target club's own upcoming game in each week it plays.
  */
 export function selectImpactfulTwoWeekRootingRows(
   sorted,
   {
     minImpactPct = ROOTING_MIN_IMPACT_PCT,
     minSwingPct = ROOTING_MIN_SWING_PCT,
+    minRivalClashSwingPct = ROOTING_RIVAL_CLASH_MIN_SWING_PCT,
     minPerWeek = ROOTING_MIN_PER_WEEK,
     maxPerWeek = ROOTING_MAX_PER_WEEK,
     maxTotal = null
@@ -4539,7 +4798,9 @@ export function selectImpactfulTwoWeekRootingRows(
     (a, b) => a - b
   );
   if (distinctWeeks.length === 0) {
-    const filtered = sorted.filter(r => isImpactfulRootingGame(r, { minImpactPct, minSwingPct }));
+    const filtered = sorted.filter(r =>
+      isImpactfulRootingGame(r, { minImpactPct, minSwingPct, minRivalClashSwingPct })
+    );
     const chosen = (filtered.length >= minPerWeek ? filtered : sorted.slice(0, minPerWeek)).slice(0, maxPerWeek);
     return maxTotal != null ? chosen.slice(0, maxTotal) : chosen;
   }
@@ -4549,12 +4810,15 @@ export function selectImpactfulTwoWeekRootingRows(
     if (wkGames.length === 0) return [];
     const teamGames = wkGames.filter(r => r.isTeamGame);
     const otherImpactful = wkGames.filter(
-      r => !r.isTeamGame && isImpactfulRootingGame(r, { minImpactPct, minSwingPct })
+      r => !r.isTeamGame && isImpactfulRootingGame(r, { minImpactPct, minSwingPct, minRivalClashSwingPct })
     );
     const combined = [...teamGames, ...otherImpactful].sort(
       (a, b) =>
         (b.isTeamGame ? 1 : 0) - (a.isTeamGame ? 1 : 0) ||
+        (isDirectImpactRootingGame(b, { minImpactPct, minSwingPct }) ? 1 : 0) -
+          (isDirectImpactRootingGame(a, { minImpactPct, minSwingPct }) ? 1 : 0) ||
         b.maxSwingPct - a.maxSwingPct ||
+        Number(b.rivalClashSwingPct || 0) - Number(a.rivalClashSwingPct || 0) ||
         b.expectedImpactScore - a.expectedImpactScore ||
         b.totalLeverageScore - a.totalLeverageScore
     );
@@ -4663,6 +4927,15 @@ export function evaluateSingleRootingGame(
   const currentTarget = activeCurrentSim?.teamOdds || activeCurrentSim?.sfOdds;
   if (!currentTarget) return null;
 
+  const home = normalizeTeamAbbr(game.home);
+  const away = normalizeTeamAbbr(game.away);
+  const priorUnpickedWeek = findEarlierUnpickedWeekForMatchup(
+    baseConfig?.remainingGames,
+    curForced,
+    game.week,
+    home,
+    away
+  );
   const pickedSide = curForced[gid] === 'HOME' || curForced[gid] === 'AWAY' ? curForced[gid] : null;
   if (pickedSide) {
     const withoutForced = { ...curForced };
@@ -4689,14 +4962,14 @@ export function evaluateSingleRootingGame(
       confSet,
       teamEloMap,
       currentTarget,
+      priorUnpickedWeek,
       forcedSideHint: game.recommendedWinner || game.rootSide || null,
       pickedSide,
       withoutTarget
     });
   }
 
-  const home = normalizeTeamAbbr(game.home);
-  const away = normalizeTeamAbbr(game.away);
+  const baseByAbbr = buildOddsByAbbrMap(activeCurrentSim?.allTeamOdds);
   const isTargetTeamGame = home === targetAbbr || away === targetAbbr;
   const hintSide = isTargetTeamGame
     ? home === targetAbbr
@@ -4710,6 +4983,8 @@ export function evaluateSingleRootingGame(
 
   let homeTarget = null;
   let awayTarget = null;
+  let homeByAbbr = null;
+  let awayByAbbr = null;
 
   if (fastAdaptive && hintSide) {
     const hintSim = runPlayoffMonteCarlo({
@@ -4721,8 +4996,13 @@ export function evaluateSingleRootingGame(
       seed
     });
     const hintTarget = hintSim?.teamOdds || hintSim?.sfOdds || null;
-    if (hintSide === 'HOME') homeTarget = hintTarget;
-    else awayTarget = hintTarget;
+    if (hintSide === 'HOME') {
+      homeTarget = hintTarget;
+      homeByAbbr = buildOddsByAbbrMap(hintSim?.allTeamOdds);
+    } else {
+      awayTarget = hintTarget;
+      awayByAbbr = buildOddsByAbbrMap(hintSim?.allTeamOdds);
+    }
 
     if (hintTarget) {
       const dBye = roundTenth(hintTarget.seed1ByePct - currentTarget.seed1ByePct);
@@ -4733,7 +5013,8 @@ export function evaluateSingleRootingGame(
       const needsOppositeCheck =
         bestGain <= 0.1 ||
         worstDrop < 0 ||
-        (bestGain < 0.4 && !isTargetTeamGame);
+        Boolean(game.isRivalClash) ||
+        (bestGain < ROOTING_MIN_SWING_PCT && !isTargetTeamGame);
       if (needsOppositeCheck) {
         const oppSide = hintSide === 'HOME' ? 'AWAY' : 'HOME';
         const oppSim = runPlayoffMonteCarlo({
@@ -4745,8 +5026,13 @@ export function evaluateSingleRootingGame(
           seed
         });
         const oppTarget = oppSim?.teamOdds || oppSim?.sfOdds || null;
-        if (oppSide === 'HOME') homeTarget = oppTarget;
-        else awayTarget = oppTarget;
+        if (oppSide === 'HOME') {
+          homeTarget = oppTarget;
+          homeByAbbr = buildOddsByAbbrMap(oppSim?.allTeamOdds);
+        } else {
+          awayTarget = oppTarget;
+          awayByAbbr = buildOddsByAbbrMap(oppSim?.allTeamOdds);
+        }
       }
     }
   } else {
@@ -4768,6 +5054,8 @@ export function evaluateSingleRootingGame(
     });
     homeTarget = homeSim?.teamOdds || homeSim?.sfOdds || null;
     awayTarget = awaySim?.teamOdds || awaySim?.sfOdds || null;
+    homeByAbbr = buildOddsByAbbrMap(homeSim?.allTeamOdds);
+    awayByAbbr = buildOddsByAbbrMap(awaySim?.allTeamOdds);
   }
 
   return buildRootingGuideRow({
@@ -4781,6 +5069,13 @@ export function evaluateSingleRootingGame(
     currentTarget,
     homeTarget,
     awayTarget,
+    homeBase: baseByAbbr.get(home) || null,
+    homeWhenHomeWins: homeByAbbr?.get(home) || null,
+    homeWhenAwayWins: awayByAbbr?.get(home) || null,
+    awayBase: baseByAbbr.get(away) || null,
+    awayWhenHomeWins: homeByAbbr?.get(away) || null,
+    awayWhenAwayWins: awayByAbbr?.get(away) || null,
+    priorUnpickedWeek,
     forcedSideHint: hintSide
   });
 }
@@ -4802,6 +5097,7 @@ export function computeRootingGuideLeverage(baseConfig, targetOrMaxCount = null,
     screenIterations = 2048,
     minImpactPct = ROOTING_MIN_IMPACT_PCT,
     minSwingPct = ROOTING_MIN_SWING_PCT,
+    minRivalClashSwingPct = ROOTING_RIVAL_CLASH_MIN_SWING_PCT,
     minPerWeek = ROOTING_MIN_PER_WEEK,
     maxPerWeek = ROOTING_MAX_PER_WEEK
   } = options || {};
@@ -4877,6 +5173,9 @@ export function computeRootingGuideLeverage(baseConfig, targetOrMaxCount = null,
   // Stage 2 refines the surviving candidates at exact `resolvedIterations` and applies exact impact bounds.
   let gamesToRefine = candidateGames;
   const screenPerWeekCap = maxPerWeek + 2;
+  const screenRivalSwing = Math.max(1.0, minRivalClashSwingPct * 0.65);
+  const screenRivalShare = Math.max(0.1, ROOTING_RIVAL_CLASH_MIN_FIELD_SHARE * 0.65);
+  const screenRivalWcSwing = Math.max(10.0, ROOTING_RIVAL_CLASH_MIN_WC_SWING_PCT * 0.65);
   if (!isExplicitList && candidateGames.length > screenPerWeekCap && resolvedIterations > screenIterations) {
     const screenBaseSim = runPlayoffMonteCarlo({
       ...cleanBaseConfig,
@@ -4885,6 +5184,7 @@ export function computeRootingGuideLeverage(baseConfig, targetOrMaxCount = null,
       seed
     });
     const screenBaseTarget = screenBaseSim?.teamOdds || screenBaseSim?.sfOdds;
+    const screenBaseByAbbr = buildOddsByAbbrMap(screenBaseSim?.allTeamOdds);
     const screened = [];
     for (const g of candidateGames) {
       const homeSim = runPlayoffMonteCarlo({
@@ -4902,6 +5202,10 @@ export function computeRootingGuideLeverage(baseConfig, targetOrMaxCount = null,
       const ht = homeSim?.teamOdds || homeSim?.sfOdds;
       const at = awaySim?.teamOdds || awaySim?.sfOdds;
       if (!ht || !at) continue;
+      const hMap = buildOddsByAbbrMap(homeSim?.allTeamOdds);
+      const aMap = buildOddsByAbbrMap(awaySim?.allTeamOdds);
+      const hAbbr = normalizeTeamAbbr(g.home);
+      const aAbbr = normalizeTeamAbbr(g.away);
       const row = buildRootingGuideRow({
         g,
         targetAbbr,
@@ -4912,13 +5216,38 @@ export function computeRootingGuideLeverage(baseConfig, targetOrMaxCount = null,
         teamEloMap,
         currentTarget: screenBaseTarget || ht,
         homeTarget: ht,
-        awayTarget: at
+        awayTarget: at,
+        homeBase: screenBaseByAbbr.get(hAbbr) || null,
+        homeWhenHomeWins: hMap.get(hAbbr) || null,
+        homeWhenAwayWins: aMap.get(hAbbr) || null,
+        awayBase: screenBaseByAbbr.get(aAbbr) || null,
+        awayWhenHomeWins: hMap.get(aAbbr) || null,
+        awayWhenAwayWins: aMap.get(aAbbr) || null,
+        priorUnpickedWeek: findEarlierUnpickedWeekForMatchup(
+          cleanBaseConfig.remainingGames,
+          cleanBaseConfig.forcedWinners,
+          g.week,
+          hAbbr,
+          aAbbr
+        ),
+        rivalClashMinSwingPct: screenRivalSwing,
+        rivalClashMinFieldShare: screenRivalShare,
+        rivalClashMinWcSwingPct: screenRivalWcSwing
       });
-      screened.push({ row, origGame: { ...g, recommendedWinner: row.recommendedWinner, rootSide: row.rootSide } });
+      screened.push({
+        row,
+        origGame: {
+          ...g,
+          recommendedWinner: row.recommendedWinner,
+          rootSide: row.rootSide,
+          ...(row.isRivalClash ? { isRivalClash: true } : {})
+        }
+      });
     }
     screened.sort(
       (a, b) =>
         b.row.maxSwingPct - a.row.maxSwingPct ||
+        Number(b.row.rivalClashSwingPct || 0) - Number(a.row.rivalClashSwingPct || 0) ||
         b.row.expectedImpactScore - a.row.expectedImpactScore ||
         b.row.totalLeverageScore - a.row.totalLeverageScore
     );
@@ -4927,6 +5256,7 @@ export function computeRootingGuideLeverage(baseConfig, targetOrMaxCount = null,
       {
         minImpactPct: Math.max(0.25, minImpactPct * 0.5),
         minSwingPct: Math.max(0.4, minSwingPct * 0.5),
+        minRivalClashSwingPct: screenRivalSwing,
         minPerWeek,
         maxPerWeek: screenPerWeekCap,
         maxTotal: null
@@ -4952,7 +5282,7 @@ export function computeRootingGuideLeverage(baseConfig, targetOrMaxCount = null,
       seed,
       currentSim: activeCurrentSim,
       baselineSim,
-      fastAdaptive: fastAdaptive || (!isExplicitList && gamesToRefine !== candidateGames)
+      fastAdaptive: Boolean(fastAdaptive)
     });
     if (row) results.push(row);
   }
@@ -4964,6 +5294,7 @@ export function computeRootingGuideLeverage(baseConfig, targetOrMaxCount = null,
   const sorted = results.sort(
     (a, b) =>
       b.maxSwingPct - a.maxSwingPct ||
+      Number(b.rivalClashSwingPct || 0) - Number(a.rivalClashSwingPct || 0) ||
       b.expectedImpactScore - a.expectedImpactScore ||
       b.totalLeverageScore - a.totalLeverageScore
   );
@@ -4972,6 +5303,7 @@ export function computeRootingGuideLeverage(baseConfig, targetOrMaxCount = null,
     return selectImpactfulTwoWeekRootingRows(sorted, {
       minImpactPct,
       minSwingPct,
+      minRivalClashSwingPct,
       minPerWeek,
       maxPerWeek,
       maxTotal: explicitMaxTotal
@@ -4997,6 +5329,7 @@ export async function computeRootingGuideLeverageAsync(baseConfig, targetOrMaxCo
     screenIterations = 2048,
     minImpactPct = ROOTING_MIN_IMPACT_PCT,
     minSwingPct = ROOTING_MIN_SWING_PCT,
+    minRivalClashSwingPct = ROOTING_RIVAL_CLASH_MIN_SWING_PCT,
     minPerWeek = ROOTING_MIN_PER_WEEK,
     maxPerWeek = ROOTING_MAX_PER_WEEK,
     yieldMs = 0
@@ -5076,6 +5409,9 @@ export async function computeRootingGuideLeverageAsync(baseConfig, targetOrMaxCo
 
   let gamesToRefine = candidateGames;
   const screenPerWeekCap = maxPerWeek + 2;
+  const screenRivalSwing = Math.max(1.0, minRivalClashSwingPct * 0.65);
+  const screenRivalShare = Math.max(0.1, ROOTING_RIVAL_CLASH_MIN_FIELD_SHARE * 0.65);
+  const screenRivalWcSwing = Math.max(10.0, ROOTING_RIVAL_CLASH_MIN_WC_SWING_PCT * 0.65);
   if (!isExplicitList && candidateGames.length > screenPerWeekCap && resolvedIterations > screenIterations) {
     await yieldToBrowser();
     const screenBaseSim = runPlayoffMonteCarlo({
@@ -5085,6 +5421,7 @@ export async function computeRootingGuideLeverageAsync(baseConfig, targetOrMaxCo
       seed
     });
     const screenBaseTarget = screenBaseSim?.teamOdds || screenBaseSim?.sfOdds;
+    const screenBaseByAbbr = buildOddsByAbbrMap(screenBaseSim?.allTeamOdds);
     const screened = [];
     for (const g of candidateGames) {
       await yieldToBrowser();
@@ -5104,6 +5441,10 @@ export async function computeRootingGuideLeverageAsync(baseConfig, targetOrMaxCo
       const ht = homeSim?.teamOdds || homeSim?.sfOdds;
       const at = awaySim?.teamOdds || awaySim?.sfOdds;
       if (!ht || !at) continue;
+      const hMap = buildOddsByAbbrMap(homeSim?.allTeamOdds);
+      const aMap = buildOddsByAbbrMap(awaySim?.allTeamOdds);
+      const hAbbr = normalizeTeamAbbr(g.home);
+      const aAbbr = normalizeTeamAbbr(g.away);
       const row = buildRootingGuideRow({
         g,
         targetAbbr,
@@ -5114,13 +5455,38 @@ export async function computeRootingGuideLeverageAsync(baseConfig, targetOrMaxCo
         teamEloMap,
         currentTarget: screenBaseTarget || ht,
         homeTarget: ht,
-        awayTarget: at
+        awayTarget: at,
+        homeBase: screenBaseByAbbr.get(hAbbr) || null,
+        homeWhenHomeWins: hMap.get(hAbbr) || null,
+        homeWhenAwayWins: aMap.get(hAbbr) || null,
+        awayBase: screenBaseByAbbr.get(aAbbr) || null,
+        awayWhenHomeWins: hMap.get(aAbbr) || null,
+        awayWhenAwayWins: aMap.get(aAbbr) || null,
+        priorUnpickedWeek: findEarlierUnpickedWeekForMatchup(
+          cleanBaseConfig.remainingGames,
+          cleanBaseConfig.forcedWinners,
+          g.week,
+          hAbbr,
+          aAbbr
+        ),
+        rivalClashMinSwingPct: screenRivalSwing,
+        rivalClashMinFieldShare: screenRivalShare,
+        rivalClashMinWcSwingPct: screenRivalWcSwing
       });
-      screened.push({ row, origGame: { ...g, recommendedWinner: row.recommendedWinner, rootSide: row.rootSide } });
+      screened.push({
+        row,
+        origGame: {
+          ...g,
+          recommendedWinner: row.recommendedWinner,
+          rootSide: row.rootSide,
+          ...(row.isRivalClash ? { isRivalClash: true } : {})
+        }
+      });
     }
     screened.sort(
       (a, b) =>
         b.row.maxSwingPct - a.row.maxSwingPct ||
+        Number(b.row.rivalClashSwingPct || 0) - Number(a.row.rivalClashSwingPct || 0) ||
         b.row.expectedImpactScore - a.row.expectedImpactScore ||
         b.row.totalLeverageScore - a.row.totalLeverageScore
     );
@@ -5129,6 +5495,7 @@ export async function computeRootingGuideLeverageAsync(baseConfig, targetOrMaxCo
       {
         minImpactPct: Math.max(0.25, minImpactPct * 0.5),
         minSwingPct: Math.max(0.4, minSwingPct * 0.5),
+        minRivalClashSwingPct: screenRivalSwing,
         minPerWeek,
         maxPerWeek: screenPerWeekCap,
         maxTotal: null
@@ -5149,16 +5516,81 @@ export async function computeRootingGuideLeverageAsync(baseConfig, targetOrMaxCo
     });
   }
 
+  const activeCurrentTarget = activeCurrentSim?.teamOdds || activeCurrentSim?.sfOdds || null;
+  const activeBaseByAbbr = buildOddsByAbbrMap(activeCurrentSim?.allTeamOdds);
+  const curForced = { ...(cleanBaseConfig.forcedWinners || {}) };
+  const useFastAdaptive = Boolean(fastAdaptive);
   const results = [];
   for (const g of gamesToRefine) {
     await yieldToBrowser();
-    const row = evaluateSingleRootingGame(cleanBaseConfig, g, {
-      iterations: resolvedIterations,
-      seed,
-      currentSim: activeCurrentSim,
-      baselineSim,
-      fastAdaptive: fastAdaptive || (!isExplicitList && gamesToRefine !== candidateGames)
-    });
+    const gid = g.id ?? g.gameId;
+    const isPicked = curForced[gid] === 'HOME' || curForced[gid] === 'AWAY';
+    let row = null;
+    if (!isPicked && !useFastAdaptive && activeCurrentTarget) {
+      // Yield between HOME and AWAY simulations so each main-thread task stays bounded to one run
+      // while matching `evaluateSingleRootingGame(..., { fastAdaptive: false })` bit-for-bit.
+      const hAbbr = normalizeTeamAbbr(g.home);
+      const aAbbr = normalizeTeamAbbr(g.away);
+      const homeSim = runPlayoffMonteCarlo({
+        ...cleanBaseConfig,
+        forcedWinners: { ...curForced, [gid]: 'HOME' },
+        iterations: resolvedIterations,
+        seed
+      });
+      await yieldToBrowser();
+      const awaySim = runPlayoffMonteCarlo({
+        ...cleanBaseConfig,
+        forcedWinners: { ...curForced, [gid]: 'AWAY' },
+        iterations: resolvedIterations,
+        seed
+      });
+      const hMap = buildOddsByAbbrMap(homeSim?.allTeamOdds);
+      const aMap = buildOddsByAbbrMap(awaySim?.allTeamOdds);
+      const isTeamG = hAbbr === targetAbbr || aAbbr === targetAbbr;
+      const hintSide = isTeamG
+        ? hAbbr === targetAbbr
+          ? 'HOME'
+          : 'AWAY'
+        : g.recommendedWinner === 'HOME' || g.recommendedWinner === 'AWAY'
+          ? g.recommendedWinner
+          : g.rootSide === 'HOME' || g.rootSide === 'AWAY'
+            ? g.rootSide
+            : null;
+      row = buildRootingGuideRow({
+        g: { ...g, id: gid },
+        targetAbbr,
+        activeConf,
+        otherConf,
+        targetDivision,
+        confSet,
+        teamEloMap,
+        currentTarget: activeCurrentTarget,
+        homeTarget: homeSim?.teamOdds || homeSim?.sfOdds || null,
+        awayTarget: awaySim?.teamOdds || awaySim?.sfOdds || null,
+        homeBase: activeBaseByAbbr.get(hAbbr) || null,
+        homeWhenHomeWins: hMap.get(hAbbr) || null,
+        homeWhenAwayWins: aMap.get(hAbbr) || null,
+        awayBase: activeBaseByAbbr.get(aAbbr) || null,
+        awayWhenHomeWins: hMap.get(aAbbr) || null,
+        awayWhenAwayWins: aMap.get(aAbbr) || null,
+        priorUnpickedWeek: findEarlierUnpickedWeekForMatchup(
+          cleanBaseConfig.remainingGames,
+          curForced,
+          g.week,
+          hAbbr,
+          aAbbr
+        ),
+        forcedSideHint: hintSide
+      });
+    } else {
+      row = evaluateSingleRootingGame(cleanBaseConfig, g, {
+        iterations: resolvedIterations,
+        seed,
+        currentSim: activeCurrentSim,
+        baselineSim,
+        fastAdaptive: useFastAdaptive
+      });
+    }
     if (row) results.push(row);
   }
 
@@ -5169,6 +5601,7 @@ export async function computeRootingGuideLeverageAsync(baseConfig, targetOrMaxCo
   const sorted = results.sort(
     (a, b) =>
       b.maxSwingPct - a.maxSwingPct ||
+      Number(b.rivalClashSwingPct || 0) - Number(a.rivalClashSwingPct || 0) ||
       b.expectedImpactScore - a.expectedImpactScore ||
       b.totalLeverageScore - a.totalLeverageScore
   );
@@ -5177,6 +5610,7 @@ export async function computeRootingGuideLeverageAsync(baseConfig, targetOrMaxCo
     return selectImpactfulTwoWeekRootingRows(sorted, {
       minImpactPct,
       minSwingPct,
+      minRivalClashSwingPct,
       minPerWeek,
       maxPerWeek,
       maxTotal: explicitMaxTotal
@@ -5198,6 +5632,7 @@ export function computeConferenceRootingLeverageBatch(
     maxOut = null,
     minImpactPct = ROOTING_MIN_IMPACT_PCT,
     minSwingPct = ROOTING_MIN_SWING_PCT,
+    minRivalClashSwingPct = ROOTING_RIVAL_CLASH_MIN_SWING_PCT,
     minPerWeek = ROOTING_MIN_PER_WEEK,
     maxPerWeek = ROOTING_MAX_PER_WEEK,
     iterations = null,
@@ -5284,6 +5719,8 @@ export function computeConferenceRootingLeverageBatch(
       const homeTarget = homeByAbbr.get(targetAbbr);
       const awayTarget = awayByAbbr.get(targetAbbr);
       if (!homeTarget || !awayTarget) continue;
+      const hAbbr = normalizeTeamAbbr(g.home);
+      const aAbbr = normalizeTeamAbbr(g.away);
       rows.push(
         buildRootingGuideRow({
           g,
@@ -5295,7 +5732,20 @@ export function computeConferenceRootingLeverageBatch(
           teamEloMap,
           currentTarget,
           homeTarget,
-          awayTarget
+          awayTarget,
+          homeBase: baseByAbbr.get(hAbbr) || null,
+          homeWhenHomeWins: homeByAbbr.get(hAbbr) || null,
+          homeWhenAwayWins: awayByAbbr.get(hAbbr) || null,
+          awayBase: baseByAbbr.get(aAbbr) || null,
+          awayWhenHomeWins: homeByAbbr.get(aAbbr) || null,
+          awayWhenAwayWins: awayByAbbr.get(aAbbr) || null,
+          priorUnpickedWeek: findEarlierUnpickedWeekForMatchup(
+            reconciled.remainingGames,
+            confBaseConfig?.forcedWinners,
+            g.week,
+            hAbbr,
+            aAbbr
+          )
         })
       );
     }
@@ -5303,6 +5753,7 @@ export function computeConferenceRootingLeverageBatch(
     rows.sort(
       (a, b) =>
         b.maxSwingPct - a.maxSwingPct ||
+        Number(b.rivalClashSwingPct || 0) - Number(a.rivalClashSwingPct || 0) ||
         b.expectedImpactScore - a.expectedImpactScore ||
         b.totalLeverageScore - a.totalLeverageScore
     );
@@ -5311,6 +5762,7 @@ export function computeConferenceRootingLeverageBatch(
       selectImpactfulTwoWeekRootingRows(rows, {
         minImpactPct,
         minSwingPct,
+        minRivalClashSwingPct,
         minPerWeek,
         maxPerWeek,
         maxTotal: maxOut
