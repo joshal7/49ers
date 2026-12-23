@@ -156,6 +156,8 @@ const SHARED_AI_SINGLETON =
     unavailableSearchByKey: new Map(),
     unavailableTtsModelsByKey: new Map(),
     inFlightDailyMatchupByKey: new Map(),
+    inFlightDailyMatchupKvByKey: new Map(),
+    lastDailyMatchupKvCheckMsByKey: new Map(),
     inFlightDailyNewsBriefByKey: new Map(),
     inFlightDailyNewsBriefKvByKey: new Map(),
     lastDailyNewsBriefKvCheckMsByKey: new Map(),
@@ -170,6 +172,12 @@ if (!SHARED_AI_SINGLETON.lastDailyNewsBriefKvCheckMsByKey) {
 }
 if (!SHARED_AI_SINGLETON.inFlightDailyMatchupByKey) {
   SHARED_AI_SINGLETON.inFlightDailyMatchupByKey = new Map();
+}
+if (!SHARED_AI_SINGLETON.inFlightDailyMatchupKvByKey) {
+  SHARED_AI_SINGLETON.inFlightDailyMatchupKvByKey = new Map();
+}
+if (!SHARED_AI_SINGLETON.lastDailyMatchupKvCheckMsByKey) {
+  SHARED_AI_SINGLETON.lastDailyMatchupKvCheckMsByKey = new Map();
 }
 if (!SHARED_AI_SINGLETON.inFlightDailyNewsBriefByKey) {
   SHARED_AI_SINGLETON.inFlightDailyNewsBriefByKey = new Map();
@@ -3736,7 +3744,14 @@ export async function generateOnDemandAutopodcast({
    1/Day Live Gemini 4 Hydrogen (XHIGH) Matchup Intel (Strictly <= 1 Credit / PT Day)
    ========================================================================== */
 const DAILY_MATCHUP_CACHE_KEY = 'joshal_49ers_daily_matchup_v6';
-const DAILY_MATCHUP_ATTEMPT_KEY = 'joshal_49ers_daily_matchup_attempt_v5';
+const DAILY_MATCHUP_ATTEMPT_KEY = 'joshal_49ers_daily_matchup_attempt_v6';
+const LEGACY_DAILY_MATCHUP_ATTEMPT_KEY = 'joshal_49ers_daily_matchup_attempt_v5';
+
+const DAILY_MATCHUP_INTERRUPTED_COOLDOWN_MS = 2 * 60_000;
+const DAILY_MATCHUP_RETRY_COOLDOWN_MS = 10 * 60_000;
+const DAILY_MATCHUP_LONG_COOLDOWN_MS = 45 * 60_000;
+const DAILY_MATCHUP_KV_RECHECK_MS = 2 * 60_000;
+const DAILY_MATCHUP_MAX_RETRIES_PER_DAY = 4;
 
 function getDailyMatchupCacheKey(teamInput = null) {
   const team = resolveTeamConfig(teamInput || getActiveTeamConfig());
@@ -3745,7 +3760,32 @@ function getDailyMatchupCacheKey(teamInput = null) {
 
 function getDailyMatchupAttemptKey(teamInput = null) {
   const team = resolveTeamConfig(teamInput || getActiveTeamConfig());
-  return team.abbr === 'SF' ? DAILY_MATCHUP_ATTEMPT_KEY : `joshal_${team.slug}_daily_matchup_attempt_v5`;
+  return team.abbr === 'SF' ? DAILY_MATCHUP_ATTEMPT_KEY : `joshal_${team.slug}_daily_matchup_attempt_v6`;
+}
+
+function clearLegacyDailyMatchupAttemptKey(teamInput = null) {
+  const team = resolveTeamConfig(teamInput || getActiveTeamConfig());
+  safeDeleteLocalKey(
+    team.abbr === 'SF' ? LEGACY_DAILY_MATCHUP_ATTEMPT_KEY : `joshal_${team.slug}_daily_matchup_attempt_v5`
+  );
+}
+
+function isMatchupIntelSynthesisCoolingDown(attempt, attemptId, nowMs = Date.now()) {
+  if (!attempt || attempt.attemptId !== attemptId) return false;
+  if (attempt.succeeded === true) return true;
+  // Ignore legacy v5-style attempt records that lacked `completedWithoutAi`
+  if (typeof attempt.completedWithoutAi !== 'boolean') return false;
+  const attemptedMs = Date.parse(attempt.attemptedAt || '');
+  if (!Number.isFinite(attemptedMs)) return false;
+  if (attempt.completedWithoutAi === false) {
+    // Tab/PWA suspended or closed mid-flight without finishing: short cooldown instead of a 24h poison lock
+    return nowMs - attemptedMs < DAILY_MATCHUP_INTERRUPTED_COOLDOWN_MS;
+  }
+  const failCount = Math.max(1, Number(attempt.failCount) || 1);
+  if (failCount >= DAILY_MATCHUP_MAX_RETRIES_PER_DAY) return true;
+  const cooldownMs =
+    failCount >= 3 ? DAILY_MATCHUP_LONG_COOLDOWN_MS : DAILY_MATCHUP_RETRY_COOLDOWN_MS;
+  return nowMs - attemptedMs < cooldownMs;
 }
 
 function collectOpponentRosterContext(umInput = null, appData = null) {
@@ -4318,14 +4358,256 @@ export function hydrateCachedDailyMatchupIntel(appData, nowMs = Date.now()) {
   if (upstreamDate && cached.datePt && cached.datePt < upstreamDate) {
     return false;
   }
+  const alreadyApplied =
+    Boolean(um.aiMatchupMeta?.datePt) &&
+    !um.coachingMatchup?.isDeterministicFallback &&
+    um.aiMatchupMeta.datePt === cached.datePt &&
+    Number(um.aiMatchupMeta.week) === Number(um.week) &&
+    String(um.aiMatchupMeta.oppAbbr || '').toUpperCase() === oppAbbr &&
+    um.coachingMatchup?.summary === cached.coachingMatchup?.summary &&
+    Array.isArray(um.keyMatchupsMatrix) &&
+    um.keyMatchupsMatrix.length === cached.keyMatchupsMatrix.length;
   um.coachingMatchup = cached.coachingMatchup;
   um.keyMatchupsMatrix = cached.keyMatchupsMatrix;
   um.aiMatchupMeta = {
     datePt: cached.datePt,
+    generatedDatePt: cached.generatedDatePt || cached.datePt,
+    ...(cached.slot ? { slot: cached.slot } : {}),
+    ...(cached.generatedAt ? { generatedAt: cached.generatedAt } : {}),
     week: um.week,
     oppAbbr,
     source: cached.source || 'live-gemini-daily'
   };
+  return !alreadyApplied;
+}
+
+function isUpcomingMatchupActiveForIntel(um, nowMs = Date.now()) {
+  const oppAbbr = String(um?.oppAbbr || '').toUpperCase().trim();
+  const umKoMs = um?.dateIso || um?.kickoffIso ? Date.parse(um.dateIso || um.kickoffIso) : NaN;
+  const umElapsedFinished = Number.isFinite(umKoMs) && nowMs >= umKoMs + 3.25 * 3_600_000;
+  return Boolean(
+    um &&
+      um.week &&
+      oppAbbr &&
+      oppAbbr !== 'BYE' &&
+      oppAbbr !== 'TBD' &&
+      !um.isTbd &&
+      !um.completed &&
+      !umElapsedFinished &&
+      !um.seasonConcluded
+  );
+}
+
+function hasCurrentValidDailyMatchupIntel(um, activeTeam, oppAbbr, todayPt) {
+  if (!um?.aiMatchupMeta?.datePt || um.coachingMatchup?.isDeterministicFallback) return false;
+  if (um.aiMatchupMeta.datePt !== todayPt) return false;
+  if (Number(um.aiMatchupMeta.week) !== Number(um.week)) return false;
+  if (String(um.aiMatchupMeta.oppAbbr || '').toUpperCase() !== oppAbbr) return false;
+  if (!Array.isArray(um.keyMatchupsMatrix) || um.keyMatchupsMatrix.length < 4) return false;
+  const txt = [
+    um.coachingMatchup?.headline,
+    um.coachingMatchup?.summary,
+    ...(um.coachingMatchup?.bullets || [])
+  ].join(' ');
+  return !hasCrossTeam49ersLeak(txt, activeTeam, oppAbbr) && !hasCrossOpponentCoachLeak(txt, activeTeam, oppAbbr);
+}
+
+/**
+ * Fast, 0-credit read-only lookup against Shared Worker KV (`GET /api/matchup-intel?allowLatest=1`)
+ * that runs immediately on boot, Wave 1A week resolution, tab switch, and visibility resume WITHOUT
+ * waiting for heavy Wave 2 wire hydration or bypassing local BYOK keys.
+ */
+export async function hydrateDailyMatchupIntelFromSharedKv({
+  appData,
+  prefs = {},
+  nowMs = Date.now(),
+  force = false
+} = {}) {
+  const um = appData?.scheduleMatchup?.upcomingMatchup;
+  if (!isUpcomingMatchupActiveForIntel(um, nowMs)) {
+    return { updated: false, reason: 'no_active_matchup' };
+  }
+  const baseUrl = resolveReadOnlyPlatformApiBase(prefs);
+  if (!baseUrl) {
+    return { updated: false, reason: 'no_worker_base' };
+  }
+
+  const activeTeam = resolveTeamConfig(appData?.meta?.teamAbbr || getActiveTeamConfig());
+  const oppAbbr = String(um.oppAbbr).toUpperCase().trim();
+  const seasonYear = Number(appData?.meta?.seasonYear || 2026);
+  const todayPt = getPacificDateKey(nowMs);
+  const baseScope = `${seasonYear}:wk${um.week}:${oppAbbr}`;
+  const scopeId = activeTeam.abbr === 'SF' ? baseScope : `${activeTeam.abbr}:${baseScope}`;
+
+  hydrateCachedDailyMatchupIntel(appData, nowMs);
+  if (!force && hasCurrentValidDailyMatchupIntel(um, activeTeam, oppAbbr, todayPt)) {
+    return { updated: false, fromCache: true, datePt: todayPt };
+  }
+
+  const throttleKey = `${activeTeam.abbr}:${todayPt}:${scopeId}`;
+  const lastCheckMs = SHARED_AI_SINGLETON.lastDailyMatchupKvCheckMsByKey.get(throttleKey) || 0;
+  if (!force && lastCheckMs > 0 && nowMs - lastCheckMs < DAILY_MATCHUP_KV_RECHECK_MS) {
+    return { updated: false, throttled: true, datePt: todayPt };
+  }
+
+  if (SHARED_AI_SINGLETON.inFlightDailyMatchupKvByKey.has(throttleKey)) {
+    return SHARED_AI_SINGLETON.inFlightDailyMatchupKvByKey.get(throttleKey);
+  }
+
+  SHARED_AI_SINGLETON.lastDailyMatchupKvCheckMsByKey.set(throttleKey, nowMs);
+  const matchupCacheKey = getDailyMatchupCacheKey(activeTeam);
+  const matchupAttemptKey = getDailyMatchupAttemptKey(activeTeam);
+  const kickoffIso = String(um.kickoffIso || um.dateIso || '').trim();
+
+  const kvPromise = (async () => {
+    try {
+      const qs = new URLSearchParams({
+        team: activeTeam.abbr,
+        seasonYear: String(seasonYear),
+        week: String(um.week),
+        oppAbbr,
+        datePt: todayPt,
+        allowLatest: '1'
+      });
+      if (kickoffIso) qs.set('kickoffIso', kickoffIso);
+      const res = await fetchWithTimeout(
+        `${baseUrl}/api/matchup-intel?${qs.toString()}`,
+        {
+          method: 'GET',
+          cache: 'no-store',
+          headers: {
+            'X-Group-Passcode': prefs?.groupPasscode || ''
+          }
+        },
+        5500
+      );
+      if (!res.ok) {
+        return { updated: false, reason: 'kv_http_error', status: res.status, datePt: todayPt };
+      }
+      const kvJson = await res.json();
+      const inFlight = Boolean(kvJson?.inFlight);
+      if (!kvJson?.cached || (!kvJson.data && !kvJson.rawText)) {
+        return { updated: false, reason: 'kv_miss', inFlight, datePt: todayPt };
+      }
+
+      const normalized = parseAndSanitizeDailyMatchupIntel(
+        kvJson.data || kvJson.rawText,
+        um,
+        appData?.roster?.players || [],
+        {
+          team: activeTeam,
+          oppAbbr,
+          departedPlayers: appData?.roster?.departedPlayers || [],
+          appData,
+          approvedExternalNames: kvJson?.groundingAudit?.approvedExternalNames || []
+        }
+      );
+      if (!normalized) {
+        return { updated: false, reason: 'kv_invalid_payload', inFlight, datePt: todayPt };
+      }
+
+      const isLatestFallback = Boolean(kvJson.latestFallback);
+      const kvGeneratedDatePt = String(kvJson.datePt || '').trim();
+      const effectiveDatePt = isLatestFallback ? kvGeneratedDatePt : todayPt;
+      const kvGeneratedAt = String(kvJson.generatedAt || new Date(nowMs).toISOString());
+
+      if (isLatestFallback) {
+        const curDate = String(um.aiMatchupMeta?.datePt || '');
+        const curGenMs = Date.parse(um.aiMatchupMeta?.generatedAt || '') || 0;
+        const kvGenMs = Date.parse(kvGeneratedAt) || 0;
+        if (
+          !um.coachingMatchup?.isDeterministicFallback &&
+          ((curDate && curDate === todayPt) || (curGenMs > 0 && kvGenMs > 0 && curGenMs >= kvGenMs))
+        ) {
+          return { updated: false, fromCache: true, inFlight, datePt: curDate || todayPt };
+        }
+      } else {
+        safeDeleteLocalKey(matchupAttemptKey);
+        clearLegacyDailyMatchupAttemptKey(activeTeam);
+      }
+
+      const record = {
+        scopeId,
+        datePt: effectiveDatePt || kvGeneratedDatePt || todayPt,
+        generatedDatePt: kvGeneratedDatePt || todayPt,
+        ...(kvJson.slot ? { slot: String(kvJson.slot) } : {}),
+        seasonYear,
+        week: um.week,
+        oppAbbr,
+        modelUsed: kvJson.modelUsed || PRIMARY_GEMINI_REASONING_MODEL,
+        source: 'live-gemini-daily',
+        generatedAt: kvGeneratedAt,
+        coachingMatchup: normalized.coachingMatchup,
+        keyMatchupsMatrix: normalized.keyMatchupsMatrix
+      };
+      if (!isLatestFallback) {
+        safeWriteLocalJson(matchupCacheKey, record);
+      }
+
+      um.coachingMatchup = normalized.coachingMatchup;
+      um.keyMatchupsMatrix = normalized.keyMatchupsMatrix;
+      um.aiMatchupMeta = {
+        datePt: effectiveDatePt || kvGeneratedDatePt,
+        generatedDatePt: kvGeneratedDatePt || todayPt,
+        ...(kvJson.slot ? { slot: String(kvJson.slot) } : {}),
+        generatedAt: kvGeneratedAt,
+        week: um.week,
+        oppAbbr,
+        source: 'live-gemini-daily'
+      };
+
+      return {
+        updated: true,
+        fromSharedWorkerCache: true,
+        latestFallback: isLatestFallback,
+        inFlight,
+        modelUsed: record.modelUsed,
+        datePt: effectiveDatePt || todayPt,
+        slot: kvJson.slot || ''
+      };
+    } catch {
+      return { updated: false, reason: 'kv_fetch_error', datePt: todayPt };
+    } finally {
+      if (SHARED_AI_SINGLETON.inFlightDailyMatchupKvByKey.get(throttleKey) === kvPromise) {
+        SHARED_AI_SINGLETON.inFlightDailyMatchupKvByKey.delete(throttleKey);
+      }
+    }
+  })();
+
+  SHARED_AI_SINGLETON.inFlightDailyMatchupKvByKey.set(throttleKey, kvPromise);
+  return kvPromise;
+}
+
+/**
+ * Lightweight synchronous check used by background wire polling & refresh completion
+ * to decide whether today's Daily Matchup Intel is missing and eligible for KV read or synthesis.
+ */
+export function shouldTriggerDailyMatchupIntelRefresh(appData, prefs = {}, nowMs = Date.now()) {
+  const um = appData?.scheduleMatchup?.upcomingMatchup;
+  if (!isUpcomingMatchupActiveForIntel(um, nowMs)) return false;
+  const directKey = String(prefs?.geminiApiKey || '').trim();
+  const baseUrl = resolveReadOnlyPlatformApiBase(prefs);
+  if (!directKey && !baseUrl) return false;
+
+  const activeTeam = resolveTeamConfig(appData?.meta?.teamAbbr || getActiveTeamConfig());
+  const oppAbbr = String(um.oppAbbr).toUpperCase().trim();
+  const seasonYear = Number(appData?.meta?.seasonYear || 2026);
+  const todayPt = getPacificDateKey(nowMs);
+  if (hasCurrentValidDailyMatchupIntel(um, activeTeam, oppAbbr, todayPt)) return false;
+
+  const baseScope = `${seasonYear}:wk${um.week}:${oppAbbr}`;
+  const scopeId = activeTeam.abbr === 'SF' ? baseScope : `${activeTeam.abbr}:${baseScope}`;
+  const inFlightKey = `${activeTeam.abbr}:${todayPt}:${scopeId}`;
+  if (SHARED_AI_SINGLETON.inFlightDailyMatchupByKey.has(inFlightKey)) return false;
+
+  const attempt = safeReadLocalJson(getDailyMatchupAttemptKey(activeTeam));
+  if (isMatchupIntelSynthesisCoolingDown(attempt, `${todayPt}:${scopeId}`, nowMs)) {
+    if (!baseUrl) return false;
+    const lastKvMs = Date.parse(attempt?.lastKvCheckAt || attempt?.attemptedAt || '');
+    if (Number.isFinite(lastKvMs) && nowMs - lastKvMs < DAILY_MATCHUP_KV_RECHECK_MS) {
+      return false;
+    }
+  }
   return true;
 }
 
@@ -4345,22 +4627,10 @@ export async function refreshDailyMatchupIntelIfDue({
     return { updated: false, reason: 'no_ai_connection' };
   }
   const um = appData?.scheduleMatchup?.upcomingMatchup;
-  const oppAbbr = String(um?.oppAbbr || '').toUpperCase().trim();
-  const umKoMs = um?.dateIso || um?.kickoffIso ? Date.parse(um.dateIso || um.kickoffIso) : NaN;
-  const umElapsedFinished = Number.isFinite(umKoMs) && nowMs >= umKoMs + 3.25 * 3_600_000;
-  if (
-    !um ||
-    !um.week ||
-    !oppAbbr ||
-    oppAbbr === 'BYE' ||
-    oppAbbr === 'TBD' ||
-    Boolean(um.isTbd) ||
-    Boolean(um.completed) ||
-    umElapsedFinished ||
-    Boolean(um.seasonConcluded)
-  ) {
+  if (!isUpcomingMatchupActiveForIntel(um, nowMs)) {
     return { updated: false, reason: 'no_active_matchup' };
   }
+  const oppAbbr = String(um.oppAbbr).toUpperCase().trim();
 
   const activeTeam = resolveTeamConfig(appData?.meta?.teamAbbr || getActiveTeamConfig());
   const matchupCacheKey = getDailyMatchupCacheKey(activeTeam);
@@ -4369,34 +4639,24 @@ export async function refreshDailyMatchupIntelIfDue({
   const todayPt = getPacificDateKey(nowMs);
   const baseScope = `${seasonYear}:wk${um.week}:${oppAbbr}`;
   const scopeId = activeTeam.abbr === 'SF' ? baseScope : `${activeTeam.abbr}:${baseScope}`;
+  const attemptId = `${todayPt}:${scopeId}`;
 
-  hydrateCachedDailyMatchupIntel(appData);
+  clearLegacyDailyMatchupAttemptKey(activeTeam);
+  const hydratedFromLocal = hydrateCachedDailyMatchupIntel(appData, nowMs);
+
+  const priorAttempt = safeReadLocalJson(matchupAttemptKey);
+  const synthesisCoolingDown = !force && isMatchupIntelSynthesisCoolingDown(priorAttempt, attemptId, nowMs);
 
   if (!force) {
-    if (
-      um.aiMatchupMeta?.datePt === todayPt &&
-      Number(um.aiMatchupMeta?.week) === Number(um.week) &&
-      String(um.aiMatchupMeta?.oppAbbr || '').toUpperCase() === oppAbbr &&
-      !hasCrossTeam49ersLeak(
-        [um.coachingMatchup?.headline, um.coachingMatchup?.summary, ...(um.coachingMatchup?.bullets || [])].join(' '),
-        activeTeam,
-        oppAbbr
-      ) &&
-      !hasCrossOpponentCoachLeak(
-        [um.coachingMatchup?.headline, um.coachingMatchup?.summary, ...(um.coachingMatchup?.bullets || [])].join(' '),
-        activeTeam,
-        oppAbbr
-      )
-    ) {
-      return { updated: false, fromCache: true, datePt: todayPt };
+    if (hasCurrentValidDailyMatchupIntel(um, activeTeam, oppAbbr, todayPt)) {
+      return { updated: hydratedFromLocal, fromCache: true, datePt: todayPt };
     }
     const cached = safeReadLocalJson(matchupCacheKey);
-    if (cached && cached.scopeId === scopeId && cached.datePt === todayPt) {
-      return { updated: false, fromCache: true, datePt: todayPt };
+    if (cached && cached.scopeId === scopeId && cached.datePt === todayPt && hasCurrentValidDailyMatchupIntel(um, activeTeam, oppAbbr, todayPt)) {
+      return { updated: hydratedFromLocal, fromCache: true, datePt: todayPt };
     }
-    const attempt = safeReadLocalJson(matchupAttemptKey);
-    if (attempt && attempt.attemptId === `${todayPt}:${scopeId}`) {
-      return { updated: false, alreadyAttemptedToday: true, datePt: todayPt };
+    if (synthesisCoolingDown && !baseUrl) {
+      return { updated: hydratedFromLocal, alreadyAttemptedToday: true, coolingDown: true, datePt: todayPt };
     }
   }
 
@@ -4406,63 +4666,118 @@ export async function refreshDailyMatchupIntelIfDue({
   }
 
   const matchupPromise = (async () => {
-    safeWriteLocalJson(matchupAttemptKey, {
-      attemptId: `${todayPt}:${scopeId}`,
-      attemptedAt: new Date(nowMs).toISOString()
-    });
-
-    const rosterPlayers = appData?.roster?.players || [];
-    const departedPlayers = appData?.roster?.departedPlayers || [];
-    const promptText = buildDailyMatchupIntelPrompt(appData);
-    const systemPrompt = buildLiveGroundingSystemPrompt(appData);
-
+    let kvRes = null;
     try {
-      let normalized = null;
-      let modelUsed = PRIMARY_GEMINI_REASONING_MODEL;
+      // 1. ALWAYS check Shared Worker KV first whenever `baseUrl` is available (even if a local
+      //    `geminiApiKey` is set or a prior synthesis attempt is cooling down!) — 0 credits spent
+      //    so Phone and Laptop immediately converge on the exact same brief.
+      if (baseUrl && !force) {
+        kvRes = await hydrateDailyMatchupIntelFromSharedKv({
+          appData,
+          prefs,
+          nowMs,
+          force: true
+        });
+        if (kvRes?.updated && !kvRes.latestFallback) {
+          return kvRes;
+        }
+        if (kvRes?.inFlight) {
+          return {
+            updated: Boolean(hydratedFromLocal || kvRes.updated),
+            inFlight: true,
+            datePt: todayPt
+          };
+        }
+      }
 
-      if (baseUrl && !directKey) {
-        const res = await fetchWithTimeout(
-          `${baseUrl}/api/matchup-intel?team=${encodeURIComponent(activeTeam.abbr)}`,
-          {
-            method: 'POST',
-            headers: {
-              'Content-Type': 'application/json',
-              'X-Group-Passcode': prefs?.groupPasscode || ''
-            },
-            body: JSON.stringify({
-              teamAbbr: activeTeam.abbr,
-              seasonYear,
-              week: um.week,
-              oppAbbr,
-              kickoffIso: um.kickoffIso || um.dateIso || '',
-              datePt: todayPt,
-              forceRefresh: Boolean(force),
-              prompt: promptText,
-              systemPrompt,
-              groundingContext: buildCompactGroundingContextPayload(appData, um)
-            })
-          },
-          90000
-        );
-        if (res.status === 202) {
-          // Another visitor is actively generating today's shared brief; allow retry on next visit.
-          safeDeleteLocalKey(matchupAttemptKey);
-          return { updated: false, inFlight: true, datePt: todayPt };
-        }
-        if (res.ok) {
-          const json = await parseJsonResponseOrThrow(res);
-          modelUsed = json?.modelUsed || modelUsed;
-          normalized = parseAndSanitizeDailyMatchupIntel(json?.data || json?.rawText, um, rosterPlayers, {
-            team: activeTeam,
-            oppAbbr,
-            departedPlayers,
-            appData,
-            approvedExternalNames: json?.groundingAudit?.approvedExternalNames || []
+      if (synthesisCoolingDown) {
+        if (priorAttempt && priorAttempt.attemptId === attemptId) {
+          safeWriteLocalJson(matchupAttemptKey, {
+            ...priorAttempt,
+            lastKvCheckAt: new Date(nowMs).toISOString()
           });
-        } else {
-          safeDeleteLocalKey(matchupAttemptKey);
         }
-      } else if (directKey) {
+        return {
+          updated: Boolean(hydratedFromLocal || kvRes?.updated),
+          alreadyAttemptedToday: true,
+          coolingDown: true,
+          datePt: todayPt
+        };
+      }
+
+      const prevFailCount =
+        priorAttempt && priorAttempt.attemptId === attemptId && priorAttempt.completedWithoutAi === true
+          ? Math.max(0, Number(priorAttempt.failCount) || 1)
+          : 0;
+
+      safeWriteLocalJson(matchupAttemptKey, {
+        attemptId,
+        attemptedAt: new Date(nowMs).toISOString(),
+        completedWithoutAi: false,
+        failCount: prevFailCount
+      });
+
+      const rosterPlayers = appData?.roster?.players || [];
+      const departedPlayers = appData?.roster?.departedPlayers || [];
+      const promptText = buildDailyMatchupIntelPrompt(appData);
+      const systemPrompt = buildLiveGroundingSystemPrompt(appData);
+
+      let normalized = null;
+      let rawSynthesizedText = '';
+      let modelUsed = PRIMARY_GEMINI_REASONING_MODEL;
+      let workerSlot = '';
+      let generatedDatePt = todayPt;
+
+      if (baseUrl) {
+        try {
+          const res = await fetchWithTimeout(
+            `${baseUrl}/api/matchup-intel?team=${encodeURIComponent(activeTeam.abbr)}`,
+            {
+              method: 'POST',
+              headers: {
+                'Content-Type': 'application/json',
+                'X-Group-Passcode': prefs?.groupPasscode || ''
+              },
+              body: JSON.stringify({
+                teamAbbr: activeTeam.abbr,
+                seasonYear,
+                week: um.week,
+                oppAbbr,
+                kickoffIso: um.kickoffIso || um.dateIso || '',
+                datePt: todayPt,
+                forceRefresh: Boolean(force),
+                prompt: promptText,
+                systemPrompt,
+                groundingContext: buildCompactGroundingContextPayload(appData, um)
+              })
+            },
+            90000
+          );
+          if (res.status === 202) {
+            // Another visitor is actively generating today's shared brief; do NOT penalize local cooldown.
+            safeDeleteLocalKey(matchupAttemptKey);
+            return { updated: Boolean(hydratedFromLocal || kvRes?.updated), inFlight: true, datePt: todayPt };
+          }
+          if (res.ok) {
+            const json = await parseJsonResponseOrThrow(res);
+            modelUsed = json?.modelUsed || modelUsed;
+            workerSlot = String(json?.slot || '');
+            generatedDatePt = String(json?.datePt || todayPt);
+            rawSynthesizedText = String(json?.rawText || '');
+            normalized = parseAndSanitizeDailyMatchupIntel(json?.data || json?.rawText, um, rosterPlayers, {
+              team: activeTeam,
+              oppAbbr,
+              departedPlayers,
+              appData,
+              approvedExternalNames: json?.groundingAudit?.approvedExternalNames || []
+            });
+          }
+        } catch {
+          // Fall through to direct browser key if Worker is unreachable and `directKey` is configured
+        }
+      }
+
+      if (!normalized && directKey) {
         const conn = await resolveDirectGeminiCascades(prefs);
         // Non-time-sensitive 1/day background Matchup Intel keeps Gemini 4 Hydrogen `XHIGH`
         const gen = await callGeminiDirectWithCascade({
@@ -4494,50 +4809,100 @@ export async function refreshDailyMatchupIntelIfDue({
               ...args
             })
         });
-        normalized = parseAndSanitizeDailyMatchupIntel(
-          gateRes.ok && gateRes.rawText ? gateRes.rawText : gen.text,
-          um,
-          rosterPlayers,
-          {
-            team: activeTeam,
-            oppAbbr,
-            departedPlayers,
-            appData,
-            approvedExternalNames: gateRes.approvedExternalNames || []
-          }
-        );
+        rawSynthesizedText = String(gateRes.ok && gateRes.rawText ? gateRes.rawText : gen.text || '');
+        normalized = parseAndSanitizeDailyMatchupIntel(rawSynthesizedText, um, rosterPlayers, {
+          team: activeTeam,
+          oppAbbr,
+          departedPlayers,
+          appData,
+          approvedExternalNames: gateRes.approvedExternalNames || []
+        });
+
+        // Seed Shared Worker KV when `baseUrl` is configured so other devices immediately adopt the identical brief
+        if (normalized && baseUrl && rawSynthesizedText) {
+          await fetchWithTimeout(
+            `${baseUrl}/api/matchup-intel?team=${encodeURIComponent(activeTeam.abbr)}`,
+            {
+              method: 'POST',
+              headers: {
+                'Content-Type': 'application/json',
+                'X-Group-Passcode': prefs?.groupPasscode || ''
+              },
+              body: JSON.stringify({
+                teamAbbr: activeTeam.abbr,
+                seasonYear,
+                week: um.week,
+                oppAbbr,
+                kickoffIso: um.kickoffIso || um.dateIso || '',
+                datePt: todayPt,
+                seedRawText: rawSynthesizedText,
+                seedData: normalized,
+                modelUsed,
+                generatedAt: new Date(nowMs).toISOString()
+              })
+            },
+            2500
+          ).catch(() => {});
+        }
       }
 
       if (!normalized) {
-        return { updated: false, reason: 'invalid_or_empty_payload' };
+        safeWriteLocalJson(matchupAttemptKey, {
+          attemptId,
+          attemptedAt: new Date(nowMs).toISOString(),
+          lastKvCheckAt: new Date(nowMs).toISOString(),
+          completedWithoutAi: true,
+          failCount: prevFailCount + 1
+        });
+        return { updated: Boolean(hydratedFromLocal || kvRes?.updated), reason: 'invalid_or_empty_payload' };
       }
 
+      const generatedAtIso = new Date(nowMs).toISOString();
       const record = {
         scopeId,
         datePt: todayPt,
+        generatedDatePt,
+        ...(workerSlot ? { slot: workerSlot } : {}),
         seasonYear,
         week: um.week,
         oppAbbr,
         modelUsed,
         source: 'live-gemini-daily',
-        generatedAt: new Date().toISOString(),
+        generatedAt: generatedAtIso,
         coachingMatchup: normalized.coachingMatchup,
         keyMatchupsMatrix: normalized.keyMatchupsMatrix
       };
+      safeDeleteLocalKey(matchupAttemptKey);
+      clearLegacyDailyMatchupAttemptKey(activeTeam);
       safeWriteLocalJson(matchupCacheKey, record);
 
       um.coachingMatchup = normalized.coachingMatchup;
       um.keyMatchupsMatrix = normalized.keyMatchupsMatrix;
       um.aiMatchupMeta = {
         datePt: todayPt,
+        generatedDatePt,
+        ...(workerSlot ? { slot: workerSlot } : {}),
+        generatedAt: generatedAtIso,
         week: um.week,
         oppAbbr,
         source: 'live-gemini-daily'
       };
 
-      return { updated: true, modelUsed, datePt: todayPt };
+      return { updated: true, modelUsed, datePt: todayPt, slot: workerSlot };
     } catch {
-      return { updated: false, reason: 'request_failed_graceful_fallback' };
+      const latestAttempt = safeReadLocalJson(matchupAttemptKey);
+      const nextFail =
+        latestAttempt && latestAttempt.attemptId === attemptId && latestAttempt.completedWithoutAi === true
+          ? Math.max(1, Number(latestAttempt.failCount) || 1) + 1
+          : Math.max(1, Number(priorAttempt?.attemptId === attemptId ? priorAttempt.failCount : 0) + 1);
+      safeWriteLocalJson(matchupAttemptKey, {
+        attemptId,
+        attemptedAt: new Date(nowMs).toISOString(),
+        lastKvCheckAt: new Date(nowMs).toISOString(),
+        completedWithoutAi: true,
+        failCount: nextFail
+      });
+      return { updated: Boolean(hydratedFromLocal || kvRes?.updated), reason: 'request_failed_graceful_fallback' };
     } finally {
       if (SHARED_AI_SINGLETON.inFlightDailyMatchupByKey.get(matchupInFlightKey) === matchupPromise) {
         SHARED_AI_SINGLETON.inFlightDailyMatchupByKey.delete(matchupInFlightKey);
@@ -6995,8 +7360,8 @@ export function repairDailyTopNewsBriefLinks(brief) {
 
 function safeDeleteLocalKey(key) {
   try {
-    if (typeof window !== 'undefined' && window.localStorage) {
-      window.localStorage.removeItem(key);
+    if (typeof localStorage !== 'undefined') {
+      localStorage.removeItem(key);
     }
   } catch {
     // ignore storage restrictions
@@ -7387,7 +7752,9 @@ export function clearDailyNewsBriefAttemptLock(teamInput = null) {
 }
 
 export function clearDailyMatchupIntelAttemptLock(teamInput = null) {
-  safeDeleteLocalKey(getDailyMatchupAttemptKey(teamInput || getActiveTeamConfig()));
+  const target = teamInput || getActiveTeamConfig();
+  safeDeleteLocalKey(getDailyMatchupAttemptKey(target));
+  clearLegacyDailyMatchupAttemptKey(target);
 }
 
 /**
@@ -7848,6 +8215,11 @@ export async function refreshDailyTopNewsBriefIfDue({
             },
             55000
           );
+          if (res.status === 202) {
+            // Another visitor is actively generating this cycle's shared brief; do NOT enter failure cooldown.
+            safeDeleteLocalKey(briefAttemptKey);
+            return { updated: false, inFlight: true, cycleKey: activeCycle };
+          }
           if (res.ok) {
             const json = await parseJsonResponseOrThrow(res);
             modelUsed = json?.modelUsed || modelUsed;

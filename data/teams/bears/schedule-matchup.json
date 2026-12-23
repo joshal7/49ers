@@ -27832,13 +27832,15 @@
     },
     "coachingMatchup": {
       "headline": "Ben Johnson & DC Dennis Allen vs. HC Jeff Hafley, OC Bobby Slowik & DC Sean Duggan (Road Test)",
-      "summary": "Week 14 two-sided coordinator chess match pitting Chicago Bears's staff (Ben Johnson, OC Press Taylor, DC Dennis Allen) against Miami Dolphins (1-11)—testing both Chicago's offensive efficiency and its defensive pass-rush and coverage discipline.",
+      "summary": "Week 14 matchup pairing Chicago Bears' staff (Ben Johnson, OC Press Taylor, DC Dennis Allen) against Miami Dolphins (HC Jeff Hafley, OC Bobby Slowik & DC Sean Duggan) (line: CHI -16.5, O/U 43.5). CHI (10-2) enters ranked #6 in scoring (27.3 PPG) and #7 in points allowed (20.1), while MIA (1-11) ranks #32 in scoring (14.9 PPG) and #23 in points allowed (26.2).",
       "bullets": [
-        "Pass-Game Efficiency & Coverage Shell Delta: Ben Johnson and OC Press Taylor pair condensed splits with pre-snap jet motion and orbit motion to stress Miami Dolphins's single-high vs. two-high rotations—widening curl/flat defenders to attack the honey-hole between hook/curl linebackers and deep safeties on play-action choice/dagger concepts.",
-        "Trench Run-Fit & Two-Way Leverage: Against Miami Dolphins's pin-and-pull, counter, and duo runs targeting the A- and B-gaps, DC Dennis Allen balances four-man pressure with disguised Quarters and Cover 6 split-safety rotations on early downs and in the red zone.",
-        "Money-Down & Red-Zone Execution: Third-down conversion discipline and red-zone touchdown rate govern whether Chicago sustains multi-play scoring drives or yields momentum to Miami Dolphins's pass rush and coverage disguises.",
-        "Tempo, Turnovers & Venue Leverage: Road Test situational play-calling, penalty margin, and turnover differential provide the clearest late-game swing factors for both coaching staffs."
-      ]
+        "Pass-Game Efficiency & Coverage Shell Delta: Jeff Hafley and OC Bobby Slowik bring the #29 Pass EPA/gm (-4.46, 5.10 YPA) against DC Dennis Allen and Bears' #7 pass defense (-2.40 Pass EPA allowed/gm, #8 CPOE allowed at -1.94%)—a clear statistical edge for CHI. On the other side, Ben Johnson and OC Press Taylor counter with the #11 Pass EPA/gm (+3.35, 6.53 YPA) against DC Sean Duggan and Dolphins' #29 pass defense (+6.15 Pass EPA allowed/gm, #31 CPOE allowed at +7.28%)—a clear statistical edge for CHI.",
+        "Run-Game Leverage & Trench Fit: CHI (#4 at 138.2 rush yds/gm) faces Dolphins' #16 run defense (114.1 rush yds allowed/gm), while MIA (#25 at 103.8 rush yds/gm) tests Bears' #13 run defense (108.3 rush yds allowed/gm). Up front in pass protection, Bears' #6 pass rush (2.83 sacks/gm) meets Dolphins' #30 protection (10.1% sack rate allowed).",
+        "Third-Down & Red-Zone Execution: On 3rd down, CHI converts at #5 (43.9%) vs. MIA #30 allowed (46.1%), while MIA converts at #31 (32.9%) vs. CHI #1 allowed (26.3%). In the red zone, CHI scores TDs at #18 (55.3%) vs. MIA #20 allowed (61.7%), and MIA sits at #28 (46.1%) vs. CHI #15 allowed (55.9%).",
+        "Turnovers, Special Teams & Venue: Hidden-yardage levers center on turnover differential (CHI 0, #18 vs. MIA -2, #21); field-goal accuracy (CHI 80.0%, #23 vs. MIA 76.0%, #29); penalty yards/gm (CHI 57.0 yds, #16 vs. MIA 52.0 yds, #11) in this road matchup."
+      ],
+      "source": "deterministic-stats-baseline",
+      "isDeterministicFallback": true
     },
     "keyMatchupsMatrix": [
       {

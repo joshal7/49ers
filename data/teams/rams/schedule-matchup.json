@@ -27559,13 +27559,15 @@
     },
     "coachingMatchup": {
       "headline": "Sean McVay & DC Chris Shula vs. HC Kyle Shanahan, OC Klay Kubiak & DC Raheem Morris (Road Test)",
-      "summary": "Week 14 two-sided coordinator chess match pitting Los Angeles Rams's staff (Sean McVay, OC Nathan Scheelhaase, DC Chris Shula) against San Francisco 49ers (11-1)—testing both Los Angeles's offensive efficiency and its defensive pass-rush and coverage discipline.",
+      "summary": "Week 14 matchup pairing Los Angeles Rams' staff (Sean McVay, OC Nathan Scheelhaase, DC Chris Shula) against San Francisco 49ers (HC Kyle Shanahan, OC Klay Kubiak & DC Raheem Morris) (line: SF -5.5, O/U 46.5). LAR (7-5) enters ranked #12 in scoring (23.7 PPG) and #6 in points allowed (18.1), while SF (11-1) ranks #1 in scoring (30.8 PPG) and #10 in points allowed (20.5).",
       "bullets": [
-        "Pass-Game Efficiency & Coverage Shell Delta: Sean McVay and OC Nathan Scheelhaase pair condensed splits with pre-snap jet motion and orbit motion to stress San Francisco 49ers's single-high vs. two-high rotations—widening curl/flat defenders to attack the honey-hole between hook/curl linebackers and deep safeties on play-action choice/dagger concepts.",
-        "Trench Run-Fit & Two-Way Leverage: Against San Francisco 49ers's pin-and-pull, counter, and duo runs targeting the A- and B-gaps, DC Chris Shula balances four-man pressure with disguised Quarters and Cover 6 split-safety rotations on early downs and in the red zone.",
-        "Money-Down & Red-Zone Execution: Third-down conversion discipline and red-zone touchdown rate govern whether Los Angeles sustains multi-play scoring drives or yields momentum to San Francisco 49ers's pass rush and coverage disguises.",
-        "Tempo, Turnovers & Venue Leverage: Road Test situational play-calling, penalty margin, and turnover differential provide the clearest late-game swing factors for both coaching staffs."
-      ]
+        "Pass-Game Efficiency & Coverage Shell Delta: Kyle Shanahan and OC Klay Kubiak bring the #1 Pass EPA/gm (+9.71, 8.12 YPA) against DC Chris Shula and Rams' #6 pass defense (-2.61 Pass EPA allowed/gm, #2 CPOE allowed at -5.85%)—a strength-on-strength clash. On the other side, Sean McVay and OC Nathan Scheelhaase counter with the #12 Pass EPA/gm (+3.25, 6.28 YPA) against DC Raheem Morris and 49ers' #16 pass defense (+1.61 Pass EPA allowed/gm, #26 CPOE allowed at +2.67%)—a closely matched tilt.",
+        "Run-Game Leverage & Trench Fit: LAR (#3 at 142.3 rush yds/gm) faces 49ers' #2 run defense (82.0 rush yds allowed/gm), while SF (#6 at 135.5 rush yds/gm) tests Rams' #6 run defense (92.3 rush yds allowed/gm). Up front in pass protection, Rams' #27 pass rush (1.83 sacks/gm) meets 49ers' #5 protection (4.8% sack rate allowed).",
+        "Third-Down & Red-Zone Execution: On 3rd down, LAR converts at #7 (43.0%) vs. SF #26 allowed (43.4%), while SF converts at #1 (51.5%) vs. LAR #4 allowed (32.6%). In the red zone, LAR scores TDs at #6 (66.7%) vs. SF #13 allowed (55.6%), and SF sits at #1 (79.1%) vs. LAR #3 allowed (42.9%).",
+        "Turnovers, Special Teams & Venue: Hidden-yardage levers center on turnover differential (LAR +1, #17 vs. SF +7, #4); field-goal accuracy (LAR 76.2%, #28 vs. SF 75.0%, #30); penalty yards/gm (LAR 57.0 yds, #17 vs. SF 59.5 yds, #26) in this road matchup."
+      ],
+      "source": "deterministic-stats-baseline",
+      "isDeterministicFallback": true
     },
     "keyMatchupsMatrix": [
       {

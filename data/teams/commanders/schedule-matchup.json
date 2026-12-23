@@ -27749,13 +27749,15 @@
     },
     "coachingMatchup": {
       "headline": "Dan Quinn & DC Daronte Jones vs. HC DeMeco Ryans, OC Nick Caley & DC Matt Burke (Northwest Stadium)",
-      "summary": "Week 14 two-sided coordinator chess match pitting Washington Commanders's staff (Dan Quinn, OC David Blough, DC Daronte Jones) against Houston Texans (5-7)—testing both Washington's offensive efficiency and its defensive pass-rush and coverage discipline.",
+      "summary": "Week 14 matchup pairing Washington Commanders' staff (Dan Quinn, OC David Blough, DC Daronte Jones) against Houston Texans (HC DeMeco Ryans, OC Nick Caley & DC Matt Burke) (line: HOU -3, O/U 44.5). WAS (5-6-1) enters ranked #19 in scoring (22.1 PPG) and #19 in points allowed (23.9), while HOU (5-7) ranks #10 in scoring (24.6 PPG) and #13 in points allowed (21.5).",
       "bullets": [
-        "Pass-Game Efficiency & Coverage Shell Delta: Dan Quinn and OC David Blough pair condensed splits with pre-snap jet motion and orbit motion to stress Houston Texans's single-high vs. two-high rotations—widening curl/flat defenders to attack the honey-hole between hook/curl linebackers and deep safeties on play-action choice/dagger concepts.",
-        "Trench Run-Fit & Two-Way Leverage: Against Houston Texans's pin-and-pull, counter, and duo runs targeting the A- and B-gaps, DC Daronte Jones balances four-man pressure with disguised Quarters and Cover 6 split-safety rotations on early downs and in the red zone.",
-        "Money-Down & Red-Zone Execution: Third-down conversion discipline and red-zone touchdown rate govern whether Washington sustains multi-play scoring drives or yields momentum to Houston Texans's pass rush and coverage disguises.",
-        "Tempo, Turnovers & Venue Leverage: Northwest Stadium situational play-calling, penalty margin, and turnover differential provide the clearest late-game swing factors for both coaching staffs."
-      ]
+        "Pass-Game Efficiency & Coverage Shell Delta: DeMeco Ryans and OC Nick Caley bring the #8 Pass EPA/gm (+4.37, 6.73 YPA) against DC Daronte Jones and Commanders' #18 pass defense (+2.15 Pass EPA allowed/gm, #24 CPOE allowed at +2.00%)—a clear statistical edge for HOU. On the other side, Dan Quinn and OC David Blough counter with the #22 Pass EPA/gm (-0.24, 6.06 YPA) against DC Matt Burke and Texans' #15 pass defense (+0.82 Pass EPA allowed/gm, #5 CPOE allowed at -3.63%)—a modest edge for HOU.",
+        "Run-Game Leverage & Trench Fit: HOU (#28 at 90.4 rush yds/gm) tests Commanders' #10 run defense (102.7 rush yds allowed/gm), while WAS (#14 at 116.2 rush yds/gm) faces Texans' #8 run defense (96.1 rush yds allowed/gm). Up front in pass protection, Commanders' #26 pass rush (1.92 sacks/gm) meets Texans' #9 protection (5.9% sack rate allowed).",
+        "Third-Down & Red-Zone Execution: On 3rd down, WAS converts at #30 (33.5%) vs. HOU #10 allowed (37.1%), while HOU converts at #11 (41.0%) vs. WAS #20 allowed (40.4%). In the red zone, WAS scores TDs at #25 (51.6%) vs. HOU #10 allowed (52.8%), and HOU sits at #12 (60.0%) vs. WAS #31 allowed (70.0%).",
+        "Turnovers, Special Teams & Venue: Hidden-yardage levers center on turnover differential (WAS +11, #1 vs. HOU +4, #10); field-goal accuracy (WAS 86.7%, #17 vs. HOU 89.3%, #12); penalty yards/gm (WAS 46.6 yds, #6 vs. HOU 59.5 yds, #25) in this home game at Northwest Stadium."
+      ],
+      "source": "deterministic-stats-baseline",
+      "isDeterministicFallback": true
     },
     "keyMatchupsMatrix": [
       {

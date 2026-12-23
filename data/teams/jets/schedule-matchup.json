@@ -27661,13 +27661,15 @@
     },
     "coachingMatchup": {
       "headline": "Aaron Glenn & DC Brian Duker vs. HC Sean Payton, OC Davis Webb & DC Vance Joseph (MetLife Stadium)",
-      "summary": "Week 14 two-sided coordinator chess match pitting New York Jets's staff (Aaron Glenn, OC Frank Reich, DC Brian Duker) against Denver Broncos (9-3)—testing both New York's offensive efficiency and its defensive pass-rush and coverage discipline.",
+      "summary": "Week 14 matchup pairing New York Jets' staff (Aaron Glenn, OC Frank Reich, DC Brian Duker) against Denver Broncos (HC Sean Payton, OC Davis Webb & DC Vance Joseph) (line: DEN -3, O/U 42.5). NYJ (4-8) enters ranked #24 in scoring (20.3 PPG) and #20 in points allowed (24.2), while DEN (9-3) ranks #14 in scoring (23.5 PPG) and #11 in points allowed (20.6).",
       "bullets": [
-        "Pass-Game Efficiency & Coverage Shell Delta: Aaron Glenn and OC Frank Reich pair condensed splits with pre-snap jet motion and orbit motion to stress Denver Broncos's single-high vs. two-high rotations—widening curl/flat defenders to attack the honey-hole between hook/curl linebackers and deep safeties on play-action choice/dagger concepts.",
-        "Trench Run-Fit & Two-Way Leverage: Against Denver Broncos's pin-and-pull, counter, and duo runs targeting the A- and B-gaps, DC Brian Duker balances four-man pressure with disguised Quarters and Cover 6 split-safety rotations on early downs and in the red zone.",
-        "Money-Down & Red-Zone Execution: Third-down conversion discipline and red-zone touchdown rate govern whether New York sustains multi-play scoring drives or yields momentum to Denver Broncos's pass rush and coverage disguises.",
-        "Tempo, Turnovers & Venue Leverage: MetLife Stadium situational play-calling, penalty margin, and turnover differential provide the clearest late-game swing factors for both coaching staffs."
-      ]
+        "Pass-Game Efficiency & Coverage Shell Delta: Aaron Glenn and OC Frank Reich bring the #14 Pass EPA/gm (+2.26, 6.45 YPA) against DC Vance Joseph and Broncos' #12 pass defense (-0.42 Pass EPA allowed/gm, #11 CPOE allowed at -1.41%)—a closely matched tilt. On the other side, Sean Payton and OC Davis Webb counter with the #20 Pass EPA/gm (+0.35, 5.62 YPA) against DC Brian Duker and Jets' #20 pass defense (+2.79 Pass EPA allowed/gm, #17 CPOE allowed at -0.52%)—a closely matched tilt.",
+        "Run-Game Leverage & Trench Fit: NYJ (#19 at 108.0 rush yds/gm) faces Broncos' #20 run defense (119.3 rush yds allowed/gm), while DEN (#27 at 96.8 rush yds/gm) tests Jets' #28 run defense (132.3 rush yds allowed/gm). Up front in pass protection, Broncos' #4 pass rush (3.00 sacks/gm) meets Jets' #27 protection (9.0% sack rate allowed).",
+        "Third-Down & Red-Zone Execution: On 3rd down, NYJ converts at #21 (36.4%) vs. DEN #19 allowed (40.1%), while DEN converts at #23 (36.2%) vs. NYJ #17 allowed (39.7%). In the red zone, NYJ scores TDs at #31 (41.7%) vs. DEN #8 allowed (51.5%), and DEN sits at #4 (70.3%) vs. NYJ #28 allowed (68.3%).",
+        "Turnovers, Special Teams & Venue: Hidden-yardage levers center on turnover differential (NYJ +4, #13 vs. DEN +3, #14); field-goal accuracy (NYJ 88.2%, #13 vs. DEN 83.3%, #20); penalty yards/gm (NYJ 58.1 yds, #21 vs. DEN 47.8 yds, #7) in this home game at MetLife Stadium."
+      ],
+      "source": "deterministic-stats-baseline",
+      "isDeterministicFallback": true
     },
     "keyMatchupsMatrix": [
       {

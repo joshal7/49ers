@@ -27773,13 +27773,15 @@
     },
     "coachingMatchup": {
       "headline": "Dan Campbell & DC Kelvin Sheppard vs. HC Robert Saleh, OC Brian Daboll & DC Gus Bradley (Ford Field)",
-      "summary": "Week 14 two-sided coordinator chess match pitting Detroit Lions's staff (Dan Campbell, OC Drew Petzing, DC Kelvin Sheppard) against Tennessee Titans (2-10)—testing both Detroit's offensive efficiency and its defensive pass-rush and coverage discipline.",
+      "summary": "Week 14 matchup pairing Detroit Lions' staff (Dan Campbell, OC Drew Petzing, DC Kelvin Sheppard) against Tennessee Titans (HC Robert Saleh, OC Brian Daboll & DC Gus Bradley) (line: DET -8.5, O/U 54.5). DET (9-3) enters ranked #4 in scoring (28.6 PPG) and #16 in points allowed (22.6), while TEN (2-10) ranks #26 in scoring (20.3 PPG) and #30 in points allowed (28.9).",
       "bullets": [
-        "Pass-Game Efficiency & Coverage Shell Delta: Dan Campbell and OC Drew Petzing pair condensed splits with pre-snap jet motion and orbit motion to stress Tennessee Titans's single-high vs. two-high rotations—widening curl/flat defenders to attack the honey-hole between hook/curl linebackers and deep safeties on play-action choice/dagger concepts.",
-        "Trench Run-Fit & Two-Way Leverage: Against Tennessee Titans's pin-and-pull, counter, and duo runs targeting the A- and B-gaps, DC Kelvin Sheppard balances four-man pressure with disguised Quarters and Cover 6 split-safety rotations on early downs and in the red zone.",
-        "Money-Down & Red-Zone Execution: Third-down conversion discipline and red-zone touchdown rate govern whether Detroit sustains multi-play scoring drives or yields momentum to Tennessee Titans's pass rush and coverage disguises.",
-        "Tempo, Turnovers & Venue Leverage: Ford Field situational play-calling, penalty margin, and turnover differential provide the clearest late-game swing factors for both coaching staffs."
-      ]
+        "Pass-Game Efficiency & Coverage Shell Delta: Dan Campbell and OC Drew Petzing bring the #3 Pass EPA/gm (+7.00, 7.42 YPA) against DC Gus Bradley and Titans' #32 pass defense (+6.88 Pass EPA allowed/gm, #32 CPOE allowed at +8.52%)—a clear statistical edge for DET. On the other side, Robert Saleh and OC Brian Daboll counter with the #24 Pass EPA/gm (-1.01, 5.84 YPA) against DC Kelvin Sheppard and Lions' #22 pass defense (+2.98 Pass EPA allowed/gm, #19 CPOE allowed at +0.25%)—a closely matched tilt.",
+        "Run-Game Leverage & Trench Fit: DET (#5 at 138.2 rush yds/gm) faces Titans' #21 run defense (123.0 rush yds allowed/gm), while TEN (#22 at 105.5 rush yds/gm) tests Lions' #7 run defense (92.4 rush yds allowed/gm). Up front in pass protection, Titans' #21 pass rush (2.08 sacks/gm) meets Lions' #10 protection (5.9% sack rate allowed).",
+        "Third-Down & Red-Zone Execution: On 3rd down, DET converts at #16 (38.7%) vs. TEN #23 allowed (43.2%), while TEN converts at #22 (36.2%) vs. DET #22 allowed (42.2%). In the red zone, DET scores TDs at #10 (63.8%) vs. TEN #29 allowed (69.4%), and TEN sits at #20 (54.3%) vs. DET #25 allowed (65.8%).",
+        "Turnovers, Special Teams & Venue: Hidden-yardage levers center on turnover differential (DET +4, #9 vs. TEN -1, #20); field-goal accuracy (DET 87.5%, #14 vs. TEN 91.7%, #9); penalty yards/gm (DET 58.5 yds, #22 vs. TEN 45.2 yds, #5) in this home game at Ford Field."
+      ],
+      "source": "deterministic-stats-baseline",
+      "isDeterministicFallback": true
     },
     "keyMatchupsMatrix": [
       {

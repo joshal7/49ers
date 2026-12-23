@@ -27800,13 +27800,15 @@
     },
     "coachingMatchup": {
       "headline": "Kevin O'Connell & DC Brian Flores vs. HC Mike Vrabel, OC Josh McDaniels & DC Zak Kuhr (Road Test)",
-      "summary": "Week 14 two-sided coordinator chess match pitting Minnesota Vikings's staff (Kevin O'Connell, OC Wes Phillips, DC Brian Flores) against New England Patriots (7-5)—testing both Minnesota's offensive efficiency and its defensive pass-rush and coverage discipline.",
+      "summary": "Week 14 matchup pairing Minnesota Vikings' staff (Kevin O'Connell, OC Wes Phillips, DC Brian Flores) against New England Patriots (HC Mike Vrabel, OC Josh McDaniels & DC Zak Kuhr) (line: MIN -4.5, O/U 39.5). MIN (9-3) enters ranked #22 in scoring (20.3 PPG) and #2 in points allowed (16.0), while NE (7-5) ranks #15 in scoring (23.5 PPG) and #17 in points allowed (23.0).",
       "bullets": [
-        "Pass-Game Efficiency & Coverage Shell Delta: Kevin O'Connell and OC Wes Phillips pair condensed splits with pre-snap jet motion and orbit motion to stress New England Patriots's single-high vs. two-high rotations—widening curl/flat defenders to attack the honey-hole between hook/curl linebackers and deep safeties on play-action choice/dagger concepts.",
-        "Trench Run-Fit & Two-Way Leverage: Against New England Patriots's pin-and-pull, counter, and duo runs targeting the A- and B-gaps, DC Brian Flores balances four-man pressure with disguised Quarters and Cover 6 split-safety rotations on early downs and in the red zone.",
-        "Money-Down & Red-Zone Execution: Third-down conversion discipline and red-zone touchdown rate govern whether Minnesota sustains multi-play scoring drives or yields momentum to New England Patriots's pass rush and coverage disguises.",
-        "Tempo, Turnovers & Venue Leverage: Road Test situational play-calling, penalty margin, and turnover differential provide the clearest late-game swing factors for both coaching staffs."
-      ]
+        "Pass-Game Efficiency & Coverage Shell Delta: Mike Vrabel and OC Josh McDaniels bring the #13 Pass EPA/gm (+2.81, 7.02 YPA) against DC Brian Flores and Vikings' #3 pass defense (-2.91 Pass EPA allowed/gm, #4 CPOE allowed at -4.22%)—a clear statistical edge for MIN. On the other side, Kevin O'Connell and OC Wes Phillips counter with the #23 Pass EPA/gm (-0.94, 5.67 YPA) against DC Zak Kuhr and Patriots' #23 pass defense (+3.02 Pass EPA allowed/gm, #22 CPOE allowed at +1.21%)—a closely matched tilt.",
+        "Run-Game Leverage & Trench Fit: MIN (#20 at 107.5 rush yds/gm) faces Patriots' #14 run defense (111.5 rush yds allowed/gm), while NE (#13 at 119.3 rush yds/gm) tests Vikings' #15 run defense (112.4 rush yds allowed/gm). Up front in pass protection, Vikings' #1 pass rush (3.67 sacks/gm) meets Patriots' #26 protection (8.5% sack rate allowed).",
+        "Third-Down & Red-Zone Execution: On 3rd down, MIN converts at #18 (37.7%) vs. NE #14 allowed (38.4%), while NE converts at #15 (38.9%) vs. MIN #2 allowed (31.8%). In the red zone, MIN scores TDs at #26 (46.9%) vs. NE #16 allowed (57.9%), and NE sits at #14 (60.0%) vs. MIN #5 allowed (44.8%).",
+        "Turnovers, Special Teams & Venue: Hidden-yardage levers center on turnover differential (MIN +8, #2 vs. NE -7, #29); field-goal accuracy (MIN 84.4%, #18 vs. NE 83.3%, #21); penalty yards/gm (MIN 38.9 yds, #1 vs. NE 54.7 yds, #12) in this road matchup."
+      ],
+      "source": "deterministic-stats-baseline",
+      "isDeterministicFallback": true
     },
     "keyMatchupsMatrix": [
       {

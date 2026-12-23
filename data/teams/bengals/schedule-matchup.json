@@ -27756,13 +27756,15 @@
     },
     "coachingMatchup": {
       "headline": "Zac Taylor & DC Al Golden vs. HC Andy Reid, OC Eric Bieniemy & DC Steve Spagnuolo (Paycor Stadium)",
-      "summary": "Week 14 two-sided coordinator chess match pitting Cincinnati Bengals's staff (Zac Taylor, OC Dan Pitcher, DC Al Golden) against Kansas City Chiefs (9-3)—testing both Cincinnati's offensive efficiency and its defensive pass-rush and coverage discipline.",
+      "summary": "Week 14 matchup pairing Cincinnati Bengals' staff (Zac Taylor, OC Dan Pitcher, DC Al Golden) against Kansas City Chiefs (HC Andy Reid, OC Eric Bieniemy & DC Steve Spagnuolo) (line: KC -3, O/U 47.5). CIN (8-4) enters ranked #7 in scoring (27.3 PPG) and #12 in points allowed (20.9), while KC (9-3) ranks #9 in scoring (24.8 PPG) and #1 in points allowed (15.5).",
       "bullets": [
-        "Pass-Game Efficiency & Coverage Shell Delta: Zac Taylor and OC Dan Pitcher pair condensed splits with pre-snap jet motion and orbit motion to stress Kansas City Chiefs's single-high vs. two-high rotations—widening curl/flat defenders to attack the honey-hole between hook/curl linebackers and deep safeties on play-action choice/dagger concepts.",
-        "Trench Run-Fit & Two-Way Leverage: Against Kansas City Chiefs's pin-and-pull, counter, and duo runs targeting the A- and B-gaps, DC Al Golden balances four-man pressure with disguised Quarters and Cover 6 split-safety rotations on early downs and in the red zone.",
-        "Money-Down & Red-Zone Execution: Third-down conversion discipline and red-zone touchdown rate govern whether Cincinnati sustains multi-play scoring drives or yields momentum to Kansas City Chiefs's pass rush and coverage disguises.",
-        "Tempo, Turnovers & Venue Leverage: Paycor Stadium situational play-calling, penalty margin, and turnover differential provide the clearest late-game swing factors for both coaching staffs."
-      ]
+        "Pass-Game Efficiency & Coverage Shell Delta: Zac Taylor and OC Dan Pitcher bring the #2 Pass EPA/gm (+7.98, 7.21 YPA) against DC Steve Spagnuolo and Chiefs' #1 pass defense (-3.85 Pass EPA allowed/gm, #1 CPOE allowed at -6.23%)—a strength-on-strength clash. On the other side, Andy Reid and OC Eric Bieniemy counter with the #5 Pass EPA/gm (+6.09, 7.33 YPA) against DC Al Golden and Bengals' #13 pass defense (+0.17 Pass EPA allowed/gm, #14 CPOE allowed at -0.99%)—a modest edge for KC.",
+        "Run-Game Leverage & Trench Fit: KC (#9 at 125.0 rush yds/gm) tests Bengals' #24 run defense (126.8 rush yds allowed/gm), while CIN (#30 at 81.8 rush yds/gm) faces Chiefs' #11 run defense (104.8 rush yds allowed/gm). Up front in pass protection, Chiefs' #24 pass rush (2.00 sacks/gm) meets Bengals' #7 protection (5.5% sack rate allowed).",
+        "Third-Down & Red-Zone Execution: On 3rd down, CIN converts at #2 (47.5%) vs. KC #15 allowed (38.6%), while KC converts at #9 (41.6%) vs. CIN #25 allowed (43.3%). In the red zone, CIN scores TDs at #5 (68.9%) vs. KC #1 allowed (36.7%), and KC sits at #13 (60.0%) vs. CIN #2 allowed (37.2%).",
+        "Turnovers, Special Teams & Venue: Hidden-yardage levers center on turnover differential (CIN +2, #15 vs. KC +6, #5); field-goal accuracy (CIN 94.7%, #2 vs. KC 66.7%, #32); penalty yards/gm (CIN 60.0 yds, #27 vs. KC 59.3 yds, #23) in this home game at Paycor Stadium."
+      ],
+      "source": "deterministic-stats-baseline",
+      "isDeterministicFallback": true
     },
     "keyMatchupsMatrix": [
       {

@@ -1592,9 +1592,12 @@ export function hydrateLiveBootSnapshotOnBoot(appData, nowMs = Date.now()) {
           week: targetWk,
           oppAbbr: nextOppAbbr,
           oppName: um.oppName,
+          sfRecord: um.sfRecord || appData.meta?.teamRecord || '',
           oppRecord: um.oppRecord,
           oppCoachName: nextUnfinished?.opponent?.coach || '',
-          homeAway: um.homeAway || 'home'
+          homeAway: um.homeAway || 'home',
+          teamStats: appData.scheduleMatchup?.teamStats || null,
+          betting: um.betting || null
         });
         um.keyMatchupsMatrix = [];
         if (um.franchiseHistory) {
@@ -11473,9 +11476,12 @@ export async function hydrateLiveEspnOverlay(
             week: nextWk,
             oppAbbr,
             oppName: um.oppName || nextGame.opponent?.name || oppAbbr,
+            sfRecord: um.sfRecord || appData.meta?.teamRecord || '',
             oppRecord: um.oppRecord,
             oppCoachName: nextGame.opponent?.coach || '',
-            homeAway: nextGame.homeAway || um.homeAway || 'home'
+            homeAway: nextGame.homeAway || um.homeAway || 'home',
+            teamStats: appData.scheduleMatchup?.teamStats || null,
+            betting: um.betting || null
           });
           um.keyMatchupsMatrix = [];
           if (um.franchiseHistory && !isTbdOpponent) {

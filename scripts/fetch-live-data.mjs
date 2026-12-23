@@ -31,6 +31,7 @@ import {
   ALL_NFL_TEAMS,
   NFL_DIVISIONS,
   buildDeterministicCoachingMatchup,
+  formatPossessive,
   getTeamByAbbr,
   hasCrossTeam49ersLeak,
   normalizeAnyTeamAbbr,
@@ -1232,7 +1233,11 @@ function buildTeamKeyMatchupsMatrix({
   const oppShort = String(oppName || 'Opponent').split(/\s+/).pop() || cleanOpp || 'Opponent';
   if (!cleanOpp || cleanOpp === 'TBD' || cleanOpp === 'BYE') return [];
 
-  const allMetrics = (teamStats?.units || []).flatMap(u => [...(u.coreRows || []), ...(u.extraRows || [])]);
+  const allMetrics = (teamStats?.units || []).flatMap(u => [
+    ...(u.coreRows || []),
+    ...(u.extraRows || []),
+    ...(u.expandedGroups || []).flatMap(g => g.rows || [])
+  ]);
   const getMetricFor = (abbr, labelRe, fallbackDisp = '—') => {
     const m = allMetrics.find(x => labelRe.test(String(x?.label || x?.key || '')));
     const hit = (m?.leaderboard || []).find(e => String(e?.team || '').toUpperCase() === abbr);
@@ -1328,51 +1333,56 @@ function buildTeamKeyMatchupsMatrix({
 
   const joinP = arr => arr.map(p => p.name).join(', ').replace(/, ([^,]+)$/, ' & $1') || `${team.nickname} Unit`;
 
+  const oppNamePoss = formatPossessive(oppName);
+  const oppShortPoss = formatPossessive(oppShort);
+  const ourNickPoss = formatPossessive(team.nickname);
+  const ourCityPoss = formatPossessive(team.city);
+
   return [
     {
-      phaseTag: 'Middle-Field Passing Spine',
+      phaseTag: 'Passing Attack vs. Coverage',
       unitMatchup: `${joinP(c1Players)} vs. ${oppCb} & ${oppLb}`,
       advantage: passOffAdv,
       sfPlayers: c1Players.map(p => p.name),
       statComparison: `${ourLabel}: #${ourPassOff.rank} Pass Off (${ourPassOff.disp}) · #${ourOffEpa.rank} Off. Scoring (${ourOffEpa.disp}) | ${cleanOpp}: #${oppPassDef.rank} Pass Def (${oppPassDef.disp})`,
-      tacticalDetail: `${joinP(c1Players)} attack the intermediate seams and middle-of-the-field leverage windows against ${oppName}'s #${oppPassDef.rank} pass defense (${oppPassDef.disp}). Winning early-down timing throws keeps ${team.city}'s offense ahead of the chains and punishes disguised single-high rotations.`,
-      filmTell: `Watch ${fmtStar(c1Players[0]) || team.nickname} scanning ${oppShort}'s deep safeties at the snap—when ${oppLb} widens to take away the crossers, the intermediate seam opens immediately for ${fmtStar(c1Players[1] || c1Players[0])}.`
+      tacticalDetail: `${joinP(c1Players)} (#${ourPassOff.rank} passing offense, ${ourPassOff.disp}) face ${oppNamePoss} #${oppPassDef.rank} pass defense (${oppPassDef.disp}). Early-down passing efficiency and intermediate separation determine whether ${team.city} stays ahead of the chains.`,
+      filmTell: `Watch how ${oppShortPoss} linebackers and safeties handle intermediate passing windows against ${fmtStar(c1Players[1] || c1Players[0])} on early downs.`
     },
     {
-      phaseTag: 'Front-Four Pass-Rush Stress',
+      phaseTag: 'Pass Rush vs. Protection',
       unitMatchup: `${joinP(c2Players)} vs. ${oppQb} & ${oppOl}`,
       advantage: rushVsOlAdv,
       sfPlayers: c2Players.map(p => p.name),
       statComparison: `${ourLabel}: #${ourDefSacks.rank} Def Sacks (${ourDefSacks.disp}) | ${cleanOpp}: #${oppSackAllow.rank} Pass Protection (${oppSackAllow.disp})`,
-      tacticalDetail: `${joinP(c2Players)} lead ${team.city}'s #${ourDefSacks.rank} NFL pass rush (${ourDefSacks.disp}) against ${oppName}'s #${oppSackAllow.rank} pass-protection unit (${oppSackAllow.disp}). Collapsing the interior pocket without sending extra blitzers lets ${team.nickname} keep seven defenders in coverage.`,
-      filmTell: `On 3rd-and-6+, watch whether ${fmtStar(c2Players[0]) || `${team.nickname} edge rushers`} draw chip help from ${oppShort}'s tight ends or backs—creating 1-on-1 rush lanes inside for ${fmtStar(c2Players[1] || c2Players[0])}.`
+      tacticalDetail: `${joinP(c2Players)} lead ${ourCityPoss} #${ourDefSacks.rank} NFL pass rush (${ourDefSacks.disp}) against ${oppNamePoss} #${oppSackAllow.rank} pass-protection unit (${oppSackAllow.disp}). Generating quick pressure on obvious passing downs dictates pocket comfort and coverage leverage.`,
+      filmTell: `On 3rd-and-6+, watch whether ${fmtStar(c2Players[0]) || `${team.nickname} edge rushers`} draw chip help from ${oppShortPoss} tight ends or backs—creating 1-on-1 rush lanes for ${fmtStar(c2Players[1] || c2Players[0])}.`
     },
     {
-      phaseTag: 'Perimeter Coverage & Explosive Prevention',
+      phaseTag: 'Secondary vs. Passing Game',
       unitMatchup: `${joinP(c3Players)} vs. ${oppWr} & ${oppQb}`,
       advantage: covVsPassAdv,
       sfPlayers: c3Players.map(p => p.name),
       statComparison: `${ourLabel}: #${ourPassDef.rank} Pass Def (${ourPassDef.disp}) | ${cleanOpp}: #${oppPassOff.rank} Pass Off (${oppPassOff.disp})`,
-      tacticalDetail: `${joinP(c3Players)} anchor ${team.city}'s #${ourPassDef.rank} pass defense (${ourPassDef.disp}) against ${oppWr} and ${oppName}'s #${oppPassOff.rank} passing attack (${oppPassOff.disp}). Limiting explosive 20+ yard chunk plays forces ${oppShort} into sustained red-zone drives.`,
-      filmTell: `Track ${fmtStar(c3Players[0]) || `${team.nickname} boundary corners`} at the top of routes against ${oppWr}: press-bail alignment with safety help over the top takes away ${oppQb}'s preferred isolation shots.`
+      tacticalDetail: `${joinP(c3Players)} anchor ${ourCityPoss} #${ourPassDef.rank} pass defense (${ourPassDef.disp}) against ${oppWr} and ${oppNamePoss} #${oppPassOff.rank} passing attack (${oppPassOff.disp}). Limiting explosive 20+ yard completions forces ${oppShort} into longer, sustained scoring drives.`,
+      filmTell: `Track ${fmtStar(c3Players[0]) || `${team.nickname} boundary corners`} at the top of routes against ${oppWr} and how quickly ${team.nickname} safeties cap vertical shots.`
     },
     {
-      phaseTag: 'Early-Down Ground Game & Run Fits',
+      phaseTag: 'Ground Game vs. Run Defense',
       unitMatchup: `${joinP(c4Players)} vs. ${oppShort} Front Seven & ${oppLb}`,
       advantage: runVsDefAdv,
       sfPlayers: c4Players.map(p => p.name),
       statComparison: `${ourLabel}: #${ourRushOff.rank} Rush Off (${ourRushOff.disp}) | ${cleanOpp}: #${oppRushDef.rank} Rush Def (${oppRushDef.disp})`,
-      tacticalDetail: `${joinP(c4Players)} test ${oppName}'s #${oppRushDef.rank} run defense (${oppRushDef.disp}) with horizontal stretch and interior cutback lanes. Generating 4.5+ yards on first down unlocks play-action explosives and neutralizes ${oppShort}'s pass-rush packages.`,
-      filmTell: `Watch whether ${oppShort}'s linebackers over-pursue motion to the perimeter—opening decisive backside B-gap cutback lanes for ${fmtStar(c4Players[0]) || `${team.nickname}'s lead back`}.`
+      tacticalDetail: `${joinP(c4Players)} (#${ourRushOff.rank} rushing offense, ${ourRushOff.disp}) test ${oppNamePoss} #${oppRushDef.rank} run defense (${oppRushDef.disp}). Consistent early-down gains keep the full playbook open and avoid predictable long-yardage passing downs.`,
+      filmTell: `Watch first-down displacement at the line of scrimmage and whether ${oppShortPoss} front seven closes running lanes before ${fmtStar(c4Players[0]) || `${ourNickPoss} lead back`} reaches the second level.`
     },
     {
-      phaseTag: 'Pocket Protection & Edge Containment',
-      unitMatchup: `${joinP(c5Players)} vs. ${oppEdge} & ${oppShort} Simulated Pressures`,
+      phaseTag: 'Protection vs. Opponent Rush',
+      unitMatchup: `${joinP(c5Players)} vs. ${oppEdge} & ${oppShort} Front`,
       advantage: olVsRushAdv,
       sfPlayers: c5Players.map(p => p.name),
       statComparison: `${ourLabel}: #${ourSackAllow.rank} Pass Protection (${ourSackAllow.disp}) | ${cleanOpp}: #${oppDefSacks.rank} Def Sacks (${oppDefSacks.disp})`,
-      tacticalDetail: `${joinP(c5Players)} protect ${qb?.name || `${team.nickname}'s quarterback`} (#${ourSackAllow.rank} protection at ${ourSackAllow.disp}) against ${oppEdge} and ${oppName}'s #${oppDefSacks.rank} pass rush (${oppDefSacks.disp}). Passing off interior twists and simulated blitzes cleanly determines late-down conversion efficiency.`,
-      filmTell: `Watch ${fmtStar(c5Players[0]) || `${team.nickname}'s blindside tackle`} on obvious passing downs—if ${oppEdge} cannot win clean around the arc, ${oppShort} must dial up interior stunts that stress ${fmtStar(c5Players[1] || c5Players[0])}.`
+      tacticalDetail: `${joinP(c5Players)} protect ${qb?.name || `${ourNickPoss} quarterback`} (#${ourSackAllow.rank} protection at ${ourSackAllow.disp}) against ${oppEdge} and ${oppNamePoss} #${oppDefSacks.rank} pass rush (${oppDefSacks.disp}). Cleanly sorting interior games and late-down pressure determines drive sustainability.`,
+      filmTell: `Watch ${fmtStar(c5Players[0]) || `${ourNickPoss} blindside tackle`} on obvious passing downs—if ${oppEdge} cannot win clean off the edge, look for stunts and extra-rusher looks testing ${fmtStar(c5Players[1] || c5Players[0])}.`
     }
   ];
 }
@@ -5325,7 +5335,9 @@ async function buildTeamBundle(team, leagueCtx, { geminiApiKey = '', overflowApi
       oppAbbr: nextUnplayed?.opponent?.abbr || '',
       oppName: nextUnplayed?.opponent?.name || 'Opponent',
       oppRecord: nextUnplayed?.opponent?.record || '',
-      homeAway: nextUnplayed?.homeAway || 'home'
+      homeAway: nextUnplayed?.homeAway || 'home',
+      teamStats,
+      betting: { spread: spreadDispNext, overUnder: ouNext ?? 'TBD' }
     }),
     keyMatchupsMatrix: buildTeamKeyMatchupsMatrix({
       team,

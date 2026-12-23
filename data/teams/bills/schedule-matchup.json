@@ -27624,13 +27624,15 @@
     },
     "coachingMatchup": {
       "headline": "Joe Brady & DC Jim Leonhard vs. HC Matt LaFleur, OC Adam Stenavich & DC Jonathan Gannon (Road Test)",
-      "summary": "Week 14 two-sided coordinator chess match pitting Buffalo Bills's staff (Joe Brady, OC Pete Carmichael Jr., DC Jim Leonhard) against Green Bay Packers (7-5)—testing both Buffalo's offensive efficiency and its defensive pass-rush and coverage discipline.",
+      "summary": "Week 14 matchup pairing Buffalo Bills' staff (Joe Brady, OC Pete Carmichael Jr., DC Jim Leonhard) against Green Bay Packers (HC Matt LaFleur, OC Adam Stenavich & DC Jonathan Gannon) (line: BUF -2.5, O/U 49.5). BUF (10-2) enters ranked #3 in scoring (29.2 PPG) and #8 in points allowed (20.3), while GB (7-5) ranks #17 in scoring (22.7 PPG) and #15 in points allowed (22.3).",
       "bullets": [
-        "Pass-Game Efficiency & Coverage Shell Delta: Joe Brady and OC Pete Carmichael Jr. pair condensed splits with pre-snap jet motion and orbit motion to stress Green Bay Packers's single-high vs. two-high rotations—widening curl/flat defenders to attack the honey-hole between hook/curl linebackers and deep safeties on play-action choice/dagger concepts.",
-        "Trench Run-Fit & Two-Way Leverage: Against Green Bay Packers's pin-and-pull, counter, and duo runs targeting the A- and B-gaps, DC Jim Leonhard balances four-man pressure with disguised Quarters and Cover 6 split-safety rotations on early downs and in the red zone.",
-        "Money-Down & Red-Zone Execution: Third-down conversion discipline and red-zone touchdown rate govern whether Buffalo sustains multi-play scoring drives or yields momentum to Green Bay Packers's pass rush and coverage disguises.",
-        "Tempo, Turnovers & Venue Leverage: Road Test situational play-calling, penalty margin, and turnover differential provide the clearest late-game swing factors for both coaching staffs."
-      ]
+        "Pass-Game Efficiency & Coverage Shell Delta: Matt LaFleur and OC Adam Stenavich bring the #7 Pass EPA/gm (+4.57, 6.98 YPA) against DC Jim Leonhard and Bills' #9 pass defense (-0.97 Pass EPA allowed/gm, #3 CPOE allowed at -4.76%)—a closely matched tilt. On the other side, Joe Brady and OC Pete Carmichael Jr. counter with the #10 Pass EPA/gm (+3.63, 7.13 YPA) against DC Jonathan Gannon and Packers' #10 pass defense (-0.95 Pass EPA allowed/gm, #10 CPOE allowed at -1.48%)—a closely matched tilt.",
+        "Run-Game Leverage & Trench Fit: BUF (#2 at 147.6 rush yds/gm) faces Packers' #29 run defense (133.1 rush yds allowed/gm), while GB (#32 at 67.9 rush yds/gm) tests Bills' #9 run defense (96.2 rush yds allowed/gm). Up front in pass protection, Packers' #7 pass rush (2.83 sacks/gm) meets Bills' #12 protection (6.1% sack rate allowed).",
+        "Third-Down & Red-Zone Execution: On 3rd down, BUF converts at #4 (43.9%) vs. GB #27 allowed (44.0%), while GB converts at #28 (35.1%) vs. BUF #6 allowed (33.1%). In the red zone, BUF scores TDs at #11 (61.7%) vs. GB #22 allowed (62.5%), and GB sits at #21 (53.7%) vs. BUF #9 allowed (52.5%).",
+        "Turnovers, Special Teams & Venue: Hidden-yardage levers center on turnover differential (BUF -4, #23 vs. GB +5, #8); field-goal accuracy (BUF 96.4%, #1 vs. GB 77.8%, #25); penalty yards/gm (BUF 62.3 yds, #28 vs. GB 64.5 yds, #30) in this road matchup."
+      ],
+      "source": "deterministic-stats-baseline",
+      "isDeterministicFallback": true
     },
     "keyMatchupsMatrix": [
       {

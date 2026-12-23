@@ -27638,13 +27638,15 @@
     },
     "coachingMatchup": {
       "headline": "Mike Macdonald & DC Aden Durde vs. HC John Harbaugh, OC Matt Nagy & DC Dennard Wilson (Lumen Field)",
-      "summary": "Week 14 two-sided coordinator chess match pitting Seattle Seahawks's staff (Mike Macdonald, OC Brian Fleury, DC Aden Durde) against New York Giants (7-4-1)—testing both Seattle's offensive efficiency and its defensive pass-rush and coverage discipline.",
+      "summary": "Week 14 matchup pairing Seattle Seahawks' staff (Mike Macdonald, OC Brian Fleury, DC Aden Durde) against New York Giants (HC John Harbaugh, OC Matt Nagy & DC Dennard Wilson) (line: SEA -7, O/U 40.5). SEA (7-5) enters ranked #16 in scoring (23.0 PPG) and #3 in points allowed (17.1), while NYG (7-4-1) ranks #13 in scoring (23.6 PPG) and #18 in points allowed (23.1).",
       "bullets": [
-        "Pass-Game Efficiency & Coverage Shell Delta: Mike Macdonald and OC Brian Fleury pair condensed splits with pre-snap jet motion and orbit motion to stress New York Giants's single-high vs. two-high rotations—widening curl/flat defenders to attack the honey-hole between hook/curl linebackers and deep safeties on play-action choice/dagger concepts.",
-        "Trench Run-Fit & Two-Way Leverage: Against New York Giants's pin-and-pull, counter, and duo runs targeting the A- and B-gaps, DC Aden Durde balances four-man pressure with disguised Quarters and Cover 6 split-safety rotations on early downs and in the red zone.",
-        "Money-Down & Red-Zone Execution: Third-down conversion discipline and red-zone touchdown rate govern whether Seattle sustains multi-play scoring drives or yields momentum to New York Giants's pass rush and coverage disguises.",
-        "Tempo, Turnovers & Venue Leverage: Lumen Field situational play-calling, penalty margin, and turnover differential provide the clearest late-game swing factors for both coaching staffs."
-      ]
+        "Pass-Game Efficiency & Coverage Shell Delta: John Harbaugh and OC Matt Nagy bring the #17 Pass EPA/gm (+1.62, 6.20 YPA) against DC Aden Durde and Seahawks' #2 pass defense (-2.94 Pass EPA allowed/gm, #6 CPOE allowed at -2.49%)—a clear statistical edge for SEA. On the other side, Mike Macdonald and OC Brian Fleury counter with the #16 Pass EPA/gm (+1.66, 6.49 YPA) against DC Dennard Wilson and Giants' #14 pass defense (+0.41 Pass EPA allowed/gm, #13 CPOE allowed at -1.17%)—a closely matched tilt.",
+        "Run-Game Leverage & Trench Fit: NYG (#21 at 107.3 rush yds/gm) tests Seahawks' #3 run defense (87.0 rush yds allowed/gm), while SEA (#10 at 122.2 rush yds/gm) faces Giants' #22 run defense (124.8 rush yds allowed/gm). Up front in pass protection, Seahawks' #14 pass rush (2.50 sacks/gm) meets Giants' #24 protection (7.9% sack rate allowed).",
+        "Third-Down & Red-Zone Execution: On 3rd down, SEA converts at #13 (40.0%) vs. NYG #16 allowed (39.5%), while NYG converts at #17 (38.5%) vs. SEA #8 allowed (33.9%). In the red zone, SEA scores TDs at #23 (52.5%) vs. NYG #23 allowed (64.7%), and NYG sits at #9 (63.9%) vs. SEA #21 allowed (62.1%).",
+        "Turnovers, Special Teams & Venue: Hidden-yardage levers center on turnover differential (SEA -1, #19 vs. NYG -2, #22); field-goal accuracy (SEA 87.0%, #16 vs. NYG 76.7%, #26); penalty yards/gm (SEA 57.7 yds, #19 vs. NYG 62.3 yds, #29) in this home game at Lumen Field."
+      ],
+      "source": "deterministic-stats-baseline",
+      "isDeterministicFallback": true
     },
     "keyMatchupsMatrix": [
       {

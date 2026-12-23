@@ -27622,13 +27622,15 @@
     },
     "coachingMatchup": {
       "headline": "Jesse Minter & DC Anthony Weaver vs. HC/DC Todd Bowles & OC Zac Robinson (M&T Bank Stadium)",
-      "summary": "Week 14 two-sided coordinator chess match pitting Baltimore Ravens's staff (Jesse Minter, OC Declan Doyle, DC Anthony Weaver) against Tampa Bay Buccaneers (4-8)—testing both Baltimore's offensive efficiency and its defensive pass-rush and coverage discipline.",
+      "summary": "Week 14 matchup pairing Baltimore Ravens' staff (Jesse Minter, OC Declan Doyle, DC Anthony Weaver) against Tampa Bay Buccaneers (HC/DC Todd Bowles & OC Zac Robinson) (line: BAL -2.5, O/U 43.5). BAL (4-8) enters ranked #18 in scoring (22.1 PPG) and #26 in points allowed (26.7), while TB (4-8) ranks #20 in scoring (21.9 PPG) and #14 in points allowed (21.6).",
       "bullets": [
-        "Pass-Game Efficiency & Coverage Shell Delta: Jesse Minter and OC Declan Doyle pair condensed splits with pre-snap jet motion and orbit motion to stress Tampa Bay Buccaneers's single-high vs. two-high rotations—widening curl/flat defenders to attack the honey-hole between hook/curl linebackers and deep safeties on play-action choice/dagger concepts.",
-        "Trench Run-Fit & Two-Way Leverage: Against Tampa Bay Buccaneers's pin-and-pull, counter, and duo runs targeting the A- and B-gaps, DC Anthony Weaver balances four-man pressure with disguised Quarters and Cover 6 split-safety rotations on early downs and in the red zone.",
-        "Money-Down & Red-Zone Execution: Third-down conversion discipline and red-zone touchdown rate govern whether Baltimore sustains multi-play scoring drives or yields momentum to Tampa Bay Buccaneers's pass rush and coverage disguises.",
-        "Tempo, Turnovers & Venue Leverage: M&T Bank Stadium situational play-calling, penalty margin, and turnover differential provide the clearest late-game swing factors for both coaching staffs."
-      ]
+        "Pass-Game Efficiency & Coverage Shell Delta: Jesse Minter and OC Declan Doyle bring the #18 Pass EPA/gm (+1.50, 6.57 YPA) against HC/DC Todd Bowles and Buccaneers' #5 pass defense (-2.75 Pass EPA allowed/gm, #15 CPOE allowed at -0.86%)—a clear statistical edge for TB. On the other side, Todd Bowles and OC Zac Robinson counter with the #28 Pass EPA/gm (-3.74, 5.05 YPA) against DC Anthony Weaver and Ravens' #25 pass defense (+3.67 Pass EPA allowed/gm, #25 CPOE allowed at +2.45%)—a bottom-tier matchup where execution decides drives.",
+        "Run-Game Leverage & Trench Fit: TB (#1 at 154.6 rush yds/gm) tests Ravens' #12 run defense (106.8 rush yds allowed/gm), while BAL (#8 at 128.4 rush yds/gm) faces Buccaneers' #4 run defense (90.2 rush yds allowed/gm). Up front in pass protection, Ravens' #13 pass rush (2.50 sacks/gm) meets Buccaneers' #29 protection (9.6% sack rate allowed).",
+        "Third-Down & Red-Zone Execution: On 3rd down, BAL converts at #20 (36.6%) vs. TB #12 allowed (37.7%), while TB converts at #12 (40.8%) vs. BAL #11 allowed (37.7%). In the red zone, BAL scores TDs at #19 (55.3%) vs. TB #12 allowed (54.3%), and TB sits at #24 (52.5%) vs. BAL #18 allowed (59.1%).",
+        "Turnovers, Special Teams & Venue: Hidden-yardage levers center on turnover differential (BAL -7, #27 vs. TB +6, #6); field-goal accuracy (BAL 80.0%, #22 vs. TB 92.3%, #8); penalty yards/gm (BAL 55.0 yds, #13 vs. TB 48.9 yds, #9) in this home game at M&T Bank Stadium."
+      ],
+      "source": "deterministic-stats-baseline",
+      "isDeterministicFallback": true
     },
     "keyMatchupsMatrix": [
       {

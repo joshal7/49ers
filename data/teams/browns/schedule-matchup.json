@@ -27761,13 +27761,15 @@
     },
     "coachingMatchup": {
       "headline": "Todd Monken & DC Mike Rutenberg vs. HC Kevin Stefanski, OC Tommy Rees & DC Jeff Ulbrich (Huntington Bank Field)",
-      "summary": "Week 14 two-sided coordinator chess match pitting Cleveland Browns's staff (Todd Monken, OC Travis Switzer, DC Mike Rutenberg) against Atlanta Falcons (3-9)—testing both Cleveland's offensive efficiency and its defensive pass-rush and coverage discipline.",
+      "summary": "Week 14 matchup pairing Cleveland Browns' staff (Todd Monken, OC Travis Switzer, DC Mike Rutenberg) against Atlanta Falcons (HC Kevin Stefanski, OC Tommy Rees & DC Jeff Ulbrich) (line: CLE -4.5, O/U 36.5). CLE (7-5) enters ranked #29 in scoring (19.0 PPG) and #9 in points allowed (20.5), while ATL (3-9) ranks #30 in scoring (18.9 PPG) and #21 in points allowed (25.5).",
       "bullets": [
-        "Pass-Game Efficiency & Coverage Shell Delta: Todd Monken and OC Travis Switzer pair condensed splits with pre-snap jet motion and orbit motion to stress Atlanta Falcons's single-high vs. two-high rotations—widening curl/flat defenders to attack the honey-hole between hook/curl linebackers and deep safeties on play-action choice/dagger concepts.",
-        "Trench Run-Fit & Two-Way Leverage: Against Atlanta Falcons's pin-and-pull, counter, and duo runs targeting the A- and B-gaps, DC Mike Rutenberg balances four-man pressure with disguised Quarters and Cover 6 split-safety rotations on early downs and in the red zone.",
-        "Money-Down & Red-Zone Execution: Third-down conversion discipline and red-zone touchdown rate govern whether Cleveland sustains multi-play scoring drives or yields momentum to Atlanta Falcons's pass rush and coverage disguises.",
-        "Tempo, Turnovers & Venue Leverage: Huntington Bank Field situational play-calling, penalty margin, and turnover differential provide the clearest late-game swing factors for both coaching staffs."
-      ]
+        "Pass-Game Efficiency & Coverage Shell Delta: Kevin Stefanski and OC Tommy Rees bring the #31 Pass EPA/gm (-5.43, 6.11 YPA) against DC Mike Rutenberg and Browns' #11 pass defense (-0.56 Pass EPA allowed/gm, #9 CPOE allowed at -1.65%)—a clear statistical edge for CLE. On the other side, Todd Monken and OC Travis Switzer counter with the #19 Pass EPA/gm (+0.58, 6.10 YPA) against DC Jeff Ulbrich and Falcons' #26 pass defense (+3.82 Pass EPA allowed/gm, #27 CPOE allowed at +2.69%)—a modest edge for CLE.",
+        "Run-Game Leverage & Trench Fit: ATL (#7 at 130.1 rush yds/gm) tests Browns' #18 run defense (116.4 rush yds allowed/gm), while CLE (#26 at 101.8 rush yds/gm) faces Falcons' #17 run defense (115.7 rush yds allowed/gm). Up front in pass protection, Falcons' #22 pass rush (2.00 sacks/gm) meets Browns' #31 protection (11.0% sack rate allowed).",
+        "Third-Down & Red-Zone Execution: On 3rd down, CLE converts at #25 (35.6%) vs. ATL #13 allowed (38.3%), while ATL converts at #32 (32.7%) vs. CLE #9 allowed (36.1%). In the red zone, CLE scores TDs at #30 (42.9%) vs. ATL #26 allowed (65.9%), and ATL sits at #16 (57.1%) vs. CLE #7 allowed (51.4%).",
+        "Turnovers, Special Teams & Venue: Hidden-yardage levers center on turnover differential (CLE +1, #16 vs. ATL -15, #32); field-goal accuracy (CLE 89.3%, #11 vs. ATL 76.2%, #27); penalty yards/gm (CLE 57.5 yds, #18 vs. ATL 58.1 yds, #20) in this home game at Huntington Bank Field."
+      ],
+      "source": "deterministic-stats-baseline",
+      "isDeterministicFallback": true
     },
     "keyMatchupsMatrix": [
       {

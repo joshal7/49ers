@@ -1745,7 +1745,9 @@ function renderUpcomingMatchup(appData, matchupStatsUnit = 'offense', userPrefs 
 
     ${(() => {
       const seenCoachJargon = new Set();
-      const aiDatePt = um.aiMatchupMeta?.datePt || '';
+      const aiDatePt = um.aiMatchupMeta?.generatedDatePt || um.aiMatchupMeta?.datePt || '';
+      const aiSlot = um.aiMatchupMeta?.slot ? ` · ${um.aiMatchupMeta.slot}` : '';
+      const isBaselineCoaching = Boolean(!aiDatePt && um.coachingMatchup?.isDeterministicFallback);
       return `
         <section class="card" id="coachingMatchupSection" data-coaching-matchup-card>
           <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;flex-wrap:wrap;margin-bottom:6px">
@@ -1753,7 +1755,13 @@ function renderUpcomingMatchup(appData, matchupStatsUnit = 'offense', userPrefs 
               <div class="card-eyebrow">Coaching Matchup</div>
               <h3 class="card-title">${escJargon(um.coachingMatchup?.headline, { maxTerms: 12, maxPlayers: 0, seenKeys: seenCoachJargon })}</h3>
             </div>
-            ${aiDatePt ? `<span class="badge badge-gold mono" data-daily-ai-matchup-badge title="Refreshed daily (${esc(aiDatePt)})">Daily AI Brief</span>` : ''}
+            ${
+              aiDatePt
+                ? `<span class="badge badge-gold mono" data-daily-ai-matchup-badge title="Refreshed daily (${esc(aiDatePt)}${esc(aiSlot)})">Daily AI Brief</span>`
+                : isBaselineCoaching
+                  ? `<span class="badge mono" data-matchup-baseline-badge title="Verified unit-rank baseline — upgrades automatically when the Daily AI Brief syncs">Stats Preview</span>`
+                  : ''
+            }
           </div>
           <p class="coaching-thesis-copy">${escJargon(um.coachingMatchup?.summary, { maxTerms: 20, maxPlayers: 0, seenKeys: seenCoachJargon })}</p>
           <ul class="brief-bullets coaching-bullets">

@@ -2534,36 +2534,239 @@ export function buildAuthoritativeOpponentStaffTitle(oppAbbr = '', oppName = 'Op
     .replace(/, ([^,]+)$/, ' & $1');
 }
 
+export function formatPossessive(name = '') {
+  const clean = String(name || '').trim();
+  if (!clean) return '';
+  return /s$/i.test(clean) ? `${clean}'` : `${clean}'s`;
+}
+
+function lookupMatchupStatPair(teamStats, keys, ourAbbr, oppAbbr) {
+  if (!teamStats || !Array.isArray(teamStats.units)) return null;
+  const keyList = Array.isArray(keys) ? keys : [keys];
+  for (const k of keyList) {
+    for (const u of teamStats.units) {
+      const rows = [
+        ...(Array.isArray(u?.coreRows) ? u.coreRows : []),
+        ...(Array.isArray(u?.expandedGroups) ? u.expandedGroups.flatMap(g => (Array.isArray(g?.rows) ? g.rows : [])) : [])
+      ];
+      const row = rows.find(r => r && r.key === k && Array.isArray(r.leaderboard) && r.leaderboard.length > 0);
+      if (!row) continue;
+      const us = row.leaderboard.find(e => String(e?.team || '').toUpperCase() === ourAbbr);
+      const op = row.leaderboard.find(e => String(e?.team || '').toUpperCase() === oppAbbr);
+      if (us && op && Number.isFinite(Number(us.rank)) && Number.isFinite(Number(op.rank))) {
+        return {
+          key: k,
+          label: row.label || k,
+          us: { rank: Number(us.rank), disp: String(us.disp ?? us.val ?? '') },
+          op: { rank: Number(op.rank), disp: String(op.disp ?? op.val ?? '') }
+        };
+      }
+    }
+  }
+  return null;
+}
+
+function describeRankEdgePhrase(offRank, defRank, offName, defName) {
+  if (offRank <= 8 && defRank <= 8) return `a strength-on-strength clash`;
+  if (offRank >= 24 && defRank >= 24) return `a bottom-tier matchup where execution decides drives`;
+  const diff = defRank - offRank;
+  if (diff >= 10) return `a clear statistical edge for ${offName}`;
+  if (diff >= 5) return `a modest edge for ${offName}`;
+  if (diff <= -10) return `a clear statistical edge for ${defName}`;
+  if (diff <= -5) return `a modest edge for ${defName}`;
+  return `a closely matched tilt`;
+}
+
 export function buildDeterministicCoachingMatchup({
   team = null,
   metaCoaches = null,
   week = '',
   oppAbbr = '',
   oppName = 'Opponent',
+  sfRecord = '',
   oppRecord = '',
   oppCoachName = '',
-  homeAway = 'home'
+  homeAway = 'home',
+  teamStats = null,
+  betting = null
 } = {}) {
   const activeTeam = resolveTeamConfig(team || getActiveTeamConfig());
   const coaches = getTeamCoaches(activeTeam, metaCoaches);
-  const oppStaffTitle = buildAuthoritativeOpponentStaffTitle(oppAbbr, oppName, oppCoachName);
+  const cleanOpp = String(oppAbbr || '').toUpperCase().trim();
+  const oppStaffTitle = buildAuthoritativeOpponentStaffTitle(cleanOpp, oppName, oppCoachName);
   const venueTag = homeAway === 'home' ? activeTeam.stadium : 'Road Test';
+  const ourRecTag = sfRecord && sfRecord !== '—' ? ` (${sfRecord})` : '';
   const oppRecTag = oppRecord && oppRecord !== '—' ? ` (${oppRecord})` : '';
+  const oppShort = String(oppName || cleanOpp || 'Opponent').split(/\s+/).pop() || cleanOpp || 'Opponent';
 
   const sameHcDc = coaches.hc && coaches.dc && coaches.hc.toLowerCase() === coaches.dc.toLowerCase();
   const ourLead = sameHcDc ? `HC/DC ${coaches.hc}` : `${coaches.hc} & DC ${coaches.dc}`;
   const ocLabel = coaches.oc && coaches.oc !== coaches.hc ? `OC ${coaches.oc}` : coaches.hc;
   const staffSummaryList = sameHcDc ? `HC/DC ${coaches.hc}, ${ocLabel}` : `${coaches.hc}, ${ocLabel}, DC ${coaches.dc}`;
   const dcLabel = sameHcDc ? `HC/DC ${coaches.hc}` : `DC ${coaches.dc}`;
+  const ourOffStaff = coaches.oc && coaches.oc !== coaches.hc ? `${coaches.hc} and ${ocLabel}` : coaches.hc;
+
+  const oppSeed = cleanOpp && cleanOpp !== 'TBD' && cleanOpp !== 'BYE' ? NFL_COACHES_SEED[cleanOpp] || null : null;
+  const oppDcLabel = oppSeed?.dc
+    ? oppSeed.hc && oppSeed.dc.toLowerCase() === oppSeed.hc.toLowerCase()
+      ? `HC/DC ${oppSeed.dc}`
+      : `DC ${oppSeed.dc}`
+    : `${formatPossessive(oppShort)} defense`;
+  const oppOffLabel = oppSeed?.hc
+    ? oppSeed.oc && oppSeed.oc.toLowerCase() !== oppSeed.hc.toLowerCase()
+      ? `${oppSeed.hc} and OC ${oppSeed.oc}`
+      : oppSeed.hc
+    : `${formatPossessive(oppShort)} offense`;
+
+  const headline = `${ourLead} vs. ${oppStaffTitle} (${venueTag})`;
+  const spreadClean = String(betting?.spread || '').trim();
+  const ouClean = betting?.overUnder != null && String(betting.overUnder).trim() !== 'TBD' ? String(betting.overUnder).trim() : '';
+  const lineClause =
+    spreadClean && spreadClean !== 'TBD'
+      ? ` (line: ${spreadClean}${ouClean ? `, O/U ${ouClean}` : ''})`
+      : '';
+
+  const ppg = cleanOpp ? lookupMatchupStatPair(teamStats, 'off_pts_game', activeTeam.abbr, cleanOpp) : null;
+  const ppgA = cleanOpp ? lookupMatchupStatPair(teamStats, 'def_pts_allowed_game', activeTeam.abbr, cleanOpp) : null;
+  const passOff = cleanOpp ? lookupMatchupStatPair(teamStats, ['passing_epa_game', 'off_pass_yds_game'], activeTeam.abbr, cleanOpp) : null;
+  const passDef = cleanOpp ? lookupMatchupStatPair(teamStats, ['def_pass_epa_allowed_game', 'def_pass_yds_allowed_game'], activeTeam.abbr, cleanOpp) : null;
+  const ypa = cleanOpp ? lookupMatchupStatPair(teamStats, 'yards_per_pass_att', activeTeam.abbr, cleanOpp) : null;
+  const cpoeA = cleanOpp ? lookupMatchupStatPair(teamStats, 'def_cpoe_allowed', activeTeam.abbr, cleanOpp) : null;
+  const rushOff = cleanOpp ? lookupMatchupStatPair(teamStats, ['rush_yds_game', 'rushing_epa_game'], activeTeam.abbr, cleanOpp) : null;
+  const rushDef = cleanOpp ? lookupMatchupStatPair(teamStats, ['def_rush_yds_allowed_game', 'def_rush_epa_allowed_game'], activeTeam.abbr, cleanOpp) : null;
+  const defSacks = cleanOpp ? lookupMatchupStatPair(teamStats, ['def_sacks_game', 'def_sack_rate'], activeTeam.abbr, cleanOpp) : null;
+  const sackAllow = cleanOpp ? lookupMatchupStatPair(teamStats, 'sack_rate_allowed', activeTeam.abbr, cleanOpp) : null;
+  const thirdOff = cleanOpp ? lookupMatchupStatPair(teamStats, 'off_third_down_pct', activeTeam.abbr, cleanOpp) : null;
+  const thirdDef = cleanOpp ? lookupMatchupStatPair(teamStats, 'def_third_down_pct_allowed', activeTeam.abbr, cleanOpp) : null;
+  const rzOff = cleanOpp ? lookupMatchupStatPair(teamStats, 'off_red_zone_td_pct', activeTeam.abbr, cleanOpp) : null;
+  const rzDef = cleanOpp ? lookupMatchupStatPair(teamStats, 'def_red_zone_td_pct_allowed', activeTeam.abbr, cleanOpp) : null;
+  const toDiff = cleanOpp ? lookupMatchupStatPair(teamStats, 'margin_turnover_diff', activeTeam.abbr, cleanOpp) : null;
+  const fgPct = cleanOpp ? lookupMatchupStatPair(teamStats, 'st_fg_pct', activeTeam.abbr, cleanOpp) : null;
+  const penYds = cleanOpp ? lookupMatchupStatPair(teamStats, 'margin_pen_yds_game', activeTeam.abbr, cleanOpp) : null;
+
+  const hasStats = Boolean(passOff && passDef && rushOff && rushDef);
+
+  if (hasStats) {
+    const stripYds = s => String(s || '').replace(/\s*yds$/i, '').trim();
+    const passUnitLabel = passOff.key === 'passing_epa_game' ? 'Pass EPA/gm' : 'passing yds/gm';
+    const passDefLabel = passDef.key === 'def_pass_epa_allowed_game' ? 'Pass EPA allowed/gm' : 'pass yds allowed/gm';
+    const rushUnitLabel = rushOff.key === 'rush_yds_game' ? 'rush yds/gm' : 'Rush EPA/gm';
+    const rushDefLabel = rushDef.key === 'def_rush_yds_allowed_game' ? 'rush yds allowed/gm' : 'Rush EPA allowed/gm';
+
+    const scoringSummary =
+      ppg && ppgA
+        ? ` ${activeTeam.abbr}${ourRecTag} enters ranked #${ppg.us.rank} in scoring (${ppg.us.disp} PPG) and #${ppgA.us.rank} in points allowed (${ppgA.us.disp}), while ${cleanOpp}${oppRecTag} ranks #${ppg.op.rank} in scoring (${ppg.op.disp} PPG) and #${ppgA.op.rank} in points allowed (${ppgA.op.disp}).`
+        : '';
+    const summary = `Week ${week} matchup pairing ${formatPossessive(activeTeam.fullName)} staff (${staffSummaryList}) against ${oppName}${!ppg || !ppgA ? oppRecTag : ''} (${oppStaffTitle})${lineClause}.${scoringSummary}`;
+
+    // Order the two passing sub-matchups so the higher-leverage clash (or better peak unit) leads — avoiding swapped-name clones.
+    const ourOffPassScore = Math.min(passOff.us.rank, passDef.op.rank) - Math.abs(passOff.us.rank - passDef.op.rank) * 0.25;
+    const oppOffPassScore = Math.min(passOff.op.rank, passDef.us.rank) - Math.abs(passOff.op.rank - passDef.us.rank) * 0.25;
+    const ourPassEdge = describeRankEdgePhrase(passOff.us.rank, passDef.op.rank, activeTeam.abbr, cleanOpp);
+    const oppPassEdge = describeRankEdgePhrase(passOff.op.rank, passDef.us.rank, cleanOpp, activeTeam.abbr);
+    const ourLeadsPass = ourOffPassScore <= oppOffPassScore;
+    const pickPassVerb = (offStaff, isLead) => {
+      const plural = /\band\b/i.test(offStaff);
+      if (isLead) return plural ? 'bring' : 'brings';
+      return plural ? 'counter with' : 'counters with';
+    };
+    const buildPassClause = (offStaff, offStat, offYpa, dcLbl, defShort, defStat, defCpoe, edgePhrase, verb) =>
+      `${offStaff} ${verb} the #${offStat.rank} ${passUnitLabel} (${stripYds(offStat.disp)}${offYpa ? `, ${stripYds(offYpa.disp)} YPA` : ''}) against ${dcLbl} and ${formatPossessive(defShort)} #${defStat.rank} pass defense (${stripYds(defStat.disp)} ${passDefLabel}${defCpoe ? `, #${defCpoe.rank} CPOE allowed at ${defCpoe.disp}` : ''})—${edgePhrase}`;
+    const ourPassClause = buildPassClause(
+      ourOffStaff,
+      passOff.us,
+      ypa?.us,
+      oppDcLabel,
+      oppShort,
+      passDef.op,
+      cpoeA?.op,
+      ourPassEdge,
+      pickPassVerb(ourOffStaff, ourLeadsPass)
+    );
+    const oppPassClause = buildPassClause(
+      oppOffLabel,
+      passOff.op,
+      ypa?.op,
+      dcLabel,
+      activeTeam.nickname,
+      passDef.us,
+      cpoeA?.us,
+      oppPassEdge,
+      pickPassVerb(oppOffLabel, !ourLeadsPass)
+    );
+    const passBullet = ourLeadsPass
+      ? `Pass-Game Efficiency & Coverage Shell Delta: ${ourPassClause}. On the other side, ${oppPassClause}.`
+      : `Pass-Game Efficiency & Coverage Shell Delta: ${oppPassClause}. On the other side, ${ourPassClause}.`;
+
+    // Order the two rushing sub-matchups by higher-leverage mismatch, plus sack-rate trench line.
+    const ourRunScore = Math.min(rushOff.us.rank, rushDef.op.rank) - Math.abs(rushOff.us.rank - rushDef.op.rank) * 0.25;
+    const oppRunScore = Math.min(rushOff.op.rank, rushDef.us.rank) - Math.abs(rushOff.op.rank - rushDef.us.rank) * 0.25;
+    const ourRunClause = `${activeTeam.abbr} (#${rushOff.us.rank} at ${stripYds(rushOff.us.disp)} ${rushUnitLabel}) faces ${formatPossessive(oppShort)} #${rushDef.op.rank} run defense (${stripYds(rushDef.op.disp)} ${rushDefLabel})`;
+    const oppRunClause = `${cleanOpp} (#${rushOff.op.rank} at ${stripYds(rushOff.op.disp)} ${rushUnitLabel}) tests ${formatPossessive(activeTeam.nickname)} #${rushDef.us.rank} run defense (${stripYds(rushDef.us.disp)} ${rushDefLabel})`;
+    const rushLead = ourRunScore <= oppRunScore ? `${ourRunClause}, while ${oppRunClause}` : `${oppRunClause}, while ${ourRunClause}`;
+    let trenchSuffix = '';
+    if (defSacks && sackAllow) {
+      const ourRushGap = Math.abs(defSacks.us.rank - sackAllow.op.rank);
+      const oppRushGap = Math.abs(defSacks.op.rank - sackAllow.us.rank);
+      const sackLabel = defSacks.key === 'def_sacks_game' ? 'sacks/gm' : 'sack rate';
+      trenchSuffix =
+        ourRushGap >= oppRushGap
+          ? ` Up front in pass protection, ${formatPossessive(activeTeam.nickname)} #${defSacks.us.rank} pass rush (${defSacks.us.disp} ${sackLabel}) meets ${formatPossessive(oppShort)} #${sackAllow.op.rank} protection (${sackAllow.op.disp} sack rate allowed).`
+          : ` Up front in pass protection, ${formatPossessive(oppShort)} #${defSacks.op.rank} pass rush (${defSacks.op.disp} ${sackLabel}) meets ${formatPossessive(activeTeam.nickname)} #${sackAllow.us.rank} protection (${sackAllow.us.disp} sack rate allowed).`;
+    }
+    const runBullet = `Run-Game Leverage & Trench Fit: ${rushLead}.${trenchSuffix}`;
+
+    const sitParts = [];
+    if (thirdOff && thirdDef) {
+      sitParts.push(
+        `On 3rd down, ${activeTeam.abbr} converts at #${thirdOff.us.rank} (${thirdOff.us.disp}) vs. ${cleanOpp} #${thirdDef.op.rank} allowed (${thirdDef.op.disp}), while ${cleanOpp} converts at #${thirdOff.op.rank} (${thirdOff.op.disp}) vs. ${activeTeam.abbr} #${thirdDef.us.rank} allowed (${thirdDef.us.disp}).`
+      );
+    }
+    if (rzOff && rzDef) {
+      sitParts.push(
+        `In the red zone, ${activeTeam.abbr} scores TDs at #${rzOff.us.rank} (${rzOff.us.disp}) vs. ${cleanOpp} #${rzDef.op.rank} allowed (${rzDef.op.disp}), and ${cleanOpp} sits at #${rzOff.op.rank} (${rzOff.op.disp}) vs. ${activeTeam.abbr} #${rzDef.us.rank} allowed (${rzDef.us.disp}).`
+      );
+    }
+    const sitBullet =
+      sitParts.length > 0
+        ? `Third-Down & Red-Zone Execution: ${sitParts.join(' ')}`
+        : `Third-Down & Red-Zone Execution: Late-down conversion efficiency and red-zone touchdown rate separate both staffs once live situational splits finish syncing.`;
+
+    const hiddenParts = [];
+    if (toDiff) {
+      hiddenParts.push(`turnover differential (${activeTeam.abbr} ${toDiff.us.disp}, #${toDiff.us.rank} vs. ${cleanOpp} ${toDiff.op.disp}, #${toDiff.op.rank})`);
+    }
+    if (fgPct) {
+      hiddenParts.push(`field-goal accuracy (${activeTeam.abbr} ${fgPct.us.disp}, #${fgPct.us.rank} vs. ${cleanOpp} ${fgPct.op.disp}, #${fgPct.op.rank})`);
+    }
+    if (penYds) {
+      hiddenParts.push(`penalty yards/gm (${activeTeam.abbr} ${penYds.us.disp}, #${penYds.us.rank} vs. ${cleanOpp} ${penYds.op.disp}, #${penYds.op.rank})`);
+    }
+    const hiddenBullet =
+      hiddenParts.length > 0
+        ? `Turnovers, Special Teams & Venue: Hidden-yardage levers center on ${hiddenParts.join('; ')} in this ${homeAway === 'home' ? `home game at ${activeTeam.stadium}` : 'road matchup'}.`
+        : `Turnovers, Special Teams & Venue: Turnover margin, kicking reliability, and penalty discipline shape late-game leverage in this ${homeAway === 'home' ? `home game at ${activeTeam.stadium}` : 'road matchup'}.`;
+
+    return {
+      headline,
+      summary,
+      bullets: [passBullet, runBullet, sitBullet, hiddenBullet],
+      source: 'deterministic-stats-baseline',
+      isDeterministicFallback: true
+    };
+  }
+
   return {
-    headline: `${ourLead} vs. ${oppStaffTitle} (${venueTag})`,
-    summary: `Week ${week} two-sided coordinator chess match pitting ${activeTeam.fullName}'s staff (${staffSummaryList}) against ${oppName}${oppRecTag}—testing both ${activeTeam.city}'s offensive efficiency and its defensive pass-rush and coverage discipline.`,
+    headline,
+    summary: `Week ${week} matchup pitting ${formatPossessive(activeTeam.fullName)} staff${ourRecTag} (${staffSummaryList}) against ${oppName}${oppRecTag} (${oppStaffTitle})${lineClause}.`,
     bullets: [
-      `Pass-Game Efficiency & Coverage Shell Delta: ${coaches.hc} and ${ocLabel} pair condensed splits with pre-snap jet motion and orbit motion to stress ${oppName}'s single-high vs. two-high rotations—widening curl/flat defenders to attack the honey-hole between hook/curl linebackers and deep safeties on play-action choice/dagger concepts.`,
-      `Trench Run-Fit & Two-Way Leverage: Against ${oppName}'s pin-and-pull, counter, and duo runs targeting the A- and B-gaps, ${dcLabel} balances four-man pressure with disguised Quarters and Cover 6 split-safety rotations on early downs and in the red zone.`,
-      `Money-Down & Red-Zone Execution: Third-down conversion discipline and red-zone touchdown rate govern whether ${activeTeam.city} sustains multi-play scoring drives or yields momentum to ${oppName}'s pass rush and coverage disguises.`,
-      `Tempo, Turnovers & Venue Leverage: ${venueTag} situational play-calling, penalty margin, and turnover differential provide the clearest late-game swing factors for both coaching staffs.`
-    ]
+      `Pass-Game Efficiency & Coverage Shell Delta: Comparing ${ourOffStaff} vs. ${oppDcLabel} and ${oppOffLabel} vs. ${dcLabel}—live EPA, CPOE, and coverage-shell notes populate automatically once the Daily AI Brief syncs.`,
+      `Run-Game Leverage & Trench Fit: Ground-game efficiency and pass-rush vs. protection splits for ${activeTeam.abbr} and ${cleanOpp || oppShort} will update with the synced matchup breakdown.`,
+      `Third-Down & Red-Zone Execution: Verified 3rd-down conversion rates and red-zone touchdown percentages anchor late-down play-calling leverage for both staffs.`,
+      `Turnovers, Special Teams & Venue: ${homeAway === 'home' ? activeTeam.stadium : 'Road'} environment, turnover margin, penalties, and kicking accuracy remain key swing factors.`
+    ],
+    source: 'deterministic-minimal-baseline',
+    isDeterministicFallback: true
   };
 }
 

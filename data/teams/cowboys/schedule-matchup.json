@@ -27532,13 +27532,15 @@
     },
     "coachingMatchup": {
       "headline": "Brian Schottenheimer & DC Christian Parker vs. HC Sean McVay, OC Nathan Scheelhaase & DC Chris Shula (Road Test)",
-      "summary": "Week 15 two-sided coordinator chess match pitting Dallas Cowboys's staff (Brian Schottenheimer, OC Klayton Adams, DC Christian Parker) against Los Angeles Rams (7-5)—testing both Dallas's offensive efficiency and its defensive pass-rush and coverage discipline.",
+      "summary": "Week 15 matchup pairing Dallas Cowboys' staff (Brian Schottenheimer, OC Klayton Adams, DC Christian Parker) against Los Angeles Rams (HC Sean McVay, OC Nathan Scheelhaase & DC Chris Shula). DAL (5-8) enters ranked #2 in scoring (29.6 PPG) and #31 in points allowed (29.8), while LAR (7-5) ranks #12 in scoring (23.7 PPG) and #6 in points allowed (18.1).",
       "bullets": [
-        "Pass-Game Efficiency & Coverage Shell Delta: Brian Schottenheimer and OC Klayton Adams pair condensed splits with pre-snap jet motion and orbit motion to stress Los Angeles Rams's single-high vs. two-high rotations—widening curl/flat defenders to attack the honey-hole between hook/curl linebackers and deep safeties on play-action choice/dagger concepts.",
-        "Trench Run-Fit & Two-Way Leverage: Against Los Angeles Rams's pin-and-pull, counter, and duo runs targeting the A- and B-gaps, DC Christian Parker balances four-man pressure with disguised Quarters and Cover 6 split-safety rotations on early downs and in the red zone.",
-        "Money-Down & Red-Zone Execution: Third-down conversion discipline and red-zone touchdown rate govern whether Dallas sustains multi-play scoring drives or yields momentum to Los Angeles Rams's pass rush and coverage disguises.",
-        "Tempo, Turnovers & Venue Leverage: Road Test situational play-calling, penalty margin, and turnover differential provide the clearest late-game swing factors for both coaching staffs."
-      ]
+        "Pass-Game Efficiency & Coverage Shell Delta: Brian Schottenheimer and OC Klayton Adams bring the #4 Pass EPA/gm (+6.53, 6.96 YPA) against DC Chris Shula and Rams' #6 pass defense (-2.61 Pass EPA allowed/gm, #2 CPOE allowed at -5.85%)—a strength-on-strength clash. On the other side, Sean McVay and OC Nathan Scheelhaase counter with the #12 Pass EPA/gm (+3.25, 6.28 YPA) against DC Christian Parker and Cowboys' #30 pass defense (+6.17 Pass EPA allowed/gm, #30 CPOE allowed at +4.21%)—a clear statistical edge for LAR.",
+        "Run-Game Leverage & Trench Fit: LAR (#3 at 142.3 rush yds/gm) tests Cowboys' #32 run defense (149.5 rush yds allowed/gm), while DAL (#17 at 108.5 rush yds/gm) faces Rams' #6 run defense (92.3 rush yds allowed/gm). Up front in pass protection, Rams' #27 pass rush (1.83 sacks/gm) meets Cowboys' #3 protection (4.0% sack rate allowed).",
+        "Third-Down & Red-Zone Execution: On 3rd down, DAL converts at #3 (46.4%) vs. LAR #4 allowed (32.6%), while LAR converts at #7 (43.0%) vs. DAL #31 allowed (46.2%). In the red zone, DAL scores TDs at #2 (76.0%) vs. LAR #3 allowed (42.9%), and LAR sits at #6 (66.7%) vs. DAL #24 allowed (65.3%).",
+        "Turnovers, Special Teams & Venue: Hidden-yardage levers center on turnover differential (DAL -5, #24 vs. LAR +1, #17); field-goal accuracy (DAL 78.6%, #24 vs. LAR 76.2%, #28); penalty yards/gm (DAL 72.8 yds, #31 vs. LAR 57.0 yds, #17) in this road matchup."
+      ],
+      "source": "deterministic-stats-baseline",
+      "isDeterministicFallback": true
     },
     "keyMatchupsMatrix": [
       {

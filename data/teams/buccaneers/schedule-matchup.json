@@ -27727,13 +27727,15 @@
     },
     "coachingMatchup": {
       "headline": "HC/DC Todd Bowles vs. HC Jesse Minter, OC Declan Doyle & DC Anthony Weaver (Road Test)",
-      "summary": "Week 14 two-sided coordinator chess match pitting Tampa Bay Buccaneers's staff (HC/DC Todd Bowles, OC Zac Robinson) against Baltimore Ravens (4-8)—testing both Tampa Bay's offensive efficiency and its defensive pass-rush and coverage discipline.",
+      "summary": "Week 14 matchup pairing Tampa Bay Buccaneers' staff (HC/DC Todd Bowles, OC Zac Robinson) against Baltimore Ravens (HC Jesse Minter, OC Declan Doyle & DC Anthony Weaver) (line: BAL -2.5, O/U 43.5). TB (4-8) enters ranked #20 in scoring (21.9 PPG) and #14 in points allowed (21.6), while BAL (4-8) ranks #18 in scoring (22.1 PPG) and #26 in points allowed (26.7).",
       "bullets": [
-        "Pass-Game Efficiency & Coverage Shell Delta: Todd Bowles and OC Zac Robinson pair condensed splits with pre-snap jet motion and orbit motion to stress Baltimore Ravens's single-high vs. two-high rotations—widening curl/flat defenders to attack the honey-hole between hook/curl linebackers and deep safeties on play-action choice/dagger concepts.",
-        "Trench Run-Fit & Two-Way Leverage: Against Baltimore Ravens's pin-and-pull, counter, and duo runs targeting the A- and B-gaps, HC/DC Todd Bowles balances four-man pressure with disguised Quarters and Cover 6 split-safety rotations on early downs and in the red zone.",
-        "Money-Down & Red-Zone Execution: Third-down conversion discipline and red-zone touchdown rate govern whether Tampa Bay sustains multi-play scoring drives or yields momentum to Baltimore Ravens's pass rush and coverage disguises.",
-        "Tempo, Turnovers & Venue Leverage: Road Test situational play-calling, penalty margin, and turnover differential provide the clearest late-game swing factors for both coaching staffs."
-      ]
+        "Pass-Game Efficiency & Coverage Shell Delta: Jesse Minter and OC Declan Doyle bring the #18 Pass EPA/gm (+1.50, 6.57 YPA) against HC/DC Todd Bowles and Buccaneers' #5 pass defense (-2.75 Pass EPA allowed/gm, #15 CPOE allowed at -0.86%)—a clear statistical edge for TB. On the other side, Todd Bowles and OC Zac Robinson counter with the #28 Pass EPA/gm (-3.74, 5.05 YPA) against DC Anthony Weaver and Ravens' #25 pass defense (+3.67 Pass EPA allowed/gm, #25 CPOE allowed at +2.45%)—a bottom-tier matchup where execution decides drives.",
+        "Run-Game Leverage & Trench Fit: TB (#1 at 154.6 rush yds/gm) faces Ravens' #12 run defense (106.8 rush yds allowed/gm), while BAL (#8 at 128.4 rush yds/gm) tests Buccaneers' #4 run defense (90.2 rush yds allowed/gm). Up front in pass protection, Ravens' #13 pass rush (2.50 sacks/gm) meets Buccaneers' #29 protection (9.6% sack rate allowed).",
+        "Third-Down & Red-Zone Execution: On 3rd down, TB converts at #12 (40.8%) vs. BAL #11 allowed (37.7%), while BAL converts at #20 (36.6%) vs. TB #12 allowed (37.7%). In the red zone, TB scores TDs at #24 (52.5%) vs. BAL #18 allowed (59.1%), and BAL sits at #19 (55.3%) vs. TB #12 allowed (54.3%).",
+        "Turnovers, Special Teams & Venue: Hidden-yardage levers center on turnover differential (TB +6, #6 vs. BAL -7, #27); field-goal accuracy (TB 92.3%, #8 vs. BAL 80.0%, #22); penalty yards/gm (TB 48.9 yds, #9 vs. BAL 55.0 yds, #13) in this road matchup."
+      ],
+      "source": "deterministic-stats-baseline",
+      "isDeterministicFallback": true
     },
     "keyMatchupsMatrix": [
       {

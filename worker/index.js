@@ -11,7 +11,7 @@
  * - GET  /api/shared-feed        -> Returns shared group cache of Deep Analyses & Autopodcasts (`X-Group-Passcode` gated when set)
  * - GET  /api/model-status       -> Returns active Free-Tier Gemini model & cascade (`?poll=1` forces live `/v1beta/models` poll)
  * - GET|POST /api/daily-news-brief -> Reads or generates non-time-sensitive 1/day 5:00 PM PT Top-News Brief (Gemini 4 Hydrogen `XHIGH`)
- * - POST /api/matchup-intel      -> Generates non-time-sensitive 1/day Matchup Intel Briefing (Gemini 4 Hydrogen `XHIGH`)
+ * - GET|POST /api/matchup-intel  -> Reads or generates non-time-sensitive 1/day Matchup Intel Briefing (Gemini 4 Hydrogen `XHIGH`)
  * - POST /api/analyze            -> Runs live On-Demand Deep Analysis (Gemini 4 Hydrogen `HIGH` Thinking + Google Search Grounding)
  * - POST /api/podcast            -> Generates live Auto Pod script (Gemini 4 Hydrogen `HIGH`) + Multi-Speaker TTS audio, stores in R2 & indexes in KV
  * - CRON scheduled()             -> Polls `/v1beta/models` every 6h and proactively synthesizes & caches the 1/day 5:00 PM PT (and variable game-day post-game) Top-News Brief in KV
@@ -2171,24 +2171,69 @@ export default {
       return jsonResponse({ subscribed: false }, 200, cors);
     }
 
+    if (request.method === 'GET' && url.pathname === '/api/matchup-intel') {
+      const noStoreCors = { ...cors, 'Cache-Control': 'no-store' };
+      const seasonYear = Number(url.searchParams.get('seasonYear') || 2026);
+      const week = Number(url.searchParams.get('week') || 1);
+      const oppAbbr = String(url.searchParams.get('oppAbbr') || 'OPP').replace(/[^A-Za-z0-9]/g, '').toUpperCase();
+      const datePt = String(url.searchParams.get('datePt') || new Date().toISOString().slice(0, 10)).replace(/[^0-9-]/g, '');
+      const allowLatest = url.searchParams.get('allowLatest') === '1';
+      const cacheKey = `matchup_intel_v3:${seasonYear}:wk${week}:${oppAbbr}:${datePt}`;
+      const existing = await env.SHARED_CACHE?.get(cacheKey, 'json');
+      if (existing) {
+        return jsonResponse({ cached: true, ...existing }, 200, noStoreCors);
+      }
+      if (allowLatest) {
+        const latestKey = `matchup_intel_latest_v3:${seasonYear}:wk${week}:${oppAbbr}`;
+        const latest = await env.SHARED_CACHE?.get(latestKey, 'json');
+        if (latest) {
+          return jsonResponse({ cached: true, latestFallback: true, ...latest }, 200, noStoreCors);
+        }
+      }
+      return jsonResponse({ cached: false, datePt, rawText: '' }, 200, noStoreCors);
+    }
+
     if (request.method === 'POST' && url.pathname === '/api/matchup-intel') {
+      const noStoreCors = { ...cors, 'Cache-Control': 'no-store' };
       const body = await parseJsonBodySafe(request);
-      if (!body || !body.prompt) {
-        return jsonResponse({ error: 'Invalid matchup intel request' }, 400, cors);
+      if (!body || (!body.prompt && !body.seedData && !body.seedRawText)) {
+        return jsonResponse({ error: 'Invalid matchup intel request' }, 400, noStoreCors);
       }
       const seasonYear = Number(body.seasonYear || 2026);
       const week = Number(body.week || 1);
       const oppAbbr = String(body.oppAbbr || 'OPP').replace(/[^A-Za-z0-9]/g, '').toUpperCase();
       const datePt = String(body.datePt || new Date().toISOString().slice(0, 10)).replace(/[^0-9-]/g, '');
       const cacheKey = `matchup_intel_v3:${seasonYear}:wk${week}:${oppAbbr}:${datePt}`;
+      const latestKey = `matchup_intel_latest_v3:${seasonYear}:wk${week}:${oppAbbr}`;
 
       const existing = await env.SHARED_CACHE?.get(cacheKey, 'json');
       if (existing && !body.forceRefresh) {
-        return jsonResponse({ cached: true, ...existing }, 200, cors);
+        return jsonResponse({ cached: true, ...existing }, 200, noStoreCors);
+      }
+
+      if ((body.seedData || body.seedRawText) && !body.prompt) {
+        const seeded = {
+          datePt,
+          seasonYear,
+          week,
+          oppAbbr,
+          modelUsed: String(body.modelUsed || '').slice(0, 64),
+          generatedAt: String(body.generatedAt || new Date().toISOString()).slice(0, 40),
+          rawText: typeof body.seedRawText === 'string' ? body.seedRawText.slice(0, 24000) : '',
+          data: body.seedData && typeof body.seedData === 'object' ? body.seedData : null
+        };
+        if (env.SHARED_CACHE && (seeded.rawText || seeded.data)) {
+          const serialized = JSON.stringify(seeded);
+          await Promise.all([
+            env.SHARED_CACHE.put(cacheKey, serialized, { expirationTtl: 60 * 60 * 26 }),
+            env.SHARED_CACHE.put(latestKey, serialized, { expirationTtl: 60 * 60 * 96 })
+          ]);
+        }
+        return jsonResponse({ cached: false, seeded: true, ...seeded }, 200, noStoreCors);
       }
 
       if (!env.GEMINI_API_KEY) {
-        return jsonResponse({ error: 'GEMINI_API_KEY secret is not configured on this Worker.' }, 503, cors);
+        return jsonResponse({ error: 'GEMINI_API_KEY secret is not configured on this Worker.' }, 503, noStoreCors);
       }
 
       const thinkingBudget = Number(env.GEMINI_THINKING_BUDGET || HIGH_THINKING_BUDGET);
@@ -2213,7 +2258,7 @@ export default {
 
       if (!geminiRes || !geminiRes.ok) {
         const errText = geminiRes ? await geminiRes.text() : 'No response';
-        return jsonResponse({ error: `Gemini API error: ${errText.slice(0, 240)}` }, 502, cors);
+        return jsonResponse({ error: `Gemini API error: ${errText.slice(0, 240)}` }, 502, noStoreCors);
       }
 
       const rawJson = await geminiRes.json();
@@ -2229,11 +2274,13 @@ export default {
       };
 
       if (env.SHARED_CACHE && rawText) {
-        await env.SHARED_CACHE.put(cacheKey, JSON.stringify(payloadOut), {
-          expirationTtl: 60 * 60 * 26
-        });
+        const serialized = JSON.stringify(payloadOut);
+        await Promise.all([
+          env.SHARED_CACHE.put(cacheKey, serialized, { expirationTtl: 60 * 60 * 26 }),
+          env.SHARED_CACHE.put(latestKey, serialized, { expirationTtl: 60 * 60 * 96 })
+        ]);
       }
-      return jsonResponse({ cached: false, ...payloadOut }, 200, cors);
+      return jsonResponse({ cached: false, ...payloadOut }, 200, noStoreCors);
     }
 
     if (request.method === 'GET' && url.pathname === '/api/daily-news-brief') {

@@ -27751,13 +27751,15 @@
     },
     "coachingMatchup": {
       "headline": "Nick Sirianni & DC Vic Fangio vs. HC Shane Steichen, OC Jim Bob Cooter & DC Lou Anarumo (Lincoln Financial Field)",
-      "summary": "Week 14 two-sided coordinator chess match pitting Philadelphia Eagles's staff (Nick Sirianni, OC Sean Mannion, DC Vic Fangio) against Indianapolis Colts (3-9)—testing both Philadelphia's offensive efficiency and its defensive pass-rush and coverage discipline.",
+      "summary": "Week 14 matchup pairing Philadelphia Eagles' staff (Nick Sirianni, OC Sean Mannion, DC Vic Fangio) against Indianapolis Colts (HC Shane Steichen, OC Jim Bob Cooter & DC Lou Anarumo) (line: PHI -3, O/U 41.5). PHI (4-8) enters ranked #25 in scoring (20.3 PPG) and #24 in points allowed (26.2), while IND (3-9) ranks #27 in scoring (20.1 PPG) and #28 in points allowed (27.6).",
       "bullets": [
-        "Pass-Game Efficiency & Coverage Shell Delta: Nick Sirianni and OC Sean Mannion pair condensed splits with pre-snap jet motion and orbit motion to stress Indianapolis Colts's single-high vs. two-high rotations—widening curl/flat defenders to attack the honey-hole between hook/curl linebackers and deep safeties on play-action choice/dagger concepts.",
-        "Trench Run-Fit & Two-Way Leverage: Against Indianapolis Colts's pin-and-pull, counter, and duo runs targeting the A- and B-gaps, DC Vic Fangio balances four-man pressure with disguised Quarters and Cover 6 split-safety rotations on early downs and in the red zone.",
-        "Money-Down & Red-Zone Execution: Third-down conversion discipline and red-zone touchdown rate govern whether Philadelphia sustains multi-play scoring drives or yields momentum to Indianapolis Colts's pass rush and coverage disguises.",
-        "Tempo, Turnovers & Venue Leverage: Lincoln Financial Field situational play-calling, penalty margin, and turnover differential provide the clearest late-game swing factors for both coaching staffs."
-      ]
+        "Pass-Game Efficiency & Coverage Shell Delta: Nick Sirianni and OC Sean Mannion bring the #27 Pass EPA/gm (-3.29, 5.00 YPA) against DC Lou Anarumo and Colts' #17 pass defense (+2.08 Pass EPA allowed/gm, #7 CPOE allowed at -2.06%)—a clear statistical edge for IND. On the other side, Shane Steichen and OC Jim Bob Cooter counter with the #32 Pass EPA/gm (-6.16, 4.89 YPA) against DC Vic Fangio and Eagles' #24 pass defense (+3.43 Pass EPA allowed/gm, #20 CPOE allowed at +0.49%)—a bottom-tier matchup where execution decides drives.",
+        "Run-Game Leverage & Trench Fit: IND (#12 at 119.6 rush yds/gm) tests Eagles' #26 run defense (127.8 rush yds allowed/gm), while PHI (#29 at 90.3 rush yds/gm) faces Colts' #30 run defense (134.5 rush yds allowed/gm). Up front in pass protection, Colts' #18 pass rush (2.25 sacks/gm) meets Eagles' #28 protection (9.2% sack rate allowed).",
+        "Third-Down & Red-Zone Execution: On 3rd down, PHI converts at #24 (36.0%) vs. IND #5 allowed (33.1%), while IND converts at #29 (33.8%) vs. PHI #18 allowed (39.8%). In the red zone, PHI scores TDs at #3 (70.4%) vs. IND #17 allowed (58.1%), and IND sits at #15 (58.6%) vs. PHI #14 allowed (55.8%).",
+        "Turnovers, Special Teams & Venue: Hidden-yardage levers center on turnover differential (PHI -5, #25 vs. IND -12, #31); field-goal accuracy (PHI 93.3%, #3 vs. IND 87.1%, #15); penalty yards/gm (PHI 48.5 yds, #8 vs. IND 43.3 yds, #2) in this home game at Lincoln Financial Field."
+      ],
+      "source": "deterministic-stats-baseline",
+      "isDeterministicFallback": true
     },
     "keyMatchupsMatrix": [
       {

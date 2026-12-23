@@ -5,6 +5,8 @@
 import {
   applyTeamThemeToDocument,
   getActiveTeamConfig,
+  hasCrossOpponentCoachLeak,
+  hasCrossTeam49ersLeak,
   isNflHubMode,
   resolveTeamFromHostname,
   setActiveTeamConfig
@@ -20,7 +22,7 @@ import {
   setCurrentNavigationContext
 } from './services/crossTeamLinkService.js';
 
-const RUNNING_APP_ASSET_VERSION = '285';
+const RUNNING_APP_ASSET_VERSION = '286';
 
 const ACTIVE_TEAM =
   typeof window !== 'undefined' && window.location
@@ -130,6 +132,8 @@ import {
   verifyGeminiApiKey,
   checkAndAutoUpdateBestGeminiModel,
   hydrateCachedDailyMatchupIntel,
+  hydrateDailyMatchupIntelFromSharedKv,
+  shouldTriggerDailyMatchupIntelRefresh,
   refreshDailyMatchupIntelIfDue,
   clearDailyMatchupIntelAttemptLock,
   hydrateCachedDailyTopNewsBrief,
@@ -4714,6 +4718,7 @@ function reorderBlockBeforeTarget(draggedId, targetId) {
 }
 
 let initialLiveHydrationPromise = null;
+let initialLiveStatsPromise = null;
 
 function awaitInitialLiveHydrationBounded(maxWaitMs = 15000) {
   if (!initialLiveHydrationPromise) return Promise.resolve();
@@ -4723,22 +4728,106 @@ function awaitInitialLiveHydrationBounded(maxWaitMs = 15000) {
   ]);
 }
 
+function awaitInitialLiveStatsBounded(maxWaitMs = 4000) {
+  if (!initialLiveStatsPromise) return Promise.resolve();
+  return Promise.race([
+    initialLiveStatsPromise.catch(() => {}),
+    new Promise(resolve => setTimeout(resolve, maxWaitMs))
+  ]);
+}
+
 let fastKvBriefPromise = null;
+let fastKvMatchupPromise = null;
+let matchupInFlightRetryTimerId = null;
+let matchupInFlightRetryCount = 0;
+
+function clearMatchupIntelInFlightPoll() {
+  if (matchupInFlightRetryTimerId) {
+    clearTimeout(matchupInFlightRetryTimerId);
+    matchupInFlightRetryTimerId = null;
+  }
+  matchupInFlightRetryCount = 0;
+}
+
+function scheduleMatchupIntelInFlightPoll() {
+  if (matchupInFlightRetryTimerId || matchupInFlightRetryCount >= 3) return;
+  matchupInFlightRetryCount += 1;
+  matchupInFlightRetryTimerId = setTimeout(() => {
+    matchupInFlightRetryTimerId = null;
+    if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+    if (!state.appData) return;
+    triggerFastSharedKvMatchupHydration({ force: true });
+  }, 10_000);
+}
+
+async function triggerFastSharedKvMatchupHydration({ force = false } = {}) {
+  if (!state.appData) return null;
+  if (fastKvMatchupPromise && !force) return fastKvMatchupPromise;
+  const runPromise = (async () => {
+    try {
+      const targetRef = state.appData;
+      const hadAiBefore = Boolean(targetRef?.scheduleMatchup?.upcomingMatchup?.aiMatchupMeta?.datePt);
+      const localChanged = hydrateCachedDailyMatchupIntel(targetRef);
+      const res = await hydrateDailyMatchupIntelFromSharedKv({
+        appData: targetRef,
+        prefs: state.prefs,
+        force
+      });
+      if (state.appData && state.appData !== targetRef) {
+        hydrateCachedDailyMatchupIntel(state.appData);
+      }
+      const hasAiNow = Boolean(state.appData?.scheduleMatchup?.upcomingMatchup?.aiMatchupMeta?.datePt);
+      if (res?.updated && !res?.latestFallback) {
+        clearMatchupIntelInFlightPoll();
+      } else if (res?.inFlight) {
+        scheduleMatchupIntelInFlightPoll();
+      }
+      if (
+        (res?.updated || localChanged || (!hadAiBefore && hasAiNow)) &&
+        !hasActivelyPlayingInlineMedia() &&
+        (state.activeNavTab === 'home' ||
+          (state.activeNavTab === 'season' && state.seasonSubTab === 'matchup'))
+      ) {
+        requestBackgroundRender({ main: true });
+      }
+      return res;
+    } catch {
+      return null;
+    } finally {
+      if (fastKvMatchupPromise === runPromise) {
+        fastKvMatchupPromise = null;
+      }
+    }
+  })();
+  fastKvMatchupPromise = runPromise;
+  return runPromise;
+}
 
 async function triggerDailyMatchupIntelSync() {
   if (!state.appData) return null;
   await awaitInitialLiveHydrationBounded(15000);
+  await awaitInitialLiveStatsBounded(4000);
   if (!state.appData) return null;
+  const targetRef = state.appData;
+  const hadAiBefore = Boolean(targetRef?.scheduleMatchup?.upcomingMatchup?.aiMatchupMeta?.datePt);
   return refreshDailyMatchupIntelIfDue({
-    appData: state.appData,
+    appData: targetRef,
     prefs: state.prefs
   })
     .then(res => {
-      if (state.appData) {
+      if (state.appData && state.appData !== targetRef) {
+        hydrateCachedDailyMatchupIntel(state.appData);
+      } else if (state.appData) {
         hydrateCachedDailyMatchupIntel(state.appData);
       }
+      const hasAiNow = Boolean(state.appData?.scheduleMatchup?.upcomingMatchup?.aiMatchupMeta?.datePt);
+      if (res?.updated && !res?.latestFallback) {
+        clearMatchupIntelInFlightPoll();
+      } else if (res?.inFlight) {
+        scheduleMatchupIntelInFlightPoll();
+      }
       if (
-        res?.updated &&
+        (res?.updated || (!hadAiBefore && hasAiNow)) &&
         !hasActivelyPlayingInlineMedia() &&
         (state.activeNavTab === 'home' ||
           (state.activeNavTab === 'season' && state.seasonSubTab === 'matchup'))
@@ -5133,6 +5222,7 @@ function bindEvents() {
         });
       }
       if (state.activeNavTab === 'season' && state.seasonSubTab === 'matchup') {
+        triggerFastSharedKvMatchupHydration();
         triggerDailyMatchupIntelSync();
       }
       if (state.activeNavTab === 'news' || state.activeNavTab === 'home') {
@@ -6562,6 +6652,7 @@ function bindEvents() {
           stopGamecastLivePoller();
         }
         if (nextSeasonSub === 'matchup') {
+          triggerFastSharedKvMatchupHydration();
           triggerDailyMatchupIntelSync();
         }
         renderMain();
@@ -8299,8 +8390,54 @@ function mergeRuntimeStateIntoUpstreamBundle(prevData, nextData) {
       nextData.seasonal.playoffPicture.liveScoresByMatchup = filteredLive;
     }
   }
+  // Preserve live/KV AI Matchup Intel across upstream static bundle reloads when still targeting the same matchup
   const prevUm = prevData.scheduleMatchup?.upcomingMatchup;
   const nextUm = nextData.scheduleMatchup?.upcomingMatchup;
+  if (
+    prevUm?.aiMatchupMeta?.datePt &&
+    prevUm.coachingMatchup &&
+    !prevUm.coachingMatchup.isDeterministicFallback &&
+    Array.isArray(prevUm.keyMatchupsMatrix) &&
+    prevUm.keyMatchupsMatrix.length >= 4 &&
+    nextUm &&
+    Number(prevUm.week || 0) === Number(nextUm.week || 0) &&
+    String(prevUm.oppAbbr || '').toUpperCase() === String(nextUm.oppAbbr || '').toUpperCase()
+  ) {
+    const nextAiDate = String(nextUm.aiMatchupMeta?.datePt || '');
+    const prevAiDate = String(prevUm.aiMatchupMeta.datePt || '');
+    const activeTeamMerge = getActiveTeamConfig();
+    const oppMerge = String(nextUm.oppAbbr || '').toUpperCase();
+    const coachMergeTxt = [
+      prevUm.coachingMatchup.headline,
+      prevUm.coachingMatchup.summary,
+      ...(prevUm.coachingMatchup.bullets || [])
+    ].join(' ');
+    if (
+      (!nextAiDate || prevAiDate >= nextAiDate) &&
+      !hasCrossTeam49ersLeak(coachMergeTxt, activeTeamMerge, oppMerge) &&
+      !hasCrossOpponentCoachLeak(coachMergeTxt, activeTeamMerge, oppMerge)
+    ) {
+      nextUm.coachingMatchup = prevUm.coachingMatchup;
+      nextUm.keyMatchupsMatrix = prevUm.keyMatchupsMatrix;
+      nextUm.aiMatchupMeta = prevUm.aiMatchupMeta;
+    }
+  }
+  // Preserve live-hydrated IR Return Outlook across upstream reloads when the incoming bundle lacks one
+  if (prevData.health?.irReturnOutlook?.inputHash && nextData.health && !nextData.health.irReturnOutlook?.inputHash) {
+    nextData.health.irReturnOutlook = prevData.health.irReturnOutlook;
+  }
+  // Preserve strictly newer live-hydrated teamStats & powerRankings across older static bundle reloads
+  const prevStatsMs = Date.parse(prevData._liveStatsSyncedAt || '') || 0;
+  const nextStatsMs = Date.parse(nextData._liveStatsSyncedAt || nextData.meta?.updatedAt || '') || 0;
+  if (prevStatsMs > 0 && prevStatsMs > nextStatsMs && prevData.scheduleMatchup && nextData.scheduleMatchup) {
+    if (prevData.scheduleMatchup.teamStats) {
+      nextData.scheduleMatchup.teamStats = prevData.scheduleMatchup.teamStats;
+    }
+    if (prevData.scheduleMatchup.powerRankings) {
+      nextData.scheduleMatchup.powerRankings = prevData.scheduleMatchup.powerRankings;
+    }
+    nextData._liveStatsSyncedAt = prevData._liveStatsSyncedAt;
+  }
   if (
     prevUm?.isGameInProgress &&
     nextUm &&
@@ -8409,6 +8546,7 @@ async function executeSingleWirePollPass({ manual = false, forceFresh = false, f
   }
 
   const briefChanged = hydrateCachedDailyTopNewsBrief(state.appData);
+  const matchupChanged = hydrateCachedDailyMatchupIntel(state.appData);
 
   // Only invalidate Monte Carlo simulation caches when standings/schedule/scores actually mutated (`espnChanged`)
   if (espnChanged) {
@@ -8422,7 +8560,7 @@ async function executeSingleWirePollPass({ manual = false, forceFresh = false, f
   const hasPlayingIframe = hasActivelyPlayingInlineMedia();
 
   if (
-    (manual || addedTweets > 0 || espnChanged || briefChanged || gameDayChanged) &&
+    (manual || addedTweets > 0 || espnChanged || briefChanged || matchupChanged || gameDayChanged) &&
     !isTyping &&
     !hasPlayingIframe &&
     !state.jobStatus?.active
@@ -8439,6 +8577,9 @@ async function executeSingleWirePollPass({ manual = false, forceFresh = false, f
 
   if (shouldTriggerDailyTopNewsBriefRefresh(state.appData, state.prefs)) {
     triggerDailyTopNewsBriefSync();
+  }
+  if (shouldTriggerDailyMatchupIntelRefresh(state.appData, state.prefs)) {
+    triggerDailyMatchupIntelSync();
   }
 }
 
@@ -8621,6 +8762,8 @@ async function refreshLiveFeedsInBackground(forceFull = false, { forceFresh = fa
     lastEspnOverlayPollMs = Date.now();
     if (espnMutated) {
       await yieldToMainThread();
+      // Re-apply cached AI Matchup Intel immediately after Wave 1A week/opponent advancement (prevents boilerplate flash!)
+      hydrateCachedDailyMatchupIntel(state.appData);
       syncHealthDeltaSnapshots(state.appData);
       pruneStalePlayoffOverrides(state.appData);
       invalidateMonteCarloCaches();
@@ -8631,6 +8774,8 @@ async function refreshLiveFeedsInBackground(forceFull = false, { forceFresh = fa
         teamStatus: state.appData.meta?.teamStatus
       });
       triggerQuietPaint();
+      // Fast 0-credit Shared Worker KV check for the newly resolved active week/opponent (no waiting for Wave 2!)
+      triggerFastSharedKvMatchupHydration();
 
       // If live ESPN overlay just detected kickoff while the user is on Gamecast, immediately upgrade Gamecast from `pre` -> `in`
       if (
@@ -8669,7 +8814,13 @@ async function refreshLiveFeedsInBackground(forceFull = false, { forceFresh = fa
         schedulePersistLiveBootSnapshotIdle(state.appData);
         triggerQuietPaint({ affectedTabs: ['home', 'season'] });
       })
-      .catch(() => {});
+      .catch(() => {})
+      .finally(() => {
+        if (initialLiveStatsPromise === statsPromise) {
+          initialLiveStatsPromise = null;
+        }
+      });
+    initialLiveStatsPromise = statsPromise;
 
     const [fresherBundle, podsMutated, wireResult] = await Promise.all([
       upstreamPromise,
@@ -8688,6 +8839,10 @@ async function refreshLiveFeedsInBackground(forceFull = false, { forceFresh = fa
         skipPostReconcile: false,
         forceOfficialRefresh: false
       }).catch(() => false);
+      // Re-apply cached AI Matchup Intel & Daily Brief AFTER `hydrateLiveEspnOverlay` (which may advance the week and reset coachingMatchup!)
+      hydrateCachedDailyMatchupIntel(state.appData);
+      hydrateCachedDailyTopNewsBrief(state.appData);
+      triggerFastSharedKvMatchupHydration();
       hasNewUpstreamData = true;
     }
 
@@ -8738,6 +8893,9 @@ async function refreshLiveFeedsInBackground(forceFull = false, { forceFresh = fa
 
     if (shouldTriggerDailyTopNewsBriefRefresh(state.appData, state.prefs)) {
       triggerDailyTopNewsBriefSync();
+    }
+    if (shouldTriggerDailyMatchupIntelRefresh(state.appData, state.prefs)) {
+      triggerDailyMatchupIntelSync();
     }
 
     // Ensure parallel live stats promise settles cleanly without blocking Wave 1/2 paints
@@ -9226,8 +9384,9 @@ async function bootOrRecoverAppData({ manual = false } = {}) {
       }
 
       // Instant 0-credit Shared Worker KV hydration (runs immediately on boot, including during Game-Day Hold,
-      // without waiting 15–60s behind live wire hydration or Matchup Intel synthesis)
+      // without waiting 15–60s behind live wire hydration or AI synthesis)
       triggerFastSharedKvBriefHydration();
+      triggerFastSharedKvMatchupHydration();
 
       // Sequenced 1/day Gemini 4 Hydrogen (XHIGH) Matchup Intel + 5:00 PM PT Top News Brief refreshes (no split budget)
       triggerDailyMatchupIntelSync().finally(() => triggerDailyTopNewsBriefSync());
@@ -9474,6 +9633,7 @@ async function init() {
     }
     if (includeFullRefresh) {
       triggerFastSharedKvBriefHydration();
+      triggerFastSharedKvMatchupHydration();
     }
     if (includeFullRefresh && (forceFresh || now - lastLiveCheckMs >= 90_000)) {
       refreshLiveFeedsInBackground(false, { forceFresh });

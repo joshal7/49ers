@@ -4854,84 +4854,195 @@ export default {
       }
     }
 
-    // 8. Team-Scoped Matchup Intel (1/day for SF VIP parity; Tue/Fri slots for non-SF clubs; XHIGH + Google Search)
-    if (request.method === 'POST' && url.pathname === '/api/matchup-intel') {
-      const rawBodyText = await request.text().catch(() => '');
-      let body = null;
-      try {
-        body = rawBodyText ? JSON.parse(rawBodyText) : null;
-      } catch {}
-      if (!body?.prompt) return jsonResp({ error: 'Invalid matchup intel payload' }, 400, cors);
-      const seasonYear = Number(body.seasonYear || 2026);
-      const week = Number(body.week || 1);
-      const oppAbbr = String(body.oppAbbr || 'OPP').replace(/[^A-Za-z0-9]/g, '').toUpperCase();
-      const datePt = String(body.datePt || new Date().toISOString().slice(0, 10)).replace(/[^0-9-]/g, '');
-      const kickoffIso = String(body.kickoffIso || '').trim();
-      const slot = resolveMatchupIntelSlot(team, datePt, Date.now(), kickoffIso);
-      const cacheTtlSec = team.abbr === 'SF' ? 60 * 60 * 26 : 60 * 60 * 84;
-      const kvKey = `matchup_intel_v6:${team.abbr}:${seasonYear}:wk${week}:${oppAbbr}:${slot}`;
-      const existing = await env.SHARED_CACHE?.get(kvKey, 'json');
-      if (
-        existing &&
-        !body.forceRefresh &&
-        !hasCrossTeam49ersLeak(existing.rawText || JSON.stringify(existing.data || ''), team, oppAbbr) &&
-        !hasCrossOpponentCoachLeak(existing.rawText || JSON.stringify(existing.data || ''), team, oppAbbr)
-      ) {
-        return jsonResp({ cached: true, teamAbbr: team.abbr, ...existing }, 200, cors);
+    // 8. Team-Scoped Matchup Intel (GET fast KV read + POST synthesis/seed; 1/day for SF VIP parity; Tue/Fri slots for non-SF clubs; XHIGH + Google Search)
+    if (url.pathname === '/api/matchup-intel') {
+      if (ctx && typeof ctx.waitUntil === 'function') {
+        ctx.waitUntil(trackActiveTeamVisit(env, team));
       }
+      const noStoreHeaders = { 'Cache-Control': 'no-store' };
 
-      const forwarded = await maybeForwardHubAiPost(request, url, env, rawBodyText, cors);
-      if (forwarded) return forwarded;
-
-      const lockKey = `lock:matchup:${team.abbr}:${seasonYear}:wk${week}:${oppAbbr}:${slot}`;
-      const existingLock = await env.SHARED_CACHE?.get(lockKey);
-      if (existingLock) {
-        return jsonResp({ cached: false, inFlight: true, teamAbbr: team.abbr, slot }, 202, cors);
-      }
-      await env.SHARED_CACHE?.put(lockKey, '1', { expirationTtl: 120 });
-
-      try {
-        const quota = await checkAndReserveDailyQuota(env, team);
-        if (!quota.allowed) return jsonResp({ error: 'Daily league quota reserved', ...quota }, 429, cors);
-        const editorialSystem = buildTeamEditorialSystemPrompt(team);
-        const clientSystem = String(body.systemPrompt || '').slice(0, 8000);
-        const effectiveSystem = clientSystem ? `${editorialSystem}\n\n${clientSystem}` : editorialSystem;
-        const gen = await callGeminiSinglePass(env, {
-          systemPrompt: effectiveSystem,
-          userPrompt: String(body.prompt).slice(0, 24000),
-          thinkingLevel: 'XHIGH',
-          useGoogleSearch: true,
-          pool: 'premier',
-          team
-        });
-        if (!gen.ok) return jsonResp({ error: gen.error }, gen.status || 502, cors);
-        const gatedMatchup = await runWorkerConditionalGroundingGate(env, {
-          kind: 'matchup_intel',
-          rawText: gen.rawText,
-          team,
-          oppAbbr,
-          body
-        });
-        const out = {
-          teamAbbr: team.abbr,
-          datePt,
-          seasonYear,
-          week,
-          oppAbbr,
-          slot,
-          modelUsed: gen.modelUsed,
-          thinkingLevel: gen.thinkingLevelUsed,
-          grounded: Boolean(gen.grounded),
-          generatedAt: new Date().toISOString(),
-          rawText: gatedMatchup.rawText,
-          groundingAudit: gatedMatchup.groundingAudit
-        };
-        if (isCacheableStructuredIntel(gatedMatchup.rawText, team, oppAbbr)) {
-          await env.SHARED_CACHE?.put(kvKey, JSON.stringify(out), { expirationTtl: cacheTtlSec });
+      if (request.method === 'GET') {
+        const seasonYear = Number(url.searchParams.get('seasonYear') || 2026);
+        const week = Number(url.searchParams.get('week') || 1);
+        const oppAbbr = String(url.searchParams.get('oppAbbr') || 'OPP').replace(/[^A-Za-z0-9]/g, '').toUpperCase();
+        const datePt = String(url.searchParams.get('datePt') || new Date().toISOString().slice(0, 10)).replace(/[^0-9-]/g, '');
+        const kickoffIso = String(url.searchParams.get('kickoffIso') || '').trim();
+        const allowLatest = url.searchParams.get('allowLatest') === '1';
+        const slot = resolveMatchupIntelSlot(team, datePt, Date.now(), kickoffIso);
+        const kvKey = `matchup_intel_v6:${team.abbr}:${seasonYear}:wk${week}:${oppAbbr}:${slot}`;
+        const existing = await env.SHARED_CACHE?.get(kvKey, 'json');
+        if (
+          existing &&
+          !hasCrossTeam49ersLeak(existing.rawText || JSON.stringify(existing.data || ''), team, oppAbbr) &&
+          !hasCrossOpponentCoachLeak(existing.rawText || JSON.stringify(existing.data || ''), team, oppAbbr)
+        ) {
+          return jsonResp({ cached: true, teamAbbr: team.abbr, slot, ...existing }, 200, cors, noStoreHeaders);
         }
-        return jsonResp({ cached: false, ...out }, 200, cors);
-      } finally {
-        await env.SHARED_CACHE?.delete(lockKey).catch(() => {});
+        const lockKey = `lock:matchup:${team.abbr}:${seasonYear}:wk${week}:${oppAbbr}:${slot}`;
+        const existingLock = await env.SHARED_CACHE?.get(lockKey);
+        if (allowLatest) {
+          const latestKvKey = `matchup_intel_latest_v6:${team.abbr}:${seasonYear}:wk${week}:${oppAbbr}`;
+          const latest = await env.SHARED_CACHE?.get(latestKvKey, 'json');
+          if (
+            latest &&
+            Number(latest.week || 0) === week &&
+            String(latest.oppAbbr || '').toUpperCase() === oppAbbr &&
+            !hasCrossTeam49ersLeak(latest.rawText || JSON.stringify(latest.data || ''), team, oppAbbr) &&
+            !hasCrossOpponentCoachLeak(latest.rawText || JSON.stringify(latest.data || ''), team, oppAbbr)
+          ) {
+            return jsonResp(
+              { cached: true, latestFallback: true, inFlight: Boolean(existingLock), teamAbbr: team.abbr, ...latest },
+              200,
+              cors,
+              noStoreHeaders
+            );
+          }
+        }
+        return jsonResp(
+          { cached: false, inFlight: Boolean(existingLock), teamAbbr: team.abbr, slot, rawText: '' },
+          200,
+          cors,
+          noStoreHeaders
+        );
+      }
+
+      if (request.method === 'POST') {
+        const rawBodyText = await request.text().catch(() => '');
+        if (rawBodyText.length > 64_000) {
+          return jsonResp({ error: 'Matchup intel payload too large' }, 413, cors, noStoreHeaders);
+        }
+        let body = null;
+        try {
+          body = rawBodyText ? JSON.parse(rawBodyText) : null;
+        } catch {}
+        if (!body || (!body.prompt && !body.seedData && !body.seedRawText)) {
+          return jsonResp({ error: 'Invalid matchup intel payload' }, 400, cors, noStoreHeaders);
+        }
+        const seasonYear = Number(body.seasonYear || 2026);
+        const week = Number(body.week || 1);
+        const oppAbbr = String(body.oppAbbr || 'OPP').replace(/[^A-Za-z0-9]/g, '').toUpperCase();
+        const datePt = String(body.datePt || new Date().toISOString().slice(0, 10)).replace(/[^0-9-]/g, '');
+        const kickoffIso = String(body.kickoffIso || '').trim();
+        const slot = resolveMatchupIntelSlot(team, datePt, Date.now(), kickoffIso);
+        const cacheTtlSec = team.abbr === 'SF' ? 60 * 60 * 26 : 60 * 60 * 84;
+        const kvKey = `matchup_intel_v6:${team.abbr}:${seasonYear}:wk${week}:${oppAbbr}:${slot}`;
+        const latestKvKey = `matchup_intel_latest_v6:${team.abbr}:${seasonYear}:wk${week}:${oppAbbr}`;
+        const latestTtlSec = 60 * 60 * 96;
+        const existing = await env.SHARED_CACHE?.get(kvKey, 'json');
+        if (
+          existing &&
+          !body.forceRefresh &&
+          !hasCrossTeam49ersLeak(existing.rawText || JSON.stringify(existing.data || ''), team, oppAbbr) &&
+          !hasCrossOpponentCoachLeak(existing.rawText || JSON.stringify(existing.data || ''), team, oppAbbr)
+        ) {
+          return jsonResp({ cached: true, teamAbbr: team.abbr, slot, ...existing }, 200, cors, noStoreHeaders);
+        }
+
+        if ((body.seedData || body.seedRawText) && !body.prompt) {
+          const validSeedData =
+            body.seedData &&
+            typeof body.seedData === 'object' &&
+            !Array.isArray(body.seedData) &&
+            body.seedData.coachingMatchup &&
+            typeof body.seedData.coachingMatchup.summary === 'string' &&
+            Array.isArray(body.seedData.coachingMatchup.bullets) &&
+            body.seedData.coachingMatchup.bullets.length >= 3 &&
+            Array.isArray(body.seedData.keyMatchupsMatrix) &&
+            body.seedData.keyMatchupsMatrix.length >= 4
+              ? body.seedData
+              : null;
+          const cleanSeedRawText =
+            typeof body.seedRawText === 'string' ? body.seedRawText.trim().slice(0, 24000) : '';
+          if (!validSeedData && !cleanSeedRawText) {
+            return jsonResp({ error: 'Invalid matchup intel seed payload' }, 400, cors, noStoreHeaders);
+          }
+          const seedCheckText = `${cleanSeedRawText} ${JSON.stringify(validSeedData || '')}`;
+          if (
+            hasCrossTeam49ersLeak(seedCheckText, team, oppAbbr) ||
+            hasCrossOpponentCoachLeak(seedCheckText, team, oppAbbr)
+          ) {
+            return jsonResp({ error: 'Rejected cross-team contamination in matchup intel seed' }, 422, cors, noStoreHeaders);
+          }
+          const seeded = {
+            teamAbbr: team.abbr,
+            datePt,
+            seasonYear,
+            week,
+            oppAbbr,
+            slot,
+            modelUsed: String(body.modelUsed || PRIMARY_GEMINI_REASONING_MODEL).slice(0, 64),
+            generatedAt: String(body.generatedAt || new Date().toISOString()).slice(0, 40),
+            rawText: cleanSeedRawText,
+            data: validSeedData
+          };
+          const serializedSeed = JSON.stringify(seeded);
+          if (serializedSeed.length > 48_000) {
+            return jsonResp({ error: 'Matchup intel seed exceeds size cap' }, 413, cors, noStoreHeaders);
+          }
+          await Promise.all([
+            env.SHARED_CACHE?.put(kvKey, serializedSeed, { expirationTtl: cacheTtlSec }),
+            env.SHARED_CACHE?.put(latestKvKey, serializedSeed, { expirationTtl: latestTtlSec })
+          ]);
+          return jsonResp({ cached: false, seeded: true, ...seeded }, 200, cors, noStoreHeaders);
+        }
+
+        const forwarded = await maybeForwardHubAiPost(request, url, env, rawBodyText, cors);
+        if (forwarded) return forwarded;
+
+        const lockKey = `lock:matchup:${team.abbr}:${seasonYear}:wk${week}:${oppAbbr}:${slot}`;
+        const existingLock = await env.SHARED_CACHE?.get(lockKey);
+        if (existingLock) {
+          return jsonResp({ cached: false, inFlight: true, teamAbbr: team.abbr, slot }, 202, cors, noStoreHeaders);
+        }
+        await env.SHARED_CACHE?.put(lockKey, '1', { expirationTtl: 120 });
+
+        try {
+          const quota = await checkAndReserveDailyQuota(env, team);
+          if (!quota.allowed) return jsonResp({ error: 'Daily league quota reserved', ...quota }, 429, cors, noStoreHeaders);
+          const editorialSystem = buildTeamEditorialSystemPrompt(team);
+          const clientSystem = String(body.systemPrompt || '').slice(0, 8000);
+          const effectiveSystem = clientSystem ? `${editorialSystem}\n\n${clientSystem}` : editorialSystem;
+          const gen = await callGeminiSinglePass(env, {
+            systemPrompt: effectiveSystem,
+            userPrompt: String(body.prompt).slice(0, 24000),
+            thinkingLevel: 'XHIGH',
+            useGoogleSearch: true,
+            pool: 'premier',
+            team
+          });
+          if (!gen.ok) return jsonResp({ error: gen.error }, gen.status || 502, cors, noStoreHeaders);
+          const gatedMatchup = await runWorkerConditionalGroundingGate(env, {
+            kind: 'matchup_intel',
+            rawText: gen.rawText,
+            team,
+            oppAbbr,
+            body
+          });
+          const out = {
+            teamAbbr: team.abbr,
+            datePt,
+            seasonYear,
+            week,
+            oppAbbr,
+            slot,
+            modelUsed: gen.modelUsed,
+            thinkingLevel: gen.thinkingLevelUsed,
+            grounded: Boolean(gen.grounded),
+            generatedAt: new Date().toISOString(),
+            rawText: gatedMatchup.rawText,
+            groundingAudit: gatedMatchup.groundingAudit
+          };
+          if (isCacheableStructuredIntel(gatedMatchup.rawText, team, oppAbbr)) {
+            const serializedOut = JSON.stringify(out);
+            await Promise.all([
+              env.SHARED_CACHE?.put(kvKey, serializedOut, { expirationTtl: cacheTtlSec }),
+              env.SHARED_CACHE?.put(latestKvKey, serializedOut, { expirationTtl: latestTtlSec })
+            ]);
+          }
+          return jsonResp({ cached: false, ...out }, 200, cors, noStoreHeaders);
+        } finally {
+          await env.SHARED_CACHE?.delete(lockKey).catch(() => {});
+        }
       }
     }
 

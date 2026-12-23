@@ -27878,13 +27878,15 @@
     },
     "coachingMatchup": {
       "headline": "Dave Canales & DC Todd Wash vs. HC Kellen Moore, OC Doug Nussmeier & DC Brandon Staley (Bank of America Stadium)",
-      "summary": "Week 14 two-sided coordinator chess match pitting Carolina Panthers's staff (Dave Canales, OC Brad Idzik, DC Todd Wash) against New Orleans Saints (3-9)—testing both Carolina's offensive efficiency and its defensive pass-rush and coverage discipline.",
+      "summary": "Week 14 matchup pairing Carolina Panthers' staff (Dave Canales, OC Brad Idzik, DC Todd Wash) against New Orleans Saints (HC Kellen Moore, OC Doug Nussmeier & DC Brandon Staley) (line: CAR -5.5, O/U 45.5). CAR (6-6) enters ranked #8 in scoring (25.8 PPG) and #25 in points allowed (26.6), while NO (3-9) ranks #23 in scoring (20.3 PPG) and #22 in points allowed (25.8).",
       "bullets": [
-        "Pass-Game Efficiency & Coverage Shell Delta: Dave Canales and OC Brad Idzik pair condensed splits with pre-snap jet motion and orbit motion to stress New Orleans Saints's single-high vs. two-high rotations—widening curl/flat defenders to attack the honey-hole between hook/curl linebackers and deep safeties on play-action choice/dagger concepts.",
-        "Trench Run-Fit & Two-Way Leverage: Against New Orleans Saints's pin-and-pull, counter, and duo runs targeting the A- and B-gaps, DC Todd Wash balances four-man pressure with disguised Quarters and Cover 6 split-safety rotations on early downs and in the red zone.",
-        "Money-Down & Red-Zone Execution: Third-down conversion discipline and red-zone touchdown rate govern whether Carolina sustains multi-play scoring drives or yields momentum to New Orleans Saints's pass rush and coverage disguises.",
-        "Tempo, Turnovers & Venue Leverage: Bank of America Stadium situational play-calling, penalty margin, and turnover differential provide the clearest late-game swing factors for both coaching staffs."
-      ]
+        "Pass-Game Efficiency & Coverage Shell Delta: Dave Canales and OC Brad Idzik bring the #15 Pass EPA/gm (+2.25, 6.36 YPA) against DC Brandon Staley and Saints' #21 pass defense (+2.85 Pass EPA allowed/gm, #21 CPOE allowed at +0.93%)—a modest edge for CAR. On the other side, Kellen Moore and OC Doug Nussmeier counter with the #21 Pass EPA/gm (-0.17, 5.22 YPA) against DC Todd Wash and Panthers' #19 pass defense (+2.24 Pass EPA allowed/gm, #18 CPOE allowed at -0.23%)—a closely matched tilt.",
+        "Run-Game Leverage & Trench Fit: CAR (#16 at 108.7 rush yds/gm) faces Saints' #25 run defense (127.5 rush yds allowed/gm), while NO (#23 at 105.3 rush yds/gm) tests Panthers' #27 run defense (131.2 rush yds allowed/gm). Up front in pass protection, Saints' #11 pass rush (2.67 sacks/gm) meets Panthers' #23 protection (7.8% sack rate allowed).",
+        "Third-Down & Red-Zone Execution: On 3rd down, CAR converts at #26 (35.5%) vs. NO #24 allowed (43.3%), while NO converts at #6 (43.1%) vs. CAR #32 allowed (46.9%). In the red zone, CAR scores TDs at #7 (66.0%) vs. NO #11 allowed (53.2%), and NO sits at #8 (64.1%) vs. CAR #30 allowed (69.4%).",
+        "Turnovers, Special Teams & Venue: Hidden-yardage levers center on turnover differential (CAR +5, #7 vs. NO -11, #30); field-goal accuracy (CAR 90.5%, #10 vs. NO 73.9%, #31); penalty yards/gm (CAR 79.2 yds, #32 vs. NO 43.9 yds, #4) in this home game at Bank of America Stadium."
+      ],
+      "source": "deterministic-stats-baseline",
+      "isDeterministicFallback": true
     },
     "keyMatchupsMatrix": [
       {

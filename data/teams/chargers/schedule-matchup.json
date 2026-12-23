@@ -27515,13 +27515,15 @@
     },
     "coachingMatchup": {
       "headline": "Jim Harbaugh & DC Chris O'Leary vs. HC Klint Kubiak, OC Andrew Janocko & DC Rob Leonard (Road Test)",
-      "summary": "Week 14 two-sided coordinator chess match pitting Los Angeles Chargers's staff (Jim Harbaugh, OC Mike McDaniel, DC Chris O'Leary) against Las Vegas Raiders (5-7)—testing both Los Angeles's offensive efficiency and its defensive pass-rush and coverage discipline.",
+      "summary": "Week 14 matchup pairing Los Angeles Chargers' staff (Jim Harbaugh, OC Mike McDaniel, DC Chris O'Leary) against Las Vegas Raiders (HC Klint Kubiak, OC Andrew Janocko & DC Rob Leonard) (line: LV -3.5, O/U 43.5). LAC (1-11) enters ranked #31 in scoring (15.8 PPG) and #27 in points allowed (26.8), while LV (5-7) ranks #11 in scoring (24.3 PPG) and #29 in points allowed (28.3).",
       "bullets": [
-        "Pass-Game Efficiency & Coverage Shell Delta: Jim Harbaugh and OC Mike McDaniel pair condensed splits with pre-snap jet motion and orbit motion to stress Las Vegas Raiders's single-high vs. two-high rotations—widening curl/flat defenders to attack the honey-hole between hook/curl linebackers and deep safeties on play-action choice/dagger concepts.",
-        "Trench Run-Fit & Two-Way Leverage: Against Las Vegas Raiders's pin-and-pull, counter, and duo runs targeting the A- and B-gaps, DC Chris O'Leary balances four-man pressure with disguised Quarters and Cover 6 split-safety rotations on early downs and in the red zone.",
-        "Money-Down & Red-Zone Execution: Third-down conversion discipline and red-zone touchdown rate govern whether Los Angeles sustains multi-play scoring drives or yields momentum to Las Vegas Raiders's pass rush and coverage disguises.",
-        "Tempo, Turnovers & Venue Leverage: Road Test situational play-calling, penalty margin, and turnover differential provide the clearest late-game swing factors for both coaching staffs."
-      ]
+        "Pass-Game Efficiency & Coverage Shell Delta: Klint Kubiak and OC Andrew Janocko bring the #9 Pass EPA/gm (+3.88, 6.49 YPA) against DC Chris O'Leary and Chargers' #27 pass defense (+4.09 Pass EPA allowed/gm, #28 CPOE allowed at +3.44%)—a clear statistical edge for LV. On the other side, Jim Harbaugh and OC Mike McDaniel counter with the #30 Pass EPA/gm (-5.25, 5.16 YPA) against DC Rob Leonard and Raiders' #28 pass defense (+5.28 Pass EPA allowed/gm, #29 CPOE allowed at +3.65%)—a bottom-tier matchup where execution decides drives.",
+        "Run-Game Leverage & Trench Fit: LAC (#11 at 120.1 rush yds/gm) faces Raiders' #31 run defense (143.4 rush yds allowed/gm), while LV (#31 at 76.9 rush yds/gm) tests Chargers' #19 run defense (117.1 rush yds allowed/gm). Up front in pass protection, Chargers' #32 pass rush (1.50 sacks/gm) meets Raiders' #15 protection (6.5% sack rate allowed).",
+        "Third-Down & Red-Zone Execution: On 3rd down, LAC converts at #27 (35.2%) vs. LV #29 allowed (44.2%), while LV converts at #8 (42.2%) vs. LAC #21 allowed (41.2%). In the red zone, LAC scores TDs at #27 (46.7%) vs. LV #32 allowed (71.7%), and LV sits at #22 (52.5%) vs. LAC #19 allowed (60.4%).",
+        "Turnovers, Special Teams & Venue: Hidden-yardage levers center on turnover differential (LAC -7, #28 vs. LV +4, #12); field-goal accuracy (LAC 92.3%, #7 vs. LV 92.6%, #6); penalty yards/gm (LAC 56.8 yds, #15 vs. LV 43.4 yds, #3) in this road matchup."
+      ],
+      "source": "deterministic-stats-baseline",
+      "isDeterministicFallback": true
     },
     "keyMatchupsMatrix": [
       {

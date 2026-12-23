@@ -27640,13 +27640,15 @@
     },
     "coachingMatchup": {
       "headline": "Mike LaFleur & DC Nick Rallis vs. HC Aaron Glenn, OC Frank Reich & DC Brian Duker (State Farm Stadium)",
-      "summary": "Week 15 two-sided coordinator chess match pitting Arizona Cardinals's staff (Mike LaFleur, OC Nathaniel Hackett, DC Nick Rallis) against New York Jets (4-8)—testing both Arizona's offensive efficiency and its defensive pass-rush and coverage discipline.",
+      "summary": "Week 15 matchup pairing Arizona Cardinals' staff (Mike LaFleur, OC Nathaniel Hackett, DC Nick Rallis) against New York Jets (HC Aaron Glenn, OC Frank Reich & DC Brian Duker). ARI (4-9) enters ranked #28 in scoring (19.0 PPG) and #32 in points allowed (29.8), while NYJ (4-8) ranks #24 in scoring (20.3 PPG) and #20 in points allowed (24.2).",
       "bullets": [
-        "Pass-Game Efficiency & Coverage Shell Delta: Mike LaFleur and OC Nathaniel Hackett pair condensed splits with pre-snap jet motion and orbit motion to stress New York Jets's single-high vs. two-high rotations—widening curl/flat defenders to attack the honey-hole between hook/curl linebackers and deep safeties on play-action choice/dagger concepts.",
-        "Trench Run-Fit & Two-Way Leverage: Against New York Jets's pin-and-pull, counter, and duo runs targeting the A- and B-gaps, DC Nick Rallis balances four-man pressure with disguised Quarters and Cover 6 split-safety rotations on early downs and in the red zone.",
-        "Money-Down & Red-Zone Execution: Third-down conversion discipline and red-zone touchdown rate govern whether Arizona sustains multi-play scoring drives or yields momentum to New York Jets's pass rush and coverage disguises.",
-        "Tempo, Turnovers & Venue Leverage: State Farm Stadium situational play-calling, penalty margin, and turnover differential provide the clearest late-game swing factors for both coaching staffs."
-      ]
+        "Pass-Game Efficiency & Coverage Shell Delta: Aaron Glenn and OC Frank Reich bring the #14 Pass EPA/gm (+2.26, 6.45 YPA) against DC Nick Rallis and Cardinals' #31 pass defense (+6.20 Pass EPA allowed/gm, #16 CPOE allowed at -0.57%)—a clear statistical edge for NYJ. On the other side, Mike LaFleur and OC Nathaniel Hackett counter with the #26 Pass EPA/gm (-2.77, 5.26 YPA) against DC Brian Duker and Jets' #20 pass defense (+2.79 Pass EPA allowed/gm, #17 CPOE allowed at -0.52%)—a modest edge for NYJ.",
+        "Run-Game Leverage & Trench Fit: NYJ (#19 at 108.0 rush yds/gm) tests Cardinals' #23 run defense (124.9 rush yds allowed/gm), while ARI (#24 at 104.5 rush yds/gm) faces Jets' #28 run defense (132.3 rush yds allowed/gm). Up front in pass protection, Jets' #8 pass rush (2.83 sacks/gm) meets Cardinals' #21 protection (7.3% sack rate allowed).",
+        "Third-Down & Red-Zone Execution: On 3rd down, ARI converts at #19 (37.0%) vs. NYJ #17 allowed (39.7%), while NYJ converts at #21 (36.4%) vs. ARI #28 allowed (44.0%). In the red zone, ARI scores TDs at #29 (44.2%) vs. NYJ #28 allowed (68.3%), and NYJ sits at #31 (41.7%) vs. ARI #27 allowed (66.0%).",
+        "Turnovers, Special Teams & Venue: Hidden-yardage levers center on turnover differential (ARI -6, #26 vs. NYJ +4, #13); field-goal accuracy (ARI 93.1%, #4 vs. NYJ 88.2%, #13); penalty yards/gm (ARI 55.2 yds, #14 vs. NYJ 58.1 yds, #21) in this home game at State Farm Stadium."
+      ],
+      "source": "deterministic-stats-baseline",
+      "isDeterministicFallback": true
     },
     "keyMatchupsMatrix": [
       {

@@ -27871,13 +27871,15 @@
     },
     "coachingMatchup": {
       "headline": "Mike McCarthy & DC Patrick Graham vs. HC Liam Coen, OC Grant Udinski & DC Anthony Campanile (Road Test)",
-      "summary": "Week 14 two-sided coordinator chess match pitting Pittsburgh Steelers's staff (Mike McCarthy, OC Brian Angelichio, DC Patrick Graham) against Jacksonville Jaguars (8-4)—testing both Pittsburgh's offensive efficiency and its defensive pass-rush and coverage discipline.",
+      "summary": "Week 14 matchup pairing Pittsburgh Steelers' staff (Mike McCarthy, OC Brian Angelichio, DC Patrick Graham) against Jacksonville Jaguars (HC Liam Coen, OC Grant Udinski & DC Anthony Campanile) (line: JAX -6.5, O/U 40.5). PIT (8-4) enters ranked #21 in scoring (21.2 PPG) and #5 in points allowed (18.0), while JAX (8-4) ranks #5 in scoring (27.8 PPG) and #4 in points allowed (17.8).",
       "bullets": [
-        "Pass-Game Efficiency & Coverage Shell Delta: Mike McCarthy and OC Brian Angelichio pair condensed splits with pre-snap jet motion and orbit motion to stress Jacksonville Jaguars's single-high vs. two-high rotations—widening curl/flat defenders to attack the honey-hole between hook/curl linebackers and deep safeties on play-action choice/dagger concepts.",
-        "Trench Run-Fit & Two-Way Leverage: Against Jacksonville Jaguars's pin-and-pull, counter, and duo runs targeting the A- and B-gaps, DC Patrick Graham balances four-man pressure with disguised Quarters and Cover 6 split-safety rotations on early downs and in the red zone.",
-        "Money-Down & Red-Zone Execution: Third-down conversion discipline and red-zone touchdown rate govern whether Pittsburgh sustains multi-play scoring drives or yields momentum to Jacksonville Jaguars's pass rush and coverage disguises.",
-        "Tempo, Turnovers & Venue Leverage: Road Test situational play-calling, penalty margin, and turnover differential provide the clearest late-game swing factors for both coaching staffs."
-      ]
+        "Pass-Game Efficiency & Coverage Shell Delta: Mike McCarthy and OC Brian Angelichio bring the #25 Pass EPA/gm (-1.34, 5.43 YPA) against DC Anthony Campanile and Jaguars' #4 pass defense (-2.81 Pass EPA allowed/gm, #23 CPOE allowed at +1.54%)—a clear statistical edge for JAX. On the other side, Liam Coen and OC Grant Udinski counter with the #6 Pass EPA/gm (+4.61, 7.11 YPA) against DC Patrick Graham and Steelers' #8 pass defense (-1.16 Pass EPA allowed/gm, #12 CPOE allowed at -1.33%)—a strength-on-strength clash.",
+        "Run-Game Leverage & Trench Fit: JAX (#15 at 111.9 rush yds/gm) tests Steelers' #1 run defense (80.9 rush yds allowed/gm), while PIT (#18 at 108.3 rush yds/gm) faces Jaguars' #5 run defense (92.3 rush yds allowed/gm). Up front in pass protection, Jaguars' #30 pass rush (1.75 sacks/gm) meets Steelers' #20 protection (7.2% sack rate allowed).",
+        "Third-Down & Red-Zone Execution: On 3rd down, PIT converts at #14 (39.1%) vs. JAX #3 allowed (32.2%), while JAX converts at #10 (41.1%) vs. PIT #7 allowed (33.6%). In the red zone, PIT scores TDs at #32 (38.2%) vs. JAX #6 allowed (46.7%), and JAX sits at #17 (57.1%) vs. PIT #4 allowed (44.4%).",
+        "Turnovers, Special Teams & Venue: Hidden-yardage levers center on turnover differential (PIT +8, #3 vs. JAX +4, #11); field-goal accuracy (PIT 83.9%, #19 vs. JAX 92.9%, #5); penalty yards/gm (PIT 49.8 yds, #10 vs. JAX 59.3 yds, #24) in this road matchup."
+      ],
+      "source": "deterministic-stats-baseline",
+      "isDeterministicFallback": true
     },
     "keyMatchupsMatrix": [
       {

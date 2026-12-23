@@ -6346,12 +6346,38 @@ await testAsync('Expanded Football Jargon Glossary, Non-Overlapping Coaching Che
   }
   assert.ok(
     matchupHtml.includes('data-coaching-matchup-card') &&
-      matchupHtml.includes('data-jargon="honey_hole"') &&
-      matchupHtml.includes('data-jargon="hook_curl"') &&
-      matchupHtml.includes('data-jargon="curl_flat"') &&
-      matchupHtml.includes('data-jargon="choice_dagger"') &&
-      matchupHtml.includes('data-jargon="a_b_gap"'),
-    'Coaching Matchup rendered HTML must annotate all core football scheme terms with interactive jargon popovers'
+      matchupHtml.includes('data-matchup-baseline-badge') &&
+      matchupHtml.includes('data-jargon="epa"') &&
+      matchupHtml.includes('data-jargon="cpoe"'),
+    'Stat-grounded deterministic Coaching Matchup must render Stats Preview badge and annotate EPA/CPOE jargon popovers'
+  );
+  // Also verify an AI-synthesized scheme-rich coachingMatchup annotates deep tactical jargon popovers
+  const schemeRichFixture = JSON.parse(JSON.stringify(fullAppData));
+  schemeRichFixture.scheduleMatchup.upcomingMatchup.aiMatchupMeta = { datePt: '2026-12-06', week: 14, oppAbbr: 'LAR' };
+  schemeRichFixture.scheduleMatchup.upcomingMatchup.coachingMatchup = {
+    headline: 'Kyle Shanahan & DC Raheem Morris vs. HC Sean McVay, OC Nathan Scheelhaase & DC Chris Shula',
+    summary: 'Attack the honey-hole between hook/curl linebackers and curl/flat defenders.',
+    bullets: [
+      'Pass-Game Efficiency & Coverage Shell Delta: Play-action choice/dagger concepts target intermediate windows.',
+      'Run-Game Leverage: Gap runs attack the A- and B-gaps against light boxes.',
+      'Third Down: Motion creates leverage.',
+      'Red Zone: Tight-window efficiency decides scoring.'
+    ]
+  };
+  const schemeRichHtml = renderSeasonMatchupViewHtml({
+    seasonSub: 'matchup',
+    activePhases: ['YEAR_ROUND', 'IN_SEASON'],
+    appData: schemeRichFixture,
+    activeVideosSet: new Set()
+  });
+  assert.ok(
+    schemeRichHtml.includes('data-daily-ai-matchup-badge') &&
+      schemeRichHtml.includes('data-jargon="honey_hole"') &&
+      schemeRichHtml.includes('data-jargon="hook_curl"') &&
+      schemeRichHtml.includes('data-jargon="curl_flat"') &&
+      schemeRichHtml.includes('data-jargon="choice_dagger"') &&
+      schemeRichHtml.includes('data-jargon="a_b_gap"'),
+    'AI-synthesized Coaching Matchup rendered HTML must annotate core football scheme terms with interactive jargon popovers'
   );
   const statStripsCount = (matchupHtml.match(/data-matchup-stat-strip/g) || []).length;
   const filmTellsCount = (matchupHtml.match(/data-matchup-film-tell/g) || []).length;
@@ -42055,6 +42081,289 @@ await testAsync(
       { iterations: 1024, seed: 492026, fastAdaptive: true }
     );
     assert.ok(fastCheckRow && typeof fastCheckRow.primaryLossDeltaPct === 'number', 'fastAdaptive must preserve numeric opposite-side primaryLossDeltaPct for rival-clash games');
+  }
+);
+
+await testAsync(
+  'Matchup Intel cross-device KV convergence, non-poisoning cooldown locks, 202 inFlight handling & non-boilerplate deterministic previews',
+  async () => {
+    const {
+      ALL_NFL_TEAMS,
+      buildDeterministicCoachingMatchup,
+      formatPossessive
+    } = await import('../src/config/teamRegistry.js');
+    const {
+      hydrateCachedDailyMatchupIntel,
+      hydrateDailyMatchupIntelFromSharedKv,
+      refreshDailyMatchupIntelIfDue,
+      refreshDailyTopNewsBriefIfDue,
+      getPacificDateKey
+    } = await import('../src/services/aiWorkerClient.js');
+    const { default: nflWorker } = await import('../worker/nfl-teams-worker.js');
+
+    // 1. formatPossessive & zero swapped-name Mad-Libs boilerplate across all 32 teams
+    assert.equal(formatPossessive('San Francisco 49ers'), "San Francisco 49ers'");
+    assert.equal(formatPossessive('Kansas City Chiefs'), "Kansas City Chiefs'");
+    assert.equal(formatPossessive('San Francisco'), "San Francisco's");
+
+    const sfSm = JSON.parse(fs.readFileSync(path.join(rootDir, 'data', 'teams', '49ers', 'schedule-matchup.json'), 'utf8'));
+    const sfVsKc = buildDeterministicCoachingMatchup({
+      team: 'SF',
+      week: 16,
+      oppAbbr: 'KC',
+      oppName: 'Kansas City Chiefs',
+      sfRecord: '13-1',
+      oppRecord: '9-5',
+      homeAway: 'away',
+      teamStats: sfSm.teamStats,
+      betting: { spread: 'SF -3', overUnder: '48.5' }
+    });
+    const kcVsSf = buildDeterministicCoachingMatchup({
+      team: 'KC',
+      week: 16,
+      oppAbbr: 'SF',
+      oppName: 'San Francisco 49ers',
+      sfRecord: '9-5',
+      oppRecord: '13-1',
+      homeAway: 'home',
+      teamStats: sfSm.teamStats,
+      betting: { spread: 'SF -3', overUnder: '48.5' }
+    });
+    for (const cm of [sfVsKc, kcVsSf]) {
+      const joined = [cm.headline, cm.summary, ...cm.bullets].join(' ');
+      assert.equal(cm.isDeterministicFallback, true);
+      assert.equal(cm.source, 'deterministic-stats-baseline');
+      assert.ok(cm.bullets[0].startsWith('Pass-Game Efficiency & Coverage Shell Delta:'));
+      assert.equal(/condensed splits|honey-hole|pin-and-pull|two-sided coordinator chess match|four-man pressure with disguised Quarters/i.test(joined), false, `Must not emit fabricated boilerplate: ${joined}`);
+      assert.equal(/\b(?:49ers|Chiefs|Rams|Bengals|Bills|Eagles|Lions)'s\b/.test(joined), false, `Must not emit s's plural possessive: ${joined}`);
+      assert.equal(/\byds\s+(?:YPA|rush yds|pass yds)/i.test(joined), false, `Must not duplicate yds unit: ${joined}`);
+    }
+    // Both SF and KC views must agree on which passing sub-matchup leads (highest-leverage clash, NOT swapped-name clone!)
+    const sfPassLeadIsSf = /Pass-Game Efficiency & Coverage Shell Delta:\s+Kyle Shanahan/i.test(sfVsKc.bullets[0]);
+    const kcPassLeadIsSf = /Pass-Game Efficiency & Coverage Shell Delta:\s+Kyle Shanahan/i.test(kcVsSf.bullets[0]);
+    assert.equal(sfPassLeadIsSf, kcPassLeadIsSf, 'SF and KC baseline previews must agree on the primary passing clash rather than swapping team names');
+
+    // Minimal (no teamStats) fallback must also avoid fabricated scheme prose
+    const minCm = buildDeterministicCoachingMatchup({ team: 'KC', week: 16, oppAbbr: 'SF', oppName: 'San Francisco 49ers' });
+    assert.equal(minCm.source, 'deterministic-minimal-baseline');
+    assert.equal(minCm.isDeterministicFallback, true);
+    assert.equal(/condensed splits|honey-hole|pin-and-pull|four-man pressure/i.test(minCm.bullets.join(' ')), false);
+
+    // Every committed 32-team schedule-matchup.json must be clean of old swapped boilerplate & s's typos
+    for (const t of ALL_NFL_TEAMS) {
+      const sm = JSON.parse(fs.readFileSync(path.join(rootDir, 'data', 'teams', t.slug, 'schedule-matchup.json'), 'utf8'));
+      const cmTxt = JSON.stringify(sm.upcomingMatchup?.coachingMatchup || {});
+      assert.equal(/two-sided coordinator chess match|condensed splits with pre-snap jet motion/i.test(cmTxt), false, `${t.abbr} schedule-matchup.json still contains old boilerplate`);
+    }
+
+    // 2. Worker GET /api/matchup-intel (miss, inFlight lock, seedData POST, exact KV hit, allowLatest fallback, no-store)
+    const kvMap = new Map();
+    const mockEnv = {
+      SHARED_CACHE: {
+        get: async (k, type) => {
+          if (!kvMap.has(k)) return null;
+          const v = kvMap.get(k);
+          return type === 'json' ? JSON.parse(v) : v;
+        },
+        put: async (k, v) => kvMap.set(k, String(v)),
+        delete: async k => kvMap.delete(k)
+      }
+    };
+    const sampleIntel = {
+      coachingMatchup: {
+        headline: 'Kyle Shanahan & DC Raheem Morris vs. HC Andy Reid, OC Eric Bieniemy & DC Steve Spagnuolo (Road Test)',
+        summary: 'San Francisco brings the top-ranked scoring offense into Arrowhead against Steve Spagnuolo and Kansas City.',
+        bullets: [
+          'Pass-Game Efficiency & Coverage Shell Delta: SF leads the league in net yards per attempt against KC pressure packages.',
+          'Run-Game Leverage & Front Geometry: SF holds the #1 rushing defense against Kansas City interior runs.',
+          'Third-Down & Red-Zone Execution: Both staffs sit near the top of the league in situational efficiency.',
+          'Special Teams & Turnovers: Hidden yardage and kicking accuracy shape this tight road matchup.'
+        ]
+      },
+      keyMatchupsMatrix: sfSm.upcomingMatchup.keyMatchupsMatrix.slice(0, 5)
+    };
+    // Miss + no lock
+    const missRes = await nflWorker.fetch(
+      new Request('https://49ers.joshal.com/api/matchup-intel?team=SF&seasonYear=2026&week=16&oppAbbr=KC&datePt=2026-12-23&allowLatest=1'),
+      mockEnv
+    );
+    assert.equal(missRes.headers.get('Cache-Control'), 'no-store');
+    assert.deepEqual(await missRes.json(), { cached: false, inFlight: false, teamAbbr: 'SF', slot: '2026-12-23', rawText: '' });
+
+    // Miss + active lock -> inFlight: true
+    kvMap.set('lock:matchup:SF:2026:wk16:KC:2026-12-23', '1');
+    const lockRes = await (
+      await nflWorker.fetch(
+        new Request('https://49ers.joshal.com/api/matchup-intel?team=SF&seasonYear=2026&week=16&oppAbbr=KC&datePt=2026-12-23&allowLatest=1'),
+        mockEnv
+      )
+    ).json();
+    assert.equal(lockRes.cached, false);
+    assert.equal(lockRes.inFlight, true);
+    kvMap.delete('lock:matchup:SF:2026:wk16:KC:2026-12-23');
+
+    // POST seedData -> writes both exact slot and latest pointer
+    const seedRes = await (
+      await nflWorker.fetch(
+        new Request('https://49ers.joshal.com/api/matchup-intel?team=SF', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            teamAbbr: 'SF',
+            seasonYear: 2026,
+            week: 16,
+            oppAbbr: 'KC',
+            datePt: '2026-12-22',
+            seedData: sampleIntel,
+            seedRawText: JSON.stringify(sampleIntel),
+            modelUsed: 'gemini-4-hydrogen'
+          })
+        }),
+        mockEnv
+      )
+    ).json();
+    assert.equal(seedRes.seeded, true);
+
+    // GET next day with allowLatest=1 -> returns latestFallback: true
+    const latestRes = await (
+      await nflWorker.fetch(
+        new Request('https://49ers.joshal.com/api/matchup-intel?team=SF&seasonYear=2026&week=16&oppAbbr=KC&datePt=2026-12-23&allowLatest=1'),
+        mockEnv
+      )
+    ).json();
+    assert.equal(latestRes.cached, true);
+    assert.equal(latestRes.latestFallback, true);
+    assert.equal(latestRes.datePt, '2026-12-22');
+
+    // Seed rejects cross-team leak on non-SF team
+    const leakSeed = await nflWorker.fetch(
+      new Request('https://bills.joshal.com/api/matchup-intel?team=BUF', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          teamAbbr: 'BUF',
+          seasonYear: 2026,
+          week: 16,
+          oppAbbr: 'MIA',
+          datePt: '2026-12-23',
+          seedData: sampleIntel
+        })
+      }),
+      mockEnv
+    );
+    assert.equal(leakSeed.status, 422);
+
+    // 3. Client: legacy v5 poison lock self-heals + KV GET checked FIRST even when directKey is set & during cooldown + 202 clears lock
+    const origLs = globalThis.localStorage;
+    const origFetch = globalThis.fetch;
+    try {
+      const store = new Map();
+      globalThis.localStorage = {
+        getItem: k => (store.has(k) ? store.get(k) : null),
+        setItem: (k, v) => store.set(k, String(v)),
+        removeItem: k => store.delete(k)
+      };
+      const nowMs = Date.parse('2026-12-23T17:30:00Z');
+      const todayPt = getPacificDateKey(nowMs);
+      // Plant legacy v5 poison lock
+      store.set('joshal_49ers_daily_matchup_attempt_v5', JSON.stringify({ attemptId: `${todayPt}:2026:wk16:KC`, attemptedAt: new Date(nowMs - 10_000).toISOString() }));
+      // Also plant v6 interrupted lock 3 minutes ago (past 2m interrupted cooldown)
+      store.set('joshal_49ers_daily_matchup_attempt_v6', JSON.stringify({ attemptId: `${todayPt}:2026:wk16:KC`, attemptedAt: new Date(nowMs - 180_000).toISOString(), completedWithoutAi: false, failCount: 0 }));
+
+      // Seed exact slot for today in mockEnv
+      await nflWorker.fetch(
+        new Request('https://49ers.joshal.com/api/matchup-intel?team=SF', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            teamAbbr: 'SF',
+            seasonYear: 2026,
+            week: 16,
+            oppAbbr: 'KC',
+            datePt: todayPt,
+            seedData: sampleIntel,
+            seedRawText: JSON.stringify(sampleIntel),
+            modelUsed: 'gemini-4-hydrogen'
+          })
+        }),
+        mockEnv
+      );
+
+      let directGeminiCalls = 0;
+      let workerGetCalls = 0;
+      globalThis.fetch = async (url, init) => {
+        const u = String(url);
+        if (u.includes('mock-gemini-direct')) {
+          directGeminiCalls += 1;
+          throw new Error('Should not call direct Gemini when Worker KV already has brief');
+        }
+        if (u.includes('/api/matchup-intel')) {
+          if ((init?.method || 'GET').toUpperCase() === 'GET') workerGetCalls += 1;
+          return nflWorker.fetch(new Request(u, init), mockEnv);
+        }
+        return new Response('{}', { status: 404 });
+      };
+
+      const appData = {
+        meta: { teamAbbr: 'SF', seasonYear: 2026, coaches: { hc: 'Kyle Shanahan', oc: 'Klay Kubiak', dc: 'Raheem Morris' } },
+        roster: { players: [], departedPlayers: [] },
+        scheduleMatchup: {
+          upcomingMatchup: {
+            week: 16,
+            oppAbbr: 'KC',
+            oppName: 'Kansas City Chiefs',
+            kickoffIso: '2026-12-27T18:00:00Z',
+            coachingMatchup: sfVsKc,
+            keyMatchupsMatrix: []
+          }
+        }
+      };
+
+      const res = await refreshDailyMatchupIntelIfDue({
+        appData,
+        prefs: { workerBaseUrl: 'https://49ers.joshal.com', geminiApiKey: 'AIzaTestByok', geminiApiBaseUrl: 'https://mock-gemini-direct/v1beta' },
+        nowMs
+      });
+      assert.equal(res.updated, true);
+      assert.equal(res.fromSharedWorkerCache, true);
+      assert.equal(workerGetCalls, 1);
+      assert.equal(directGeminiCalls, 0, 'Must read Shared Worker KV FIRST even when directKey is configured');
+      assert.equal(store.has('joshal_49ers_daily_matchup_attempt_v5'), false, 'Legacy v5 poison lock must be cleaned up');
+      assert.equal(store.has('joshal_49ers_daily_matchup_attempt_v6'), false, 'Attempt lock must be cleared on KV hit');
+      assert.equal(appData.scheduleMatchup.upcomingMatchup.aiMatchupMeta.datePt, todayPt);
+
+      // Simulate Wave 1A resetting coachingMatchup back to deterministic boilerplate -> hydrateCachedDailyMatchupIntel restores and returns true
+      appData.scheduleMatchup.upcomingMatchup.aiMatchupMeta = null;
+      appData.scheduleMatchup.upcomingMatchup.coachingMatchup = sfVsKc;
+      assert.equal(hydrateCachedDailyMatchupIntel(appData, nowMs), true, 'Must return true when restoring wiped AI matchup intel');
+      assert.equal(hydrateCachedDailyMatchupIntel(appData, nowMs), false, 'Must return false when identical AI matchup intel is already applied');
+
+      // POST 202 on /api/matchup-intel clears attempt lock instead of entering failure cooldown
+      store.clear();
+      kvMap.clear();
+      appData.scheduleMatchup.upcomingMatchup.aiMatchupMeta = null;
+      appData.scheduleMatchup.upcomingMatchup.coachingMatchup = sfVsKc;
+      globalThis.fetch = async (url, init) => {
+        const u = String(url);
+        if (u.includes('/api/matchup-intel') && (init?.method || 'GET').toUpperCase() === 'GET') {
+          return new Response(JSON.stringify({ cached: false, inFlight: false }), { status: 200 });
+        }
+        if (u.includes('/api/matchup-intel') && (init?.method || '').toUpperCase() === 'POST') {
+          return new Response(JSON.stringify({ cached: false, inFlight: true }), { status: 202 });
+        }
+        return new Response('{}', { status: 404 });
+      };
+      const inFlightRes = await refreshDailyMatchupIntelIfDue({
+        appData,
+        prefs: { workerBaseUrl: 'https://49ers.joshal.com' },
+        nowMs: nowMs + 10_000
+      });
+      assert.equal(inFlightRes.inFlight, true);
+      assert.equal(store.has('joshal_49ers_daily_matchup_attempt_v6'), false, '202 inFlight must not leave attempt lock in localStorage');
+    } finally {
+      globalThis.localStorage = origLs;
+      globalThis.fetch = origFetch;
+    }
   }
 );
 
