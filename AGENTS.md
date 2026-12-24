@@ -21,7 +21,7 @@
 
 ---
 
-## Default End-to-End Change Execution Rule (`0–4`) — All 32 NFL Teams
+## Default End-to-End Change Execution Rule (`0–5`) — All 32 NFL Teams
 
 Whenever the user asks for a change pertaining to `49ers.joshal.com` or the `*.joshal.com` NFL sites—**unless explicitly told otherwise** (e.g., *"don't implement"*, *"plan only"*, *"just discuss"*, *"49ers only"*)—default to applying the change across **ALL 32 NFL teams (`49ers.joshal.com` through `vikings.joshal.com` + `nfl.joshal.com`)** and executing all steps below end-to-end (see `.agents/rules/default-execution-workflow.md`):
 
@@ -31,6 +31,7 @@ Whenever the user asks for a change pertaining to `49ers.joshal.com` or the `*.j
 3. **Comprehensive All-32-Team QA Testing**: Build new QA assertions or additional QA test suites when needed to cover new behavior, edge cases, and unintended-consequence mitigations, and run the full `npm run test:all` suite (`unit-engines-qa.mjs`, `holistic-qa-regressions.mjs`, `timeliness-simulation-qa.mjs`, `text-parsing-hardening-qa.mjs`, `semantic-triage-qa.mjs`, `e2e-mobile-qa.mjs`, `nfl-portal-qa.mjs`, `all-32-teams-qa.mjs`, `cross-linking-qa.mjs`, `wrangler-security-qa.mjs`, plus `playoff-model-calibration-qa.mjs` when playoff code/data changes) to verify **0 failures, 0 cross-team leaks, 0 horizontal overflow, and 0 console/page/network errors**.
 4. **Keep Internal Docs Fresh, Commit, Push to GitHub & Deploy All 32 Teams Live**: Follow `.agents/rules/keep-docs-fresh.md` to update `ARCHITECTURE.md` (and `PRD.md` / `README.md` when product scope or commands change) whenever modules, routes, KV/cache contracts, AI pools, lifecycle rules, or QA suites change. Bump PWA cache-busters (`sw.js` `CACHE_NAME` / `APP_ASSET_VERSION` and `index.html` `?v=` query params) when client assets change, ensure zero uncommitted modified data files, commit cleanly, `git push origin main`, and deploy the unified Cloudflare Pages bundle (`npm run deploy:nfl-teams -- --skip-fetch`) so **all 32 `<team>.joshal.com` sites (including `https://49ers.joshal.com`) AND `https://nfl.joshal.com`** go live simultaneously.
    - **Zero-Residue Tooling Hygiene (`npx` / `wrangler`)**: NEVER run raw `npx wrangler` (or leave persistent `node_modules` / `~/.npm/_npx` package caches on disk). Always invoke Wrangler through `npm run deploy:nfl-teams`, `npm run deploy:nfl`, or `npm run wrangler -- <args>` (`scripts/lib/wranglerRunner.mjs`), which dynamically resolves the latest safe stable `wrangler` (`>= 4.163.0`, `sharp >= 0.35.4`, bypassing stale registry `latest` dist-tags) into a self-deleting temp directory and sweeps stale `wrangler` entries from `~/.npm/_npx`.
+5. **Post-Deployment Live Browser QA (Selected Antigravity Model)**: Follow `.agents/rules/post-deploy-live-qa.md` after applicable web-visible deployments — invoke the `browser` subagent with **`Model: "inherit"`** (the Antigravity workspace's selected model) to run live click-through QA on the deployed site(s), verifying primary and tangential behavior, visual quality, accuracy, and latency against `ARCHITECTURE.md` (with caveats for non-web-visible skips, sampling vs. full 32-team sweep, AI quota stewardship, SW cache freshness, and external/time-window limits).
 
 ---
 
