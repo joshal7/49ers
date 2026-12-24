@@ -10443,7 +10443,7 @@ async function fetchOfficialInjuryReportHtmlClient(
         team: activeTeam.abbr
       });
       if (oppKey) qs.set('opp', oppKey);
-      const res = await fetchSingleWithTimeout(`${edgeApiBase}/api/injury-report?${qs.toString()}`, { cache: 'no-store' }, 3500);
+      const res = await fetchSingleWithTimeout(`${edgeApiBase}/api/injury-report?${qs.toString()}`, { cache: 'no-store' }, 5500);
       if (res?.ok) {
         const payload = await parseJsonSafeResponse(res);
         if (payload?.ok && payload?.teams && typeof payload.teams === 'object') {
@@ -13615,8 +13615,12 @@ export async function hydrateLiveEspnOverlay(
           }
 
           if (rp.rosterBucket === 'active') {
+            const rawExistingInj = String(rp.health.injuryType || '').trim();
+            const cleanExistingInj = /^(?:undisclosed|reason\s+pending|injury\s+report)$/i.test(rawExistingInj)
+              ? ''
+              : rawExistingInj;
             const offIsRest = isRestOrPersonalInjuryLabel(offRec.injuryType || '');
-            const existingIsRealMedical = isRealMedicalInjuryLabel(rp.health.injuryType);
+            const existingIsRealMedical = isRealMedicalInjuryLabel(cleanExistingInj);
             const fallbackMedicalFromProse = extractBodyPartSafe(
               `${rp.health.shortComment || ''} ${rp.health.longComment || ''}`
             );
@@ -13629,9 +13633,40 @@ export async function hydrateLiveEspnOverlay(
             const hasSecondaryMidweekMedical = offIsRest && hasMidweekInjuryPattern;
             const effectiveInj = hasSecondaryMidweekMedical
               ? existingIsRealMedical
-                ? rp.health.injuryType
+                ? cleanExistingInj
                 : fallbackMedicalFromProse || 'Injury (Reported)'
-              : offRec.injuryType || rp.health.injuryType || '';
+              : offRec.injuryType || cleanExistingInj || '';
+
+            // Guard against NFL.com's blank mid-week `Injuries` column turning pure veteran rest days
+            // into false `"Undisclosed"` 33% injury penalties when no club article, nflverse CSV, ESPN,
+            // or beat wire has reported an injury or game designation yet.
+            const hasRestrictiveOffDesig = ['Questionable', 'Doubtful', 'Out'].includes(offRec.gameStatus || '');
+            const hasLiveEspnDesigForSf = espnLiveDesignatedSfKeys.has(sfCanonKey);
+            if (
+              !effectiveInj &&
+              !hasRestrictiveOffDesig &&
+              !hasLiveEspnDesigForSf &&
+              !rp.health.sustainedInLastGame &&
+              offRec.source === 'nfl_league'
+            ) {
+              if (!cleanExistingInj) {
+                rp.health.isOnPracticeReport = false;
+                rp.health.status = 'Active';
+                rp.health.injuryType = '';
+                rp.health.wed = '-';
+                rp.health.thu = '-';
+                rp.health.fri = '-';
+                if (rp.health._officialSlots) {
+                  rp.health._officialSlots.wed = false;
+                  rp.health._officialSlots.thu = false;
+                  rp.health._officialSlots.fri = false;
+                }
+                rp.health.playProbabilityPct = 98;
+                rp.health.playTier = 'ACTIVE';
+                rp.health.playBadgeLabel = '98% • Full Go';
+              }
+              continue;
+            }
             rp.health.injuryType = effectiveInj;
 
             const combinedBeat = pickMeaningfulInjuryComment(rp.health.longComment, rp.health.shortComment);
@@ -13913,8 +13948,10 @@ export async function hydrateLiveEspnOverlay(
           fri: oppFriRes.est
         };
 
+        const rawExOppInj = String(existing?.injuryType || '').trim();
+        const cleanExOppInj = /^(?:undisclosed|reason\s+pending|injury\s+report)$/i.test(rawExOppInj) ? '' : rawExOppInj;
         const offIsRest = isRestOrPersonalInjuryLabel(offOppRec.injuryType || '');
-        const existingRealMed = isRealMedicalInjuryLabel(existing?.injuryType);
+        const existingRealMed = isRealMedicalInjuryLabel(cleanExOppInj);
         const hasMidweekInjOpp =
           mergedThu === 'LP' ||
           mergedThu === 'DNP' ||
@@ -13922,11 +13959,20 @@ export async function hydrateLiveEspnOverlay(
           mergedFri === 'DNP' ||
           ['Questionable', 'Doubtful', 'Out'].includes(offOppRec.gameStatus || '');
         const hasSecondaryMed = offIsRest && hasMidweekInjOpp;
+        if (
+          !offOppRec.injuryType &&
+          !cleanExOppInj &&
+          !['Questionable', 'Doubtful', 'Out'].includes(offOppRec.gameStatus || '') &&
+          !espnLiveDesignatedOppKeys.has(oppKey) &&
+          offOppRec.source === 'nfl_league'
+        ) {
+          continue;
+        }
         const effInj = hasSecondaryMed
           ? existingRealMed
-            ? existing.injuryType
+            ? cleanExOppInj
             : extractBodyPartSafe(`${existing?.shortComment || ''} ${existing?.longComment || ''}`) || 'Injury Report'
-          : offOppRec.injuryType || existing?.injuryType || 'Injury Report';
+          : offOppRec.injuryType || cleanExOppInj || 'Injury Report';
 
         const existingOppBeat = `${existing?.shortComment || ''} ${existing?.longComment || ''}`.trim();
         const effSt = resolveOfficialReportGameStatus({

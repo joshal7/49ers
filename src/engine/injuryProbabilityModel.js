@@ -4406,7 +4406,7 @@ export function isRestOrPersonalInjuryLabel(label = '') {
     .replace(/\bnot\s+injury\s+related(?:\s*[-–—:,]\s*(?:resting\s+player|veteran\s+rest|vet\s+rest|rest|personal|other))?/gi, '')
     .replace(/\bnir\s*[-–—:]?\s*(?:veteran\s+rest|vet\s+rest|resting\s+player|rest|personal|other)?/gi, '')
     .replace(/\b(?:veteran\s+rest|vet\s+rest|resting\s+player|rest|personal|coach'?s\s+decision|other)\b/gi, '')
-    .replace(/[\s,/|–—-]+/g, '')
+    .replace(/[\s,/|()–—-]+/g, '')
     .trim();
   return medicalRemainder.length === 0;
 }
@@ -4464,12 +4464,18 @@ function normalizeOfficialPracticeCellShared(
   if (c === '(-)') {
     return laterDayHasActivity ? 'FP' : '-';
   }
-  if (c === 'DNP' && allowVetRest && isRestOrPersonalInjuryLabel(injuryText)) {
+  const norm =
+    c === 'FP' || c.startsWith('FULL')
+      ? 'FP'
+      : c === 'LP' || c.startsWith('LIMITED')
+        ? 'LP'
+        : c === 'DNP' || c.startsWith('DID NOT PARTICIPATE') || c.startsWith('DID NOT PRACTICE')
+          ? 'DNP'
+          : '';
+  if (norm === 'DNP' && allowVetRest && isRestOrPersonalInjuryLabel(injuryText)) {
     return 'Vet Rest';
   }
-  if (c === 'FP' || c === 'FULL') return 'FP';
-  if (c === 'LP' || c === 'LIMITED') return 'LP';
-  if (c === 'DNP') return 'DNP';
+  if (norm) return norm;
   return rawCell.trim();
 }
 
@@ -4483,6 +4489,8 @@ function formatCleanOfficialInjuryLabel(rawInjury = '') {
     .replace(/\bnot\s+injury\s+related\s*[-–—:]\s*(?:resting\s+player|veteran\s+rest|vet\s+rest|rest)\b/gi, 'NIR - Rest')
     .replace(/\bnir\s*[-–—:]\s*personal\b/gi, 'NIR - Personal')
     .replace(/\bnir\s*[-–—:]\s*(?:resting\s+player|veteran\s+rest|vet\s+rest|rest)\b/gi, 'NIR - Rest')
+    .replace(/\bnir\s*\(\s*personal\s*\)/gi, 'NIR - Personal')
+    .replace(/\bnir\s*\(\s*(?:resting\s+player|veteran\s+rest|vet\s+rest|rest)\s*\)/gi, 'NIR - Rest')
     .replace(/\s*,\s*/g, ', ')
     .replace(/([A-Za-z])\s*\/\s*([A-Za-z])/g, '$1 / $2')
     .trim();
@@ -4561,14 +4569,21 @@ export function parseOfficialClubInjuryReportHtml(html = '', oppTeamName = '', t
   const candidateTables = [];
   let match;
 
-  const PRACTICE_DAY_HDR_RE = /^(?:sun|mon|tue|wed|thu|fri|sat)$/;
+  const PRACTICE_DAY_HDR_RE =
+    /^(?:sun(?:day)?|mon(?:day)?|tue(?:s(?:day)?)?|wed(?:nesday)?|thu(?:rs(?:day)?)?|fri(?:day)?|sat(?:urday)?)$/;
+  const LEADING_POS_RE =
+    /^(?:QB|RB|HB|FB|WR|TE|OL|OT|OG|OC|C|G|T|LT|LG|RG|RT|DL|DT|DE|NT|EDGE|LB|ILB|OLB|MLB|CB|DB|S|FS|SS|SAF|K|PK|P|LS)\s+/;
 
   while ((match = tableRegex.exec(html)) !== null) {
     const tableHtml = match[0];
-    const precedingContext = stripHtmlTagsBasic(html.slice(Math.max(0, match.index - 650), match.index)).toLowerCase();
+    const rawBefore = html
+      .slice(Math.max(0, match.index - 2500), match.index)
+      .replace(/<script\b[\s\S]*?<\/script>/gi, ' ')
+      .replace(/<style\b[\s\S]*?<\/style>/gi, ' ');
+    const precedingContext = stripHtmlTagsBasic(rawBefore).toLowerCase();
     const headers = [
-      ...(tableHtml.match(/<thead[\s\S]*?<\/thead>/i)?.[0] || '').matchAll(/<th[^>]*>([\s\S]*?)<\/th>/gi)
-    ].map(m => stripHtmlTagsBasic(m[1]).toLowerCase());
+      ...(tableHtml.match(/<thead[\s\S]*?<\/thead>/i)?.[0] || '').matchAll(/<t[hd][^>]*>([\s\S]*?)<\/t[hd]>/gi)
+    ].map(m => stripHtmlTagsBasic(m[1]).replace(/^[*†‡•.\s]+|[*†‡•.\s]+$/g, '').toLowerCase());
 
     const dayColIndices = headers.reduce((acc, h, idx) => {
       if (PRACTICE_DAY_HDR_RE.test(h)) acc.push(idx);
@@ -4615,8 +4630,8 @@ export function parseOfficialClubInjuryReportHtml(html = '', oppTeamName = '', t
     tableIdx += 1;
 
     const pIdx = headers.indexOf('player');
-    const posIdx = headers.indexOf('position');
-    const injIdx = headers.indexOf('injury');
+    const posIdx = headers.findIndex(h => h === 'position' || h === 'pos');
+    const injIdx = headers.findIndex(h => h === 'injury' || h === 'injuries');
     // Map practice day columns positionally in table order (handles Sun Wed/Thu/Fri, MNF Thu/Fri/Sat, TNF Mon/Tue/Wed, Sat Tue/Wed/Thu!)
     const slot1Idx = dayColIndices[0] ?? -1;
     const slot2Idx = dayColIndices[1] ?? -1;
@@ -4628,7 +4643,21 @@ export function parseOfficialClubInjuryReportHtml(html = '', oppTeamName = '', t
       const cells = [...rowMatch[1].matchAll(/<td[^>]*>([\s\S]*?)<\/td>/gi)].map(c =>
         stripHtmlTagsBasic(String(c[1] || '').replace(/<picture\b[\s\S]*?<\/picture>/gi, ' '))
       );
-      const playerName = (cells[pIdx] || '').replace(/^[^A-Za-z0-9]+/, '').trim();
+      let playerName = (cells[pIdx] || '')
+        .replace(/^[^A-Za-z0-9]+/, '')
+        .replace(/[*†‡]+$/g, '')
+        .trim();
+      let extractedPos = '';
+      const trailPosMatch = playerName.match(/,\s*([A-Z]{1,4})$/);
+      if (trailPosMatch) {
+        extractedPos = trailPosMatch[1];
+        playerName = playerName.slice(0, trailPosMatch.index).trim();
+      }
+      const leadPosMatch = playerName.match(LEADING_POS_RE);
+      if (leadPosMatch) {
+        if (!extractedPos) extractedPos = leadPosMatch[0].trim();
+        playerName = playerName.slice(leadPosMatch[0].length).trim();
+      }
       const key = canonicalInjuryPlayerKey(playerName);
       if (!key || !playerName) continue;
 
@@ -4653,7 +4682,7 @@ export function parseOfficialClubInjuryReportHtml(html = '', oppTeamName = '', t
 
       targetMap.set(key, {
         name: playerName,
-        position: posIdx >= 0 ? cells[posIdx] || '' : '',
+        position: (posIdx >= 0 ? cells[posIdx] || '' : '') || extractedPos,
         injuryType: cleanInjury,
         wed: normalizeOfficialPracticeCellShared(c1, rawInjury, {
           allowVetRest: normGameStatus !== 'Out' && normGameStatus !== 'Doubtful',
@@ -4848,27 +4877,43 @@ export function buildOfficialInjuryReportFromLeaguePayload(
       const name = String(r?.name || '').trim();
       const key = canonicalInjuryPlayerKey(name);
       if (!key || !name) continue;
-      const injuryType = r?.injuryType ? formatCleanOfficialInjuryLabel(r.injuryType) : '';
+      const rawInj = r?.injuryType ? String(r.injuryType).trim() : '';
+      const injuryType = rawInj ? formatCleanOfficialInjuryLabel(rawInj) : '';
       const gameStatus = r?.gameStatus ? normalizeOfficialGameStatusShared(r.gameStatus) : '';
-      const rawPs = String(r?.practiceStatus || '-').trim().toUpperCase();
       const isRest = Boolean(injuryType) && isRestOrPersonalInjuryLabel(injuryType);
-      const cellVal =
-        rawPs === 'DNP' && isRest && gameStatus !== 'Out' && gameStatus !== 'Doubtful'
-          ? 'Vet Rest'
-          : ['DNP', 'LP', 'FP', 'VET REST'].includes(rawPs)
-            ? rawPs === 'VET REST'
-              ? 'Vet Rest'
-              : rawPs
-            : '-';
-      targetMap.set(key, {
-        name,
-        position: r?.position || '',
-        injuryType,
-        wed: slot === 'wed' ? cellVal : '-',
-        thu: slot === 'thu' ? cellVal : '-',
-        fri: slot === 'fri' ? cellVal : '-',
-        gameStatus
-      });
+      const hasExplicitDays =
+        (r?.wed && r.wed !== '-') || (r?.thu && r.thu !== '-') || (r?.fri && r.fri !== '-');
+      const normDayCell = raw => {
+        const up = String(raw || '-').trim().toUpperCase();
+        if (up === 'VET REST' || up === 'DNP_REST') return 'Vet Rest';
+        if (up === 'DNP' && isRest && gameStatus !== 'Out' && gameStatus !== 'Doubtful') return 'Vet Rest';
+        if (up === 'DNP' || up === 'LP' || up === 'FP') return up;
+        return '-';
+      };
+      if (hasExplicitDays) {
+        targetMap.set(key, {
+          name,
+          position: r?.position || '',
+          injuryType,
+          wed: normDayCell(r.wed),
+          thu: normDayCell(r.thu),
+          fri: normDayCell(r.fri),
+          gameStatus,
+          source: r?.source || 'club_article'
+        });
+      } else {
+        const cellVal = normDayCell(r?.practiceStatus);
+        targetMap.set(key, {
+          name,
+          position: r?.position || '',
+          injuryType,
+          wed: slot === 'wed' ? cellVal : '-',
+          thu: slot === 'thu' ? cellVal : '-',
+          fri: slot === 'fri' ? cellVal : '-',
+          gameStatus,
+          source: r?.source || 'nfl_league'
+        });
+      }
     }
     return hasDesig;
   };
@@ -6357,7 +6402,7 @@ export function computePlayerPlayProbability(input = {}) {
     const priorAdj = (effQPlayRate - 0.78) * 0.35;
     const hasCombinedRestTag =
       hasRealMedicalInjury &&
-      /\b(?:not\s+injury\s+related|nir\s*-\s*rest|resting\s+player|vet(?:eran)?\s+rest)\b/i.test(injuryLower);
+      /\b(?:not\s+injury\s+related|nir\s*[-–—]\s*rest|nir\s*\(\s*rest\s*\)|resting\s+player|vet(?:eran)?\s+(?:rest|day))\b/i.test(injuryLower);
 
   const isActiveHealthyBaselineAddition =
     rosterBucket === 'active' &&

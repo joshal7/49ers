@@ -42560,7 +42560,9 @@ await testAsync(
 // ============================================================================
 {
   const {
+    isRestOrPersonalInjuryLabel,
     parseNflComLeagueInjuryReportHtml,
+    parseOfficialClubInjuryReportHtml,
     buildOfficialInjuryReportFromLeaguePayload,
     resolveLatestPublishedOfficialPracticeSlot,
     reconcileRosterAndHealthWithNews
@@ -42776,6 +42778,47 @@ await testAsync(
       assert.equal(p.health.isOnPracticeReport, true, `Player ${p.name} must self-heal isOnPracticeReport=true`);
     }
     assert.equal(appData.health.practiceReport.length, 3);
+  });
+  test('parseOfficialClubInjuryReportHtml & isRestOrPersonalInjuryLabel handle club RSS article formats (NIR (Rest), full day names, ad scripts, pos prefixes)', () => {
+    assert.equal(isRestOrPersonalInjuryLabel('NIR (Rest)'), true);
+    assert.equal(isRestOrPersonalInjuryLabel('NIR - Rest'), true);
+    assert.equal(isRestOrPersonalInjuryLabel('Ankle / NIR (Rest)'), false);
+
+    const clubArticleHtml = `
+      <div>Kansas City Chiefs</div>
+      <table><thead><tr><th>Player</th><th>Pos.</th><th>Injury</th><th>Wed.</th><th>Thurs.</th><th>Fri.</th><th>Game Status</th></tr></thead>
+      <tbody><tr><td>DT Jonathan Allen</td><td>DT</td><td>NIR (Rest)</td><td>Did Not Participate</td><td></td><td></td><td></td></tr></tbody></table>
+      <div>San Francisco 49ers</div>
+      <script>window.adSlot = 'fake';</script>
+      <table><thead><tr><th>Player</th><th>Pos.</th><th>Injury</th><th>*Wednesday</th><th>Thursday</th><th>Friday</th><th>Game Status</th></tr></thead>
+      <tbody>
+        <tr><td>**Trent Williams, T</td><td></td><td>NIR (Rest)</td><td>DNP</td><td></td><td></td><td></td></tr>
+        <tr><td>Isaac Guerendo*</td><td>RB</td><td>Pectoral</td><td>Limited Participation</td><td></td><td></td><td></td></tr>
+        <tr><td>Fred Warner</td><td>LB</td><td>Ankle / NIR (Rest)</td><td>DNP</td><td></td><td></td><td></td></tr>
+      </tbody></table>
+    `;
+    const parsed = parseOfficialClubInjuryReportHtml(clubArticleHtml, 'Kansas City Chiefs', 'SF');
+    assert.equal(parsed.hasSfReport, true);
+    assert.equal(parsed.hasOppReport, true);
+    assert.equal(parsed.sfByKey.get('trentwilliams')?.injuryType, 'NIR - Rest');
+    assert.equal(parsed.sfByKey.get('trentwilliams')?.wed, 'Vet Rest');
+    assert.equal(parsed.sfByKey.get('isaacguerendo')?.wed, 'LP');
+    assert.equal(parsed.sfByKey.get('fredwarner')?.injuryType, 'Ankle / NIR - Rest');
+    assert.equal(parsed.sfByKey.get('fredwarner')?.wed, 'DNP');
+    assert.equal(parsed.oppByKey.get('jonathanallen')?.wed, 'Vet Rest');
+
+    const built = buildOfficialInjuryReportFromLeaguePayload(
+      {
+        teams: {
+          SF: [
+            { name: 'Trent Williams', position: 'T', injuryType: 'NIR - Rest', wed: 'Vet Rest', thu: 'FP', fri: '-', gameStatus: '', source: 'club_article' }
+          ]
+        }
+      },
+      { teamInput: 'SF', kickoffIso: '2026-12-27T21:25:00Z', nowMs: Date.parse('2026-12-24T22:00:00Z') }
+    );
+    assert.equal(built.sfByKey.get('trentwilliams')?.wed, 'Vet Rest');
+    assert.equal(built.sfByKey.get('trentwilliams')?.thu, 'FP');
   });
 }
 
