@@ -22,7 +22,7 @@ import {
   setCurrentNavigationContext
 } from './services/crossTeamLinkService.js';
 
-const RUNNING_APP_ASSET_VERSION = '286';
+const RUNNING_APP_ASSET_VERSION = '287';
 
 const ACTIVE_TEAM =
   typeof window !== 'undefined' && window.location

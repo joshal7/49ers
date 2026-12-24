@@ -10681,6 +10681,193 @@ await testAsync(
 );
 
 await testAsync(
+  'Player sheet Injury News renders strictly Latest (newest first, live in-game urgent pinned #1) while default rankPlayerInjuryNews stays Top-ranked',
+  async () => {
+    const { renderPlayerDossierSheetHtml } = await import('../src/views/playerSheetView.js');
+    const nowMs = Date.now();
+    const hoursAgo = h => new Date(nowMs - h * 3_600_000).toISOString();
+    const player = {
+      id: '4242488',
+      name: 'Deommodore Lenoir',
+      position: 'CB',
+      jersey: 2,
+      rosterBucket: 'active',
+      health: {
+        status: 'Questionable',
+        injuryType: 'Knee - MCL',
+        isOnPracticeReport: true,
+        wed: 'DNP',
+        thu: '-',
+        fri: '-'
+      },
+      recentNews: []
+    };
+    const stream = [
+      {
+        id: 't_8d',
+        type: 'tweet',
+        author: 'Jennifer Lee Chan',
+        outletName: 'NBC Sports Bay Area',
+        trustTier: 1,
+        publishedAt: hoursAgo(8 * 24),
+        url: 'https://x.com/jenniferleechan/status/800001',
+        fullText: '#49ers Deommodore Lenoir suffered an MCL sprain and has not been ruled out yet for TNF per Kyle Shanahan'
+      },
+      {
+        id: 't_7d',
+        type: 'tweet',
+        author: 'Matt Barrows',
+        outletName: 'The Athletic',
+        trustTier: 1,
+        publishedAt: hoursAgo(7 * 24),
+        url: 'https://x.com/mattbarrows/status/700001',
+        fullText: 'Deommodore Lenoir (knee) is OUT for Thursday, meaning Nate Hobbs starts. Mike Evans, Dre Greenlaw, Dominick Puni, and Deebo Samuel are questionable.',
+        mentionedPlayers: [
+          { name: 'Deommodore Lenoir' },
+          { name: 'Nate Hobbs' },
+          { name: 'Mike Evans' },
+          { name: 'Dre Greenlaw' },
+          { name: 'Dominick Puni' },
+          { name: 'Deebo Samuel' }
+        ]
+      },
+      {
+        id: 't_6d',
+        type: 'tweet',
+        author: 'Jennifer Lee Chan',
+        outletName: 'NBC Sports Bay Area',
+        trustTier: 1,
+        publishedAt: hoursAgo(6 * 24),
+        url: 'https://x.com/jenniferleechan/status/600001',
+        fullText: 'With #49ers CB Deommodore Lenoir sidelined with a knee injury, expect Nate Hobbs on the field and more for Upton Stout.'
+      },
+      {
+        id: 'w_5d',
+        type: 'article',
+        wireSource: 'espn_player_wire',
+        author: 'David Lombardi',
+        outletName: 'ESPN Injury Wire',
+        trustTier: 1,
+        publishedAt: hoursAgo(5 * 24),
+        url: 'https://www.espn.com/nfl/player/_/id/4242488/deommodore-lenoir',
+        headline: "Lenoir (knee) will have a chance to return to practice ahead of the 49ers' Week 16 contest against the Chiefs.",
+        summary: 'Lenoir sustained an MCL injury in Week 14 and could return to practice this week.'
+      },
+      {
+        id: 't_5h',
+        type: 'tweet',
+        author: 'Matt Maiocco',
+        outletName: 'NBC Sports Bay Area',
+        trustTier: 1,
+        publishedAt: hoursAgo(5),
+        url: 'https://x.com/maiocconbcs/status/500001',
+        fullText: '49ers today no practice: CB Deommodore Lenoir (knee), G Dominick Puni (knee).'
+      },
+      {
+        id: 't_4h',
+        type: 'tweet',
+        author: 'Jennifer Lee Chan',
+        outletName: 'NBC Sports Bay Area',
+        trustTier: 1,
+        publishedAt: hoursAgo(4),
+        url: 'https://x.com/jenniferleechan/status/400001',
+        fullText: '#49ers pre-practice 12/23: not participating CB Lenoir (knee), OL Puni (knee).'
+      }
+    ];
+    const mockAppData = {
+      roster: { players: [player] },
+      news: { rawStream: stream },
+      scheduleMatchup: { schedule: [] },
+      health: { currentWeek: 16 }
+    };
+
+    const latest = rankPlayerInjuryNews(player, {
+      rawStream: stream,
+      appData: mockAppData,
+      nowMs,
+      maxAgeDays: 14,
+      maxItems: 25,
+      sortMode: 'latest'
+    });
+    assert.deepEqual(
+      latest.map(it => it.id),
+      ['t_4h', 't_5h', 'w_5d', 't_6d', 't_7d', 't_8d'],
+      'sortMode="latest" must return injury news strictly newest-first regardless of focus/superseded penalties'
+    );
+
+    // Player dossier Health tab must render the exact same newest-first chronological DOM order
+    const html = renderPlayerDossierSheetHtml({
+      player,
+      activeTab: 'health',
+      rawStream: stream,
+      appData: mockAppData
+    });
+    const idx4h = html.indexOf('pre-practice 12/23');
+    const idx5h = html.indexOf('49ers today no practice');
+    const idx5d = html.indexOf('chance to return to practice');
+    const idx6d = html.indexOf('sidelined with a knee injury');
+    const idx7d = html.indexOf('is OUT for Thursday');
+    const idx8d = html.indexOf('not been ruled out yet for TNF');
+    assert.ok(
+      idx4h > -1 && idx4h < idx5h && idx5h < idx5d && idx5d < idx6d && idx6d < idx7d && idx7d < idx8d,
+      'Player dossier Health tab must render Injury News strictly newest-first (4h -> 5h -> 5d -> 6d -> 7d -> 8d)'
+    );
+
+    // Default sortMode ('top') keeps salience-ranking behavior (e.g., 5d speculative blurb penalized below 6d/8d)
+    const topRanked = rankPlayerInjuryNews(player, {
+      rawStream: stream,
+      appData: mockAppData,
+      nowMs,
+      maxAgeDays: 14,
+      maxItems: 25
+    });
+    assert.ok(
+      topRanked.findIndex(it => it.id === 'w_5d') > topRanked.findIndex(it => it.id === 't_6d'),
+      'Default sortMode="top" must preserve salience/superseded penalty ranking for Team Health picker'
+    );
+
+    // Live in-game urgent injury still pins #1 even in sortMode="latest" ahead of a slightly newer non-urgent tweet
+    const withLive = [
+      ...stream,
+      {
+        id: 't_live_urgent',
+        type: 'tweet',
+        author: 'Matt Barrows',
+        outletName: 'The Athletic',
+        trustTier: 1,
+        publishedAt: hoursAgo(0.5),
+        url: 'https://x.com/mattbarrows/status/900001',
+        fullText: 'Deommodore Lenoir (knee) was carted off to the locker room and is doubtful to return.',
+        isInGameInjury: true,
+        isBreaking: true,
+        isUrgentBreaking: true,
+        breakingBadge: 'LIVE INJURY UPDATE'
+      },
+      {
+        id: 't_newer_nonurgent',
+        type: 'tweet',
+        author: 'Jennifer Lee Chan',
+        outletName: 'NBC Sports Bay Area',
+        trustTier: 1,
+        publishedAt: hoursAgo(0.1),
+        url: 'https://x.com/jenniferleechan/status/900002',
+        fullText: 'With Deommodore Lenoir out with a knee injury, Nate Hobbs is taking over at corner.'
+      }
+    ];
+    const latestWithLive = rankPlayerInjuryNews(player, {
+      rawStream: withLive,
+      appData: { ...mockAppData, news: { rawStream: withLive } },
+      nowMs,
+      maxAgeDays: 14,
+      maxItems: 25,
+      sortMode: 'latest'
+    });
+    assert.equal(latestWithLive[0]?.id, 't_live_urgent', 'Live in-game urgent injury must stay pinned #1 in latest mode');
+    assert.equal(latestWithLive[1]?.id, 't_newer_nonurgent', 'Non-urgent updates must follow in strict newest-first order');
+  }
+);
+
+await testAsync(
   'AI Matchup Intel prompt grounds full opponent depth-chart hierarchy & 2026 stats (preventing 5 OL + 1 QB from hiding WR1 Justin Jefferson behind injured depth WRs)',
   async () => {
     const { buildDailyMatchupIntelPrompt } = await import('../src/services/aiWorkerClient.js');

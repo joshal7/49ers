@@ -1629,7 +1629,8 @@ function renderHealthTab(
     nowMs,
     maxAgeDays: 14,
     maxItems: 25,
-    includeFallbackCard: isEligibleByStatus
+    includeFallbackCard: isEligibleByStatus,
+    sortMode: 'latest'
   });
   const showInjuryNewsCard = isEligibleByStatus || injuryItems.length > 0;
 

@@ -11072,8 +11072,10 @@ export function computeInjuryNewsRankScore(
 }
 
 /**
- * Returns the deduplicated, Recency + Medical Salience stack-ranked list of injury & recovery
- * tweets, videos, and articles for `player`.
+ * Returns the deduplicated list of injury & recovery tweets, videos, and articles for `player`.
+ * Defaults to `sortMode = 'top'` (Joint Recency + Medical Salience, used by the Team Health table's
+ * single-blurb picker). Pass `sortMode = 'latest'` for a strictly chronological recovery timeline
+ * (newest first, with live in-game urgent injury updates still pinned #1), used by the Player Sheet.
  */
 export function rankPlayerInjuryNews(
   player = null,
@@ -11085,10 +11087,12 @@ export function rankPlayerInjuryNews(
     nowMs = Date.now(),
     maxAgeDays = 8,
     maxItems = 25,
-    includeFallbackCard = true
+    includeFallbackCard = true,
+    sortMode = 'top'
   } = {}
 ) {
   if (!player?.name) return [];
+  const activeSort = normalizeNewsSortMode(sortMode);
   const h = player.health || {};
   const rosterPlayers = appData?.roster?.players || [];
   const rosterPlayerNames = rosterPlayers.map(rp => rp?.name).filter(Boolean);
@@ -11129,16 +11133,26 @@ export function rankPlayerInjuryNews(
     rosterPlayers: Array.isArray(appData?.roster?.players) ? appData.roster.players : player ? [player] : []
   });
 
-  // Sort by live in-game urgent pin -> Joint Recency + Medical Salience score desc -> newest timestamp
-  enforcedScored.sort((a, b) => {
-    const aLive = a?.isInGameInjury && isUrgentBreakingBadge(a?.breakingBadge) ? 1 : 0;
-    const bLive = b?.isInGameInjury && isUrgentBreakingBadge(b?.breakingBadge) ? 1 : 0;
-    if (aLive !== bLive) return bLive - aLive;
-    return (
-      b.injuryRankScore - a.injuryRankScore ||
-      (parseFlexibleIsoMs(b.publishedAt) || 0) - (parseFlexibleIsoMs(a.publishedAt) || 0)
+  if (activeSort === 'latest') {
+    // Chronological timeline: live in-game urgent pin -> newest timestamp -> injuryRankScore tiebreak
+    enforcedScored.sort(
+      (a, b) =>
+        compareLatestNewsItems(a, b) ||
+        (parseFlexibleIsoMs(b.publishedAt) || 0) - (parseFlexibleIsoMs(a.publishedAt) || 0) ||
+        (b.injuryRankScore || 0) - (a.injuryRankScore || 0)
     );
-  });
+  } else {
+    // Default ('top'): live in-game urgent pin -> Joint Recency + Medical Salience score desc -> newest timestamp
+    enforcedScored.sort((a, b) => {
+      const aLive = a?.isInGameInjury && isUrgentBreakingBadge(a?.breakingBadge) ? 1 : 0;
+      const bLive = b?.isInGameInjury && isUrgentBreakingBadge(b?.breakingBadge) ? 1 : 0;
+      if (aLive !== bLive) return bLive - aLive;
+      return (
+        b.injuryRankScore - a.injuryRankScore ||
+        (parseFlexibleIsoMs(b.publishedAt) || 0) - (parseFlexibleIsoMs(a.publishedAt) || 0)
+      );
+    });
+  }
 
   // Consolidate only bare multi-player dry practice-report list tweets into `confirmingReports`
   // while keeping every distinct tweet, video, and article visible in the player's Health list!
