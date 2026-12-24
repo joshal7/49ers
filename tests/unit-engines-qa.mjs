@@ -104,7 +104,7 @@ import {
   canonicalPlayerKey,
   parseOfficial49ersRosterHtml,
   resolveAuthoritativeJerseyNumber,
-  parseOfficial49ersInjuryReportHtml,
+  parseOfficialClubInjuryReportHtml,
   parseCbsTeamInjuriesHtml,
   analyzeTeamTransactions,
   resolveAuthoritativeRosterPlayerStatus
@@ -2818,14 +2818,14 @@ test('Official 49ers.com Roster/Injury HTML parsers and ESPN transaction analyze
     <table><thead><tr><th>Player</th><th>Position</th><th>Injury</th><th>Wed</th><th>Thu</th><th>Fri</th><th>Game Status</th></tr></thead>
     <tbody><tr><td>Drake London</td><td>WR</td><td>Hip</td><td>LP</td><td>LP</td><td>FP</td><td>(-)</td></tr></tbody></table>
   `;
-  const staleParsed = parseOfficial49ersInjuryReportHtml(staleOppHtml, 'Las Vegas Raiders');
+  const staleParsed = parseOfficialClubInjuryReportHtml(staleOppHtml, 'Las Vegas Raiders');
   assert.equal(staleParsed.reportMatchesCurrentOpponent, false, 'Stale Falcons table must NOT match Las Vegas Raiders');
   assert.equal(staleParsed.hasSfReport, false, 'Stale prior-week SF practice report must be rejected on Mon/Tue rollover');
   assert.equal(staleParsed.oppByKey.size, 0);
 
   // Footer/nav chrome mentioning next week's opponent must NEVER trick parser into accepting a prior-week table!
   const staleWithFooterChrome = `${staleOppHtml}\n${'<div>Schedule Chrome Filler</div>\n'.repeat(40)}<footer>Next Up: Las Vegas Raiders &amp; Dallas Cowboys</footer>`;
-  const footerRejected = parseOfficial49ersInjuryReportHtml(staleWithFooterChrome, 'Dallas Cowboys');
+  const footerRejected = parseOfficialClubInjuryReportHtml(staleWithFooterChrome, 'Dallas Cowboys');
   assert.equal(footerRejected.reportMatchesCurrentOpponent, false, 'Footer mention of Cowboys must not validate Falcons table');
   assert.equal(footerRejected.hasSfReport, false);
 
@@ -2834,7 +2834,7 @@ test('Official 49ers.com Roster/Injury HTML parsers and ESPN transaction analyze
     .replace('Atlanta Falcons', 'Las Vegas Raiders')
     .replace('Drake London', 'Darien Porter')
     .replace('<td>LP</td><td>LP</td><td>FP</td>', '<td>DNP</td><td>LP</td><td>FP</td>');
-  const parsedInj = parseOfficial49ersInjuryReportHtml(currentWeekHtml, 'Las Vegas Raiders');
+  const parsedInj = parseOfficialClubInjuryReportHtml(currentWeekHtml, 'Las Vegas Raiders');
   assert.equal(parsedInj.reportMatchesCurrentOpponent, true);
   assert.equal(parsedInj.hasSfReport, true);
   assert.equal(parsedInj.hasOppReport, true);
@@ -13323,7 +13323,7 @@ test('49ers & Opponent Injury Robustness: multi-day practice prose, MNF/TNF HTML
         <tr><td>Justin Jefferson</td><td>WR</td><td>Hamstring</td><td>DNP</td><td>LP</td><td>LP</td><td>Questionable</td></tr>
       </tbody>
     </table></section>`;
-  const mnfParsed = parseOfficial49ersInjuryReportHtml(mnfHtml, 'Minnesota Vikings');
+  const mnfParsed = parseOfficialClubInjuryReportHtml(mnfHtml, 'Minnesota Vikings');
   assert.equal(mnfParsed.hasSfReport, true);
   assert.equal(mnfParsed.hasOppReport, true);
   assert.equal(mnfParsed.hasSfGameDesignations, true);
@@ -13348,7 +13348,7 @@ test('49ers & Opponent Injury Robustness: multi-day practice prose, MNF/TNF HTML
         <tr><td>Brock Purdy</td><td>QB</td><td>Toe</td><td>LP</td><td>FP</td><td></td><td></td></tr>
       </tbody>
     </table></section>`;
-  const tnfParsed = parseOfficial49ersInjuryReportHtml(tnfMidweekHtml, '');
+  const tnfParsed = parseOfficialClubInjuryReportHtml(tnfMidweekHtml, '');
   assert.equal(tnfParsed.hasSfGameDesignations, false, 'Mid-week table with blank game statuses must report hasSfGameDesignations=false');
   const sfPurdyTnf = tnfParsed.sfByKey.get(canonicalPlayerKey('Brock Purdy'));
   assert.equal(sfPurdyTnf?.wed, 'LP');
@@ -15413,7 +15413,7 @@ await testAsync(
       extractLivePracticeParticipationFromWire,
       extractPracticeDaysFromText,
       isRestOrPersonalInjuryLabel,
-      parseOfficial49ersInjuryReportHtml,
+      parseOfficialClubInjuryReportHtml,
       reconcileRosterAndHealthWithNews
     } = await import('../src/engine/injuryProbabilityModel.js');
     const { computePracticeTrajectoryDelta } = await import('../src/engine/digestExperienceEngine.js');
@@ -15610,7 +15610,7 @@ await testAsync(
           <tr><td>Trent Williams</td><td>T</td><td>Not injury related - resting player</td><td>DNP</td><td></td><td></td><td>UNSPECIFIED</td></tr>
         </tbody>
       </table></section>`;
-    const parsedComp = parseOfficial49ersInjuryReportHtml(compoundHtml, '');
+    const parsedComp = parseOfficialClubInjuryReportHtml(compoundHtml, '');
     const gl = parsedComp.sfByKey.get('dregreenlaw');
     const tw = parsedComp.sfByKey.get('trentwilliams');
     assert.equal(gl?.injuryType, 'Neck, NIR - Rest', 'Compound medical + NIR-Rest must preserve medical body part');
@@ -23043,7 +23043,7 @@ await testAsync('Holistic architecture integrity: single-instance ES module grap
 
 await testAsync('NFL CMS <!--[if IE 9]> HTML Comment Stripping, Self-Healing Cache Deduplication & 48-Man Game-Day Roster Cap (Commanders MNF Regression)', async () => {
   const { stripHtmlAndDecodeEntities, sanitizePlayerDisplayName } = await import('../src/engine/linkIntegrity.js');
-  const { parseOfficial49ersInjuryReportHtml, canonicalInjuryPlayerKey } = await import(
+  const { parseOfficialClubInjuryReportHtml, canonicalInjuryPlayerKey } = await import(
     '../src/engine/injuryProbabilityModel.js'
   );
   const { parseOfficial49ersRosterHtml } = await import('../scripts/lib/liveHealthAndRosterResolver.mjs');
@@ -23071,7 +23071,7 @@ await testAsync('NFL CMS <!--[if IE 9]> HTML Comment Stripping, Self-Healing Cac
   assert.equal(canonicalInjuryPlayerKey('<!--[if IE 9]> <![endif]--> Jayden Daniels'), 'jaydendaniels');
   assert.equal(normalizeLookupName('<!--[if IE 9]> <![endif]--> Jacory Croskey-Merritt'), 'jacorycroskeymerritt');
 
-  // 2. parseOfficial49ersInjuryReportHtml & parseOfficial49ersRosterHtml parse live-format Commanders MNF HTML cleanly
+  // 2. parseOfficialClubInjuryReportHtml & parseOfficial49ersRosterHtml parse live-format Commanders MNF HTML cleanly
   const mockCommandersInjHtml = `
     <h2>Washington Commanders Injury Report</h2>
     <table>
@@ -23090,7 +23090,7 @@ await testAsync('NFL CMS <!--[if IE 9]> HTML Comment Stripping, Self-Healing Cac
       </tbody>
     </table>
   `;
-  const parsedWasInj = parseOfficial49ersInjuryReportHtml(mockCommandersInjHtml, 'Cincinnati Bengals', 'WAS');
+  const parsedWasInj = parseOfficialClubInjuryReportHtml(mockCommandersInjHtml, 'Cincinnati Bengals', 'WAS');
   assert.equal(parsedWasInj.hasSfReport, true);
   assert.equal(parsedWasInj.hasOppReport, true);
   assert.equal(parsedWasInj.sfByKey.get('jaydendaniels')?.name, 'Jayden Daniels');
@@ -38134,7 +38134,7 @@ await testAsync(
       resolvePracticeDayColumnLabels,
       computePlayerPlayProbability,
       extractPracticeDaysFromText,
-      parseOfficial49ersInjuryReportHtml
+      parseOfficialClubInjuryReportHtml
     } = await import('../src/engine/injuryProbabilityModel.js');
     const {
       buildDeterministicDailyTopNewsBrief,
@@ -38439,7 +38439,7 @@ await testAsync(
       <table><thead><tr><th>Player</th><th>Position</th><th>Injury</th><th>Sun</th><th>Mon</th><th>Tue</th><th>Game Status</th></tr></thead>
       <tbody><tr><td>DK Metcalf</td><td>WR</td><td>Knee</td><td>LP</td><td>LP</td><td>FP</td><td></td></tr></tbody></table>
     `;
-    const parsedWedClub = parseOfficial49ersInjuryReportHtml(wedClubHtml, 'Seattle Seahawks', getTeamByAbbr('SF'));
+    const parsedWedClub = parseOfficialClubInjuryReportHtml(wedClubHtml, 'Seattle Seahawks', getTeamByAbbr('SF'));
     assert.equal(parsedWedClub.sfByKey.get('brockpurdy')?.wed, 'DNP', 'Wed-game HTML Sun col must map to wed slot');
     assert.equal(parsedWedClub.sfByKey.get('brockpurdy')?.thu, 'LP', 'Wed-game HTML Mon col must map to thu slot');
     assert.equal(parsedWedClub.sfByKey.get('brockpurdy')?.fri, 'FP', 'Wed-game HTML Tue col must map to fri slot');
@@ -42553,6 +42553,231 @@ await testAsync(
     }
   }
 );
+
+// ============================================================================
+// Warm-Boot `ownHealthSnapshot` Restore, Wire Self-Heal & NFL.com 32-Team
+// Official Injury Report Parser QA (v288)
+// ============================================================================
+{
+  const {
+    parseNflComLeagueInjuryReportHtml,
+    buildOfficialInjuryReportFromLeaguePayload,
+    resolveLatestPublishedOfficialPracticeSlot,
+    reconcileRosterAndHealthWithNews
+  } = await import('../src/engine/injuryProbabilityModel.js');
+  const { hydrateLiveBootSnapshotOnBoot, persistLiveBootSnapshot } = await import(
+    '../src/services/dataService.js'
+  );
+  const { setActiveTeamConfig } = await import('../src/config/teamRegistry.js');
+
+  test('parseNflComLeagueInjuryReportHtml splits strictly per team heading & decodes HTML entities', () => {
+    const sampleHtml = `
+      <div class="d3-o-section-sub-title">Cowboys</div>
+      <div class="empty-msg">No Injuries to Report</div>
+      <div class="d3-o-section-sub-title">49ers</div>
+      <table class="d3-o-table"><tbody>
+        <tr><td><a href="/players/fred-warner/"> Fred Warner </a></td><td>LB</td><td></td><td>Did Not Participate In Practice</td><td></td></tr>
+        <tr><td>Siran Neal</td><td>S</td><td></td><td>Did Not Participate In Practice</td><td></td></tr>
+        <tr><td>Upton Stout</td><td>CB</td><td></td><td>Limited Participation in Practice</td><td></td></tr>
+      </tbody></table>
+      <div class="d3-o-section-sub-title">Chiefs</div>
+      <table class="d3-o-table"><tbody>
+        <tr><td>L&#x27;Jarius Sneed</td><td>CB</td><td></td><td>Limited Participation in Practice</td><td></td></tr>
+        <tr><td>Patrick Mahomes</td><td>QB</td><td>Ankle</td><td>Full Participation in Practice</td><td>Questionable</td></tr>
+      </tbody></table>
+    `;
+    const parsed = parseNflComLeagueInjuryReportHtml(sampleHtml);
+    assert.equal(parsed.teamCount, 3);
+    assert.deepEqual(parsed.teamsByAbbr.DAL, [], 'Empty-table team must not steal the next team table');
+    assert.equal(parsed.teamsByAbbr.SF.length, 3);
+    assert.equal(parsed.teamsByAbbr.SF[0].name, 'Fred Warner');
+    assert.equal(parsed.teamsByAbbr.SF[0].practiceStatus, 'DNP');
+    assert.equal(parsed.teamsByAbbr.SF[2].practiceStatus, 'LP');
+    assert.equal(parsed.teamsByAbbr.KC[0].name, "L'Jarius Sneed");
+    assert.equal(parsed.teamsByAbbr.KC[1].gameStatus, 'Questionable');
+    assert.equal(parsed.teamsByAbbr.KC[1].injuryType, 'Ankle');
+  });
+
+  test('resolveLatestPublishedOfficialPracticeSlot & buildOfficialInjuryReportFromLeaguePayload map slots accurately for all 32 teams', () => {
+    const sunKo = '2026-12-27T21:25:00Z';
+    assert.equal(
+      resolveLatestPublishedOfficialPracticeSlot(sunKo, { nowMs: Date.parse('2026-12-23T18:00:00Z') }),
+      null,
+      'Wed 10:00 AM PT is before 12:15 PM PT official report cutoff'
+    );
+    assert.equal(
+      resolveLatestPublishedOfficialPracticeSlot(sunKo, { nowMs: Date.parse('2026-12-23T21:00:00Z') }),
+      'wed'
+    );
+    assert.equal(
+      resolveLatestPublishedOfficialPracticeSlot(sunKo, { nowMs: Date.parse('2026-12-24T17:00:00Z') }),
+      'wed',
+      'Thu 9:00 AM PT must still map NFL.com latest status to Wed'
+    );
+    assert.equal(
+      resolveLatestPublishedOfficialPracticeSlot(sunKo, { nowMs: Date.parse('2026-12-24T21:00:00Z') }),
+      'thu'
+    );
+    assert.equal(
+      resolveLatestPublishedOfficialPracticeSlot(sunKo, { hasGameDesignations: true, nowMs: Date.parse('2026-12-25T16:00:00Z') }),
+      'fri'
+    );
+
+    const built = buildOfficialInjuryReportFromLeaguePayload(
+      {
+        teams: {
+          KC: [{ name: "L'Jarius Sneed", position: 'CB', injuryType: 'Knee', practiceStatus: 'LP', gameStatus: '' }],
+          SF: [
+            { name: 'Trent Williams', position: 'T', injuryType: 'Not Injury Related - Resting Player', practiceStatus: 'DNP', gameStatus: '' },
+            { name: 'Fred Warner', position: 'LB', injuryType: '', practiceStatus: 'DNP', gameStatus: '' }
+          ]
+        }
+      },
+      { teamInput: 'KC', oppAbbr: 'SF', kickoffIso: sunKo, nowMs: Date.parse('2026-12-23T22:00:00Z') }
+    );
+    assert.equal(built.hasSfReport, true);
+    assert.equal(built.hasOppReport, true);
+    assert.equal(built.sfByKey.get('ljariussneed')?.wed, 'LP');
+    assert.equal(built.sfByKey.get('ljariussneed')?.thu, '-');
+    assert.equal(built.oppByKey.get('trentwilliams')?.wed, 'Vet Rest');
+    assert.equal(built.oppByKey.get('fredwarner')?.wed, 'DNP');
+    assert.equal(built.oppByKey.get('fredwarner')?.injuryType, '', 'Blank injuryType stays blank so ESPN/wire label is preserved');
+  });
+
+  test('hydrateLiveBootSnapshotOnBoot restores isOnPracticeReport=true & clears stale static active rows (prevents Img 2 warm-boot drop)', () => {
+    const store = new Map();
+    const origWin = globalThis.window;
+    const origLs = globalThis.localStorage;
+    const mockLs = {
+      getItem: k => (store.has(k) ? store.get(k) : null),
+      setItem: (k, v) => store.set(k, String(v)),
+      removeItem: k => store.delete(k)
+    };
+    globalThis.localStorage = mockLs;
+    globalThis.window = { localStorage: mockLs };
+    try {
+      setActiveTeamConfig('SF');
+      const liveBundle = {
+        meta: { teamAbbr: 'SF', seasonYear: 2026, currentWeek: 16, updatedAt: '2026-12-23T23:00:00Z' },
+        scheduleMatchup: {
+          upcomingMatchup: { week: 16, gameId: 'g16', oppAbbr: 'KC', oppName: 'Kansas City Chiefs', dateIso: '2026-12-27T21:25:00Z' }
+        },
+        health: {
+          week: 16,
+          practiceReport: [
+            {
+              playerId: '54',
+              name: 'Fred Warner',
+              position: 'LB',
+              injuryType: 'Ankle/vet day',
+              gameStatus: 'Questionable',
+              wed: 'DNP',
+              thu: '-',
+              fri: '-',
+              estimatedSlots: { wed: true },
+              playProbabilityPct: 42,
+              playBadgeLabel: '42% • Long Shot',
+              rosterBucket: 'active'
+            }
+          ],
+          irAndReserveTracker: []
+        },
+        news: { rawStream: [] }
+      };
+      persistLiveBootSnapshot(liveBundle);
+
+      // Simulate warm reload starting from stale static Week 14 roster where Warner was false and Mac Jones was true
+      const warmBundle = {
+        meta: { teamAbbr: 'SF', seasonYear: 2026, currentWeek: 14, updatedAt: '2026-12-08T17:14:39Z' },
+        scheduleMatchup: {
+          schedule: [
+            { week: 14, dateIso: '2026-12-13T21:25:00Z', completed: false, opponent: { abbr: 'LAR', name: 'Los Angeles Rams' } },
+            { week: 16, dateIso: '2026-12-27T21:25:00Z', completed: false, opponent: { abbr: 'KC', name: 'Kansas City Chiefs' } }
+          ],
+          upcomingMatchup: { week: 14, gameId: 'g14', oppAbbr: 'LAR', oppName: 'Los Angeles Rams', dateIso: '2026-12-13T21:25:00Z' }
+        },
+        health: { week: 14, practiceReport: [], irAndReserveTracker: [] },
+        roster: {
+          players: [
+            { id: '54', name: 'Fred Warner', position: 'LB', rosterBucket: 'active', health: { isOnPracticeReport: false, status: 'Active', wed: '-', thu: '-', fri: '-' } },
+            { id: '10', name: 'Mac Jones', position: 'QB', rosterBucket: 'active', health: { isOnPracticeReport: true, status: 'Questionable', wed: '-', thu: '-', fri: '-' } }
+          ]
+        },
+        news: { rawStream: [] }
+      };
+      hydrateLiveBootSnapshotOnBoot(warmBundle, Date.parse('2026-12-23T23:30:00Z'));
+      const warner = warmBundle.roster.players.find(p => p.id === '54');
+      const mac = warmBundle.roster.players.find(p => p.id === '10');
+      assert.equal(warner.health.isOnPracticeReport, true, 'Warm-boot restored player must have isOnPracticeReport=true');
+      assert.equal(warner.health.injuryType, 'Ankle/vet day', 'Warm-boot restore must preserve injuryType');
+      assert.equal(warner.health._estimatedSlots?.wed, true, 'Warm-boot restore must preserve estimatedSlots');
+      assert.equal(mac.health.isOnPracticeReport, false, 'Active player absent from ownHealthSnapshot must clear stale isOnPracticeReport');
+    } finally {
+      globalThis.window = origWin;
+      globalThis.localStorage = origLs;
+    }
+  });
+
+  test('reconcileRosterAndHealthWithNews self-heals isOnPracticeReport=true when restricted wire slot already matches p.health[slot]', () => {
+    setActiveTeamConfig('SF');
+    const appData = {
+      meta: { teamAbbr: 'SF', seasonYear: 2026, currentWeek: 16 },
+      scheduleMatchup: {
+        schedule: [
+          { week: 15, dateIso: '2026-12-18T01:15:00Z', completed: true, opponent: { abbr: 'LAC', name: 'Los Angeles Chargers' } },
+          { week: 16, dateIso: '2026-12-27T21:25:00Z', completed: false, opponent: { abbr: 'KC', name: 'Kansas City Chiefs' } }
+        ],
+        upcomingMatchup: { week: 16, oppAbbr: 'KC', oppName: 'Kansas City Chiefs', dateIso: '2026-12-27T21:25:00Z' }
+      },
+      health: { week: 16, practiceReport: [], irAndReserveTracker: [] },
+      roster: {
+        players: [
+          {
+            id: '54',
+            name: 'Fred Warner',
+            position: 'LB',
+            rosterBucket: 'active',
+            health: { isOnPracticeReport: false, status: 'Questionable', injuryType: 'Ankle/vet day', wed: 'DNP', thu: '-', fri: '-' }
+          },
+          {
+            id: '57',
+            name: 'Dre Greenlaw',
+            position: 'LB',
+            rosterBucket: 'active',
+            health: { isOnPracticeReport: false, status: 'Questionable', injuryType: 'Neck/vet day', wed: 'DNP', thu: '-', fri: '-' }
+          },
+          {
+            id: '20',
+            name: 'Upton Stout',
+            position: 'CB',
+            rosterBucket: 'active',
+            health: { isOnPracticeReport: false, status: 'Questionable', injuryType: 'Shoulder', wed: 'LP', thu: '-', fri: '-' }
+          }
+        ]
+      },
+      news: {
+        rawStream: [
+          {
+            id: 'bsky_self_heal_1',
+            type: 'tweet',
+            title: '49ers today\nNo practice\nLB Fred Warner (ankle/vet day)\nLB Dre Greenlaw (neck/vet day)\nLimited\nCB Upton Stout (shoulder)',
+            fullText: '49ers today\nNo practice\nLB Fred Warner (ankle/vet day)\nLB Dre Greenlaw (neck/vet day)\nLimited\nCB Upton Stout (shoulder)',
+            author: 'Matt Maiocco',
+            trustTier: 1,
+            wireSource: 'bsky_mirror',
+            publishedAt: '2026-12-23T20:08:51.716Z'
+          }
+        ]
+      }
+    };
+    reconcileRosterAndHealthWithNews(appData, { nowMs: Date.parse('2026-12-24T01:15:00Z') });
+    for (const pid of ['54', '57', '20']) {
+      const p = appData.roster.players.find(x => x.id === pid);
+      assert.equal(p.health.isOnPracticeReport, true, `Player ${p.name} must self-heal isOnPracticeReport=true`);
+    }
+    assert.equal(appData.health.practiceReport.length, 3);
+  });
+}
 
 console.log(`\n======================================================`);
 console.log(`UNIT & DATA QA SUMMARY: ${passed} Passed, ${failed} Failed`);

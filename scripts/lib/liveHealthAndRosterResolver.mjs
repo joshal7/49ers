@@ -14,7 +14,7 @@ import {
   analyzeIrReturnTransactions,
   canonicalInjuryPlayerKey,
   extractPlayerNamesFromTxClause,
-  parseOfficial49ersInjuryReportHtml as parseOfficial49ersInjuryReportHtmlShared
+  parseOfficialClubInjuryReportHtml as parseOfficialClubInjuryReportHtmlShared
 } from '../../src/engine/injuryProbabilityModel.js';
 import {
   decodeHtmlEntities,
@@ -136,7 +136,7 @@ export function resolveAuthoritativeJerseyNumber({ clubJersey = null, sleeperJer
 /**
  * Parses `https://www.49ers.com/team/injury-report/` for BOTH San Francisco 49ers AND the weekly Opponent.
  */
-export const parseOfficial49ersInjuryReportHtml = parseOfficial49ersInjuryReportHtmlShared;
+export const parseOfficialClubInjuryReportHtml = parseOfficialClubInjuryReportHtmlShared;
 
 const CBS_TEAM_SLUGS = {
   ARI: 'arizona-cardinals',

@@ -32,6 +32,7 @@ import {
   extractIrPlacementMapFromLedger,
   extractPracticeDaysFromText,
   hasAffirmativePlayOrActivationSignal,
+  buildOfficialInjuryReportFromLeaguePayload,
   hasConfirmedOpen21DayIrWindowSignal,
   hasDefiniteIrNonActivationOrWindowClosedSignal,
   hasPlacedOnIrSignal,
@@ -42,7 +43,8 @@ import {
   isRestOrPersonalInjuryLabel,
   lookupAuthoritativeIrPlacement,
   mergeLiveIrReturnAnalysis,
-  parseOfficial49ersInjuryReportHtml,
+  parseNflComLeagueInjuryReportHtml,
+  parseOfficialClubInjuryReportHtml,
   pickMeaningfulInjuryComment,
   rankAppDataIrTrackerEntries,
   reconcileIrTimelinesFromTransactions,
@@ -1676,6 +1678,9 @@ export function hydrateLiveBootSnapshotOnBoot(appData, nowMs = Date.now()) {
             rp.health.exitedPriorGameWithoutReturn = false;
           }
           if (rp.rosterBucket === 'active') {
+            if (priorHealthWk > 0 && priorHealthWk < justCompletedWk && !rp.health.sustainedInLastGame) {
+              rp.health.isOnPracticeReport = false;
+            }
             rp.health.wed = '-';
             rp.health.thu = '-';
             rp.health.fri = '-';
@@ -1798,12 +1803,22 @@ export function hydrateLiveBootSnapshotOnBoot(appData, nowMs = Date.now()) {
         if (prHit) {
           p.health = {
             ...(p.health || {}),
+            isOnPracticeReport: true,
+            injuryType: prHit.injuryType || p.health?.injuryType || '',
             status: prHit.gameStatus || prHit.status || p.health?.status || 'Questionable',
             playProbabilityPct: prHit.playProbabilityPct ?? p.health?.playProbabilityPct ?? 75,
             playBadgeLabel: prHit.playBadgeLabel || p.health?.playBadgeLabel || '',
             wed: prHit.wed || '-',
             thu: prHit.thu || '-',
-            fri: prHit.fri || '-'
+            fri: prHit.fri || '-',
+            ...(prHit.estimatedSlots && typeof prHit.estimatedSlots === 'object'
+              ? { _estimatedSlots: { ...prHit.estimatedSlots } }
+              : {}),
+            ...(prHit._officialSlots && typeof prHit._officialSlots === 'object'
+              ? { _officialSlots: { ...prHit._officialSlots } }
+              : {}),
+            ...(prHit.isIrReturnWindow ? { isPracticeWindowOpen: true } : {}),
+            ...(prHit.isRecentIrPlacement ? { isRecentIrPlacement: true } : {})
           };
           if (prHit.isIrReturnWindow) p.rosterBucket = 'ir';
           else if (p.rosterBucket === 'ir' && prHit.rosterBucket === 'active') p.rosterBucket = 'active';
@@ -1817,12 +1832,18 @@ export function hydrateLiveBootSnapshotOnBoot(appData, nowMs = Date.now()) {
             (irHit.isSeasonEnding || p.health?.isSeasonEnding ? '0% • Out for Season' : p.health?.playBadgeLabel || '0% • IR');
           p.health = {
             ...(p.health || {}),
+            isOnPracticeReport: Boolean(
+              irHit.isRecentIrPlacement ||
+                (Boolean(irHit.isPracticeWindowOpen || p.health?.isPracticeWindowOpen) &&
+                  Number(irHit.playProbabilityPct) > 0)
+            ),
             status: preservedStatus,
             isSeasonEnding: Boolean(irHit.isSeasonEnding || p.health?.isSeasonEnding),
             playProbabilityPct: Number.isFinite(Number(irHit.playProbabilityPct)) ? Number(irHit.playProbabilityPct) : 0,
             playBadgeLabel: preservedBadge
           };
         } else if (p.rosterBucket === 'active' && p.health) {
+          p.health.isOnPracticeReport = false;
           p.health.status = 'Active';
           p.health.playProbabilityPct = 98;
           p.health.playBadgeLabel = '98% • Full Go';
@@ -8301,7 +8322,14 @@ export async function hydrateLiveIrReturnOutlook(
 
 export async function hydrateLiveMultiSourceBeatWire(
   appData,
-  { isGameLive = false, workerBaseUrl = '', focusPlayerId = null, manual = false, bypassCooldowns = false } = {}
+  {
+    isGameLive = false,
+    workerBaseUrl = '',
+    focusPlayerId = null,
+    manual = false,
+    bypassCooldowns = false,
+    onHealthAligned = null
+  } = {}
 ) {
   if (!appData?.news || !Array.isArray(appData.news.rawStream)) {
     return {
@@ -8458,6 +8486,14 @@ export async function hydrateLiveMultiSourceBeatWire(
   // Align player play probabilities & IR return windows with corroborated current-week coaching/beat reports
   await yieldToMainLoop();
   const healthAligned = reconcileRosterAndHealthWithNews(appData);
+  if (healthAligned) {
+    persistWeeklyPracticeSnapshot(appData, { replaceEstimatedFromFreshSync: true });
+    if (typeof onHealthAligned === 'function') {
+      try {
+        onHealthAligned();
+      } catch {}
+    }
+  }
   const irOutlookStats = await hydrateLiveIrReturnOutlook(appData, { workerBaseUrl }).catch(() => ({
     fromCache: false,
     updated: false
@@ -10364,19 +10400,88 @@ export function reconcileLiveEspnSfRosterAndDepthChart(
  */
 const cachedOfficialInjuryHtmlByTeam = new Map();
 
-async function fetchOfficial49ersInjuryReportHtmlClient(
+/**
+ * Fetches the official weekly NFL injury report for ANY of the 32 teams (and its upcoming opponent).
+ * - In browsers with our unified Edge Worker: calls `/api/injury-report` (3-min edge-cached JSON from
+ *   NFL.com league-wide GSIS + optional nflverse body-part enrichment; 0 KV writes, ~1-2 KB response).
+ * - On hosted production origins if the Worker fails/is absent: falls back to `nfl.com/injuries/league/...`
+ *   (which serves `Access-Control-Allow-Origin: *` and SSR HTML tables for all 32 teams).
+ * - Never stalls production browsers on broken client-rendered club `/team/injury-report/` HTML (no SSR `<table>`).
+ * - In non-browser Node/unit-test runtimes: preserves direct `buildOfficialClubInjuryReportUrls` fetching.
+ */
+async function fetchOfficialInjuryReportHtmlClient(
   nowMs = Date.now(),
   teamInput = null,
-  { week = null, seasonType = 'REG', oppName = '', forceRefresh = false } = {}
+  {
+    week = null,
+    season = 2026,
+    seasonType = 'REG',
+    oppAbbr = '',
+    oppName = '',
+    edgeApiBase = '',
+    forceRefresh = false
+  } = {}
 ) {
   const activeTeam = resolveTeamConfig(teamInput || getActiveTeamConfig());
   const wkNum = Number(week) || 0;
+  const seasonYr = Number(season) || 2026;
   const st = String(seasonType || 'REG').trim().toUpperCase();
-  const cacheKey = `${activeTeam.abbr}:${st}:${wkNum || 'default'}`;
+  const oppKey = normalizeTeamAbbrClient(oppAbbr || '') || '';
+  const cacheKey = `${activeTeam.abbr}:${oppKey}:${seasonYr}:${st}:${wkNum || 'default'}`;
   const cached = cachedOfficialInjuryHtmlByTeam.get(cacheKey);
-  if (!forceRefresh && cached && cached.html && nowMs - cached.fetchedAtMs < 45_000) {
-    return cached.html;
+  if (!forceRefresh && cached && cached.value && nowMs - cached.fetchedAtMs < 45_000) {
+    return cached.value;
   }
+
+  const isBrowser = typeof window !== 'undefined';
+  if (wkNum > 0 && edgeApiBase && /^https?:\/\//i.test(edgeApiBase)) {
+    try {
+      const qs = new URLSearchParams({
+        season: String(seasonYr),
+        week: String(wkNum),
+        seasonType: st,
+        team: activeTeam.abbr
+      });
+      if (oppKey) qs.set('opp', oppKey);
+      const res = await fetchSingleWithTimeout(`${edgeApiBase}/api/injury-report?${qs.toString()}`, { cache: 'no-store' }, 3500);
+      if (res?.ok) {
+        const payload = await parseJsonSafeResponse(res);
+        if (payload?.ok && payload?.teams && typeof payload.teams === 'object') {
+          const val = { kind: 'league_json', payload, week: wkNum, seasonType: st };
+          cachedOfficialInjuryHtmlByTeam.set(cacheKey, { value: val, fetchedAtMs: nowMs });
+          return val;
+        }
+      }
+    } catch {
+      // Fall through cleanly
+    }
+  }
+
+  if (isBrowser) {
+    if (wkNum > 0 && isProductionHostedOrigin()) {
+      try {
+        const nflWeekSeg =
+          st === 'POST' ? `POST${wkNum > 18 ? wkNum - 18 : wkNum}` : st === 'PRE' ? `PRE${wkNum}` : `REG${wkNum}`;
+        const res = await fetchSingleWithTimeout(
+          `https://www.nfl.com/injuries/league/${seasonYr}/${nflWeekSeg}`,
+          { cache: 'no-store' },
+          4000
+        );
+        if (res?.ok && typeof res.text === 'function') {
+          const html = await res.text();
+          if (typeof html === 'string' && html.includes('d3-o-section-sub-title')) {
+            const val = { kind: 'nfl_html', html, week: wkNum, seasonType: st };
+            cachedOfficialInjuryHtmlByTeam.set(cacheKey, { value: val, fetchedAtMs: nowMs });
+            return val;
+          }
+        }
+      } catch {
+        // Ignore offline / network failures cleanly
+      }
+    }
+    return '';
+  }
+
   const candidateUrls = buildOfficialClubInjuryReportUrls(activeTeam.clubInjuryUrl, {
     week: wkNum || null,
     seasonType: st
@@ -10390,12 +10495,12 @@ async function fetchOfficial49ersInjuryReportHtmlClient(
       if (typeof html !== 'string' || !html.includes('<table')) continue;
       if (!fallbackHtml) fallbackHtml = html;
       if (!oppName) {
-        cachedOfficialInjuryHtmlByTeam.set(cacheKey, { html, fetchedAtMs: nowMs });
+        cachedOfficialInjuryHtmlByTeam.set(cacheKey, { value: html, fetchedAtMs: nowMs });
         return html;
       }
-      const parsed = parseOfficial49ersInjuryReportHtml(html, oppName, activeTeam);
+      const parsed = parseOfficialClubInjuryReportHtml(html, oppName, activeTeam);
       if (parsed.reportMatchesCurrentOpponent && (parsed.hasSfReport || parsed.hasOppReport)) {
-        cachedOfficialInjuryHtmlByTeam.set(cacheKey, { html, fetchedAtMs: nowMs });
+        cachedOfficialInjuryHtmlByTeam.set(cacheKey, { value: html, fetchedAtMs: nowMs });
         return html;
       }
     } catch {
@@ -10403,10 +10508,52 @@ async function fetchOfficial49ersInjuryReportHtmlClient(
     }
   }
   if (fallbackHtml) {
-    cachedOfficialInjuryHtmlByTeam.set(cacheKey, { html: fallbackHtml, fetchedAtMs: nowMs });
+    cachedOfficialInjuryHtmlByTeam.set(cacheKey, { value: fallbackHtml, fetchedAtMs: nowMs });
     return fallbackHtml;
   }
   return '';
+}
+
+function parseOfficialInjuryReportPayloadClient(
+  rawPayload,
+  { teamInput = null, oppAbbr = '', oppName = '', kickoffIso = '', expectedWeek = null, nowMs = Date.now() } = {}
+) {
+  if (!rawPayload) return null;
+  if (typeof rawPayload === 'string') {
+    return parseOfficialClubInjuryReportHtml(rawPayload, oppName, teamInput);
+  }
+  if (typeof rawPayload === 'object') {
+    if (expectedWeek && rawPayload.week && Number(rawPayload.week) !== Number(expectedWeek)) {
+      return {
+        hasSfReport: false,
+        hasOppReport: false,
+        hasSfGameDesignations: false,
+        hasOppGameDesignations: false,
+        reportMatchesCurrentOpponent: false,
+        sfByKey: new Map(),
+        oppByKey: new Map()
+      };
+    }
+    if (rawPayload.kind === 'league_json') {
+      return buildOfficialInjuryReportFromLeaguePayload(rawPayload.payload, {
+        teamInput,
+        oppAbbr,
+        oppName,
+        kickoffIso,
+        nowMs
+      });
+    }
+    if (rawPayload.kind === 'nfl_html') {
+      return buildOfficialInjuryReportFromLeaguePayload(parseNflComLeagueInjuryReportHtml(rawPayload.html), {
+        teamInput,
+        oppAbbr,
+        oppName,
+        kickoffIso,
+        nowMs
+      });
+    }
+  }
+  return null;
 }
 
 function extractTeamInjuriesFromEspnPayload(payload, { isSf = false, oppAbbr = '', oppName = '', activeTeam = null } = {}) {
@@ -10789,10 +10936,23 @@ export async function hydrateLiveEspnOverlay(
     fetchCorsJson(`https://site.web.api.espn.com/apis/site/v2/sports/football/nfl/news?team=${activeTeam.espnId}&limit=25`).catch(() => null),
     fetchCorsJson(`https://site.web.api.espn.com/apis/site/v2/sports/football/nfl/teams/${activeTeam.espnId}/roster`).catch(() => null),
     fetchLiveEspnDepthChart(activeTeam.espnId).catch(() => null),
-    fetchOfficial49ersInjuryReportHtmlClient(Date.now(), activeTeam, {
-      week: appData.scheduleMatchup?.upcomingMatchup?.week || appData.health?.week || null,
+    fetchOfficialInjuryReportHtmlClient(Date.now(), activeTeam, {
+      week: (() => {
+        const umInit = appData.scheduleMatchup?.upcomingMatchup;
+        const koMs = umInit?.dateIso || umInit?.kickoffIso ? Date.parse(umInit.dateIso || umInit.kickoffIso) : NaN;
+        if (Number.isFinite(koMs) && Date.now() > koMs + 5.25 * 3_600_000 && Array.isArray(appData.scheduleMatchup?.schedule)) {
+          const nextUn = appData.scheduleMatchup.schedule.find(
+            g => g && !g.completed && !g.isByeWeek && Date.parse(g.dateIso || g.kickoffIso || '') + 5.25 * 3_600_000 >= Date.now()
+          );
+          if (nextUn?.week) return nextUn.week;
+        }
+        return umInit?.week || appData.health?.week || null;
+      })(),
+      season: appData.meta?.seasonYear || 2026,
       seasonType: appData.scheduleMatchup?.upcomingMatchup?.seasonType || 'REG',
+      oppAbbr: initialOppAbbr,
       oppName: appData.scheduleMatchup?.upcomingMatchup?.oppName || '',
+      edgeApiBase,
       forceRefresh: forceOfficialRefresh
     }).catch(() => ''),
     fetchCorsJson('https://site.web.api.espn.com/apis/site/v2/sports/football/nfl/scoreboard').catch(() => null)
@@ -13347,26 +13507,47 @@ export async function hydrateLiveEspnOverlay(
   let effectiveOfficialInjHtml = official49ersInjHtml || '';
   if (!earlyWeekBlankPractice) {
     const resolvedOppNameForOff = appData.scheduleMatchup?.upcomingMatchup?.oppName || '';
+    const resolvedOppAbbrForOff = normalizeTeamAbbrClient(appData.scheduleMatchup?.upcomingMatchup?.oppAbbr || '');
     const resolvedWkForOff = appData.scheduleMatchup?.upcomingMatchup?.week || appData.health?.week || null;
     const resolvedStForOff = appData.scheduleMatchup?.upcomingMatchup?.seasonType || 'REG';
     const initialParsedCheck = effectiveOfficialInjHtml
-      ? parseOfficial49ersInjuryReportHtml(effectiveOfficialInjHtml, resolvedOppNameForOff, activeTeam)
+      ? parseOfficialInjuryReportPayloadClient(effectiveOfficialInjHtml, {
+          teamInput: activeTeam,
+          oppAbbr: resolvedOppAbbrForOff,
+          oppName: resolvedOppNameForOff,
+          kickoffIso: nextGameKickoffIso,
+          expectedWeek: resolvedWkForOff
+        })
       : null;
     if ((!initialParsedCheck || !initialParsedCheck.reportMatchesCurrentOpponent) && resolvedWkForOff) {
-      const rolledHtml = await fetchOfficial49ersInjuryReportHtmlClient(Date.now(), activeTeam, {
+      const rolledHtml = await fetchOfficialInjuryReportHtmlClient(Date.now(), activeTeam, {
         week: resolvedWkForOff,
+        season: appData.meta?.seasonYear || 2026,
         seasonType: resolvedStForOff,
-        oppName: resolvedOppNameForOff
+        oppAbbr: resolvedOppAbbrForOff,
+        oppName: resolvedOppNameForOff,
+        edgeApiBase
       }).catch(() => '');
       if (rolledHtml) effectiveOfficialInjHtml = rolledHtml;
     }
   }
   if (!earlyWeekBlankPractice && effectiveOfficialInjHtml) {
-    const liveOfficial = parseOfficial49ersInjuryReportHtml(
-      effectiveOfficialInjHtml,
-      appData.scheduleMatchup?.upcomingMatchup?.oppName || '',
-      activeTeam
-    );
+    const liveOfficial =
+      parseOfficialInjuryReportPayloadClient(effectiveOfficialInjHtml, {
+        teamInput: activeTeam,
+        oppAbbr: normalizeTeamAbbrClient(appData.scheduleMatchup?.upcomingMatchup?.oppAbbr || ''),
+        oppName: appData.scheduleMatchup?.upcomingMatchup?.oppName || '',
+        kickoffIso: nextGameKickoffIso,
+        expectedWeek: appData.scheduleMatchup?.upcomingMatchup?.week || appData.health?.week || null
+      }) || {
+        hasSfReport: false,
+        hasOppReport: false,
+        hasSfGameDesignations: false,
+        hasOppGameDesignations: false,
+        reportMatchesCurrentOpponent: false,
+        sfByKey: new Map(),
+        oppByKey: new Map()
+      };
 
     if (liveOfficial.hasSfReport && Array.isArray(appData.roster?.players)) {
       const hasSfWedOfficial = [...liveOfficial.sfByKey.values()].some(r => r.wed && r.wed !== '-');

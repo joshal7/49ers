@@ -53,6 +53,10 @@ import {
   parseCrossTeamReturnFromSearch
 } from '../src/services/crossTeamLinkService.js';
 import {
+  canonicalInjuryPlayerKey,
+  parseNflComLeagueInjuryReportHtml
+} from '../src/engine/injuryProbabilityModel.js';
+import {
   PRIMARY_GEMINI_REASONING_MODEL,
   buildGeminiThinkingConfig,
   resolveGeminiThinkingLevelLabel
@@ -2815,6 +2819,213 @@ export default {
         return responseToReturn;
       } catch {
         return jsonResp({ error: 'Upstream nflverse feed unreachable' }, 502, cors);
+      }
+    }
+
+    // 3d-bis. Edge-Cached Official NFL.com 32-Team Weekly Injury Report (+ optional nflverse body-part enrichment)
+    // Fetches `nfl.com/injuries/league/{season}/{REG|POST|PRE}{week}` once per 3 min across all 32 teams (0 KV writes!)
+    // so browsers never stall on broken/CORS-blocked client-rendered club HTML pages.
+    if (request.method === 'GET' && url.pathname === '/api/injury-report') {
+      const seasonYr = Math.max(2020, Math.min(2035, Number(url.searchParams.get('season')) || 2026));
+      const weekNum = Math.max(1, Math.min(22, Number(url.searchParams.get('week')) || 1));
+      const stRaw = String(url.searchParams.get('seasonType') || 'REG').trim().toUpperCase();
+      const seasonType = stRaw === 'POST' || stRaw === 'PRE' ? stRaw : 'REG';
+      const reqTeam = normalizeAnyTeamAbbr(url.searchParams.get('team') || '');
+      const reqOpp = normalizeAnyTeamAbbr(url.searchParams.get('opp') || '');
+      const nflWeekSeg =
+        seasonType === 'POST'
+          ? `POST${weekNum > 18 ? weekNum - 18 : weekNum}`
+          : seasonType === 'PRE'
+            ? `PRE${weekNum}`
+            : `REG${weekNum}`;
+      const edgeTtlSec = 180; // 3 min CDN cache across all 32 clubs
+      const edgeCache = typeof caches !== 'undefined' && caches?.default ? caches.default : null;
+      const leagueCacheReq = new Request(
+        `${url.origin}/api/injury-report?_league=all32&season=${seasonYr}&week=${nflWeekSeg}`,
+        { method: 'GET' }
+      );
+
+      const filterAndRespond = (leagueObj, cacheStatus) => {
+        let teamsOut = leagueObj.teams || {};
+        if (reqTeam || reqOpp) {
+          const filtered = {};
+          if (reqTeam && Array.isArray(teamsOut[reqTeam])) filtered[reqTeam] = teamsOut[reqTeam];
+          if (reqOpp && Array.isArray(teamsOut[reqOpp])) filtered[reqOpp] = teamsOut[reqOpp];
+          teamsOut = filtered;
+        }
+        return jsonResp(
+          {
+            ok: true,
+            season: leagueObj.season,
+            week: leagueObj.week,
+            seasonType: leagueObj.seasonType,
+            fetchedAt: leagueObj.fetchedAt,
+            teams: teamsOut
+          },
+          200,
+          {
+            ...cors,
+            'Cache-Control': `public, max-age=${edgeTtlSec}, s-maxage=${edgeTtlSec}, stale-while-revalidate=300`,
+            'X-Injury-Cache': cacheStatus
+          }
+        );
+      };
+
+      if (edgeCache) {
+        try {
+          const hit = await edgeCache.match(leagueCacheReq);
+          if (hit) {
+            const cachedObj = await hit.json();
+            if (cachedObj && cachedObj.teams && typeof cachedObj.teams === 'object') {
+              return filterAndRespond(cachedObj, 'HIT');
+            }
+          }
+        } catch {}
+      }
+
+      try {
+        const nflUrl = `https://www.nfl.com/injuries/league/${seasonYr}/${nflWeekSeg}`;
+        const nflRes = await fetch(nflUrl, {
+          redirect: 'follow',
+          headers: {
+            'User-Agent': 'Mozilla/5.0 (compatible; 49ersFaithfulInjurySync/1.0)',
+            Accept: 'text/html,application/xhtml+xml'
+          },
+          signal: AbortSignal.timeout(7000)
+        });
+        if (!nflRes.ok) {
+          return jsonResp({ error: `Upstream NFL injury report returned HTTP ${nflRes.status}` }, 502, cors);
+        }
+        const nflHtml = await nflRes.text();
+        const parsedLeague = parseNflComLeagueInjuryReportHtml(nflHtml);
+        const teamsByAbbr = parsedLeague.teamsByAbbr || {};
+
+        // Best-effort body-part enrichment from nflverse `injuries_{season}.csv` (15-min edge cache, 3.5s timeout)
+        // when NFL.com omits `practice_primary_injury` mid-week before game-status designations are posted.
+        const hasAnyBlankInjury = Object.values(teamsByAbbr).some(
+          rows => Array.isArray(rows) && rows.some(r => !r.injuryType)
+        );
+        if (hasAnyBlankInjury) {
+          try {
+            const csvCacheReq = new Request(
+              `${url.origin}/api/injury-report?_nflverse_csv=1&season=${seasonYr}`,
+              { method: 'GET' }
+            );
+            let csvText = '';
+            if (edgeCache) {
+              const csvHit = await edgeCache.match(csvCacheReq).catch(() => null);
+              if (csvHit) csvText = await csvHit.text().catch(() => '');
+            }
+            if (!csvText) {
+              const csvRes = await fetch(
+                `${NFLVERSE_RELEASES_BASE}/injuries/injuries_${seasonYr}.csv`,
+                {
+                  redirect: 'follow',
+                  headers: { 'User-Agent': 'Mozilla/5.0 (compatible; 49ersFaithfulInjurySync/1.0)' },
+                  signal: AbortSignal.timeout(3500)
+                }
+              ).catch(() => null);
+              if (csvRes?.ok) {
+                csvText = await csvRes.text();
+                if (edgeCache && csvText.length > 200) {
+                  const csvPut = edgeCache.put(
+                    csvCacheReq,
+                    new Response(csvText, {
+                      status: 200,
+                      headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'public, max-age=900' }
+                    })
+                  ).catch(() => {});
+                  if (ctx && typeof ctx.waitUntil === 'function') ctx.waitUntil(csvPut);
+                  else await csvPut;
+                }
+              }
+            }
+            if (csvText) {
+              const lines = csvText.split(/\r?\n/);
+              const hdr = (lines[0] || '').split(',').map(s => s.trim().toLowerCase());
+              const iTeam = hdr.indexOf('team');
+              const iWeek = hdr.indexOf('week');
+              const iName = hdr.indexOf('full_name');
+              const iRep1 = hdr.indexOf('report_primary_injury');
+              const iRep2 = hdr.indexOf('report_secondary_injury');
+              const iPrac1 = hdr.indexOf('practice_primary_injury');
+              const iPrac2 = hdr.indexOf('practice_secondary_injury');
+              if (iTeam >= 0 && iWeek >= 0 && iName >= 0 && (iPrac1 >= 0 || iRep1 >= 0)) {
+                const splitCsv = line => {
+                  const out = [];
+                  let cur = '';
+                  let inQ = false;
+                  for (let ci = 0; ci < line.length; ci++) {
+                    const ch = line[ci];
+                    if (ch === '"') {
+                      if (inQ && line[ci + 1] === '"') { cur += '"'; ci++; }
+                      else inQ = !inQ;
+                    } else if (ch === ',' && !inQ) {
+                      out.push(cur);
+                      cur = '';
+                    } else {
+                      cur += ch;
+                    }
+                  }
+                  out.push(cur);
+                  return out;
+                };
+                const injLookup = new Map();
+                for (let li = 1; li < lines.length; li++) {
+                  const ln = lines[li];
+                  if (!ln) continue;
+                  const cols = splitCsv(ln);
+                  if (Number(cols[iWeek]) !== weekNum) continue;
+                  const ab = normalizeAnyTeamAbbr(cols[iTeam] || '');
+                  const pk = canonicalInjuryPlayerKey(cols[iName] || '');
+                  if (!ab || !pk) continue;
+                  const parts = [
+                    iRep1 >= 0 ? (cols[iRep1] || '').trim() : '',
+                    iRep2 >= 0 ? (cols[iRep2] || '').trim() : '',
+                    iPrac1 >= 0 ? (cols[iPrac1] || '').trim() : '',
+                    iPrac2 >= 0 ? (cols[iPrac2] || '').trim() : ''
+                  ].filter(Boolean);
+                  const uniq = [...new Set(parts)];
+                  if (uniq.length > 0) injLookup.set(`${ab}:${pk}`, uniq.slice(0, 2).join(', '));
+                }
+                for (const [ab, rows] of Object.entries(teamsByAbbr)) {
+                  for (const r of rows) {
+                    if (r.injuryType) continue;
+                    const hitInj = injLookup.get(`${ab}:${canonicalInjuryPlayerKey(r.name)}`);
+                    if (hitInj) r.injuryType = hitInj;
+                  }
+                }
+              }
+            }
+          } catch {
+            // Non-fatal: return NFL.com statuses even if nflverse CSV times out
+          }
+        }
+
+        const leagueObj = {
+          season: seasonYr,
+          week: weekNum,
+          seasonType,
+          fetchedAt: new Date().toISOString(),
+          teams: teamsByAbbr
+        };
+        if (edgeCache && parsedLeague.teamCount > 0) {
+          const putPromise = edgeCache.put(
+            leagueCacheReq,
+            new Response(JSON.stringify(leagueObj), {
+              status: 200,
+              headers: {
+                'Content-Type': 'application/json; charset=utf-8',
+                'Cache-Control': `public, max-age=${edgeTtlSec}, s-maxage=${edgeTtlSec}`
+              }
+            })
+          ).catch(() => {});
+          if (ctx && typeof ctx.waitUntil === 'function') ctx.waitUntil(putPromise);
+          else await putPromise;
+        }
+        return filterAndRespond(leagueObj, 'MISS');
+      } catch {
+        return jsonResp({ error: 'Upstream NFL injury report unreachable' }, 502, cors);
       }
     }
 

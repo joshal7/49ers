@@ -86,11 +86,6 @@ export function getDisallowedFormerPlayers(rosterPlayers = [], options = {}) {
   return baseList.filter(name => !liveSet.has(normPlayerKey(name)));
 }
 
-export function getDisallowedFormer49ers(rosterPlayers = []) {
-  const liveSet = new Set((rosterPlayers || []).map(p => normPlayerKey(p?.name || p)));
-  return KNOWN_FORMER_OR_RETIRED_49ERS.filter(name => !liveSet.has(normPlayerKey(name)));
-}
-
 /**
  * Audits any generated or synthesized text against the live 49ers roster to verify
  * zero retired or departed former 49ers are falsely referenced as current active 49ers players,
@@ -1213,7 +1208,7 @@ export function buildLiveGroundingSystemPrompt(appData = null) {
     ].join('\n');
   }
 
-  const disallowedSample = getDisallowedFormer49ers(rosterPlayers).slice(0, 22).join(', ');
+  const disallowedSample = getDisallowedFormerPlayers(rosterPlayers, { team: 'SF' }).slice(0, 22).join(', ');
 
   return [
     'You are an independent Lead Football Intelligence Analyst for "49ers Faithful", a private, high-IQ San Francisco 49ers briefing platform.',

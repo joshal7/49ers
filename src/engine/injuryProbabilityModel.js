@@ -20,7 +20,7 @@ import {
   sanitizeExternalUrl,
   buildEspnPlayerNewsAnchorUrl
 } from './linkIntegrity.js';
-import { getActiveTeamConfig, resolveTeamConfig } from '../config/teamRegistry.js';
+import { TEAM_REGISTRY, getActiveTeamConfig, resolveTeamConfig } from '../config/teamRegistry.js';
 import {
   extractBeatAttributionFromText,
   isBlueskyPostUrl,
@@ -4538,10 +4538,6 @@ export function buildOfficialClubInjuryReportUrls(clubInjuryUrl = '', { week = n
  * Wed / Thu / Fri participation & game statuses for BOTH the San Francisco 49ers and the weekly Opponent.
  */
 export function parseOfficialClubInjuryReportHtml(html = '', oppTeamName = '', teamInput = null) {
-  return parseOfficial49ersInjuryReportHtml(html, oppTeamName, teamInput);
-}
-
-export function parseOfficial49ersInjuryReportHtml(html = '', oppTeamName = '', teamInput = null) {
   const activeTeam = resolveTeamConfig(teamInput || getActiveTeamConfig());
   const teamFullLower = activeTeam.fullName.toLowerCase();
   const teamNickLower = activeTeam.nickname.toLowerCase();
@@ -4678,6 +4674,209 @@ export function parseOfficial49ersInjuryReportHtml(html = '', oppTeamName = '', 
 
   const hasSfGameDesignations = [...sfByKey.values()].some(r => Boolean(r.gameStatus));
   const hasOppGameDesignations = [...oppByKey.values()].some(r => Boolean(r.gameStatus));
+
+  return {
+    hasSfReport: sfByKey.size > 0,
+    hasOppReport: oppByKey.size > 0,
+    hasSfGameDesignations,
+    hasOppGameDesignations,
+    reportMatchesCurrentOpponent: true,
+    sfByKey,
+    oppByKey
+  };
+}
+
+/**
+ * Resolves the latest canonical practice-day slot (`'wed' | 'thu' | 'fri'`) whose official NFL
+ * injury report has been published for a game kickoff (using the 12:15 PM PT publication cutoff
+ * matching `isBeforeWeeklyPracticeWindow`, or `'fri'` whenever game-status designations are posted).
+ */
+export function resolveLatestPublishedOfficialPracticeSlot(
+  kickoffIso = '',
+  { hasGameDesignations = false, nowMs = Date.now() } = {}
+) {
+  if (hasGameDesignations) return 'fri';
+  const koMs = kickoffIso ? Date.parse(kickoffIso) : NaN;
+  const ts = Number.isFinite(nowMs) ? nowMs : Date.now();
+  if (!Number.isFinite(koMs)) return 'wed';
+  if (ts >= koMs) return 'fri';
+
+  const koPt = resolveGameKickoffDayMeta(koMs);
+  const nowPt = extractPtDayMeta(ts);
+  const leadDays = getPracticeReportLeadDays(koPt.weekday);
+  const publishMinutesPt = 12 * 60 + 15; // 12:15 PM PT
+  const daysUntilGame = koPt.dayIndex - nowPt.dayIndex;
+
+  if (daysUntilGame > leadDays) return null;
+  const slots = [
+    { slot: 'fri', targetDays: leadDays - 2 },
+    { slot: 'thu', targetDays: leadDays - 1 },
+    { slot: 'wed', targetDays: leadDays }
+  ];
+  for (const { slot, targetDays } of slots) {
+    if (daysUntilGame < targetDays || (daysUntilGame === targetDays && nowPt.minutesOfDay >= publishMinutesPt)) {
+      return slot;
+    }
+  }
+  return null;
+}
+
+/**
+ * Parses the official NFL.com league-wide weekly injury report HTML
+ * (`https://www.nfl.com/injuries/league/<season>/<REG|POST|PRE><week>`) for all 32 clubs.
+ * Splits strictly per team heading so a club with no listed injuries never borrows the next table.
+ */
+export function parseNflComLeagueInjuryReportHtml(html = '') {
+  const teamsByAbbr = {};
+  if (!html || typeof html !== 'string') {
+    return { teamsByAbbr, teamCount: 0 };
+  }
+
+  const normalizePracticeStatus = raw => {
+    const lower = String(raw || '').trim().toLowerCase();
+    if (!lower || lower === '-' || lower === '--') return '-';
+    if (lower.includes('did not participate') || lower === 'dnp' || lower.includes('did not practice')) return 'DNP';
+    if (lower.includes('limited') || lower === 'lp') return 'LP';
+    if (lower.includes('full') || lower === 'fp') return 'FP';
+    return '-';
+  };
+
+  const resolveTeamAbbrFromHeading = rawHeading => {
+    const cleaned = stripHtmlTagsBasic(rawHeading).trim().toLowerCase();
+    if (!cleaned) return '';
+    for (const t of Object.values(TEAM_REGISTRY)) {
+      if (
+        t.nickname.toLowerCase() === cleaned ||
+        t.fullName.toLowerCase() === cleaned ||
+        t.abbr.toLowerCase() === cleaned
+      ) {
+        return t.abbr;
+      }
+    }
+    return '';
+  };
+
+  const headingRe = /<div[^>]*class="[^"]*d3-o-section-sub-title[^"]*"[^>]*>([\s\S]*?)<\/div>/gi;
+  const headings = [...html.matchAll(headingRe)].map(m => ({
+    index: m.index,
+    end: m.index + m[0].length,
+    title: m[1]
+  }));
+
+  for (let i = 0; i < headings.length; i++) {
+    const abbr = resolveTeamAbbrFromHeading(headings[i].title);
+    if (!abbr) continue;
+    const chunkStart = headings[i].end;
+    const chunkEnd = i + 1 < headings.length ? headings[i + 1].index : html.length;
+    const chunk = html.slice(chunkStart, chunkEnd);
+    const tableMatch = chunk.match(/<table[\s\S]*?<\/table>/i);
+    if (!tableMatch) {
+      teamsByAbbr[abbr] = [];
+      continue;
+    }
+    const tbody = tableMatch[0].match(/<tbody[\s\S]*?<\/tbody>/i)?.[0] || '';
+    const rows = [];
+    for (const rowMatch of tbody.matchAll(/<tr[^>]*>([\s\S]*?)<\/tr>/gi)) {
+      const cells = [...rowMatch[1].matchAll(/<t[dh][^>]*>([\s\S]*?)<\/t[dh]>/gi)].map(c =>
+        stripHtmlTagsBasic(c[1]).replace(/\s+/g, ' ').trim()
+      );
+      if (cells.length < 4) continue;
+      const name = (cells[0] || '').replace(/^[^A-Za-z0-9]+/, '').trim();
+      if (!name) continue;
+      const position = cells[1] || '';
+      const rawInjury = cells[2] || '';
+      const injuryType = rawInjury ? formatCleanOfficialInjuryLabel(rawInjury) : '';
+      const practiceStatus = normalizePracticeStatus(cells[3]);
+      const gameStatus = cells.length >= 5 ? normalizeOfficialGameStatusShared(cells[4]) : '';
+      rows.push({
+        name,
+        position,
+        injuryType,
+        practiceStatus,
+        gameStatus
+      });
+    }
+    teamsByAbbr[abbr] = rows;
+  }
+
+  return {
+    teamsByAbbr,
+    teamCount: Object.keys(teamsByAbbr).length
+  };
+}
+
+/**
+ * Converts a parsed NFL.com league injury report payload (`{ teamsByAbbr }` or `/api/injury-report` JSON)
+ * into the canonical `{ hasSfReport, hasOppReport, sfByKey, oppByKey, ... }` shape consumed by `dataService.js`.
+ */
+export function buildOfficialInjuryReportFromLeaguePayload(
+  payload = null,
+  { teamInput = null, oppAbbr = '', oppName = '', kickoffIso = '', oppKickoffIso = '', nowMs = Date.now() } = {}
+) {
+  const sfByKey = new Map();
+  const oppByKey = new Map();
+  const teamsMap = payload?.teamsByAbbr || payload?.teams || null;
+  if (!teamsMap || typeof teamsMap !== 'object') {
+    return {
+      hasSfReport: false,
+      hasOppReport: false,
+      hasSfGameDesignations: false,
+      hasOppGameDesignations: false,
+      reportMatchesCurrentOpponent: false,
+      sfByKey,
+      oppByKey
+    };
+  }
+
+  const activeTeam = resolveTeamConfig(teamInput || getActiveTeamConfig());
+  const teamAbbr = activeTeam.abbr;
+  let resolvedOppAbbr = String(oppAbbr || '').trim().toUpperCase();
+  if (!resolvedOppAbbr && oppName) {
+    const oppL = String(oppName).trim().toLowerCase();
+    const oppTeam = Object.values(TEAM_REGISTRY).find(
+      t => t.fullName.toLowerCase() === oppL || t.nickname.toLowerCase() === oppL || oppL.endsWith(t.nickname.toLowerCase())
+    );
+    if (oppTeam) resolvedOppAbbr = oppTeam.abbr;
+  }
+
+  const populateMap = (rows, targetMap, gameKoIso) => {
+    if (!Array.isArray(rows) || rows.length === 0) return false;
+    const hasDesig = rows.some(r => Boolean(r?.gameStatus));
+    const slot = resolveLatestPublishedOfficialPracticeSlot(gameKoIso, { hasGameDesignations: hasDesig, nowMs });
+    if (!slot) return false;
+    for (const r of rows) {
+      const name = String(r?.name || '').trim();
+      const key = canonicalInjuryPlayerKey(name);
+      if (!key || !name) continue;
+      const injuryType = r?.injuryType ? formatCleanOfficialInjuryLabel(r.injuryType) : '';
+      const gameStatus = r?.gameStatus ? normalizeOfficialGameStatusShared(r.gameStatus) : '';
+      const rawPs = String(r?.practiceStatus || '-').trim().toUpperCase();
+      const isRest = Boolean(injuryType) && isRestOrPersonalInjuryLabel(injuryType);
+      const cellVal =
+        rawPs === 'DNP' && isRest && gameStatus !== 'Out' && gameStatus !== 'Doubtful'
+          ? 'Vet Rest'
+          : ['DNP', 'LP', 'FP', 'VET REST'].includes(rawPs)
+            ? rawPs === 'VET REST'
+              ? 'Vet Rest'
+              : rawPs
+            : '-';
+      targetMap.set(key, {
+        name,
+        position: r?.position || '',
+        injuryType,
+        wed: slot === 'wed' ? cellVal : '-',
+        thu: slot === 'thu' ? cellVal : '-',
+        fri: slot === 'fri' ? cellVal : '-',
+        gameStatus
+      });
+    }
+    return hasDesig;
+  };
+
+  const sfRows = Array.isArray(teamsMap[teamAbbr]) ? teamsMap[teamAbbr] : [];
+  const oppRows = resolvedOppAbbr && Array.isArray(teamsMap[resolvedOppAbbr]) ? teamsMap[resolvedOppAbbr] : [];
+  const hasSfGameDesignations = populateMap(sfRows, sfByKey, kickoffIso);
+  const hasOppGameDesignations = populateMap(oppRows, oppByKey, oppKickoffIso || kickoffIso);
 
   return {
     hasSfReport: sfByKey.size > 0,
@@ -8127,6 +8326,14 @@ export function reconcileRosterAndHealthWithNews(appData = {}, { nowMs = Date.no
           }
           practiceChanged = true;
           mutated = true;
+        } else if (
+          (candSlotVal === 'DNP' || candSlotVal === 'LP') &&
+          !isOmittedFromPublishedOfficialDay &&
+          p.health[slot] === candSlotVal
+        ) {
+          // Self-heal `isOnPracticeReport` if a warm-boot snapshot restored `wed`/`thu`/`fri` as DNP/LP
+          // without flipping `isOnPracticeReport` back to `true`!
+          hasUncoveredRestrictedWireSlot = true;
         }
         // Clear contradicted provisional Est DNP when a newer factual beat sighting confirms player IS practicing that day
         const obsPracMs = wirePrac.practicedObservedSlots?.[slot] || 0;

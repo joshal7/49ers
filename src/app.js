@@ -22,7 +22,7 @@ import {
   setCurrentNavigationContext
 } from './services/crossTeamLinkService.js';
 
-const RUNNING_APP_ASSET_VERSION = '287';
+const RUNNING_APP_ASSET_VERSION = '288';
 
 const ACTIVE_TEAM =
   typeof window !== 'undefined' && window.location
@@ -8795,10 +8795,28 @@ async function refreshLiveFeedsInBackground(forceFull = false, { forceFresh = fa
     // after yielding to the browser so initial taps on Game & Season / News / Roster ALWAYS land instantly!
     await yieldToMainThread();
     const podsPromise = hydrateLive49ersPodcasts(state.appData).catch(() => false);
-    const wirePromise = hydrateLiveMultiSourceBeatWire(state.appData, {
-      isGameLive: is49ersGameLiveWindow(state.appData) || Boolean(bgGameCtx.postGameImmediate),
+    const wireAppDataRef = state.appData;
+    const wirePromise = hydrateLiveMultiSourceBeatWire(wireAppDataRef, {
+      isGameLive: is49ersGameLiveWindow(wireAppDataRef) || Boolean(bgGameCtx.postGameImmediate),
       workerBaseUrl: state.prefs?.workerBaseUrl || '',
-      bypassCooldowns: Boolean(forceFull || forceFresh)
+      bypassCooldowns: Boolean(forceFull || forceFresh),
+      onHealthAligned: () => {
+        if (state.appData !== wireAppDataRef) return;
+        // Repaint Health/Matchup immediately once wire reconciliation finishes — do not stall
+        // waiting on `hydrateLiveIrReturnOutlook`, `podsPromise`, or `upstreamPromise`!
+        syncHealthDeltaSnapshots(state.appData);
+        invalidateMonteCarloCaches();
+        schedulePersistLiveBootSnapshotIdle(state.appData);
+        hasNewUpstreamData = true;
+        if (
+          state.activeNavTab === 'home' ||
+          (state.activeNavTab === 'season' &&
+            (state.seasonSubTab === 'health' || state.seasonSubTab === 'matchup' || state.seasonSubTab === 'playoffs')) ||
+          state.sheetMode === 'player'
+        ) {
+          triggerQuietPaint({ affectedTabs: ['home', 'season'] });
+        }
+      }
     }).catch(() => ({ totalAdded: 0, gameDayChanged: false, bySource: null }));
 
     const liveStatsAppDataRef = state.appData;
